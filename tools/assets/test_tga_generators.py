@@ -428,6 +428,12 @@ def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
         out.update({f"{theme}__{name}": (32, 32) for name in slices})
         out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
     out.update({f"shades__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
+    for c in (2, 3, 4, 6):
+        for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
+            out[f"viking__{kind}_c{c}"] = (16, 16)
+        out[f"viking__border_cut_c{c}_t1"] = (16, 16)
+    out["viking__border_cut_c6_t2"] = (16, 16)
+    out["viking__glow_corner_cut"] = (32, 32)
     out.update({"viking__bar_fill": (8, 16), "ice__bar_fill": (16, 16), "fire__bar_fill": (64, 16),
                 "shades__bar_fill": (64, 16)})
     return out

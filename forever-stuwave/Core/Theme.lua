@@ -224,11 +224,48 @@ function Theme.Cut2ButtonSet(c)
     return tex(base .. "outline_c" .. c .. ".tga"), tex(base .. "glow_c" .. c .. ".tga"), c
 end
 
--- Texcoords (L, R, T, B) of a cut piece of chamfer c at TOPLEFT or BOTTOMRIGHT.
+-- Texcoords (L, R, T, B) of a cut piece of chamfer c at any of the four corners (the file is baked top-left).
 local function CutCoords(corner, c)
     local k = c / CUT_PIECE_CANVAS
     if corner == "TOPLEFT" then return 0, k, 0, k end
+    if corner == "TOPRIGHT" then return k, 0, 0, k end
+    if corner == "BOTTOMLEFT" then return 0, k, k, 0 end
     return k, 0, k, 0
+end
+
+-- The chrome shape of the picked theme (Core/ThemeTokens.lua sets Theme.shapeKind): the share of the chamfer each corner
+-- takes, 0 = square. "cut" is Synthwave's (and Shades'): the original two corner code below runs for it and for nothing else.
+-- Blade is the mirror (TOP-RIGHT and BOTTOM-LEFT), Crystal cuts the other pair at half size, Stair steps all four (it has
+-- its own baked pieces, a diagonal one flips to any corner so Blade and Crystal use the Synthwave files), None is square.
+Theme.shapeKind = "cut"
+Theme.SHAPE_CORNERS = {
+    cut = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 0, BOTTOMLEFT = 0 },
+    blade = { TOPLEFT = 0, BOTTOMRIGHT = 0, TOPRIGHT = 1, BOTTOMLEFT = 1 },
+    stair = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 1, BOTTOMLEFT = 1 },
+    crystal = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 0.5, BOTTOMLEFT = 0.5 },
+    none = { TOPLEFT = 0, BOTTOMRIGHT = 0, TOPRIGHT = 0, BOTTOMLEFT = 0 },
+}
+
+-- The (snapped) chamfer `corner` takes when the plate's chamfer is `c`; 0 for a square corner.
+function Theme.CornerCut(corner, c)
+    local shape = Theme.SHAPE_CORNERS[Theme.shapeKind] or Theme.SHAPE_CORNERS.cut
+    local share = shape[corner] or 0
+    if share <= 0 or not c or c <= 0 then return 0 end
+    return Theme.SnapCut(math.floor(c * share))
+end
+
+-- True when the picked shape is not Synthwave's two corner cut, so the per corner code below runs instead.
+function Theme.IsShaped()
+    return Theme.shapeKind ~= "cut"
+end
+
+Theme.CORNER_NAMES = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }
+
+-- The four chamfers of a plate whose chamfer is `c`.
+function Theme.ShapeCuts(c)
+    local cuts = {}
+    for _, corner in ipairs(Theme.CORNER_NAMES) do cuts[corner] = Theme.CornerCut(corner, c) end
+    return cuts
 end
 
 -------------------------------------------------------------------------------
@@ -1085,7 +1122,13 @@ function Theme.AddOuterGlow(frame, r, g, b, size, alpha, radius)
     -- Per-end strip insets: all four equal under "round", only the cut corners' ends
     -- under "cut" (the square TOP-RIGHT / BOTTOM-LEFT ends run flush to the corner).
     local insetTL, insetTR, insetBL, insetBR = rad, rad, rad, rad
-    if cut then insetTR, insetBL = 0, 0 end
+    local shaped
+    if cut and Theme.IsShaped and Theme.IsShaped() then
+        shaped = Theme.ShapeCuts(rad)
+        insetTL, insetTR, insetBL, insetBR = shaped.TOPLEFT, shaped.TOPRIGHT, shaped.BOTTOMLEFT, shaped.BOTTOMRIGHT
+    elseif cut then
+        insetTR, insetBL = 0, 0
+    end
 
     -- Edge strips are INSET by `rad` at their ends so they cover only the
     -- straight portion of a rounded frame (for rad=0 this is flush, the
@@ -1126,7 +1169,37 @@ function Theme.AddOuterGlow(frame, r, g, b, size, alpha, radius)
     right:SetBlendMode("ADD")
     right:SetVertexColor(r, g, b, alpha)
 
-    if cut then
+    if shaped then
+        -- a shape with its own corners: a cut halo piece where the corner is cut, the radial bloom where it is square
+        local ownPoint = { TOPLEFT = "BOTTOMRIGHT", TOPRIGHT = "BOTTOMLEFT", BOTTOMLEFT = "TOPRIGHT", BOTTOMRIGHT = "TOPLEFT" }
+        local flips = {
+            TOPLEFT = { 1, -1, 0, 1, 0, 1 }, TOPRIGHT = { -1, -1, 1, 0, 0, 1 },
+            BOTTOMLEFT = { 1, 1, 0, 1, 1, 0 }, BOTTOMRIGHT = { -1, 1, 1, 0, 1, 0 },
+        }
+        local radial = {
+            TOPLEFT = { 0, 0, 0, 0.5, 0.5, 0, 0.5, 0.5 }, TOPRIGHT = { 0.5, 0, 0.5, 0.5, 1, 0, 1, 0.5 },
+            BOTTOMLEFT = { 0, 0.5, 0, 1, 0.5, 0.5, 0.5, 1 }, BOTTOMRIGHT = { 0.5, 0.5, 0.5, 1, 1, 0.5, 1, 1 },
+        }
+        for _, name in ipairs(Theme.CORNER_NAMES) do
+            local k = shaped[name]
+            local corner = frame:CreateTexture(nil, "BACKGROUND")
+            if k > 0 then
+                local f = flips[name]
+                corner:SetTexture(Theme.GLOW_CORNER_CUT_TEXTURE)
+                corner:SetSize(k + size, k + size)
+                corner:SetPoint(ownPoint[name], frame, name, f[1] * k, f[2] * k)
+                corner:SetTexCoord(f[3], f[4], f[5], f[6])
+            else
+                local q = radial[name]
+                corner:SetTexture(Theme.GLOW_CORNER_TEXTURE)
+                corner:SetSize(size, size)
+                corner:SetPoint(ownPoint[name], frame, name, 0, 0)
+                corner:SetTexCoord(q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8])
+            end
+            corner:SetBlendMode("ADD")
+            corner:SetVertexColor(r, g, b, alpha)
+        end
+    elseif cut then
         local box = rad + size
         local pieces = {
             -- own point, frame corner, offset x, offset y, texcoord L,R,T,B
@@ -1232,6 +1305,55 @@ local CORNER_TEXCOORDS = {
 -- stays on the plain path below in either mode.
 function Theme.AddRoundedFill(panel, color, rad)
     local r, g, b, a = color[1], color[2], color[3], color[4] or 1
+
+    if Theme.CHROME_CORNERS == "cut" and rad > 0 and Theme.IsShaped and Theme.IsShaped() then
+        local cuts = Theme.ShapeCuts(Theme.SnapCut(rad))
+        local function rect()
+            local t = panel:CreateTexture(nil, "BACKGROUND")
+            t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
+            t:SetColorTexture(r, g, b, a)
+            return t
+        end
+        local topBand = math.max(cuts.TOPLEFT, cuts.TOPRIGHT)
+        local bottomBand = math.max(cuts.BOTTOMLEFT, cuts.BOTTOMRIGHT)
+        -- a full width middle band, a run along each end band between its cut corners, and under a corner smaller than its
+        -- band a flat block of the corner's width, so the pieces tile without overlap
+        local middle = rect()
+        middle:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -topBand)
+        middle:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, bottomBand)
+        if topBand > 0 then
+            local top = rect()
+            top:SetPoint("TOPLEFT", panel, "TOPLEFT", cuts.TOPLEFT, 0)
+            top:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -cuts.TOPRIGHT, 0)
+            top:SetHeight(topBand)
+        end
+        if bottomBand > 0 then
+            local bottom = rect()
+            bottom:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", cuts.BOTTOMLEFT, 0)
+            bottom:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -cuts.BOTTOMRIGHT, 0)
+            bottom:SetHeight(bottomBand)
+        end
+        for _, corner in ipairs(Theme.CORNER_NAMES) do
+            local k = cuts[corner]
+            if k > 0 then
+                local t = panel:CreateTexture(nil, "BACKGROUND")
+                t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
+                t:SetTexture(Theme.FILL_CUT_TEXTURES[k])
+                t:SetVertexColor(r, g, b, a)
+                t:SetSize(k, k)
+                t:SetPoint(corner, panel, corner, 0, 0)
+                t:SetTexCoord(CutCoords(corner, k))
+                local band = (corner == "TOPLEFT" or corner == "TOPRIGHT") and topBand or bottomBand
+                if k < band then
+                    local block = rect()
+                    local up = (corner == "TOPLEFT" or corner == "TOPRIGHT") and -k or k
+                    block:SetPoint(corner, panel, corner, 0, up)
+                    block:SetSize(k, band - k)
+                end
+            end
+        end
+        return
+    end
 
     if Theme.CHROME_CORNERS == "cut" and rad > 0 then
         local c = Theme.SnapCut(rad)
@@ -1358,6 +1480,23 @@ end
 function Theme.AddCornerMask(host, anchorFrame, color, radius)
     local r, g, b, a = color[1], color[2], color[3], color[4] or 1
     local quads = {}
+    if Theme.CHROME_CORNERS == "cut" and radius > 0 and Theme.IsShaped and Theme.IsShaped() then
+        local cuts = Theme.ShapeCuts(Theme.SnapCut(radius))
+        for _, corner in ipairs(Theme.CORNER_NAMES) do
+            local k = cuts[corner]
+            if k > 0 then
+                local t = host:CreateTexture(nil, "BACKGROUND")
+                t:SetTexture(Theme.ANTI_CUT_TEXTURES[k])
+                t:SetVertexColor(r, g, b, a)
+                t:SetSize(k, k)
+                t:SetPoint(corner, anchorFrame, corner, 0, 0)
+                t:SetTexCoord(CutCoords(corner, k))
+                t.fsCutCorner = corner
+                quads[#quads + 1] = t
+            end
+        end
+        return quads
+    end
     if Theme.CHROME_CORNERS == "cut" and radius > 0 then
         local c = Theme.SnapCut(radius)
         for _, corner in ipairs({ "TOPLEFT", "BOTTOMRIGHT" }) do
@@ -1395,6 +1534,7 @@ local function CornerQuadHandle(quads)
                 local corner = t.fsCutCorner
                 if corner then
                     local c = Theme.SnapCut(radius)
+                    if Theme.IsShaped and Theme.IsShaped() then c = Theme.CornerCut(corner, c) end
                     -- c == 0 hides the quad (the round path shrinks to 0x0); c > 0 shows it again.
                     t:SetShown(c > 0)
                     if c > 0 then
@@ -1524,6 +1664,23 @@ function Theme.AddLeadingEdgeCorners(host, bar, color, radius)
     clipChild:SetAllPoints(host)
     clipChild:SetFrameLevel(host:GetFrameLevel())
     local quads = {}
+    if Theme.CHROME_CORNERS == "cut" and radius > 0 and Theme.IsShaped and Theme.IsShaped() then
+        local cuts = Theme.ShapeCuts(Theme.SnapCut(radius))
+        for _, corner in ipairs({ "TOPRIGHT", "BOTTOMRIGHT" }) do
+            local k = cuts[corner]
+            if k > 0 then
+                local t = clipChild:CreateTexture(nil, "BACKGROUND")
+                t:SetTexture(Theme.ANTI_CUT_TEXTURES[k])
+                t:SetVertexColor(color[1], color[2], color[3], 1)
+                t:SetSize(k, k)
+                t:SetPoint(corner, fillTexture, corner, 0, 0)
+                t:SetTexCoord(CutCoords(corner, k))
+                t.fsCutCorner = corner
+                quads[#quads + 1] = t
+            end
+        end
+        return CornerQuadHandle(quads)
+    end
     if Theme.CHROME_CORNERS == "cut" and radius > 0 then
         local c = Theme.SnapCut(radius)
         local t = clipChild:CreateTexture(nil, "BACKGROUND")
@@ -1718,6 +1875,53 @@ function Theme.AddGradientBorder(panel, color, thickness, radius)
     local r, g, b, a = color[1], color[2], color[3], color[4] or 1
     local alphaTop = a * 0.31
     local rad = radius or Theme.PANEL_RADIUS
+
+    if Theme.CHROME_CORNERS == "cut" and rad > 0 and Theme.IsShaped and Theme.IsShaped() then
+        local cuts = Theme.ShapeCuts(Theme.SnapCut(rad))
+        local function run(layer, tex, alpha)
+            local t = panel:CreateTexture(nil, "BORDER")
+            if tex then t:SetTexture(tex) end
+            return t
+        end
+        -- straight runs between the cut corners; a square end tucks the rail under the top and bottom runs
+        local top = run()
+        top:SetPoint("TOPLEFT", panel, "TOPLEFT", cuts.TOPLEFT, 0)
+        top:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -cuts.TOPRIGHT, 0)
+        top:SetHeight(thickness)
+        top:SetColorTexture(r, g, b, alphaTop)
+
+        local bottom = run()
+        bottom:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", cuts.BOTTOMLEFT, 0)
+        bottom:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -cuts.BOTTOMRIGHT, 0)
+        bottom:SetHeight(thickness)
+        bottom:SetColorTexture(r, g, b, a)
+
+        local function rail(side, topCut, bottomCut)
+            local t = run(nil, Theme.BORDER_RAIL_TEXTURE)
+            local from = topCut > 0 and topCut or thickness
+            local to = bottomCut > 0 and bottomCut or thickness
+            t:SetPoint("TOP" .. side, panel, "TOP" .. side, 0, -from)
+            t:SetPoint("BOTTOM" .. side, panel, "BOTTOM" .. side, 0, to)
+            t:SetWidth(thickness)
+            t:SetVertexColor(r, g, b, a)
+        end
+        rail("LEFT", cuts.TOPLEFT, cuts.BOTTOMLEFT)
+        rail("RIGHT", cuts.TOPRIGHT, cuts.BOTTOMRIGHT)
+
+        for _, corner in ipairs(Theme.CORNER_NAMES) do
+            local k = cuts[corner]
+            if k > 0 then
+                local file = Theme.BORDER_CUT_TEXTURES[k][thickness >= 2 and 2 or 1] or Theme.BORDER_CUT_TEXTURES[k][1]
+                local stroke = panel:CreateTexture(nil, "BORDER")
+                stroke:SetTexture(file)
+                stroke:SetSize(k, k)
+                stroke:SetPoint(corner, panel, corner, 0, 0)
+                stroke:SetTexCoord(CutCoords(corner, k))
+                stroke:SetVertexColor(r, g, b, (corner == "TOPLEFT" or corner == "TOPRIGHT") and alphaTop or a)
+            end
+        end
+        return
+    end
 
     if Theme.CHROME_CORNERS == "cut" and rad > 0 then
         local c = Theme.SnapCut(rad)

@@ -759,6 +759,143 @@ def the_nav_has_a_look_group_first():
     assert toc.index("Core/ThemeChromeData.lua") < toc.index("Core/ThemeTokens.lua")
 
 
+# ---- phase 3: per theme corner pieces ----------------------------------------------------------------------------------
+
+PIECE_MOCK = r"""
+function __frame()
+    local f = { regions = {} }
+    function f:CreateTexture()
+        local t = { points = {}, coords = false, tex = "" }
+        function t:SetPoint(p, rel, rp, x, y) self.points[#self.points + 1] = { p, rp or p, x or 0, y or 0 } end
+        function t:SetTexture(v) self.tex = v end
+        function t:SetTexCoord(...) self.coords = { ... } end
+        function t:SetSize(w, h) self.w, self.h = w, h end
+        function t:SetColorTexture() self.flat = true end
+        setmetatable(t, { __index = function() return function() end end })
+        f.regions[#f.regions + 1] = t
+        return t
+    end
+    function f:GetStatusBarTexture() return self end
+    function f:SetAllPoints() end
+    function f:SetFrameLevel() end
+    function f:GetFrameLevel() return 1 end
+    setmetatable(f, { __index = function() return function() return f end end })
+    return f
+end
+function __pieces(f, key)
+    local out = {}
+    for _, t in ipairs(f.regions) do
+        if t.tex and t.tex:find(key, 1, true) then out[#out + 1] = t end
+    end
+    return out
+end
+"""
+
+PIECE_LIST = (
+    '(function(T) local o = {} for _, n in ipairs({"FILL_CUT_TEXTURES","ANTI_CUT_TEXTURES","ANTI_CUT_BR_TEXTURES"}) do '
+    'for c, p in pairs(T[n]) do o[#o+1] = n .. c .. p end end '
+    'for c, t in pairs(T.BORDER_CUT_TEXTURES) do for k, p in pairs(t) do o[#o+1] = "B" .. c .. "_" .. k .. p end end '
+    'table.sort(o) return o end)'
+)
+
+
+def piece_world(theme: str) -> "LuaRuntime":
+    lua = world(profile('{ ["theme.id"] = "%s" }' % theme))
+    lua.execute(PIECE_MOCK)
+    return lua
+
+
+@check
+def synthwave_keeps_its_two_corner_cut_and_the_piece_files():
+    lua = new_lua()
+    lua.globals().src_theme = read(THEME)
+    lua.execute('__load("Theme.lua", src_theme) T = __FS.Theme')
+    base = lua.eval(PIECE_LIST + "(T)")
+    lua2 = piece_world("synth")
+    got = lua2.eval(PIECE_LIST + "(Theme)")
+    a, b = list(base.values()), list(got.values())
+    assert a == b and len(a) == 17, [x for x in a if x not in b][:3]
+    lua2.execute(
+        """
+        eq(Theme.IsShaped(), false) eq(Theme.shapeKind, "cut")
+        local f = __frame()
+        Theme.AddRoundedFill(f, { 1, 1, 1, 1 }, 6)
+        local p = __pieces(f, "fill_cut_c6")
+        eq(#p, 2) eq(p[1].points[1][1], "TOPLEFT") eq(p[2].points[1][1], "BOTTOMRIGHT")
+        local g = __frame()
+        Theme.AddGradientBorder(g, { 1, 1, 1, 1 }, 1, 6)
+        eq(#__pieces(g, "border_cut_c6_t1"), 2)
+        """
+    )
+
+
+@check
+def each_shape_cuts_its_own_corners_and_the_stair_has_its_own_pieces():
+    expect = {
+        "fire": {"TOPRIGHT": 6, "BOTTOMLEFT": 6, "TOPLEFT": 0, "BOTTOMRIGHT": 0},
+        "ice": {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 3, "BOTTOMLEFT": 3},
+        "viking": {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6},
+        "mini": {"TOPLEFT": 0, "BOTTOMRIGHT": 0, "TOPRIGHT": 0, "BOTTOMLEFT": 0},
+    }
+    for theme, corners in expect.items():
+        lua = piece_world(theme)
+        lua.globals().want = lua.table_from(corners)
+        lua.execute(
+            """
+            eq(Theme.IsShaped(), true)
+            for corner, k in pairs(want) do eq(Theme.CornerCut(corner, 6), k, corner) end
+            local n = 0
+            for _, k in pairs(want) do if k > 0 then n = n + 1 end end
+            local f = __frame()
+            Theme.AddRoundedFill(f, { 1, 1, 1, 1 }, 6)
+            local fills = 0
+            for _, t in ipairs(f.regions) do if t.tex and t.tex:find("fill_cut_c", 1, true) then fills = fills + 1 end end
+            eq(fills, n, "one fill piece per cut corner")
+            local b = __frame()
+            Theme.AddGradientBorder(b, { 1, 1, 1, 1 }, 1, 6)
+            local strokes = 0
+            for _, t in ipairs(b.regions) do if t.tex and t.tex:find("border_cut_c", 1, true) then strokes = strokes + 1 end end
+            eq(strokes, n)
+            local m = __frame()
+            local quads = Theme.AddCornerMask(m, m, { 1, 1, 1, 1 }, 6)
+            eq(#quads, n)
+            local e = __frame()
+            Theme.AddOuterGlow(e, 1, 1, 1, 6, 1, 6)
+            local halos = 0
+            for _, t in ipairs(e.regions) do if t.tex and t.tex:find("glow_corner_cut", 1, true) then halos = halos + 1 end end
+            eq(halos, n)
+            local bar = __frame()
+            local h = Theme.AddLeadingEdgeCorners(m, bar, { 1, 1, 1, 1 }, 6)
+            h.SetRadius(4) h.SetRadius(0) h.SetRadius(6)
+            """
+        )
+    # a blade corner is the Synthwave piece flipped: TR is (k, 0, 0, k), BL is (0, k, k, 0)
+    lua = piece_world("fire")
+    lua.execute(
+        """
+        local f = __frame()
+        Theme.AddRoundedFill(f, { 1, 1, 1, 1 }, 6)
+        local p = __pieces(f, "fill_cut_c6")
+        eq(p[1].points[1][1], "TOPRIGHT") near(p[1].coords[1], 6 / 16) eq(p[1].coords[2], 0) eq(p[1].coords[3], 0)
+        eq(p[2].points[1][1], "BOTTOMLEFT") eq(p[2].coords[1], 0) near(p[2].coords[3], 6 / 16)
+        ok(not p[1].tex:find("themes", 1, true), "a diagonal cut flips the Synthwave piece")
+        """
+    )
+    lua = piece_world("viking")
+    lua.execute(
+        """
+        local root = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\themes\\\\viking\\\\"
+        eq(Theme.FILL_CUT_TEXTURES[6], root .. "fill_cut_c6.tga")
+        eq(Theme.ANTI_CUT_TEXTURES[3], root .. "anti_cut_c3.tga")
+        eq(Theme.ANTI_CUT_BR_TEXTURES[4], root .. "anti_cut_br_c4.tga")
+        eq(Theme.BORDER_CUT_TEXTURES[6][2], root .. "border_cut_c6_t2.tga")
+        eq(Theme.GLOW_CORNER_CUT_TEXTURE, root .. "glow_corner_cut.tga")
+        """
+    )
+    lua = piece_world("shades")
+    lua.execute('eq(Theme.IsShaped(), false) ok(not Theme.FILL_CUT_TEXTURES[6]:find("themes", 1, true))')
+
+
 # ---- source rules ------------------------------------------------------------------------------------------------------
 
 

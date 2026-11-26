@@ -333,7 +333,7 @@ function Tokens.SetBarLook(value) return Config.Set(KEYS.barlook, CleanLook(valu
 -- Per theme textures. Every Media path the Theme constants hold is kept the first time (Synthwave's), and a theme that baked
 -- its own files under the same names (Core/ThemeChromeData.lua) gets those paths in their place. Synthwave puts them all back.
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
-local originals
+local originals, pieceSets
 function Tokens.ApplyChrome(key)
     if not originals then
         originals = {}
@@ -342,6 +342,11 @@ function Tokens.ApplyChrome(key)
         end
     end
     local spec = FS.ThemeChrome and FS.ThemeChrome[key]
+    -- the corner piece tables (size -> file) are rebuilt from the first set seen
+    pieceSets = pieceSets or {
+        fill = Theme.FILL_CUT_TEXTURES, anti = Theme.ANTI_CUT_TEXTURES, antiBR = Theme.ANTI_CUT_BR_TEXTURES,
+        border = Theme.BORDER_CUT_TEXTURES, saved = {},
+    }
     local map
     if spec then
         map = {}
@@ -351,6 +356,24 @@ function Tokens.ApplyChrome(key)
     Theme.texMap = map
     for name, v in pairs(originals) do
         Theme[name] = (map and map[v:sub(#MEDIA + 1)]) or v
+    end
+    local function remap(path)
+        return (map and type(path) == "string" and path:sub(1, #MEDIA) == MEDIA and map[path:sub(#MEDIA + 1)]) or path
+    end
+    local pieces = pieceSets
+    for name, tbl in pairs({ fill = pieces.fill, anti = pieces.anti, antiBR = pieces.antiBR }) do
+        pieces.saved[name] = pieces.saved[name] or {}
+        for c, path in pairs(tbl) do
+            pieces.saved[name][c] = pieces.saved[name][c] or path
+            tbl[c] = remap(pieces.saved[name][c])
+        end
+    end
+    pieces.saved.border = pieces.saved.border or {}
+    for c, byThickness in pairs(pieces.border) do
+        pieces.saved.border[c] = pieces.saved.border[c] or { byThickness[1], byThickness[2] }
+        for t = 1, 2 do
+            if pieces.saved.border[c][t] then byThickness[t] = remap(pieces.saved.border[c][t]) end
+        end
     end
     if spec and spec.barFill ~= nil then
         Theme.BAR_FILL_TEXTURE = MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga"
@@ -431,6 +454,7 @@ function Tokens.Write(resolved)
     Theme.minimal = resolved.fx.minimal
     Theme.look = resolved.look
     Theme.themeId = resolved.id
+    Theme.shapeKind = resolved.look and resolved.look.shape and resolved.look.shape.kind or "cut"
     Theme.barLook = CleanLook(Setting("barlook"))
     Tokens.ApplyChrome(resolved.id == "custom" and resolved.base or resolved.id)
     Theme.SCANLINE_ALPHA = resolved.fx.scan and (resolved.id == "synth" and SYNTH_SCAN or resolved.fx.scanAlpha) or 0

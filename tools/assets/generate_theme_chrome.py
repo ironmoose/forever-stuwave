@@ -314,6 +314,96 @@ def bar_fill(kind):
     return rows, 64, 16, False
 
 
+# ---- corner pieces -------------------------------------------------------------------------------------------------------
+# The 16x16 TOP-LEFT pieces the bar and panel code places at a corner and flips for the others (fill_cut, anti_cut,
+# anti_cut_br, border_cut, glow_corner_cut: the same names and canvas as generate_cut_pieces.py). A diagonal cut flips to any
+# corner, so Blade and Crystal use Synthwave's files; only the stair needs its own pieces.
+
+PIECE = 16
+BIG = 64.0
+
+
+def stair_plate(c, t=0):
+    """The stair plate with its top left corner at (t, t) on a rect big enough that no other corner is in a 16 canvas."""
+    return polygon("stair", t, t, BIG - t, BIG - t, c)
+
+
+def piece_rows(alpha_at):
+    rows = bytearray()
+    for y in range(PIECE):
+        for x in range(PIECE):
+            rows += white(alpha_at(x, y))
+    return rows
+
+
+def stair_fill_piece(c):
+    pts = stair_plate(c)
+    return piece_rows(lambda x, y: coverage(x, y, pts))
+
+
+def stair_anti_piece(c):
+    """Erases the notch of a fill's square corner: opaque inside the notch down to the plate inset by one."""
+    outer = stair_plate(c)
+    inner = stair_plate(c, 1)
+    d = 2 * max(1, int(c) // 2)
+
+    def alpha(x, y):
+        if x >= d + 1 or y >= d + 1:
+            return 0.0
+        return max(1.0 - coverage(x, y, inner), 0.0)
+
+    return piece_rows(alpha)
+
+
+def stair_anti_piece_br(c):
+    src = stair_anti_piece(c)
+    out = bytearray()
+    for y in range(PIECE):
+        for x in range(PIECE):
+            at = ((PIECE - 1 - y) * PIECE + (PIECE - 1 - x)) * 4
+            out += src[at:at + 4]
+    return out
+
+
+def stair_border_piece(c, t):
+    outer = stair_plate(c)
+    inner = stair_plate(c, t)
+    return piece_rows(lambda x, y: max(coverage(x, y, outer) - coverage(x, y, inner), 0.0))
+
+
+def stair_glow_corner():
+    """32x32 halo of the top left stair: the box [-8, 6]^2 around the plate corner, 1 on the plate edge fading to 0 at 8."""
+    c, g, size = 6, 8, 32
+    scale = size / float(c + g)
+    pts = stair_plate(c)
+    rows = bytearray()
+    for y in range(size):
+        for x in range(size):
+            px_, py_ = (x + 0.5) / scale - g, (y + 0.5) / scale - g
+            if inside(px_, py_, pts):
+                a = 0.0
+            else:
+                d = edge_distance(px_, py_, pts)
+                a = 0.0 if d >= g else (1.0 - d / g) ** 2
+            rows += white(a)
+    return rows, size, size
+
+
+def piece_files(kind):
+    """{ file name: () -> (rows, w, h) } for the shapes that need their own corner pieces."""
+    if kind != "stair":
+        return {}
+    out = {}
+    for c in CUTS:
+        out[f"fill_cut_c{c}.tga"] = (lambda c=c: (stair_fill_piece(c), PIECE, PIECE))
+        out[f"anti_cut_c{c}.tga"] = (lambda c=c: (stair_anti_piece(c), PIECE, PIECE))
+        out[f"anti_cut_br_c{c}.tga"] = (lambda c=c: (stair_anti_piece_br(c), PIECE, PIECE))
+        out[f"border_cut_c{c}_t1.tga"] = (lambda c=c: (stair_border_piece(c, 1), PIECE, PIECE))
+    out["border_cut_c6_t2.tga"] = lambda: (stair_border_piece(6, 2), PIECE, PIECE)
+    out["glow_corner_cut.tga"] = stair_glow_corner
+    return out
+
+
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
 def main():
@@ -326,6 +416,10 @@ def main():
         files = []
         for name, make in chrome_files(theme, spec).items():
             write(at(name), make(), SLICE, SLICE)
+            files.append(name)
+        for name, make in piece_files(spec["shape"]).items():
+            rows, w, h = make()
+            write(at(name), rows, w, h)
             files.append(name)
         if spec["cast"]:
             for name, make in cast_files(spec["cast"]).items():
