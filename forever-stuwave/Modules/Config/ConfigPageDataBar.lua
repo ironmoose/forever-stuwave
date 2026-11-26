@@ -42,6 +42,11 @@ local COIN_GOLD   = { 1, 0.714, 0.282 }   -- --amber
 local COIN_SILVER = { 0.78, 0.93, 1 }     -- pale cyan-white
 local COIN_COPPER = { 1, 0.42, 0.55 }     -- warm pink
 
+-- The PROF segment's icons, from DataBar.lua's PROF table (the harness compares them): an icon and its number make a cell, a
+-- fixed step apart, and only the cells that fit the slot whole are drawn.
+local PROF_ICON, PROF_ICON_GAP, PROF_NUMBER_W, PROF_CELL_GAP, PROF_END_PAD = BAR_HEIGHT - 4, 3, 21, 8, 4
+local PROF_CROP_LOW, PROF_CROP_HIGH = 0.07, 0.93
+
 -- DataBar.lua types these inline: the rails and dividers are COLOR_POWER at these alphas, the meter edge at the second.
 local RAIL_ALPHA, DIVIDER_ALPHA, METER_EDGE_ALPHA = 0.8, 0.5, 0.40
 local LABEL_SIZE, VALUE_SIZE = 9, 11
@@ -60,7 +65,8 @@ local WHITE = Theme.COLOR_TEXT_WHITE or { 1, 1, 1, 1 }
 local COIN_COLORS = { COIN_GOLD, COIN_SILVER, COIN_COPPER }
 
 -- What each segment reads in the sample: its text and, for the ones with a meter, the fraction; `cyan` is the lit value
--- (rested XP banked), `solid` a meter that does not take the gradient (bags), `coins` the three amounts of money.
+-- (rested XP banked), `solid` a meter that does not take the gradient (bags), `coins` the three amounts of money, `icons`
+-- the PROF segment's { icon, number } pairs (the stock profession icons by path, so any client has them).
 local SAMPLE = {
     fps = { value = "118" },
     mem = { value = "2.1M", meter = 0.12 },
@@ -72,7 +78,8 @@ local SAMPLE = {
     time = { value = "9:14 PM" },
     gold = { coins = { "12", "40", "7" } },
     rep = { value = "Thunder", meter = 0.40 },
-    prof = { value = "BS 142  MIN 150" },
+    prof = { icons = { { "Interface\\Icons\\Trade_BlackSmithing", "142" }, { "Interface\\Icons\\Trade_Mining", "150" },
+                       { "Interface\\Icons\\Trade_Fishing", "75" } } },
 }
 local SAMPLE_OTHER = { value = "--" }
 
@@ -83,7 +90,7 @@ local function Fill(frame, color, layer, sub)
 end
 
 -- One segment of the band, built once for a key and seated by Seat every render.
-local function NewSegment(rec)
+local function NewSegment(rec, key)
     local cyan = Theme.COLOR_POWER
     local frame = CreateFrame("Frame", nil, rec.bar)
     if frame.SetClipsChildren then frame:SetClipsChildren(true) end
@@ -114,6 +121,16 @@ local function NewSegment(rec)
         Theme.ApplyMono(text, VALUE_SIZE, color)
         text:SetPoint("LEFT", icon, "RIGHT", COIN_TEXT_GAP, 0)
         seg.coins[k] = { icon = icon, text = text }
+    end
+    seg.cells = {}
+    for k = 1, #(SAMPLE[key] and SAMPLE[key].icons or {}) do
+        local art = frame:CreateTexture(nil, "ARTWORK")
+        art:SetSize(PROF_ICON, PROF_ICON)
+        art:SetTexCoord(PROF_CROP_LOW, PROF_CROP_HIGH, PROF_CROP_LOW, PROF_CROP_HIGH)
+        if art.SetSnapToPixelGrid then art:SetSnapToPixelGrid(true) end
+        local number = frame:CreateFontString(nil, "OVERLAY")
+        Theme.ApplyMono(number, VALUE_SIZE, WHITE)
+        seg.cells[k] = { art = art, number = number }
     end
     return seg
 end
@@ -178,6 +195,26 @@ local function Seat(seg, row, index, x, w)
         seg.value:SetPoint("LEFT", from, point, gap, 0)
     end
 
+    -- The icons: after the title (or at PAD_X), a fixed step apart, as many as fit the slot whole.
+    local used = hasTitle and (PAD_X + (seg.label:GetStringWidth() or 0) + LABEL_GAP) or PAD_X
+    local cellW = PROF_ICON + PROF_ICON_GAP + PROF_NUMBER_W
+    local fit = math.max(0, math.floor((w - used - PROF_END_PAD + PROF_CELL_GAP) / (cellW + PROF_CELL_GAP)))
+    for k, cell in ipairs(seg.cells) do
+        local pair = sample.icons and sample.icons[k]
+        local drawn = pair ~= nil and k <= fit
+        cell.art:SetShown(drawn)
+        cell.number:SetShown(drawn)
+        if drawn then
+            local x = used + (k - 1) * (cellW + PROF_CELL_GAP)
+            cell.art:SetTexture(pair[1])
+            cell.art:ClearAllPoints()
+            cell.art:SetPoint("LEFT", frame, "LEFT", x, 0)
+            cell.number:SetText(pair[2])
+            cell.number:ClearAllPoints()
+            cell.number:SetPoint("LEFT", frame, "LEFT", x + PROF_ICON + PROF_ICON_GAP, 0)
+        end
+    end
+
     for k, coin in ipairs(seg.coins) do
         local amount = sample.coins and sample.coins[k]
         coin.icon:SetShown(amount ~= nil)
@@ -207,7 +244,7 @@ local function Render(rec)
     for index, row in ipairs(shown) do
         local seg = rec.segs[row.key]
         if not seg then
-            seg = NewSegment(rec)
+            seg = NewSegment(rec, row.key)
             seg.bar = rec.bar
             rec.segs[row.key] = seg
         end

@@ -9,8 +9,9 @@
 -- bar is anchored to this bar and the control deck chassis to the XP bar, and the
 -- deck's bag slots are secure buttons, so this bar is RESTRICTED in combat (see
 -- Rescale below). Hovering the TIME segment shows a GameTooltip with the local and the realm time; hovering DUR
--- lists each equipped piece's durability. A click on DUR, TIME, GOLD, REP and PROF opens the matching window (see
+-- lists each equipped piece's durability. A click on DUR, TIME, GOLD and REP opens the matching window (see
 -- OpenWindow); a click on BAGS is delegated to the stock backpack button through a secure overlay (see BindSecureClick).
+-- PROF draws an icon and the skill number for each profession, and a click on an icon opens that profession (see PROF).
 --
 -- Which segments show, in what order and under what title are settings (databar.order, databar.seg.<key>,
 -- databar.title.<seg>), read at layout time and re-laid out live when one changes. Every available segment is built
@@ -169,10 +170,11 @@ local function TipOwnedBy(segment)
     return false
 end
 
--- Click to open. DUR, TIME, GOLD, REP and PROF call a Blizzard toggle (def.open) from an ordinary click handler, under
+-- Click to open. DUR, TIME, GOLD and REP call a Blizzard toggle (def.open) from an ordinary click handler, under
 -- pcall and only out of combat: those toggles show UI panels, which this addon has no business doing mid-fight. In
 -- combat the click does nothing and the segment's tooltip says "Opens after combat." (OpenWindow, CombatNote). BAGS is
--- not here: bag windows must not be opened by addon code (BagBar.lua), so its click is secure (BindSecureClick).
+-- not here: bag windows must not be opened by addon code (BagBar.lua), so its click is secure (BindSecureClick). PROF's
+-- icons open the professions book the same way (def.open) where the profession has no window of its own.
 -- A segment is clickable only while its toggle exists on this client; the config row's click sentence follows suit.
 local function IsClickable(def)
     if def.secureClick then return type(_G[def.secureClick]) == "table" end
@@ -816,30 +818,213 @@ local function ReadProfessions()
     for slot = 1, 6 do
         local index = slots[slot]
         if IsPlainNumber(index) then
-            local name, _, skill, max, _, _, line = GetProfessionInfo(index)
+            local name, icon, skill, max, _, _, line = GetProfessionInfo(index)
             if IsPlainString(name) and IsPlainNumber(skill) then
                 local short = (IsPlainNumber(line) and PROFESSION_SHORT_BY_LINE[line]) or PROFESSION_SHORT_BY_NAME[name]
                     or name:sub(1, 4):upper()
                 list[#list + 1] = { name = name, short = short, skill = skill, max = IsPlainNumber(max) and max or nil,
-                    primary = slot <= 2 }
+                    primary = slot <= 2, icon = (IsPlainNumber(icon) or IsPlainString(icon)) and icon or nil,
+                    key = (IsPlainNumber(line) and line > 0) and ("l" .. line) or ("n" .. name) }
             end
         end
     end
     return list
 end
 
-local function UpdateProf(segment)
-    local parts = {}
-    for _, entry in ipairs(ReadProfessions()) do
-        if entry.primary then parts[#parts + 1] = ("%s %d"):format(entry.short, entry.skill) end
+-- The PROF segment: an icon and the skill number for each profession the character has (the player: "instead of text it
+-- should be the profession icons, and when you click on them it opens that tab"). Each icon is a SecureActionButtonTemplate
+-- button laid over the icon, made once per profession and never moved or re-bound in combat (a secure button's attributes
+-- and the frames it hangs from are protected then):
+--   * the crafts (Alchemy, Blacksmithing, Enchanting, Engineering, Inscription, Jewelcrafting, Leatherworking, Tailoring,
+--     Cooking, First Aid) cast their own spell, which opens their window: type "spell", spell = the profession's name;
+--   * Mining casts Smelting, the spell behind its window (looked up by id, so a localized client gets its own word);
+--   * Herbalism, Skinning, Fishing and anything this file does not know have no window to cast: the click opens the
+--     professions book (def.open), from the button's PostClick and only out of combat, like DUR and TIME.
+-- A number is a font string beside its icon, so a skill up still shows in combat. What waits for the fight to end is the
+-- set of icons, their art and seats and the title that moves them (PROF.Replay, from BindSecureClicks). A cell is a fixed
+-- width (three digits), so a number growing from 99 to 100 moves nothing. Only the cells that fit the segment whole show.
+-- UNVERIFIED in game: that casting each profession's name (and Smelting) opens its window on this client.
+local PROF = {
+    ICON = BAR_HEIGHT - 4,   -- inside the rails with 2 units clear above and below
+    ICON_GAP = 3,            -- the icon to its number
+    NUMBER_W = 21,           -- three Mononoki digits at 11 (a skill tops out at 375)
+    CELL_GAP = 8,
+    END_PAD = 4,             -- left clear at the segment's right edge
+    CROP_LOW = 0.07,         -- the border baked into a stock icon, trimmed as every other icon here is
+    CROP_HIGH = 0.93,
+    SMELTING = 2656,
+    SPELL = { ALC = true, BS = true, ENCH = true, ENG = true, INSC = true, JC = true, LW = true, TAIL = true,
+              COOK = true, FA = true, ARCH = true },
+}
+
+-- Smelting's name on this client: C_Spell where it answers, the older global otherwise, nil when neither does.
+function PROF.SmeltingName()
+    local name
+    if type(C_Spell) == "table" and type(C_Spell.GetSpellName) == "function" then name = C_Spell.GetSpellName(PROF.SMELTING) end
+    if not IsPlainString(name) and type(GetSpellInfo) == "function" then name = GetSpellInfo(PROF.SMELTING) end
+    return IsPlainString(name) and name ~= "" and name or nil
+end
+
+-- What a click on this profession's icon does: "spell" and the spell to cast, or "book".
+function PROF.Action(entry)
+    if PROF.SPELL[entry.short] then return "spell", entry.name end
+    if entry.short == "MIN" then
+        local smelting = PROF.SmeltingName()
+        if smelting then return "spell", smelting end
     end
-    if #parts == 0 then
+    return "book"
+end
+
+-- One profession's button, its art and its number, built out of combat. Nil when the client will not make the button.
+function PROF.NewCell(segment, entry)
+    local made, button = pcall(CreateFrame, "Button", nil, segment.frame, "SecureActionButtonTemplate")
+    if not (made and button) then return nil end
+    button:SetSize(PROF.ICON, PROF.ICON)
+    button:RegisterForClicks("LeftButtonUp")
+    local texture = button:CreateTexture(nil, "ARTWORK")
+    texture:SetAllPoints(button)
+    texture:SetTexCoord(PROF.CROP_LOW, PROF.CROP_HIGH, PROF.CROP_LOW, PROF.CROP_HIGH)
+    if texture.SetSnapToPixelGrid then pcall(texture.SetSnapToPixelGrid, texture, true) end
+    local number = segment.frame:CreateFontString(nil, "OVERLAY")
+    ApplyMono(number, 11, COLOR_TEXT_WHITE)
+
+    local cell = { button = button, texture = texture, number = number }
+    cell.kind, cell.spell = PROF.Action(entry)
+    pcall(function()
+        button:SetAttribute("useOnKeyDown", false)
+        if cell.kind == "spell" then
+            button:SetAttribute("type", "spell")
+            button:SetAttribute("spell", cell.spell)
+        end
+    end)
+    -- Hidden with the pointer on it a button gets no OnLeave, so OnHide lets go of the tooltip, but only for the button
+    -- the pointer entered: another profession's icon going away must not take a tooltip the pointer is still reading.
+    button:SetScript("OnEnter", function()
+        cell.entered = true
+        segment.hover = true
+        ShowProfTooltip(segment)
+    end)
+    button:SetScript("OnLeave", function()
+        cell.entered = false
+        HideTimeTooltip(segment)
+    end)
+    button:SetScript("OnHide", function()
+        if cell.entered then
+            cell.entered = false
+            HideTimeTooltip(segment)
+        end
+    end)
+    button:HookScript("PostClick", function(_, mouseButton)
+        if cell.kind == "book" and (mouseButton == nil or mouseButton == "LeftButton") then OpenWindow(segment) end
+    end)
+    return cell
+end
+
+-- Puts every cell where the title leaves room: after the title (or at PAD_X without one), a fixed step apart, as many as
+-- fit the segment whole. Out of combat only; in combat it waits (PROF.Replay).
+function PROF.Seat(segment)
+    local state = segment.prof
+    if not (state and state.order and segment.width) then return end
+    if InCombatLockdown() then
+        state.seatPending = true
+        return
+    end
+    state.seatPending = false
+    local used = PAD_X
+    if segment.titleSeated then
+        local label = segment.labelText
+        local width = segment.labelClipped and label:GetWidth() or label:GetStringWidth()
+        used = PAD_X + (type(width) == "number" and width or 0) + LABEL_GAP
+    end
+    local cellW = PROF.ICON + PROF.ICON_GAP + PROF.NUMBER_W
+    local fit = math.max(0, math.floor((segment.width - used - PROF.END_PAD + PROF.CELL_GAP) / (cellW + PROF.CELL_GAP)))
+    local seated = {}
+    for index, key in ipairs(state.order) do
+        local cell = state.cells[key]
+        seated[key] = true
+        cell.button:ClearAllPoints()
+        cell.number:ClearAllPoints()
+        if index <= fit then
+            local x = used + (index - 1) * (cellW + PROF.CELL_GAP)
+            cell.button:SetPoint("LEFT", segment.frame, "LEFT", x, 0)
+            cell.number:SetPoint("LEFT", segment.frame, "LEFT", x + PROF.ICON + PROF.ICON_GAP, 0)
+            cell.button:Show()
+            cell.number:Show()
+        else
+            cell.button:Hide()
+            cell.number:Hide()
+        end
+    end
+    for key, cell in pairs(state.cells) do
+        if not seated[key] then
+            cell.button:ClearAllPoints()
+            cell.number:ClearAllPoints()
+            cell.button:Hide()
+            cell.number:Hide()
+        end
+    end
+end
+
+-- The icons for `list` (the professions, in order): a cell made for each one the first time it is seen, art set, the
+-- ones no longer listed hidden, "none" shown in the text value when the list is empty. False when a button could not be made.
+function PROF.Rebuild(segment, list)
+    local state = segment.prof
+    for _, entry in ipairs(list) do
+        local cell = state.cells[entry.key]
+        if not cell then
+            cell = PROF.NewCell(segment, entry)
+            if not cell then return false end
+            state.cells[entry.key] = cell
+        end
+        if cell.art ~= entry.icon then
+            cell.art = entry.icon
+            cell.texture:SetTexture(entry.icon)
+        end
+    end
+    state.order = {}
+    for index, entry in ipairs(list) do state.order[index] = entry.key end
+    if #list == 0 then
         segment.valueText:SetTextColor(COLOR_TEXT_WHITE[1], COLOR_TEXT_WHITE[2], COLOR_TEXT_WHITE[3], 0.35)
         segment.valueText:SetText("none")
+        segment.valueText:Show()
     else
-        segment.valueText:SetTextColor(COLOR_TEXT_WHITE[1], COLOR_TEXT_WHITE[2], COLOR_TEXT_WHITE[3], 1)
-        segment.valueText:SetText(table.concat(parts, "  "))
+        segment.valueText:Hide()
     end
+    PROF.Seat(segment)
+    return true
+end
+
+function PROF.Signature(list)
+    local parts = {}
+    for index, entry in ipairs(list) do parts[index] = entry.key .. "=" .. tostring(entry.icon) end
+    return table.concat(parts, "|")
+end
+
+-- One read of the professions: a changed set (a profession learned or unlearned) is applied out of combat, and held in
+-- combat; the numbers go on updating either way.
+function PROF.Apply(segment, list)
+    local state = segment.prof
+    local signature = PROF.Signature(list)
+    if signature ~= state.signature then
+        if InCombatLockdown() then
+            state.pending = true
+            return
+        end
+        if not PROF.Rebuild(segment, list) then return end
+        state.signature, state.pending = signature, false
+    end
+    for _, entry in ipairs(list) do
+        local cell = state.cells[entry.key]
+        local text = ("%d"):format(entry.skill)
+        if cell and cell.text ~= text then
+            cell.text = text
+            cell.number:SetText(text)
+        end
+    end
+end
+
+local function UpdateProf(segment)
+    PROF.Apply(segment, ReadProfessions())
     RefreshHover(segment, ShowProfTooltip)
 end
 
@@ -946,16 +1131,22 @@ local SEGMENT_DEFS = {
       clickTip = "Click opens reputation.",
       missing = "This client does not report reputation." },
     { key = "prof", label = "PROF", available = HAS_PROFESSIONS, update = UpdateProf, off = true, reserve = 110,
+      icons = true,
       tooltip = ShowProfTooltip, tooltipHide = HideTimeTooltip,
+      -- The professions book: the stock window that lists them. Where a client lacks it, the spell book's profession
+      -- page, then the character window's skill pane.
       open = function()
           if type(ToggleProfessionsBook) == "function" then
               ToggleProfessionsBook()
-          else
+          elseif type(ToggleSpellBook) == "function" and BOOKTYPE_PROFESSION ~= nil then
               ToggleSpellBook(BOOKTYPE_PROFESSION)
+          else
+              ToggleCharacter("SkillFrame")
           end
       end,
       canOpen = function()
           return type(ToggleProfessionsBook) == "function" or (type(ToggleSpellBook) == "function" and BOOKTYPE_PROFESSION ~= nil)
+              or (type(ToggleCharacter) == "function" and type(_G.SkillFrame) == "table")
       end,
       events = { "SKILL_LINES_CHANGED" },
       tip = "Profession skill levels.",
@@ -1323,6 +1514,8 @@ local function CreateSegment(bar, def)
         coins = coins,
         available = def.available,
         update = def.update,
+        -- PROF's icons and their state (PROF above); nil for every other segment.
+        prof = def.icons and { cells = {} } or nil,
     }
 
     -- Segments flagged `tooltip` take the mouse and show it on hover; the rest stay click-through, as before. A segment
@@ -1336,8 +1529,8 @@ local function CreateSegment(bar, def)
         seg:SetScript("OnLeave", function() def.tooltipHide(segment) end)
         seg:SetScript("OnHide", function() def.tooltipHide(segment) end)
     end
-    -- Segments flagged `open` open their window on a left click (OpenWindow: out of combat only).
-    if def.open then
+    -- Segments flagged `open` open their window on a left click (OpenWindow: out of combat only). PROF's icons do their own.
+    if def.open and not def.icons then
         seg:EnableMouse(true)
         seg:SetScript("OnMouseUp", function(_, button)
             if button == nil or button == "LeftButton" then OpenWindow(segment) end
@@ -1377,6 +1570,7 @@ end
 
 local function BindSecureClicks()
     for _, segment in ipairs(segments) do BindSecureClick(segment) end
+    PROF.Replay()
 end
 
 -- The STATUS slot: the bar's own divider, an Orbitron "STATUS" label like its neighbours, then a
@@ -1467,6 +1661,19 @@ local function TryUpdate(segment)
     end
 end
 
+-- Whatever PROF held back in combat (a changed set of icons, a retitle that moves them) lands now: the loader calls this
+-- from BindSecureClicks on PLAYER_REGEN_ENABLED and the world entries.
+function PROF.Replay()
+    local segment = segmentByKey.prof
+    local state = segment and segment.prof
+    if not state or InCombatLockdown() then return end
+    if state.pending then
+        TryUpdate(segment)
+    elseif state.seatPending then
+        PROF.Seat(segment)
+    end
+end
+
 -- The widest the value part (what sits right of the title) is taken to get, so a long title the player typed is
 -- clipped to what is left of the segment instead of running into it. Estimates at the font sizes above: a value of
 -- a few characters, the meter, or the three coin pairs.
@@ -1530,6 +1737,7 @@ local function ApplyTitle(segment)
     segment.titleCustom = segment.title ~= def.label
     segment.labelText:SetText(segment.title)
     SeatTitle(segment)
+    if segment.prof then PROF.Seat(segment) end
 end
 
 -- The segments on the bar, left to right.
@@ -1579,6 +1787,7 @@ local function LayoutSegments(bar, screenWidth)
         segment.divider:SetShown(index > 1)
         segment.width = segWidth
         SeatTitle(segment)
+        if segment.prof then PROF.Seat(segment) end
         if not segment.shown then
             segment.shown = true
             segment.fresh = true

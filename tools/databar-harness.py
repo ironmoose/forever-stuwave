@@ -104,7 +104,16 @@ function Region:CreateTexture() return new("texture", self) end
 function Region:CreateFontString() return new("fontstring", self) end
 function Region:SetText(t) self.text = t end
 function Region:SetValue(v) self.value = v end
-function Region:SetAttribute(k, v) self.attrs = self.attrs or {}; self.attrs[k] = v end
+-- A secure button's attributes are protected in combat: a write then is refused and logged (ADDON_ACTION_BLOCKED).
+__attrBlocked = {}
+function Region:SetAttribute(k, v)
+    if __combat and self.kind == "Button" then __attrBlocked[#__attrBlocked + 1] = tostring(k); return end
+    self.attrs = self.attrs or {}; self.attrs[k] = v
+end
+function Region:SetTexture(t) self.texture = t end
+function Region:SetTexCoord(...) self.texcoord = { ... } end
+function Region:SetSnapToPixelGrid(v) self.snap = v end
+function Region:GetHeight() return self.h end
 function Region:RegisterForClicks(...) self.clicks = { ... } end
 function Region:SetFormattedText(f, ...) self.text = string.format(f, ...) end
 function Region:GetStringWidth() return #(self.text or "") * 6.5 end   -- "STATUS" = 39
@@ -279,6 +288,28 @@ function __segment(label)
         if frame and f.kind == "fontstring" and f.parent == frame and f.text ~= label and not value then value = f end
     end
     return frame, value
+end
+-- The PROF segment's icon buttons, left to right: { button, icon (the texture on it), number (the text beside it), x,
+-- shown (placed and not hidden) }. The number is the font string seated PROF_NUMBER_DX right of its button.
+function __profCells()
+    __profSeg = __profSeg or (__segment("PROF"))   -- found by its title once; a title cleared later hides the label it is found by
+    local seg = __profSeg
+    local out = {}
+    for _, f in ipairs(__frames) do
+        if f.kind == "Button" and f.parent == seg then
+            local tex, number
+            for _, t in ipairs(__frames) do if t.kind == "texture" and t.parent == f then tex = t end end
+            if f.pt then
+                for _, n in ipairs(__frames) do
+                    if n.kind == "fontstring" and n.parent == seg and n.pt and n.pt.x == f.pt.x + 19 then number = n end
+                end
+            end
+            out[#out + 1] = { button = f, icon = tex and tex.texture, number = number and number.text, x = f.pt and f.pt.x,
+                              shown = (f.shown and f.pt ~= nil) and true or false, numberShown = number and number.shown }
+        end
+    end
+    table.sort(out, function(a, b) return (a.x or 1e9) < (b.x or 1e9) end)
+    return out
 end
 function __makeBridge(shown, footprint)
     local b = CreateFrame("Frame", "ForeverStatusStripFrame", UIParent)
@@ -1253,7 +1284,8 @@ __profInfo = { { "Blacksmithing", 142, 150, 164 }, { "Mining", 150, 150, 186 }, 
                { "First Aid", 40, 150, 129 } }
 __profCalls = 0
 function GetProfessions() __profCalls = __profCalls + 1; return __profSlots[1], __profSlots[2], __profSlots[3], __profSlots[4], __profSlots[5], __profSlots[6] end
-function GetProfessionInfo(i) local p = __profInfo[i]; return p[1], "icon", p[2], p[3], 0, 0, p[4] end
+function GetProfessionInfo(i) local p = __profInfo[i]; return p[1], "icon:" .. p[1], p[2], p[3], 0, 0, p[4] end
+C_Spell = { GetSpellName = function(id) if id == 2656 then return "Smelting" end end }   -- 2656 is Smelting
 """
 
 OPEN_PRE = """
@@ -1288,6 +1320,47 @@ def value_of(b: Bar, label: str) -> str:
 
 def click(b: Bar, label: str, button: str = "LeftButton") -> None:
     b.run(f'local f = __segment("{label}"); f.scripts.OnMouseUp(f, "{button}")')
+
+
+def S(v):
+    return str(v) if isinstance(v, bytes) else v
+
+
+def prof_cells(b: Bar) -> list[dict]:
+    """The PROF icon buttons, left to right, as {icon, number, x, shown}."""
+    return [{"icon": S(c["icon"]), "number": S(c["number"]), "x": c["x"], "shown": bool(c["shown"])}
+            for c in b.rt.eval("__profCells()").values()]
+
+
+def prof_shown(b: Bar) -> list[tuple]:
+    """(icon, number) for each icon showing on the bar, left to right."""
+    return [(c["icon"], c["number"]) for c in prof_cells(b) if c["shown"]]
+
+
+def prof_attrs(b: Bar, icon: str):
+    """The secure attributes on the button wearing `icon` (None when there is no such button)."""
+    got = b.rt.eval('function(icon) for _, c in ipairs(__profCells()) do if c.icon == icon then '
+                    'return c.button.attrs or {} end end end')(icon)
+    return None if got is None else {S(k): S(v) for k, v in dict(got).items()}
+
+
+def prof_click(b: Bar, icon: str, button: str = "LeftButton") -> None:
+    """What a click does after the secure handler: the button's PostClick hooks, as the client runs them."""
+    b.rt.eval('function(icon, btn) for _, c in ipairs(__profCells()) do if c.icon == icon then '
+              'for _, fn in ipairs(c.button.hooks.PostClick or {}) do fn(c.button, btn) end end end end')(icon, button)
+
+
+def prof_hover(b: Bar, icon: str, leave: bool = False) -> None:
+    b.rt.eval('function(icon, leave) for _, c in ipairs(__profCells()) do if c.icon == icon then '
+              'local f = c.button; if leave then f.scripts.OnLeave(f) else f.scripts.OnEnter(f) end end end end')(icon, leave)
+
+
+def opened(b: Bar) -> list[str]:
+    return [S(v) for v in b.rt.eval("__opened").values()]
+
+
+def blocked(b: Bar) -> list[str]:
+    return [S(v) for v in b.rt.eval("__attrBlocked").values()]
 
 
 def test_rep_segment() -> None:
@@ -1367,38 +1440,257 @@ def test_rep_tooltip() -> None:
 
 
 def test_prof_segment_and_tooltip() -> None:
-    print("\n== PROF: the two primary professions on the bar, every profession in the tooltip")
+    print("\n== PROF: an icon and a number for each profession on the bar, every profession in the tooltip")
     b = rep_pro(ADD_LINE)
     b.login()
-    check(value_of(b, "PROF") == "BS 142  MIN 150", "the bar reads BS 142  MIN 150", value_of(b, "PROF"))
+    want = [("icon:Blacksmithing", "142"), ("icon:Mining", "150"), ("icon:Cooking", "75"), ("icon:First Aid", "40")]
+    check(prof_shown(b) == want, "one icon per profession, each with its skill number, the two primaries first",
+          str(prof_shown(b)))
+    check(b.rt.eval('select(2, __segment("PROF")).shown') is False, "with icons up the text value is hidden")
     got = hover_lines(b, "PROF")
     check(got == [("Professions", None), ("Blacksmithing", "142 / 150"), ("Mining", "150 / 150"), ("Cooking", "75 / 150"),
                   ("First Aid", "40 / 150")], "the tooltip lists all of them with their max, primaries first", str(got))
     b.run("__profInfo[1][2] = 143")
     b.rt.execute('__event("SKILL_LINES_CHANGED")')
-    check(value_of(b, "PROF") == "BS 143  MIN 150" and lines(b)[1] == ("Blacksmithing", "143 / 150"),
-          "a skill up (SKILL_LINES_CHANGED) updates the bar and the open tooltip at once", f"{value_of(b, 'PROF')} {lines(b)}")
+    check(prof_shown(b)[0] == ("icon:Blacksmithing", "143") and lines(b)[1] == ("Blacksmithing", "143 / 150"),
+          "a skill up (SKILL_LINES_CHANGED) updates the number and the open tooltip at once", f"{prof_shown(b)} {lines(b)}")
     b.run('__profSlots = { 1 }')
     tick(b)
-    check(value_of(b, "PROF") == "BS 143", "one profession reads as one", value_of(b, "PROF"))
+    check(prof_shown(b) == [("icon:Blacksmithing", "143")], "one profession reads as one icon", str(prof_shown(b)))
     b.run('__profSlots = {}')
     tick(b)
-    check(value_of(b, "PROF") == "none", "none learned reads none", value_of(b, "PROF"))
+    check(prof_shown(b) == [] and value_of(b, "PROF") == "none" and b.rt.eval('select(2, __segment("PROF")).shown') is True,
+          "none learned reads none and no icon", f"{prof_shown(b)} {value_of(b, 'PROF')}")
     check(lines(b) == [("Professions", None), ("No professions learned.", None)], "and the tooltip says so", str(lines(b)))
     b.run('__profInfo = { { "Herbalism", 300, 300, 182 }, { "Zzzz Craft", 12, 75, 0 } }; __profSlots = { 1, 2 }')
     tick(b)
-    check(value_of(b, "PROF") == "HERB 300  ZZZZ 12", "an unknown profession shows its first four letters", value_of(b, "PROF"))
+    check(prof_shown(b) == [("icon:Herbalism", "300"), ("icon:Zzzz Craft", "12")],
+          "an unknown profession still gets its own icon", str(prof_shown(b)))
     b.run('GetProfessionInfo = function() return "Mining", "icon", 98, 150 end; __profSlots = { 1 }')   # no skill line
     tick(b)
-    check(value_of(b, "PROF") == "MIN 98", "the name stands in when the skill line is missing", value_of(b, "PROF"))
+    check(prof_shown(b) == [("icon", "98")], "the name stands in when the skill line is missing", str(prof_shown(b)))
     b.run('GetProfessionInfo = function() return "Mining", "icon", 98, nil end')
     tick(b)
     hover(b, "PROF")
     check(lines(b)[1] == ("Mining", "98"), "a missing max shows the skill alone", str(lines(b)))
     b.run('GetProfessionInfo = function() return "Mining", "icon", 99, 150 end')       # 99 is the mock's secret number
     tick(b)
-    check(value_of(b, "PROF") == "none" and b.seg("prof")["shown"] is True, "a secret skill reads as nothing, no throw",
-          value_of(b, "PROF"))
+    check(prof_shown(b) == [] and value_of(b, "PROF") == "none" and b.seg("prof")["shown"] is True,
+          "a secret skill reads as nothing, no throw", f"{prof_shown(b)} {value_of(b, 'PROF')}")
+
+
+PROF_ICON, PROF_STEP = 16, 48          # an icon is the bar height less 2 units clear above and below; a cell is 48 wide
+FIRST_X = 8 + 26 + 6                   # PAD_X, the "PROF" title (the mock's 6.5 a letter), LABEL_GAP
+
+
+def test_prof_icons_geometry() -> None:
+    print("\n== PROF icons: crisp, bar height, fixed cells, only as many as fit")
+    b = rep_pro(ADD_LINE)
+    b.login()
+    cells = prof_cells(b)
+    check([c["x"] for c in cells] == [FIRST_X + i * PROF_STEP for i in range(4)],
+          "the icons stand after the title, one fixed cell apart", str([c["x"] for c in cells]))
+    sized = b.rt.eval('function() local out = {} for _, c in ipairs(__profCells()) do out[#out + 1] = { c.button.w, c.button.h } end '
+                      'return out end')()
+    check(all(v[0] == PROF_ICON and v[1] == PROF_ICON for v in (list(x.values()) for x in sized.values())),
+          "each button is 16 by 16 (the bar is 20: the rails and 2 units of room each side)", str(sized))
+    tex = b.rt.eval('function() for _, c in ipairs(__profCells()) do for _, t in ipairs(__frames) do '
+                    'if t.kind == "texture" and t.parent == c.button then return { t.snap, t.texcoord[1], t.texcoord[2], '
+                    't.texcoord[3], t.texcoord[4] } end end end end')()
+    check(list(tex.values()) == [True, 0.07, 0.93, 0.07, 0.93],
+          "the icon is pixel snapped and cropped of its baked border like every other icon here", str(list(tex.values())))
+    # a number growing from 2 to 3 digits never moves an icon: the cell is as wide as 3 digits
+    b.run("__profInfo[3][2] = 5")
+    tick(b)
+    before = [c["x"] for c in prof_cells(b)]
+    b.run("__profInfo[3][2] = 375")
+    tick(b)
+    check([c["x"] for c in prof_cells(b)] == before, "a longer number moves nothing", str(before))
+    check(prof_shown(b)[2] == ("icon:Cooking", "375"), "and shows as typed", str(prof_shown(b)))
+
+    # six professions on a bar of eleven segments: only the cells that fit whole are shown
+    b = rep_pro(ADD_LINE)
+    b.run('__profInfo = { { "Blacksmithing", 142, 150, 164 }, { "Mining", 150, 150, 186 }, { "Cooking", 75, 150, 185 }, '
+          '{ "First Aid", 40, 150, 129 }, { "Herbalism", 12, 75, 182 }, { "Fishing", 7, 75, 356 } }; '
+          '__profSlots = { 1, 2, 3, 4, 5, 6 }')
+    b.login()
+    check(len(prof_shown(b)) == 5 and len(prof_cells(b)) == 6,
+          "six professions, nine segments: five whole cells show", f"{len(prof_shown(b))} of {len(prof_cells(b))}")
+    for key in ("mem", "cpu"):
+        api(b, f'SetEnabled("{key}", true)')
+    shown = prof_shown(b)
+    right = max(c["x"] for c in prof_cells(b) if c["shown"]) + 40
+    seg_w = SCREEN_W / 11
+    check(len(shown) == 4 and right <= seg_w - 4 + 1e-6, "eleven segments: four fit, and none runs past its slot",
+          f"{len(shown)} right edge {right} slot {seg_w}")
+    api(b, 'SetTitle("prof", "")')
+    check(prof_cells(b)[0]["x"] == 8, "no title: the icons start at PAD_X", str(prof_cells(b)[0]["x"]))
+    api(b, 'SetTitle("prof", "PROF")')
+    check(prof_cells(b)[0]["x"] == FIRST_X, "the title back moves them back", str(prof_cells(b)[0]["x"]))
+    api(b, 'SetTitle("prof", "PROFESSION")')
+    check(prof_cells(b)[0]["x"] == 8 + 65 + 6, "a longer title pushes the icons along", str(prof_cells(b)[0]["x"]))
+
+
+def test_prof_icons_actions() -> None:
+    print("\n== PROF icons: a secure spell for the crafts and Smelting, the professions book for the rest")
+    b = rep_pro(ADD_LINE)
+    b.login()
+    for icon, spell in (("icon:Blacksmithing", "Blacksmithing"), ("icon:Mining", "Smelting"), ("icon:Cooking", "Cooking"),
+                        ("icon:First Aid", "First Aid")):
+        a = prof_attrs(b, icon)
+        check(a is not None and a.get("type") == "spell" and a.get("spell") == spell and a.get("useOnKeyDown") is False,
+              f"{icon}: type spell, spell {spell}, up clicks", str(a))
+        b.run("__opened = {}")
+        prof_click(b, icon)
+        check(opened(b) == [], f"{icon}: the click after the secure cast opens nothing of its own", str(opened(b)))
+    check(b.rt.eval('function() for _, c in ipairs(__profCells()) do return c.button.clicks[1] end end')() == "LeftButtonUp",
+          "left button, on release, only")
+    check(b.rt.eval('function() for _, c in ipairs(__profCells()) do return c.button.parent == (__segment("PROF")) end end')(),
+          "the buttons are children of the PROF segment")
+    check(b.rt.eval('(__segment("PROF")).scripts.OnMouseUp == nil'), "a click on the segment itself opens nothing")
+
+    # Herbalism, Skinning and Fishing have no window of their own: the professions book
+    b.run('__profInfo = { { "Herbalism", 300, 300, 182 }, { "Skinning", 90, 150, 393 }, { "Fishing", 7, 75, 356 } }; '
+          '__profSlots = { 1, 2, 3 }')
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    for icon in ("icon:Herbalism", "icon:Skinning", "icon:Fishing"):
+        a = prof_attrs(b, icon)
+        check(a is not None and a.get("type") is None and a.get("spell") is None, f"{icon}: no secure action", str(a))
+        b.run("__opened = {}")
+        prof_click(b, icon)
+        check(opened(b) == ["professions"], f"{icon}: a click opens the professions book", str(opened(b)))
+        b.run("__opened = {}")
+        prof_click(b, icon, "RightButton")
+        check(opened(b) == [], f"{icon}: a right click does nothing")
+    b.run("__combat = true; __opened = {}")
+    prof_click(b, "icon:Fishing")
+    check(opened(b) == [], "in combat the book is not opened")
+    b.run("__combat = false")
+    # the earlier icons are still there, hidden, and keep their spells
+    check(prof_attrs(b, "icon:Blacksmithing") is not None and prof_attrs(b, "icon:Blacksmithing").get("spell") == "Blacksmithing",
+          "a profession that left the bar keeps its button, hidden")
+    check(not any(c["shown"] and c["icon"] == "icon:Blacksmithing" for c in prof_cells(b)), "and does not show")
+
+    # an unknown profession is a book opener too, never a guessed spell
+    b = rep_pro(ADD_LINE)
+    b.run('__profInfo = { { "Zzzz Craft", 12, 75, 0 } }; __profSlots = { 1 }')
+    b.login()
+    check(prof_attrs(b, "icon:Zzzz Craft").get("type") is None, "an unknown profession casts nothing")
+    prof_click(b, "icon:Zzzz Craft")
+    check(opened(b) == ["professions"], "and opens the book", str(opened(b)))
+
+    # no Smelting name on this client: Mining opens the book instead of casting a guess
+    b = rep_pro(ADD_LINE + "\nC_Spell = nil")
+    b.login()
+    check(prof_attrs(b, "icon:Mining").get("type") is None, "without a Smelting name Mining casts nothing")
+    prof_click(b, "icon:Mining")
+    check(opened(b) == ["professions"], "and opens the book", str(opened(b)))
+    # the older spell name call answers too
+    b = rep_pro(ADD_LINE + "\nC_Spell = nil; function GetSpellInfo(id) if id == 2656 then return 'Schmelzen' end end")
+    b.login()
+    check(prof_attrs(b, "icon:Mining").get("spell") == "Schmelzen", "GetSpellInfo names Smelting on a client without C_Spell")
+
+    # the profession book is the spell book's profession page, or the skill pane, whichever this client has
+    b = rep_pro("ToggleProfessionsBook = nil; BOOKTYPE_PROFESSION = 7; function ToggleSpellBook(t) __opened[#__opened + 1] = 'book' .. t end")
+    b.run('__profInfo = { { "Fishing", 7, 75, 356 } }; __profSlots = { 1 }')
+    b.login()
+    prof_click(b, "icon:Fishing")
+    check(opened(b) == ["book7"], "no professions book: the spell book's profession page", str(opened(b)))
+    b = rep_pro("ToggleProfessionsBook = nil; ToggleSpellBook = nil; SkillFrame = {}")
+    b.run('__profInfo = { { "Fishing", 7, 75, 356 } }; __profSlots = { 1 }')
+    b.login()
+    prof_click(b, "icon:Fishing")
+    check(opened(b) == ["SkillFrame"], "neither: the character window's skill pane", str(opened(b)))
+    b = rep_pro("ToggleProfessionsBook = nil; ToggleSpellBook = nil")
+    b.run('__profInfo = { { "Fishing", 7, 75, 356 } }; __profSlots = { 1 }')
+    b.login()
+    prof_click(b, "icon:Fishing")
+    check(opened(b) == [], "no way to open it on this client: nothing happens")
+    rows = {r["key"]: r for r in model(b)}
+    check(rows["prof"]["tip"] == TIPS["prof"], "and the row tip drops the click sentence", rows["prof"]["tip"])
+
+
+def test_prof_icons_combat() -> None:
+    print("\n== PROF icons: attributes, icons and seats change out of combat only")
+    # logged in during a fight: nothing is built or written until it ends
+    b = rep_pro(ADD_LINE + "\n__combat = true")
+    b.login()
+    check(prof_cells(b) == [] and blocked(b) == [], "login in combat: no button, no attribute write attempted",
+          f"{prof_cells(b)} {blocked(b)}")
+    b.run("__combat = false")
+    b.rt.execute('__event("PLAYER_REGEN_ENABLED")')
+    check(len(prof_shown(b)) == 4 and prof_attrs(b, "icon:Blacksmithing").get("spell") == "Blacksmithing" and blocked(b) == [],
+          "combat over: the icons come up bound", f"{prof_shown(b)} {blocked(b)}")
+
+    # a fight with the bar up: numbers move, nothing else does
+    b = rep_pro(ADD_LINE)
+    b.login()
+    x0 = [c["x"] for c in prof_cells(b)]
+    b.run("__combat = true; __profInfo[1][2] = 144")
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    check(prof_shown(b)[0] == ("icon:Blacksmithing", "144"), "a skill up in combat shows at once", str(prof_shown(b)))
+    b.run("__profSlots = { 2, 3 }")          # Blacksmithing and First Aid are dropped mid fight
+    tick(b)
+    check(len(prof_shown(b)) == 4 and [c["x"] for c in prof_cells(b)] == x0 and blocked(b) == [],
+          "the set changing in combat is held: same icons, same seats, no write", f"{prof_shown(b)} {blocked(b)}")
+    api(b, 'SetTitle("prof", "PROFESSION")')
+    check([c["x"] for c in prof_cells(b)] == x0 and blocked(b) == [], "a retitle in combat moves no icon", str([c["x"] for c in prof_cells(b)]))
+    b.run("__combat = false")
+    b.rt.execute('__event("PLAYER_REGEN_ENABLED")')
+    check([i for i, _ in prof_shown(b)] == ["icon:Mining", "icon:Cooking"] and prof_cells(b)[0]["x"] == 8 + 65 + 6
+          and blocked(b) == [], "combat over: the held set and the new title land", f"{prof_shown(b)} {blocked(b)}")
+
+    # learning one out of combat binds it on the spot
+    b.run('__profInfo[5] = { "Alchemy", 1, 75, 171 }; __profSlots = { 2, 3, 5 }')
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    a = prof_attrs(b, "icon:Alchemy")
+    check(a is not None and a.get("spell") == "Alchemy" and len(prof_shown(b)) == 3 and blocked(b) == [],
+          "a newly learned profession gets a bound icon", f"{a} {prof_shown(b)}")
+    # and only ever once per profession: re-reading builds no second button
+    n = len(prof_cells(b))
+    tick(b); tick(b)
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    check(len(prof_cells(b)) == n, "re-reading makes no second button", f"{n} -> {len(prof_cells(b))}")
+    b.run("__profSlots = { 2, 3 }")
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    check([i for i, _ in prof_shown(b)] == ["icon:Mining", "icon:Cooking"], "an unlearned one goes", str(prof_shown(b)))
+    b.run("__profSlots = { 2, 3, 5 }")
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    check(prof_attrs(b, "icon:Alchemy").get("spell") == "Alchemy" and len(prof_shown(b)) == 3 and blocked(b) == [],
+          "and comes back with its spell when learned again")
+
+
+def test_prof_icons_hover() -> None:
+    print("\n== PROF icons: the profession tooltip, and nothing of the data bar reaches above the bar")
+    b = rep_pro(ADD_LINE)
+    b.login()
+    prof_hover(b, "icon:Mining")
+    got = lines(b)
+    check(got[0] == ("Professions", None) and ("Mining", "150 / 150") in got, "pointing at an icon shows the profession list", str(got))
+    check(b.rt.eval("GameTooltip.anchor") == "ANCHOR_CURSOR" and b.rt.eval('GameTooltip.owner == (__segment("PROF"))'),
+          "at the mouse, owned by the segment")
+    b.run("__profInfo[2][2] = 149")
+    b.rt.execute('__event("SKILL_LINES_CHANGED")')
+    check(("Mining", "149 / 150") in lines(b), "a skill change while the pointer is on the icon updates it", str(lines(b)))
+    prof_hover(b, "icon:Mining", leave=True)
+    check(b.rt.eval("GameTooltip.shown") is False, "leaving the icon hides it")
+    b.run("__combat = true")
+    prof_hover(b, "icon:Mining")
+    check(lines(b)[-1] == ("Opens after combat.", None), "in combat the tooltip says the click opens after it", str(lines(b)))
+    texts = " ".join(f"{l} {r or ''}" for l, r in lines(b)).lower()
+    check(not any(w in texts for w in ("bot", "automat", "macro")), "client text stays neutral", texts)
+
+    # the data bar's own frames stay inside its 20 units: nothing of it can take the pointer from the XP bar above
+    b = rep_pro(ADD_LINE)
+    b.login()
+    over = b.rt.eval('function() local out = {} for _, f in ipairs(__frames) do '
+                     'if f.mouse and f.parent and (f.parent == ForeverSTUwaveDataBar or f.parent.parent == ForeverSTUwaveDataBar) then '
+                     'local y, h = f.pt and f.pt.y or 0, f.h or 0 '
+                     'if y > 0 or h > 20 or (f.pt and f.pt.relPoint ~= "TOPLEFT" and f.pt.relPoint ~= "LEFT") then '
+                     'out[#out + 1] = tostring(f.name) .. ":" .. f.kind .. ":" .. y .. ":" .. h end end end return out end')()
+    check(len(over) == 0, "every frame of the bar that takes the mouse sits at or under its top edge and is at most 20 high",
+          str(list(over.values())))
+    check(b.rt.eval("ForeverSTUwaveDataBar.mouse") in (None, False), "the bar itself takes no mouse")
 
 
 def test_event_refresh() -> None:
@@ -1430,8 +1722,7 @@ def test_click_opens() -> None:
     print("\n== click: DUR, TIME, GOLD, REP and PROF open their window out of combat")
     b = rep_pro(ADD_LINE)
     b.login()
-    for label, want in (("DUR", "PaperDollFrame"), ("TIME", "calendar"), ("GOLD", "TokenFrame"), ("REP", "ReputationFrame"),
-                        ("PROF", "professions")):
+    for label, want in (("DUR", "PaperDollFrame"), ("TIME", "calendar"), ("GOLD", "TokenFrame"), ("REP", "ReputationFrame")):
         b.run("__opened = {}")
         click(b, label)
         got = [str(v) for v in b.rt.eval("__opened").values()]
@@ -1443,6 +1734,8 @@ def test_click_opens() -> None:
     rows = {r["key"]: r for r in model(b)}
     check(all(rows[k]["tip"] == TIPS[k] + CLICK_TIPS[k] for k in ("durability", "time", "gold", "rep", "prof")),
           "the row tips end with the click sentence", str({k: rows[k]["tip"] for k in ("durability", "time", "gold", "rep", "prof")}))
+    check(len(b.rt.eval("__opened")) == 0 and b.rt.eval('(__segment("PROF")).scripts.OnMouseUp == nil'),
+          "PROF opens from its icons, not from the segment")
     check(rows["bags"]["tip"] == TIPS["bags"], "BAGS has no click sentence while there is no stock backpack button")
 
     # a toggle that throws, or is missing, is harmless
@@ -1462,10 +1755,6 @@ def test_click_opens() -> None:
     rows = {r["key"]: r for r in model(b)}
     check(all(rows[k]["tip"] == TIPS[k] for k in ("durability", "time", "gold", "rep")),
           "and the row tips drop the click sentence", str({k: rows[k]["tip"] for k in ("durability", "time", "gold", "rep")}))
-    b = rep_pro("ToggleProfessionsBook = nil; BOOKTYPE_PROFESSION = 7; function ToggleSpellBook(t) __opened[#__opened + 1] = 'book' .. t end")
-    b.login()
-    click(b, "PROF")
-    check([str(v) for v in b.rt.eval("__opened").values()] == ["book7"], "no professions book: the spell book's profession page")
 
 
 def test_click_in_combat() -> None:
@@ -1473,7 +1762,7 @@ def test_click_in_combat() -> None:
     b = rep_pro(ADD_LINE)
     b.login()
     b.run("__combat = true")
-    for label in ("DUR", "TIME", "GOLD", "REP", "PROF"):
+    for label in ("DUR", "TIME", "GOLD", "REP"):
         click(b, label)
     check(len(b.rt.eval("__opened")) == 0, "no window is opened in combat")
     for label, head in (("TIME", "Time"), ("DUR", "Durability"), ("GOLD", "Gold"), ("REP", "Thunder Bluff"), ("PROF", "Professions")):
@@ -1568,6 +1857,10 @@ def main() -> int:
     test_rep_segment()
     test_rep_tooltip()
     test_prof_segment_and_tooltip()
+    test_prof_icons_geometry()
+    test_prof_icons_actions()
+    test_prof_icons_combat()
+    test_prof_icons_hover()
     test_event_refresh()
     test_click_opens()
     test_click_in_combat()

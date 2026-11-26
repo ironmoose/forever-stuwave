@@ -452,8 +452,21 @@ local function SeatTooltipAtCursor(tip, bar_)
     tip:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, (bar_:GetTop() or 0) + 10)
 end
 
+-- True when the pointer is on `frame`'s own rectangle (a client without IsMouseOver, or one that throws, is taken at its
+-- word). The tooltip belongs to this bar alone: the data bar's segments and the control deck stand beside and above it
+-- and never light it, and a follower that finds the pointer gone lets go (an OnLeave that never came).
+local HideTooltip
+
+local function PointerOn(frame)
+    if type(frame.IsMouseOver) ~= "function" then return true end
+    local ok, over = pcall(frame.IsMouseOver, frame)
+    if not ok then return true end
+    return over and true or false
+end
+
 local function ShowTooltip(self)
     if AtMaxLevel() then return end
+    if not PointerOn(self) then return end
 
     local current = UnitXP("player") or 0
     local maximum = UnitXPMax("player") or 0
@@ -502,11 +515,15 @@ local function ShowTooltip(self)
     -- placing it once on enter, leaves it stranded as soon as you slide along
     -- an 80-pip strip.
     self:SetScript("OnUpdate", function(bar_)
+        if not PointerOn(bar_) then
+            HideTooltip(bar_)
+            return
+        end
         SeatTooltipAtCursor(tip, bar_)
     end)
 end
 
-local function HideTooltip(self)
+function HideTooltip(self)
     if tooltip then tooltip:Hide() end
     if self and self.SetScript then self:SetScript("OnUpdate", nil) end
 end
@@ -1074,6 +1091,8 @@ local function Build()
 
     bar:SetScript("OnEnter", ShowTooltip)
     bar:SetScript("OnLeave", HideTooltip)
+    -- Hidden with the pointer on it (a /fsxp in combat replayed, the module off) the bar gets no OnLeave.
+    bar:SetScript("OnHide", HideTooltip)
 
     EnsureCellExtras()
     LayoutCells(true)
