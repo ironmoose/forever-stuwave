@@ -147,6 +147,7 @@ local container
 local built = false
 local lowReady = false          -- PetFrame built its low-HP layer
 local mode = "float"
+local chromeOff = false          -- a pet bar layout with Frame: None hides the chrome (SetChromeShown)
 local pendingScale = false
 local pendingDock = false          -- a Refresh waits for regen (combat, or the Console refused the gap)
 local petShown = false             -- the pet panel's visibility gate says shown (PetFrame.Apply)
@@ -784,11 +785,25 @@ end
 
 local function Apply()
     local other = mode == "dock" and "float" or "dock"
-    frames[mode]:Show()
+    if chromeOff then
+        frames[mode]:Hide()   -- the Frame: None look of a pet bar layout draws no panel at all
+    else
+        frames[mode]:Show()
+    end
     if frames[other] then frames[other]:Hide() end   -- no dock frame when the dock build failed
     PetDock.edge = edges[mode]
     AttachLow()
 end
+
+-- The pet bar layouts' Frame: None (PetLayout.lua): the panel's chrome (fill, stroke, halo, the red edge twin) is hidden
+-- and the pieces stand on the screen alone. Only shows and hides this file's own non-secure frames, so it is legal in
+-- combat; the container is never touched. `shown` false hides, true (the default) draws the active mode's chrome.
+function PetDock.SetChromeShown(shown)
+    chromeOff = shown == false
+    if built then Apply() end
+    return true
+end
+function PetDock.ChromeShown() return not chromeOff end
 
 -- "dock" or "float". Remembers the mode before the panel is built and applies it then. Only Shows and
 -- Hides this file's own non-secure frames, so it is legal in combat; the container is never touched.
@@ -916,6 +931,9 @@ local function RefreshBody(force)
     end
 
     local console = DrawnConsole()
+    -- A pet bar layout that changes the panel's shape (PetLayout.IsCustom) floats: it is not the shape the Console's
+    -- shoulder is cut for, so it is never docked and the Console's top line stays whole under it.
+    if console and pet.IsCustom and pet.IsCustom() then console = nil end
     local wantGap = false
     if console then
         if force or not pet.IsDocked() then

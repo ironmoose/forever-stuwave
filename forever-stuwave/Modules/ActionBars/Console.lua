@@ -822,6 +822,11 @@ function Console.SetActive(on)
     enabled = on and true or false
     ForeverSTUwaveDB = ForeverSTUwaveDB or {}
     ForeverSTUwaveDB.consoleEnabled = enabled
+    -- The profile's hub switch (actionbars.hub, BarLayout.lua) is the same choice; write it unless it is already there.
+    -- The change notice it fires comes back here through FollowHub and finds nothing left to do.
+    if FS.Config and FS.Config.Set and FS.Config.Get("actionbars.hub") ~= enabled then
+        FS.Config.Set("actionbars.hub", enabled)
+    end
     local applied, why = FS.ActionBars.SetConsoleActive(enabled)
     local word = enabled and "on" or "off"
     if applied and enabled and (buildFailed or seatFailed) then
@@ -847,6 +852,15 @@ end
 
 FS.ActionBars.OnGeometry(OnGeometry)
 
+-- The hub switch changed (the config page, a preset, a profile switch): follow it. A switch that already matches does
+-- nothing, so SetActive writing the key does not loop.
+local function FollowHub(value)
+    local want = value ~= false
+    if want == enabled then return end
+    Console.SetActive(want)
+end
+if FS.Config and FS.Config.OnChange then FS.Config.OnChange("actionbars.hub", FollowHub) end
+
 -- ForeverSTUwaveDB is restored by PLAYER_LOGIN. ActionBars.lua's own PLAYER_LOGIN
 -- loader is registered first, so the stack normally exists by now; if it does not (a
 -- login in combat), the flag is simply held until the stack is built.
@@ -854,6 +868,10 @@ local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
-    enabled = not (type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.consoleEnabled == false)
+    if FS.BarLayout and FS.BarLayout.HubOn then
+        enabled = FS.BarLayout.HubOn()
+    else
+        enabled = not (type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.consoleEnabled == false)
+    end
     FS.ActionBars.SetConsoleActive(enabled)
 end)

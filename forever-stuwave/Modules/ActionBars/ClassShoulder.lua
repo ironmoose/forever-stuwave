@@ -53,6 +53,9 @@
 -- module, at 144.8; Warrior: Thunder Clap, at 253.6; Rogue: the first seat, 36), while the ranged slot holds a bow, crossbow
 -- or gun.
 --
+-- A tab can be detached (ClassTabs.lua, loads right after this file): it then stands in a frame of its own, and HostPoint,
+-- SlotPoint and BlockSize answer from that frame; it can also be hidden by its Show switch (no seat at all).
+--
 -- Loads after PetDock.lua and ConsoleKeys.lua, before SealBar.lua, TotemBar.lua, BuffTab.lua, FiveSecondTab.lua,
 -- ThunderClapTab.lua and AmmoTab.lua.
 -- Nothing here is verified in game.
@@ -121,6 +124,9 @@ local OWNERS = {
         wants = function()
             local seal = FS.SealBar
             return seal and seal.OwnsForms and seal.OwnsForms()
+        end,
+        changed = function()
+            if FS.SealBar and FS.SealBar.Sync then FS.SealBar.Sync() end
         end,
     },
     WARRIOR = {
@@ -219,6 +225,7 @@ AMMO.dx = C.DX
 AMMO.w, AMMO.h = BlockSize(AMMO.cols, AMMO.rows)
 DEFS[AMMO.key] = AMMO
 
+local reservedNow = {}   -- the loose defs whose seat on the strip stays empty (buttons only look), set by Refresh
 local stands = {}      -- key -> { shoulder, shown }: built once per def, never resized (NewShoulder has no resize)
 local primary             -- the def of the player's class's first shoulder (what the key-less calls answer)
 local holdsGap = false
@@ -272,16 +279,22 @@ local function PetReserved()
 end
 ClassShoulder.PET_CLASSES = PET_CLASSES
 
--- The shoulders the player's class wants right now, in order (the Console drawn is the first condition), and the
--- console.
+-- The shoulders the player's class wants right now, in order (the Console drawn is the first condition), the console, and
+-- the defs standing detached (ClassTabs.lua: a tab's own setting, or ForceDetached while the Console's hub is off, which lets
+-- tabs stand with no Console drawn). A hidden tab (its Show switch off) is in neither list. A detached tab in the buttons only
+-- look keeps its seat on the strip reserved, the other looks close the gap (ClassTabs.Reserves).
 local function Wanted()
     local owner = OWNERS[PlayerClass()]
     primary = owner
     local console = Console()
-    if not (console and console.IsDrawn()) then return console, {} end
-    local list = {}
+    local tabs = FS.ClassTabs
+    local drawn = console and console.IsDrawn()
+    local forced = tabs and tabs.IsForced and tabs.IsForced()
+    if not (drawn or forced) then return console, {}, {}, {} end
+    local list, loose, reserved = {}, {}, {}
     local base = C.DX
-    if PetReserved() then base = FS.PetDock.DockRight() + PET_AFTER end
+    if drawn and PetReserved() then base = FS.PetDock.DockRight() + PET_AFTER end
+    local cursor   -- where the last seated (or reserved) def ends
     -- a def's size follows its colsFn; the first stands at `base`, a later def with `after` that far right of the
     -- one before it
     local function Seat(def)
@@ -292,13 +305,20 @@ local function Wanted()
                 def.w, def.h = BlockSize(cols, def.rows)
             end
         end
-        local last = list[#list]
-        if not last then
+        local mode = tabs and tabs.Mode and tabs.Mode(def.key) or "docked"
+        if mode == "hidden" then return end
+        if mode == "loose" then
+            loose[#loose + 1] = def
+            if not (drawn and tabs.Reserves and tabs.Reserves(def.key)) then return end
+            reserved[#reserved + 1] = def
+        end
+        if not cursor then
             def.dx = base
         elseif def.after then
-            def.dx = last.dx + last.w + def.after
+            def.dx = cursor + def.after
         end
-        list[#list + 1] = def
+        cursor = def.dx + def.w
+        if mode == "docked" and drawn then list[#list + 1] = def end
     end
     if owner then
         if owner.wants() then Seat(owner) end
@@ -308,7 +328,7 @@ local function Wanted()
     end
     if FIVE.wants() then Seat(FIVE) end
     if AMMO.wants() then Seat(AMMO) end
-    return console, list
+    return console, list, loose, reserved
 end
 
 local function Build(console, def)
@@ -341,6 +361,14 @@ local function Build(console, def)
         return nil
     end
     return made
+end
+
+-- The record of a detached tab and its def (ClassTabs.lua), for the class's first shoulder when no key is given.
+local function LooseOf(key)
+    local tabs = FS.ClassTabs
+    local def = key and DEFS[key] or primary
+    local rec = def and tabs and tabs.Loose and tabs.Loose(def.key)
+    if rec then return rec, def end
 end
 
 local function Stand(key)
@@ -491,19 +519,36 @@ function ClassShoulder.Refresh()
         return
     end
     pending = false
-    local console, wanted = Wanted()
-    local want, told = {}, {}
+    local console, wanted, loose, reserved = Wanted()
+    reservedNow = reserved
+    local want, told, toldKey = {}, {}, {}
+    local function Tell(def)
+        if def and not toldKey[def.key] then
+            toldKey[def.key] = true
+            told[#told + 1] = def
+        end
+    end
     for _, def in ipairs(wanted) do want[def.key] = true end
     for key, st in pairs(stands) do
         if st.shown and not want[key] then
             if st.shoulder then st.shoulder.art:Hide() end
             st.shown = false
-            told[#told + 1] = DEFS[key]
+            Tell(DEFS[key])
         end
+    end
+    -- the detached tabs: each in a frame of its own, the ones that went back to the strip or off taken down
+    local tabs = FS.ClassTabs
+    if tabs and tabs.Stand then
+        local keep = {}
+        for _, def in ipairs(loose) do
+            keep[def.key] = true
+            if tabs.Stand(def.key, def.w, def.h) then Tell(def) end
+        end
+        for _, key in ipairs(tabs.ReleaseExcept(keep)) do Tell(DEFS[key]) end
     end
     local list = {}
     for _, def in ipairs(wanted) do
-        if ShowOne(console, def) then told[#told + 1] = def end
+        if ShowOne(console, def) then Tell(def) end
         local st = stands[def.key]
         if st and st.shown then list[#list + 1] = { st = st, def = def } end
     end
@@ -521,11 +566,13 @@ function ClassShoulder.Refresh()
     for _, def in ipairs(told) do
         if def.changed then pcall(def.changed) end
     end
+    -- the layout editor's grips and reserved ghosts follow the strip
+    if tabs and tabs.EditorSync then pcall(tabs.EditorSync) end
 end
 
 -- true while the shoulder (the class's first, or the one named by `key`) stands.
 function ClassShoulder.IsShown(key)
-    return Stand(key) ~= nil
+    return Stand(key) ~= nil or LooseOf(key) ~= nil
 end
 
 -- The shoulder object (PetDock.NewShoulder's) of the class's first shoulder, or the one named by `key`, while it
@@ -539,7 +586,13 @@ end
 -- shoulder stands.
 function ClassShoulder.BlockSize(key)
     local st, def = Stand(key)
-    if not st then return nil end
+    if not st then
+        -- detached: the host keeps its docked size in its own units (its scale makes the mini strip small)
+        local rec, ldef = LooseOf(key)
+        if not rec then return nil end
+        local s = Scale()
+        return ldef.w * s, ldef.h * s, C.BTN * s
+    end
     local s = Scale()
     return def.w * s, def.h * s, C.BTN * s
 end
@@ -555,16 +608,37 @@ function ClassShoulder.EachStanding(fn)
     end
 end
 
+-- Calls fn(key, dx, width, height) for every DOCKED shoulder standing now (the layout editor puts a grip over each).
+function ClassShoulder.EachDocked(fn)
+    for key, st in pairs(stands) do
+        local def = DEFS[key]
+        if st.shown and st.shoulder and def then fn(key, def.dx, def.w, def.h) end
+    end
+end
+
+-- Calls fn(key, dx, width, height) for every detached tab whose seat on the strip is kept empty (the buttons only look).
+function ClassShoulder.EachReserved(fn)
+    for _, def in ipairs(reservedNow) do fn(def.key, def.dx, def.w, def.h) end
+end
+
 -- The owner's seat, from the same numbers: nil while no shoulder stands (the owner then uses its own).
 function ClassShoulder.HostPoint(key)
     local st, def = Stand(key)
-    if not st then return nil end
+    if not st then
+        local rec = LooseOf(key)
+        if not rec then return nil end
+        return "BOTTOMLEFT", rec.frame, "BOTTOMLEFT", rec.ox, rec.oy
+    end
     return "BOTTOMLEFT", st.shoulder.parent, "TOPLEFT", def.dx * Scale(), 0
 end
 
 function ClassShoulder.SlotPoint(host, row, col, key)
     local st, def = Stand(key)
-    if not st then return nil end
+    if not st then
+        local rec, ldef = LooseOf(key)
+        if not rec then return nil end
+        st, def = rec, ldef
+    end
     local s, pitch = Scale(), C.BTN + C.GAP
     return "BOTTOMLEFT", host, "BOTTOMLEFT", (C.PAD + (col - 1) * pitch) * s, (C.PB + (def.rows - row) * pitch) * s
 end

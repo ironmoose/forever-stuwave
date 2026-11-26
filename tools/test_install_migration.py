@@ -18,16 +18,16 @@ RUNTIME = REPO / "forever-stuwave"
 INSTALLER = REPO / "tools" / "deploy-forever-stuwave.sh"
 # Frozen from the pre-reorganization manifest: dependency order must survive moves.
 LOAD_ORDER = (
-    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
+    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ThemeChromeData.lua", "ThemeTokens.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
     "Role.lua", "FrameHelpers.lua", "IconStyleData.lua", "IconStyle.lua", "SpellArt.lua", "ChevronCastBar.lua", "HeldArt.lua",
     "ButtonSkins.lua", "ScrollBarSkins.lua", "ControlKit.lua", "CheckSkins.lua", "SliderSkins.lua", "FieldSkins.lua",
     "DropdownSkins.lua", "ItemSlotSkins.lua", "TabSkins.lua", "InsetSkins.lua", "PanelSkins.lua", "Tracker.lua", "TrackerSeat.lua",
     "ChatCore.lua", "ChatTabs.lua", "ChatEditBox.lua", "ChatTermBar.lua", "ChatWindowState.lua", "ChatFrameSkin.lua",
     "ChatSlashCommands.lua", "ChatFormat.lua", "FrameStyle.lua", "FrameExtras.lua", "FrameStyles.lua", "FrameOptions.lua", "UnitFrames.lua", "TargetAuras.lua", "PartyFrames.lua", "RaidFrames.lua",
-    "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "StanceBar.lua", "PetFrame.lua",
+    "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "BarLayout.lua", "BarFade.lua", "StanceBar.lua", "PetLayout.lua", "PetFrame.lua",
     "PetDock.lua", "PetActionBar.lua", "PetCastBar.lua", "Minimap.lua", "InstanceBanner.lua", "StockButton.lua", "QuestTimer.lua", "Panels.lua",
     "Mail.lua", "Character.lua", "Reputation.lua", "Currency.lua", "Inspect.lua", "Talents.lua", "TalentBgArt.lua", "TalentBackdrops.lua",
-    "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "Services.lua", "GroupKit.lua",
+    "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "ProfessionBarArt.lua", "ProfessionBar.lua", "Services.lua", "GroupKit.lua",
     "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
     "Tooltip.lua", "TooltipAnchor.lua", "Popups.lua", "Menus.lua", "Settings.lua", "System.lua", "Bags.lua", "Loot.lua",
     "LootRolls.lua", "GroupPopups.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
@@ -35,7 +35,7 @@ LOAD_ORDER = (
     "Diagnostics.lua", "HudSpells.lua", "HudProfiles.lua", "HudLogic.lua", "Gunsight.lua", "GunsightAreas.lua", "TargetDebuffs.lua",
     "ShamanTotems.lua", "GunsightDots.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
     "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",
-    "ClassShoulder.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
+    "ClassShoulder.lua", "ClassTabs.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
     "DemonTab.lua", "TotemPiece.lua", "TotemBar.lua", "TotemPresets.lua", "TotemDial.lua", "ShamanBuffs.lua", "BuffTab.lua",
     "FiveSecondTab.lua", "ThunderClapTab.lua", "AmmoTab.lua", "CombatHud.lua", "GunsightClass.lua", "GunsightShamanShocks.lua",
     "GunsightShaman.lua", "GunsightShamanDrop.lua", "WarriorShouts.lua", "WarriorWindows.lua", "WarriorPowerUpArt.lua",
@@ -46,11 +46,11 @@ LOAD_ORDER = (
     "DruidClearcastingArt.lua", "DruidClearcasting.lua", "PlaceholderAlertArt.lua", "PlaceholderAlert.lua", "GunsightWarlock.lua", "NameplateCombo.lua", "PlateThreat.lua",
     "Questie.lua", "FSCheck.lua", "BugReport.lua", "CharacterExport.lua", "Hitch.lua", "HelpModules.lua", "HelpPicturesArt.lua",
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
-    "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
+    "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageActionBars.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
     "ConfigPageGunsight.lua", "ConfigPageChat.lua", "ConfigPageMinimap.lua", "ConfigPageTracker.lua", "ConfigPageDataBar.lua",
-    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
+    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
     "ConfigFooter.lua", "ConfigFlash.lua", "ConfigTargets.lua", "ConfigShare.lua", "ConfigModules.lua",
-    "MenuButton.lua", "LayoutEdit.lua",
+    "MenuButton.lua", "LayoutEdit.lua", "BarEdit.lua",
 )
 
 
@@ -105,7 +105,7 @@ def test_module_manifest_preserves_dependency_order_and_loads_every_runtime_modu
     modules = [Path(entry) for entry in entries if entry.endswith(".lua")]
 
     assert tuple(path.name for path in modules) == LOAD_ORDER
-    assert len(set(modules)) == 215
+    assert len(set(modules)) == len(LOAD_ORDER)
     assert all((RUNTIME / entry).is_file() for entry in entries)
     assert all(path.parts[0] in {"Core", "Modules"} for path in modules)
     assert not list(RUNTIME.glob("*.lua"))

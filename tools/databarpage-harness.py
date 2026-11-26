@@ -76,6 +76,8 @@ local Obj = getmetatable(UIParent)
 function Obj:SetEnabled(v) self.enabled = v and true or false end
 function Obj:SetMaxLetters(n) self.maxLetters = n end
 function Obj:HighlightText(from, to) self.highlight = (from == 0 and to == 0) and "none" or "all" end
+function Obj:SetTexCoord(...) self.texcoord = { ... } end
+function Obj:SetSnapToPixelGrid(v) self.snap = v end
 
 local DEFAULT_ORDER = { "fps", "mem", "cpu", "latency", "rested", "durability", "bags", "time", "gold", "rep", "prof" }
 local DEFAULT_ON = { fps = true, latency = true, rested = true, durability = true, bags = true, time = true, gold = true }
@@ -369,6 +371,73 @@ function T.every_segment_has_a_sample_and_a_clipped_one_never_leaves_its_slot()
             if tex:IsShown() then yes(tex.w >= 16 and tex.w <= 64, "the meter shrinks, but between 16 and 64: " .. tex.w) end
         end
     end
+end
+
+-- The icons the PROF sample draws: the pieces of its segment that wear a profession icon, left to right, with their numbers.
+local function profIcons()
+    local seg
+    local function wearsIcon(t) return type(t.texture) == "string" and t.texture:find("Interface\\Icons\\", 1, true) end
+    for _, s in ipairs(segments()) do
+        for _, t in ipairs(s.tex) do if wearsIcon(t) then seg = s end end
+    end
+    if not seg then return nil end
+    local out = {}
+    for _, t in ipairs(seg.tex) do
+        if t:IsShown() and wearsIcon(t) then out[#out + 1] = { tex = t, x = t.points[1] and t.points[1].x } end
+    end
+    table.sort(out, function(a, b2) return a.x < b2.x end)
+    local numbers = {}
+    for _, f in ipairs(seg.fs) do
+        if f:IsShown() and f ~= seg.label and f ~= seg.value then numbers[#numbers + 1] = f end
+    end
+    table.sort(numbers, function(a, b2) return a.points[1].x < b2.points[1].x end)
+    return out, numbers, seg
+end
+
+function T.the_prof_sample_is_icons_with_their_numbers_like_the_bar()
+    local W = bootBar()
+    W.Open("data")
+    FS.DataBarSegments.SetEnabled("prof", true)
+    onlyOn("prof")                       -- the whole band is its slot
+    local icons, numbers, seg = profIcons()
+    yes(icons, "PROF is on the band")
+    eq(#icons, 3, "three sample professions")
+    no(seg.value:IsShown(), "the sample is no longer text")
+    local want = { "Interface\\Icons\\Trade_BlackSmithing", "Interface\\Icons\\Trade_Mining", "Interface\\Icons\\Trade_Fishing" }
+    local nums = { "142", "150", "75" }
+    local labelW = seg.label:GetStringWidth()
+    for i, icon in ipairs(icons) do
+        eq(icon.tex.texture, want[i], "icon " .. i)
+        eq(icon.tex.w, 16); eq(icon.tex.h, 16)
+        eq(icon.x, 8 + labelW + 6 + (i - 1) * 48, "icon " .. i .. " stands one cell on from the last, after the title")
+        eq(numbers[i]:GetText(), nums[i], "number " .. i)
+        eq(numbers[i].points[1].x, icon.x + 19, "the number sits beside its icon")
+        eq(icon.tex.snap, true, "icon " .. i .. " is pixel snapped")
+        eq(icon.tex.texcoord[1], 0.07); eq(icon.tex.texcoord[2], 0.93)
+    end
+    for _, b2 in ipairs({ "TOPLEFT" }) do yes(icons[1].tex.points[1].point == "LEFT", "centred on the bar's height") end
+end
+
+function T.the_prof_sample_has_no_title_and_never_leaves_its_slot()
+    local W = bootBar()
+    W.Open("data")
+    FS.DataBarSegments.SetEnabled("prof", true)
+    FS.DataBarSegments.SetTitle("prof", "")
+    onlyOn("prof")
+    local icons = profIcons()
+    -- an empty title leaves only the icons, from PAD_X
+    local first = icons and icons[1]
+    yes(first, "the icons show with no title")
+    eq(first.x, 8, "from PAD_X")
+    -- the whole bar on: each slot is narrow, and only whole cells that fit are drawn
+    for _, k in ipairs(DEFAULT_ORDER) do FS.DataBarSegments.SetEnabled(k, true) end
+    local icons2, _, seg = profIcons()
+    local slot = seg.w
+    for _, icon in ipairs(icons2 or {}) do
+        yes(icon.x + 40 <= slot - 4 + 1e-6, "a drawn cell ends inside its slot: " .. icon.x .. " in " .. slot)
+    end
+    FS.DataBarSegments.SetEnabled("prof", false)
+    yes(profIcons() == nil, "off the bar there is nothing of it drawn")
 end
 
 function T.the_band_is_drawn_again_when_the_window_is_resized()
@@ -1323,6 +1392,24 @@ def check_the_bands_measures_are_the_ones_dataBar_lua_keeps() -> list[str]:
     return problems
 
 
+def check_the_prof_icon_measures_are_the_ones_dataBar_lua_keeps() -> list[str]:
+    page, bar = PAGE_FILE.read_text(encoding="utf-8"), BAR_FILE.read_text(encoding="utf-8")
+    block = re.search(r"^local PROF = \{\n(.*?)^\}", bar, re.M | re.S)
+    names = ("ICON", "ICON_GAP", "NUMBER_W", "CELL_GAP", "END_PAD", "CROP_LOW", "CROP_HIGH")
+    mine = re.search(r"^local PROF_ICON, PROF_ICON_GAP, PROF_NUMBER_W, PROF_CELL_GAP, PROF_END_PAD = ([^\n]+)$", page, re.M)
+    crop = re.search(r"^local PROF_CROP_LOW, PROF_CROP_HIGH = ([^\n]+)$", page, re.M)
+    if not (block and mine and crop):
+        return ["the PROF table in DataBar.lua or the page's copies are missing"]
+    values = [re.sub(r"\s+", "", v) for v in mine.group(1).split("--")[0].split(",")]
+    values += [re.sub(r"\s+", "", v) for v in crop.group(1).split("--")[0].split(",")]
+    problems = []
+    for name, want in zip(names, values):
+        got = re.search(rf"^    {name}\s*=\s*([^,]+),", block.group(1), re.M)
+        if not got or re.sub(r"\s+", "", got.group(1)) != want:
+            problems.append(f"{name}: page {want!r}, DataBar.lua {got.group(1).strip() if got else None!r}")
+    return problems
+
+
 def check_every_segment_has_a_sample_value() -> list[str]:
     page, bar = PAGE_FILE.read_text(encoding="utf-8"), BAR_FILE.read_text(encoding="utf-8")
     defs = re.findall(r'^    \{ key = "(\w+)"', bar, re.M)
@@ -1378,6 +1465,7 @@ def main() -> int:
     failed = run_lua_checks()
     py_checks = [
         ("the_bands_measures_are_the_ones_dataBar_lua_keeps", check_the_bands_measures_are_the_ones_dataBar_lua_keeps),
+        ("the_prof_icon_measures_are_the_ones_dataBar_lua_keeps", check_the_prof_icon_measures_are_the_ones_dataBar_lua_keeps),
         ("every_segment_has_a_sample_value", check_every_segment_has_a_sample_value),
         ("the_default_order_is_the_prototypes", check_the_default_order_is_the_prototypes),
         ("no_em_dash_or_tape_in_the_page_file", check_no_em_dash_or_tape_in_the_page_file),

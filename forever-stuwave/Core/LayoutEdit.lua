@@ -112,9 +112,24 @@ local PIECES = {
     tooltip        = { none = true },
 }
 
+-- The class tabs (ClassTabs.lua): one piece per tab. A handle shows only while the tab is detached (its loose frame is the
+-- applied frame; a docked tab has none), and Settings opens the Addon tabs page.
+if type(FS.ClassTabs) == "table" and type(FS.ClassTabs.LIST) == "table" then
+    for _, tab in ipairs(FS.ClassTabs.LIST) do
+        MOVABLE[#MOVABLE + 1] = { id = tab.layoutId, label = tab.label .. " tab" }
+        PIECES[tab.layoutId] = { page = "tabs", tab = "general" }
+    end
+end
+
 -- Pieces that FS.Layout does not seat. Each provider answers Ready, Rect, Offsets, Move(x, y) and Reset;
 -- the objectives tracker is a Blizzard Edit Mode system, so its seat is written into the Edit Mode layout.
+-- Pieces other files register (LayoutEdit.RegisterPiece): the action bars' per bar handles and the quick keys strip. Each
+-- answers the same Ready, Rect, Offsets, Move(x, y) and Reset the tracker's seat does, in UI units from the screen's top right.
+local extraProviders = {}
+local hiddenWhen = {}    -- id -> fn: true while the piece's handle is not wanted (the grouped action bars handle, hub off)
+
 local function Provider(id)
+    if extraProviders[id] then return extraProviders[id] end
     if id == "objectives" then
         local seat = FS.TrackerSeat
         if type(seat) == "table" and type(seat.Ready) == "function" then return seat end
@@ -293,6 +308,7 @@ end
 
 local function HasHandle(id)
     if ModuleNotBuilt(id) then return false end
+    if hiddenWhen[id] and hiddenWhen[id]() then return false end
     if RAID_IDS[id] then return RaidSeatUp(id) end
     local provider = Provider(id)
     if provider then return provider.Ready() == true and provider.Rect() ~= nil end
@@ -963,6 +979,8 @@ local function Drop(id)
     end
     if SnapOn() then x, y = Snap(x), Snap(y) end
     Commit(id, x, y)
+    -- a detached class tab dropped on the Console's dock zone docks back (ClassTabs.lua)
+    if FS.ClassTabs and FS.ClassTabs.OnEditDrop then pcall(FS.ClassTabs.OnEditDrop, id) end
 end
 
 -------------------------------------------------------------------------------
@@ -1310,6 +1328,30 @@ end
 -- The Settings map and the ids it has to cover (the harness fails when one is missing).
 function LayoutEdit.GetPieces()
     return PIECES
+end
+
+-- Adds a movable piece after the built in ones. def = { id, label, provider, page, tab, row, hiddenWhen }. A second call with
+-- the same id replaces the provider and keeps the place.
+function LayoutEdit.RegisterPiece(def)
+    if type(def) ~= "table" or type(def.id) ~= "string" or type(def.provider) ~= "table" then return false end
+    extraProviders[def.id] = def.provider
+    local found
+    for _, m in ipairs(MOVABLE) do
+        if m.id == def.id then found = m end
+    end
+    if found then
+        found.label = def.label or found.label
+    else
+        MOVABLE[#MOVABLE + 1] = { id = def.id, label = def.label or def.id }
+    end
+    PIECES[def.id] = { page = def.page, tab = def.tab, row = def.row, none = def.page == nil or nil }
+    hiddenWhen[def.id] = def.hiddenWhen
+    return true
+end
+
+-- The action bars' own handle (id "action") has no use while the hub is off: the bars have one each.
+function LayoutEdit.SetHiddenWhen(id, fn)
+    hiddenWhen[id] = fn
 end
 
 function LayoutEdit.MovableIds()
@@ -1960,6 +2002,11 @@ local function ShowHandles()
         end
     end
     return chatSkipped
+end
+
+-- Puts the handles right again after a piece came or went (a class tab detached or docked back while editing).
+function LayoutEdit.RefreshHandles()
+    if editing then pcall(ShowHandles) end
 end
 
 -- A preview shown, resized or re-seated this very frame may not have a rect to measure yet, so its handle is not up: it

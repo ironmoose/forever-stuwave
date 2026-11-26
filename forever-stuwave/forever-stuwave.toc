@@ -12,6 +12,8 @@ Modules/Nameplates/Nameplates.lua
 Core/Theme.lua
 Core/Layout.lua
 Core/Config.lua
+Core/ThemeChromeData.lua
+Core/ThemeTokens.lua
 Core/ProfileCodec.lua
 Core/ModuleSwitch.lua
 Core/Role.lua
@@ -55,7 +57,10 @@ Modules/Auras/Buffs.lua
 Modules/Skins/Professions.lua
 Modules/ActionBars/ActionBars.lua
 Modules/ActionBars/Console.lua
+Modules/ActionBars/BarLayout.lua
+Modules/ActionBars/BarFade.lua
 Modules/ActionBars/StanceBar.lua
+Modules/Pet/PetLayout.lua
 Modules/Pet/PetFrame.lua
 Modules/Pet/PetDock.lua
 Modules/Pet/PetActionBar.lua
@@ -79,6 +84,8 @@ Modules/Skins/Commerce.lua
 Modules/Skins/Quest.lua
 Modules/Skins/Maps.lua
 Modules/Skins/Bespoke.lua
+Modules/Skins/ProfessionBarArt.lua
+Modules/Skins/ProfessionBar.lua
 Modules/Skins/Services.lua
 Modules/Skins/GroupKit.lua
 Modules/Skins/Social.lua
@@ -131,6 +138,7 @@ Modules/CombatHud/GunsightTags.lua
 Modules/CombatHud/GunsightMyBuffs.lua
 Modules/ActionBars/ConsoleKeys.lua
 Modules/ActionBars/ClassShoulder.lua
+Modules/ActionBars/ClassTabs.lua
 Modules/ActionBars/SealBar.lua
 Modules/ActionBars/ShapeshiftTab.lua
 Modules/ActionBars/CallPetTab.lua
@@ -203,6 +211,7 @@ Modules/Config/ConfigPageRaid.lua
 Modules/Config/ConfigPagePet.lua
 Modules/Config/ConfigPagePlates.lua
 Modules/Config/ConfigPageScreen.lua
+Modules/Config/ConfigPageActionBars.lua
 Modules/Config/ConfigPageAddonTabs.lua
 Modules/Config/ConfigPageClassModules.lua
 Modules/Config/ConfigPageGunsight.lua
@@ -212,6 +221,7 @@ Modules/Config/ConfigPageTracker.lua
 Modules/Config/ConfigPageDataBar.lua
 Modules/Config/ConfigPageSkins.lua
 Modules/Config/ConfigPageRoles.lua
+Modules/Config/ConfigPageTheme.lua
 Modules/Config/ConfigPageProfiles.lua
 Modules/Config/ConfigPageHelp.lua
 Modules/Config/ConfigSearch.lua
@@ -222,3 +232,4 @@ Modules/Config/ConfigShare.lua
 Modules/Config/ConfigModules.lua
 Modules/Config/MenuButton.lua
 Core/LayoutEdit.lua
+Modules/ActionBars/BarEdit.lua

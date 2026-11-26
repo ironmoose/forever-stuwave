@@ -421,6 +421,35 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
 }
 
 
+def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
+    """generate_theme_chrome.py writes <theme>__<file> flat under the test override: 22 nine-slice files per full theme."""
+    slices = [f"slice_cut2_{kind}{suffix}" for kind in ("border", "button", "fill", "glow", "outline")
+              for suffix in ("", "_c2", "_c3", "_c4")]
+    slices.remove("slice_cut2_border")     # the border set is c2, c3, c4 and c6
+    slices.append("slice_cut2_border_c6")
+    slices += ["slice_cut2_erase_c4", "slice_cut2_erase_c6"]
+    cast = {"cast_chevron_fill": (64, 64), "cast_chevron_outline": (64, 64), "cast_chevron_glow": (128, 128),
+            "cast_chevron_burst": (128, 128), "cast_chevron_strip": (32, 16)}
+    out: dict[str, tuple[int, int]] = {}
+    for theme in ("viking", "ice", "fire", "mini"):
+        out.update({f"{theme}__{name}": (32, 32) for name in slices})
+        out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
+    out.update({f"shades__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
+    for c in (2, 3, 4, 6):
+        for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
+            out[f"viking__{kind}_c{c}"] = (16, 16)
+        out[f"viking__border_cut_c{c}_t1"] = (16, 16)
+    out["viking__border_cut_c6_t2"] = (16, 16)
+    out["viking__glow_corner_cut"] = (32, 32)
+    out.update({"viking__bar_fill": (8, 16), "ice__bar_fill": (16, 16), "fire__bar_fill": (64, 16),
+                "shades__bar_fill": (64, 16)})
+    return out
+
+
+EXPECTED_DIMS["theme_chrome"] = _theme_chrome_dims()
+
+
+
 def _is_power_of_two(n: int) -> bool:
     return n > 0 and (n & (n - 1)) == 0
 

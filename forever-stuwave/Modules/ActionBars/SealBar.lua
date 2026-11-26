@@ -586,6 +586,8 @@ function SealBar.HostPoint()
         local ok, point, rel, relPoint, x, y = pcall(shoulder.HostPoint)
         if ok and point then return point, rel, relPoint, x, y end
     end
+    -- the tab's Show switch is off (ClassTabs.lua): no seat anywhere
+    if FS.ClassTabs and FS.ClassTabs.IsHidden and FS.ClassTabs.IsHidden("paladin") then return nil end
     local s = Scale()
     local console = ConsoleApi()
     if console then
@@ -629,6 +631,8 @@ local function Sync()
         if not ok then WarnOnce("sealbar_sync", "seal bar update failed (" .. tostring(err) .. ")") end
     end
 end
+
+SealBar.Sync = Sync
 
 local function UpdateAllHotkeys()
     for _, row in ipairs(SB.ROWS) do

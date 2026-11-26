@@ -115,6 +115,13 @@ function Region:SetGradient(o, c1, c2)
     self.color2 = { c2.r, c2.g, c2.b, c2.a or 1 }
 end
 function Region:SetBlendMode(m) self.blend = m end
+-- The hover tooltip's reach: text, the cursor, and "is the pointer on this rectangle" (__over is the frame it is on).
+function Region:SetText(t) self.text = t end
+function Region:GetStringWidth() return #(self.text or "") * 6 end
+function Region:SetTextColor() end
+function Region:SetJustifyH() end
+function Region:IsMouseOver() return __over == self end
+function Region:GetTop() return 20 + (self.h or 0) end    -- the bar stands on a 20 unit data bar
 function Region:SetTexCoord() end
 function Region:CreateAnimationGroup() return setmetatable({ anims = {} }, Group) end
 function Region:SetParent(p) self.parent = p end
@@ -134,6 +141,7 @@ function Frame:RegisterEvent(e) self.events = self.events or {}; self.events[e] 
 function Frame:UnregisterAllEvents() end
 function Frame:EnableMouse() end
 function Frame:SetFrameStrata() end
+function Frame:SetClampedToScreen() end
 function Frame:SetFrameLevel() end
 function Frame:SetPropagateMouseClicks() end
 function Frame:GetChildren() return nil end
@@ -150,6 +158,8 @@ end
 
 UIParent = CreateFrame("Frame", "UIParent")
 UIParent.w, UIParent.h = SCREEN_W, 1440
+function UIParent:GetEffectiveScale() return 1 end
+function GetCursorPosition() return 100, 0 end
 
 function GetScreenWidth() return SCREEN_W end
 function GetScreenHeight() return 1440 end
@@ -182,6 +192,13 @@ return {
     Theme = {
         FLAT_TEXTURE = "Interface\\Buttons\\WHITE8x8",
         COLOR_POWER = { 0.133, 0.878, 1 },
+        -- the hover tooltip's chrome
+        SLICE_FILL_TEXTURE = "fill", SLICE_GLOW_TEXTURE = "glow", SLICE_BORDER_TEXTURE = "border",
+        SLICE_GLOW_PAD = 4, SLICE_GLOW_MARGIN = 4,
+        AddSliceTexture = function(frame) return frame:CreateTexture() end,
+        ApplyNineSlice = function() end,
+        PanelBandInset = function() return 1 end,
+        ApplyMono = function() end,
     },
     Layout = { Scale = function() return 1 end, OnRescale = function(fn) __rescale = fn end },
 }
@@ -563,6 +580,46 @@ def entering_world_checks() -> None:
                  f"{g.__sizeOps - sizes} SetSize")
 
 
+def hover_checks() -> None:
+    """The XP tooltip belongs to the XP bar's own rectangle. It opens when the pointer enters the bar, is let go on leave
+    AND when the bar is hidden under the pointer, and a follower that finds the pointer somewhere else (an OnLeave that
+    never came) puts it away instead of carrying it along the data bar below."""
+    print("\nhover: the XP bar answers only the pointer on the XP bar")
+    session = combat_session()
+    if session is None:
+        return
+    rt, fs, g, bar, fire = session
+    enter, leave = bar.scripts.OnEnter, bar.scripts.OnLeave
+    combat_check("hover.the_bar_takes_the_mouse_and_has_enter_leave_and_hide",
+                 callable(enter) and callable(leave) and callable(bar.scripts.OnHide))
+
+    g.__over = None
+    enter(bar)
+    tip = g.ForeverSTUwaveXPTooltip
+    combat_check("hover.an_enter_with_the_pointer_elsewhere_shows_nothing", tip is None or not tip.shown,
+                 "the tooltip opened for a pointer that is not on the bar")
+    g.__over = bar
+    enter(bar)
+    tip = g.ForeverSTUwaveXPTooltip
+    combat_check("hover.the_pointer_on_the_bar_shows_the_tooltip", tip is not None and tip.shown is True)
+    combat_check("hover.and_it_follows_the_pointer_along_the_bar", callable(bar.scripts.OnUpdate))
+    bar.scripts.OnUpdate(bar, 0.016)
+    combat_check("hover.the_follower_keeps_it_while_the_pointer_is_on_the_bar", tip.shown is True and callable(bar.scripts.OnUpdate))
+    leave(bar)
+    combat_check("hover.leave_puts_it_away_and_stops_the_follower", tip.shown is False and bar.scripts.OnUpdate is None)
+
+    enter(bar)
+    g.__over = None                                          # the pointer left and no OnLeave came
+    bar.scripts.OnUpdate(bar, 0.016)
+    combat_check("hover.a_follower_that_finds_the_pointer_elsewhere_lets_go", tip.shown is False and bar.scripts.OnUpdate is None,
+                 f"shown={tip.shown}")
+
+    g.__over = bar
+    enter(bar)
+    bar.scripts.OnHide(bar)
+    combat_check("hover.hiding_the_bar_under_the_pointer_lets_go", tip.shown is False and bar.scripts.OnUpdate is None)
+
+
 def main() -> int:
     rt = LuaRuntime(unpack_returned_tuples=False)
     rt.eval("function(src, w) assert(loadstring(src))(w) end")(MOCK, SCREEN_W)
@@ -615,6 +672,7 @@ def main() -> int:
     entering_world_checks()
     saved_variant_login_checks()
     out_of_combat_switch_checks()
+    hover_checks()
     print(f"\n{COMBAT_CHECKS} combat checks, {len(COMBAT_FAILS)} failed")
 
     if problems or COMBAT_FAILS:
