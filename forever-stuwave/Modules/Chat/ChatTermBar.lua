@@ -257,7 +257,7 @@ function Chat.AddChatScanline(frame)
         local w = (frame.GetWidth and frame:GetWidth()) or (Chat.SCANLINE_TILE_PX * 4)
         scan:SetTexCoord(0, w / Chat.SCANLINE_TILE_PX, 0, h / Chat.SCANLINE_TILE_PX)
     end
-    scan:SetAlpha(Chat.SCANLINE_ALPHA)
+    scan:SetAlpha(Chat.FxA("scan", Chat.SCANLINE_ALPHA))
 
     frame.fsChatScan = scan
 end

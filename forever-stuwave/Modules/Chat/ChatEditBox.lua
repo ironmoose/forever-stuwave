@@ -109,6 +109,7 @@ local function AddPromptCaret(editBox)
     -- measuring the block from, which is how the trim came out wrong twice).
     local glow = editBox:CreateTexture(nil, "OVERLAY", nil, 1)
     glow:SetTexture(Chat.GLOW_ROUND_TEXTURE)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     glow:SetBlendMode("ADD")
     glow:SetVertexColor(COLOR_PROMPT[1], COLOR_PROMPT[2], COLOR_PROMPT[3], 0.55)
     glow:SetPoint("CENTER", caret, "CENTER", 0, 0)
@@ -161,6 +162,7 @@ local function AddPromptCaret(editBox)
     local group = caret.CreateAnimationGroup and caret:CreateAnimationGroup()
     if group then
         group:SetLooping("REPEAT")
+        if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(group, "blink") end
         for order, alpha in ipairs({ 1, 0 }) do
             local step = group:CreateAnimation("Alpha")
             step:SetFromAlpha(alpha)
@@ -172,6 +174,7 @@ local function AddPromptCaret(editBox)
         local glowGroup = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
         if glowGroup then
             glowGroup:SetLooping("REPEAT")
+            if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(glowGroup, "blink") end
             for order, alpha in ipairs({ 0.55, 0 }) do
                 local step = glowGroup:CreateAnimation("Alpha")
                 step:SetFromAlpha(alpha)
