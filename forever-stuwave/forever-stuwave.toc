@@ -48,6 +48,7 @@ Modules/UnitFrames/FrameStyle.lua
 Modules/UnitFrames/FrameExtras.lua
 Modules/UnitFrames/FrameStyles.lua
 Modules/UnitFrames/FrameOptions.lua
+Modules/UnitFrames/FrameParts.lua
 Modules/UnitFrames/UnitFrames.lua
 Modules/Auras/TargetAuras.lua
 Modules/UnitFrames/PartyFrames.lua

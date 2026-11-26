@@ -110,6 +110,7 @@ end
 
 function Styles.PowerHeight(f)
     local id = Styles.Of(f)
+    if id == "og" then return FS.FrameParts and FS.FrameParts.PowerHeight(f) end
     local L = Styles.LAYOUT
     local wanted = Num(f, "mpH") > 0
     if id == "fighting" then return wanted and L.fighting.mp or 0 end
@@ -145,7 +146,10 @@ end
 function Styles.Fmt(f, suffix)
     local key = f.styleKey
     local id = Styles.Of(f)
-    if id == "og" then return Style.Get(key, suffix) end
+    if id == "og" then
+        local parts = FS.FrameParts and FS.FrameParts.Fmt(f, suffix)
+        return parts or Style.Get(key, suffix)
+    end
     if suffix == "mpFmt" and (id == "fighting" or id == "minimal" or id == "ring") then return "none" end
     if Style.IsStored(key, suffix) then return Style.Get(key, suffix) end
     return "percent"
@@ -740,6 +744,7 @@ end
 
 -- The power bar showed or hid: the fighting name plate hangs under whichever bar is last.
 function Styles.PowerShown(f)
+    if FS.FrameParts then FS.FrameParts.PowerShown(f) end
     local x = f.fsx
     if x and x.styled == "fighting" and x.fg then FightingPlate(f, x.fg) end
 end
@@ -777,6 +782,7 @@ end
 
 -- A health tick: the trail follows the value (the engine eases it) and the ring dashes follow the percent.
 function Styles.OnHealth(f, cur, max)
+    if FS.FrameParts then FS.FrameParts.OnHealth(f) end
     local x = f.fsx
     local id = x and x.styled
     if id == "fighting" and x.fg.trail:IsShown() then

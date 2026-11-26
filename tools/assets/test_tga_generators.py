@@ -39,6 +39,8 @@ TGA_HEADER_SIZE = 18
 #     slice_button, slice_border, slice_glow).
 EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "anti_corner": (64, 64),
+    # portrait_mosaic_grid.py: the Mosaic portrait look's 8 x 8 grid tile.
+    "portrait_mosaic_grid": (8, 8),
     # generate_frame_style_bars.py: the Fighting game frame style's tapered health and power bars (track, edge, fill, each with an _r mirror).
     "frame_style_bars": {
         "fg_hp_track": (256, 32), "fg_hp_track_r": (256, 32), "fg_hp_edge": (256, 32), "fg_hp_edge_r": (256, 32),

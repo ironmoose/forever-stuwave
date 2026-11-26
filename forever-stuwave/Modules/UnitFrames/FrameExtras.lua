@@ -89,6 +89,7 @@ end
 
 local function Tint(x, color)
     for _, e in ipairs(x.edges) do e:SetVertexColor(color[1], color[2], color[3], 1) end
+    for _, e in ipairs(x.brackets or {}) do e:SetVertexColor(color[1], color[2], color[3], 1) end
     x.pct:SetTextColor(color[1], color[2], color[3], 1)
 end
 
@@ -215,9 +216,15 @@ function Extras.Update(f)
         local lead = type(UnitIsGroupLeader) == "function" and UnitIsGroupLeader(unit)
         x.leader:SetShown(not IsSecret(lead) and lead == true)
     else x.leader:Hide() end
-    if On(key, "portrait") then
+    -- a portrait that sits outside the row (or wears a ring or the pixel look) is FrameParts'; this one is the row's own
+    local parts = FS.FrameParts
+    local own = On(key, "portrait") and not (parts and parts.TakesPortrait(f))
+    if On(key, "portrait") and not (parts and parts.Detached(f)) then
+        f.classIcon:Hide(); if f.classGlow then f.classGlow:Hide() end
+    end
+    if own then
         if type(SetPortraitTexture) == "function" then pcall(SetPortraitTexture, x.portrait, unit) end
-        x.portrait:Show(); f.classIcon:Hide(); if f.classGlow then f.classGlow:Hide() end
+        x.portrait:Show()
     else x.portrait:Hide() end
     if On(key, "tot") and UnitExists(unit .. "target") then
         local ok, name = pcall(UnitName, unit .. "target")
@@ -225,6 +232,7 @@ function Extras.Update(f)
     else x.tot:Hide() end
     if On(key, "cast") then CastNow(f, x) else x.cast:Hide() end
     if On(key, "threat") then ThreatNow(f, x, key) else x.threat:Hide() end
+    if FS.FrameParts then FS.FrameParts.Update(f) end
 end
 
 -- Per-frame events: casts, threat, combat, flags. Run in combat; the pieces are plain regions.
@@ -258,10 +266,13 @@ function Extras.Preview(f)
     x.combat:SetShown(On(key, "combat"))
     x.pvp:SetShown(On(key, "pvp"))
     x.leader:SetShown(On(key, "leader"))
-    if On(key, "portrait") then
+    local parts = FS.FrameParts
+    if On(key, "portrait") and not (parts and parts.TakesPortrait(f)) then
         x.portrait:SetTexture("Interface\\CharacterFrame\\TemporaryPortrait"); x.portrait:Show()
-        f.classIcon:Hide(); if f.classGlow then f.classGlow:Hide() end
     else x.portrait:Hide() end
+    if On(key, "portrait") and not (parts and parts.Detached(f)) then
+        f.classIcon:Hide(); if f.classGlow then f.classGlow:Hide() end
+    end
     x.tot:SetText("> Doc Brown"); x.tot:SetShown(On(key, "tot"))
     x.cast.name:SetText("Lightning Bolt"); x.cast:SetMinMaxValues(0, 1); x.cast:SetValue(0.6); x.cast.timed = false
     x.cast:SetShown(On(key, "cast"))
@@ -270,6 +281,7 @@ function Extras.Preview(f)
         x.threat:Show()
         if key ~= "player" and On(key, "threatPct") then x.pct:SetText("87%"); x.pct:Show() else x.pct:Hide() end
     else x.threat:Hide() end
+    if FS.FrameParts then FS.FrameParts.Preview(f) end
 end
 
 -------------------------------------------------------------------------------
