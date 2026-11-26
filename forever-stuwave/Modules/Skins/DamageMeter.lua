@@ -30,6 +30,7 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 local Theme = FS.Theme
 if not (Theme and Theme.AddPanelChrome and Theme.SLICE_FILL_TEXTURE and Theme.ApplyNineSlice) then return end
 if type(hooksecurefunc) ~= "function" then return end
@@ -81,7 +82,7 @@ local PLATE_LEFT = 2
 local PLATE_ICON_GAP = 3
 local PLATE_RIGHT = 3
 local PLATE_TEXT_PAD = 5
-local PLATE_INK = { 0.039, 0.016, 0.086 } -- #0a0416
+local PLATE_INK = Bind({ 0.039, 0.016, 0.086 }, "COLOR_BAR_TRACK") -- #0a0416
 local PLATE_GLOSS_ALPHA = 0.45
 local PLATE_BLOOM_PX = 4
 local PLATE_BLOOM_ALPHA = 0.32
@@ -509,6 +510,8 @@ end
 -- them), so nothing pokes past the cut. The rule closes it one row under, between the side borders.
 local function CutCorner()
     local c = Theme.SnapCut and Theme.SnapCut(Theme.SLICE_MARGIN) or 0
+    -- the picked shape's own chamfer at this corner (0 square); Synthwave's cut shape keeps c untouched
+    if c > 0 and Theme.IsShaped and Theme.IsShaped() and Theme.CornerCut then c = Theme.CornerCut("TOPLEFT", c) end
     local path = c > 0 and Theme.FILL_CUT_TEXTURES and Theme.FILL_CUT_TEXTURES[c]
     return c, path
 end
@@ -658,7 +661,7 @@ local function SkinBody(container)
     for i = 1, 3 do
         local scan = container:CreateTexture(nil, "BORDER", nil, -8)
         scan:SetTexture(SCANLINE, "REPEAT", "REPEAT")
-        scan:SetAlpha(SCANLINE_ALPHA)
+        scan:SetAlpha(Theme.FxA and Theme.FxA("scan", SCANLINE_ALPHA) or SCANLINE_ALPHA)
         pieces[i] = scan
     end
     pieces[1]:SetPoint("TOPLEFT", container, "TOPLEFT", c, 0)
