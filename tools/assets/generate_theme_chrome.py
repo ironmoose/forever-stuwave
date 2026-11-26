@@ -30,6 +30,7 @@ Pure stdlib, like every generator here. Output: 18 byte header, image type 2, de
 import math
 import os
 import struct
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "forever-stuwave")
@@ -404,6 +405,40 @@ def piece_files(kind):
     return out
 
 
+# ---- the Shaman totem piece for a square top left corner -----------------------------------------------------------------
+
+def totem_piece_files(shape):
+    """The four layers of the totem tab's hover piece (Modules/ActionBars/TotemPiece.lua) for a shape whose top left corner
+    is square (Blade, None): the piece's lower left edge is parallel to the button's top left chamfer, so with no chamfer it
+    is a plain rectangle. Same file names and canvas as the Synthwave layers, baked by generate_totem_piece.py with its
+    polygon swapped; shapes that cut the top left keep the Synthwave files."""
+    # the asset test runs a lone copy of this script in a sandbox (no sibling generator, a fixed expected file set)
+    if shape not in ("blade", "none") or SANDBOX:
+        return {}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import generate_totem_piece as gtp
+    square = [(0.0, gtp.TOP), (gtp.BTN_W, gtp.TOP), (gtp.BTN_W, -gtp.SEAM), (0.0, -gtp.SEAM)]
+
+    def layer(fn):
+        def make(path):
+            keep = gtp.PIECE
+            gtp.PIECE = square
+            try:
+                gtp.write_tga(path, fn())
+            finally:
+                gtp.PIECE = keep
+        return make
+    def square_mask(path):
+        # the minimap face's mask with no top left nick (generate_mask_minimap_tl.py bakes the Synthwave one): a solid square
+        write(path, white(1.0) * (64 * 64), 64, 64)
+
+    return {
+        "mask_minimap_tl.tga": square_mask,
+        "totem_piece_fill.tga": layer(gtp.piece_fill), "totem_piece_scan.tga": layer(gtp.piece_scan),
+        "totem_piece_glow.tga": layer(gtp.piece_glow), "totem_piece_edge.tga": layer(gtp.piece_edge),
+    }
+
+
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
 def main():
@@ -420,6 +455,10 @@ def main():
         for name, make in piece_files(spec["shape"]).items():
             rows, w, h = make()
             write(at(name), rows, w, h)
+            files.append(name)
+        for name, make in totem_piece_files(spec["shape"]).items():
+            os.makedirs(os.path.dirname(at(name)), exist_ok=True)
+            make(at(name))
             files.append(name)
         if spec["cast"]:
             for name, make in cast_files(spec["cast"]).items():

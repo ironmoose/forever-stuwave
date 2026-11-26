@@ -223,6 +223,13 @@ local function CutPieceCoord(c)
     return 0, u, 0, u
 end
 
+-- The top left chamfer of the picked shape: C.CUT for Synthwave and every shape that cuts that corner (the baked piece tables
+-- already hold the theme's own piece), 0 for a shape that leaves it square (Blade, Minimalist).
+local function TopLeftCut()
+    if Theme.IsShaped and Theme.IsShaped() and Theme.CornerCut then return Theme.CornerCut("TOPLEFT", C.CUT) end
+    return C.CUT
+end
+
 -- The fill: scrim flat rects plus the baked TL cut piece, and the flipped tab_slant wedge for
 -- the flare. The wedge's hypotenuse lies on the stroke's centreline.
 -- With `chassis` (a shoulder drawn as part of the Console's chassis, see NewShoulder) the fill wears the
@@ -241,8 +248,12 @@ local function BuildDockFill(art, W, H, list, chassis)
         list[#list + 1] = tex
         return tex
     end
-    piece(Theme.FILL_CUT_TEXTURES[c], 0, 0, c, c, CutPieceCoord(c))
-    piece(Theme.FLAT_TEXTURE, c, 0, W - c, c)
+    if TopLeftCut() > 0 then
+        piece(Theme.FILL_CUT_TEXTURES[c], 0, 0, c, c, CutPieceCoord(c))
+        piece(Theme.FLAT_TEXTURE, c, 0, W - c, c)
+    else
+        piece(Theme.FLAT_TEXTURE, 0, 0, W, c)       -- a square top left corner
+    end
     piece(Theme.FLAT_TEXTURE, 0, c, W, H - f - c)
     piece(Theme.FLAT_TEXTURE, 0, H - f, fx, f)
     -- The wedge rect stops at H but keeps the committed mapping of the WHOLE flipped texture across
@@ -268,9 +279,14 @@ local function BuildDockStroke(art, W, H, frame, color, list, alpha)
         Place(art, tex, x, y, w, h)
         list[#list + 1] = tex
     end
-    piece(Theme.BORDER_CUT_TEXTURES[c][1], 0, 0, c, c, CutPieceCoord(c))
-    piece(Theme.FLAT_TEXTURE, c, 0, W - c, line)                 -- top
-    piece(Theme.FLAT_TEXTURE, 0, c, line, H - c)                 -- left
+    if TopLeftCut() > 0 then
+        piece(Theme.BORDER_CUT_TEXTURES[c][1], 0, 0, c, c, CutPieceCoord(c))
+        piece(Theme.FLAT_TEXTURE, c, 0, W - c, line)                 -- top
+        piece(Theme.FLAT_TEXTURE, 0, c, line, H - c)                 -- left
+    else
+        piece(Theme.FLAT_TEXTURE, 0, 0, W, line)                     -- top, square corner
+        piece(Theme.FLAT_TEXTURE, 0, line, line, H - line)           -- left
+    end
     piece(Theme.FLAT_TEXTURE, W - line, 0, line, H - f)          -- right, down to the flare
     -- The flare band: 12 x 10 px from (W - 2, H - f), a 1 px stroke along (W - .5, H - f) to the foot.
     local bandW = f + 2
@@ -286,18 +302,26 @@ local function BuildDockHalo(art, W, H, frame, color, list, alpha)
         local tex = NewTexture(frame, "BACKGROUND", texture, "ADD")
         Tint(tex, color, alpha)
         tex:SetTexCoord(...)
+        if Theme.MuteGlow then Theme.MuteGlow(tex) end
         Place(art, tex, x, y, w, h)
         list[#list + 1] = tex
     end
     -- The same orientations Theme.AddOuterGlow gives its strips: the bright end faces the stroke.
-    piece(Theme.GLOW_CORNER_CUT_TEXTURE, -r, -r, c + r, c + r, 0, 1, 0, 1)                 -- around the TL cut
-    piece(Theme.GLOW_EDGE_TEXTURE, c, -r, W - c, r, 0, 1, 0, 0, 1, 1, 1, 0)               -- top
+    local topCut = TopLeftCut()
+    if topCut > 0 then
+        piece(Theme.GLOW_CORNER_CUT_TEXTURE, -r, -r, c + r, c + r, 0, 1, 0, 1)             -- around the TL cut
+        piece(Theme.GLOW_EDGE_TEXTURE, c, -r, W - c, r, 0, 1, 0, 0, 1, 1, 1, 0)           -- top
+    else
+        piece(Theme.GLOW_CORNER_TEXTURE, -r, -r, r, r, 1, 0, 1, 0.5, 0.5, 0, 0.5, 0.5)     -- the square TL corner (the TR one mirrored)
+        piece(Theme.GLOW_EDGE_TEXTURE, 0, -r, W, r, 0, 1, 0, 0, 1, 1, 1, 0)               -- top
+    end
     piece(Theme.GLOW_CORNER_TEXTURE, W, -r, r, r, 0.5, 0, 0.5, 0.5, 1, 0, 1, 0.5)         -- the square TR corner
     piece(Theme.GLOW_EDGE_TEXTURE, W, 0, r, H - f - r, 0, 0, 0, 0, 0, 1, 0, 1)            -- right, down to the flare zone
     local zone = f + r
     local u = zone * C.GLOW_K / C.CANVAS
     piece(FLARE_GLOW_TEXTURE, W, H - f - r, zone, zone, 0, u, 0, u)                         -- the vertex and the flare
-    piece(Theme.GLOW_EDGE_TEXTURE, -r, c, r, H - c, 0, 1, 0, 1, 0, 0, 0, 0)               -- left
+    local leftFrom = topCut > 0 and c or 0
+    piece(Theme.GLOW_EDGE_TEXTURE, -r, leftFrom, r, H - leftFrom, 0, 1, 0, 1, 0, 0, 0, 0)  -- left
 end
 
 -- The halo of a shoulder that is part of the Console's chassis: the Console's OWN baked halo, strip for strip,

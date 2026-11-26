@@ -183,6 +183,49 @@ def the_nameplate_wedge_needs_a_bottom_right_cut():
 
 
 @check
+def a_file_loaded_before_theme_queues_its_colours_and_the_swap_reaches_them():
+    early = (
+        'table.insert(files, 1, { "early.lua", "local _, FS = ...; EARLY = { 1, 0.18, 0.592, 0.5 }; '
+        "FS.themeBindQueue = { { EARLY, 'COLOR_HEALTH' } }\" })"
+    )
+    lua = pick("viking", extra=early)
+    lua.execute(
+        """
+        local c = Theme.COLOR_HEALTH
+        near(EARLY[1], c[1]) near(EARLY[2], c[2]) near(EARLY[3], c[3]) eq(EARLY[4], 0.5)
+        ok(math.abs(EARLY[2] - 0.18) > 0.005 or math.abs(EARLY[3] - 0.592) > 0.005, "viking pink differs")
+        """
+    )
+    lua = pick("synth", extra=early)
+    lua.execute("eq(EARLY[1], 1) eq(EARLY[2], 0.18) eq(EARLY[3], 0.592)")
+
+
+@check
+def square_top_left_themes_bake_the_totem_piece_and_the_minimap_mask():
+    media = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+    names = ["totem_piece_fill.tga", "totem_piece_scan.tga", "totem_piece_glow.tga", "totem_piece_edge.tga", "mask_minimap_tl.tga"]
+    for theme, baked in (("synth", False), ("viking", False), ("ice", False), ("fire", True), ("mini", True)):
+        lua = pick(theme)
+        for name in names:
+            got = lua.eval('Theme.Tex("%s%s")' % (media.replace("\\", "\\\\"), name))
+            if baked:
+                assert "themes" in got and got.endswith(name), (theme, name, got)
+                assert (ADDON / "Media/Textures/themes" / theme / name).exists(), (theme, name)
+            else:
+                assert got == media + name, (theme, name, got)
+
+
+@check
+def the_pet_dock_minimap_and_totem_piece_read_the_shape():
+    dock = (ADDON / "Modules/Pet/PetDock.lua").read_text(encoding="utf-8")
+    assert "TopLeftCut()" in dock and dock.count("TopLeftCut() > 0") >= 2 and "MuteGlow" in dock
+    mini = (ADDON / "Modules/Minimap/Minimap.lua").read_text(encoding="utf-8")
+    assert "T.Tex(MASK_MINIMAP_TEXTURE)" in mini
+    piece = (ADDON / "Modules/ActionBars/TotemPiece.lua").read_text(encoding="utf-8")
+    assert "FS.Theme.Tex(path)" in piece
+
+
+@check
 def the_module_files_read_the_helpers_through_a_guard_and_hold_no_em_dash():
     bad = []
     for path in ADDON.rglob("*.lua"):

@@ -77,6 +77,7 @@ end
 local CYAN = Color("COLOR_POWER") or { 0.133, 0.878, 1, 1 }
 local PINK = Color("COLOR_HEALTH") or { 1, 0.18, 0.592, 1 }
 local MUTED = Color("COLOR_MUTED") or { 0.6157, 0.5765, 0.7686, 1 }
+local TRACK = Color("COLOR_BAR_TRACK") or { 0.039, 0.016, 0.086, 1 }
 local VIOLET = Color("COLOR_BORDER") or { 0.659, 0.333, 0.969, 1 }
 local WHITE = { 1, 1, 1, 1 }
 local ELEMENT = (type(Theme.COLOR_TOTEM) == "table" and Theme.COLOR_TOTEM) or {
@@ -870,7 +871,7 @@ local function PaintName()
     if not n then return end
     local live = not n.fsDisabled
     SetEdges(card.nameEdges, CYAN, n.fsFocus and 1 or ((live and n.fsHover) and 0.75 or 0.4))
-    local f = Mix3({ 0.039, 0.016, 0.086 }, CYAN, (live and n.fsHover and not n.fsFocus) and 0.08 or 0)
+    local f = Mix3(TRACK, CYAN, (live and n.fsHover and not n.fsFocus) and 0.08 or 0)
     n.fill:SetColorTexture(f[1], f[2], f[3], 1)
     n:SetAlpha(n.fsDisabled and 0.4 or 1)
 end
@@ -1280,7 +1281,7 @@ local function BuildCard()
     card.name:SetTextInsets(5, 5, 0, 0)
     card.name.fill = card.name:CreateTexture(nil, "BACKGROUND")
     card.name.fill:SetAllPoints(card.name)
-    card.name.fill:SetColorTexture(0.039, 0.016, 0.086, 1)
+    card.name.fill:SetColorTexture(TRACK[1], TRACK[2], TRACK[3], 1)
     card.name:SetScript("OnEnterPressed", function(self)
         Commit()
         self:ClearFocus()
