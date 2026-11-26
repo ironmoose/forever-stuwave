@@ -31,7 +31,7 @@ local PAD_X, PAD_TOP, PAD_BOT = 8, 6, 4
 local WHEEL_STEP = 42
 local THUMB_MIN_H, BAR_HIT = 24, 4     -- BAR_HIT: invisible hit area added to each side of the bar and thumb
 local GRIP = 16
-local NAV_GROUPS = { "FRAMES", "SCREEN", "PANELS", "GENERAL" }
+local NAV_GROUPS = { "LOOK", "FRAMES", "SCREEN", "PANELS", "GENERAL" }
 local DEFAULT_GROUP = "GENERAL"
 local ALIASES = { unitframes = "unit" }     -- page keys the first release used
 
