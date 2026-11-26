@@ -101,6 +101,13 @@ local LOOK = {
 }
 local CORE_COLOR = { 1, 0.957, 0.984 }      -- #fff4fb
 
+-- A decorative alpha through the theme (zero when its effect is off); Synthwave answers the value unchanged.
+local function FxA(name, a)
+    local T = FS.Theme
+    if T and T.FxA then return T.FxA(name, a) end
+    return a
+end
+
 local function Pink()
     local theme = FS.Theme
     return (theme and theme.COLOR_HEALTH) or { 1, 0.18, 0.592, 1 }     -- #ff2e97
@@ -158,10 +165,10 @@ function TotemPiece.SetLook(arrow, lit, flipped)
     local c, pink, ground = piece.color, Pink(), Ground()
     local fr, fg, fb = Mix(ground, c, look.fill)
     piece.fill:SetVertexColor(fr, fg, fb, 1)
-    piece.scan:SetVertexColor(pink[1], pink[2], pink[3], look.scan)
+    piece.scan:SetVertexColor(pink[1], pink[2], pink[3], FxA("scan", look.scan))
     piece.edge:SetVertexColor(c[1], c[2], c[3], look.edge)
     piece.glow:SetVertexColor(c[1], c[2], c[3], 1)
-    if lit then piece.glow:Show() else piece.glow:Hide() end
+    if lit and FxA("glow", 1) > 0 then piece.glow:Show() else piece.glow:Hide() end
     piece.hazeA:SetVertexColor(c[1], c[2], c[3], look.haze)
     piece.hazeB:SetVertexColor(pink[1], pink[2], pink[3], look.haze)
     piece.bodyA:SetVertexColor(c[1], c[2], c[3], look.body)

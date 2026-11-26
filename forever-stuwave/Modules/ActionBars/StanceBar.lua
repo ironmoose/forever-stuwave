@@ -251,6 +251,7 @@ local function EnsureChevrons(button)
         group:SetLooping("REPEAT")
         local move = group:CreateAnimation("Translation")
         move:SetDuration(CHEV_PERIOD)
+        if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(group, "march") end
         clip.march, clip.move = group, move
     end
     clip:Hide()
