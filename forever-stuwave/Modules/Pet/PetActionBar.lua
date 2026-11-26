@@ -467,12 +467,33 @@ local warnedNoActionInfoApi = false
 -- for pet-bar slot i, matching the historical Blizzard pet-bar binding names.
 -- Neither of these returns a secret value; bindings are player config, not
 -- combat state.
+-- A layout's button size (PetLayout.lua) can be small. Under 24 px the key text shrinks and loses its modifier prefix
+-- (the mockup's number only), and under 20 px it is not drawn. Today's 30 is untouched.
+local KEY_SMALL_BELOW, KEY_NONE_BELOW, KEY_SMALL_SIZE_DESIGN = 24, 20, 7
+local arrangement = nil   -- see Layout() below: { cols, size, gap } in design px, or nil for today's row
+local function ButtonDesignSize()
+    return arrangement and arrangement.size or BTN_SIZE_DESIGN
+end
+
 local function UpdateHotkey(button)
     local hotkey = button.HotKey
     if not hotkey then return end
 
     local key = GetBindingKey("BONUSACTIONBUTTON" .. button.index)
     local text = FS.FrameHelpers.FormatBindingText(key)
+    local size = ButtonDesignSize()
+    if size < KEY_SMALL_BELOW then
+        local bare = text
+        while true do
+            local rest = bare:match("^%a+%-(.+)$")
+            if not rest then break end
+            bare = rest
+        end
+        text = bare
+    end
+    local drawn = size >= KEY_NONE_BELOW and 1 or 0
+    hotkey:SetAlpha(drawn)
+    if button.fsHotkeyPlate then button.fsHotkeyPlate:SetAlpha(drawn) end
 
     if text == "" then
         hotkey:SetText("")
@@ -682,13 +703,15 @@ local function SeatHotkey(button)
     if not hotkey then return end
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
     local padX, padY = PLATE_PAD_X_DESIGN * scale, PLATE_PAD_Y_DESIGN * scale
+    local small = ButtonDesignSize() < KEY_SMALL_BELOW
+    if small then padX, padY = 1 * scale, 0 end
     if FS.Theme.ApplyMono then
-        FS.Theme.ApplyMono(hotkey, HOTKEY_SIZE_DESIGN * scale, FS.Theme.COLOR_TEXT_WHITE)
+        FS.Theme.ApplyMono(hotkey, (small and KEY_SMALL_SIZE_DESIGN or HOTKEY_SIZE_DESIGN) * scale, FS.Theme.COLOR_TEXT_WHITE)
     end
     hotkey:ClearAllPoints()
     hotkey:SetWidth(0) -- auto width, so the plate hugs the text
-    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT",
-        -(HOTKEY_INSET_DESIGN * scale + padX), -(HOTKEY_INSET_DESIGN * scale + padY))
+    local inset = (small and 1 or HOTKEY_INSET_DESIGN) * scale
+    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -(inset + padX), -(inset + padY))
     hotkey:SetJustifyH("RIGHT")
     local plate = button.fsHotkeyPlate
     if plate then
@@ -851,19 +874,27 @@ local built = false
 -- SetPoint offset, so they need their own recompute on rescale exactly like
 -- PetFrame.lua's slot heights/gaps do. Called once at build time and again
 -- from the OnRescale callback EnsureButtons registers below.
+-- A pet bar layout's arrangement (FS.PetActionBar.Layout, PetLayout.lua): columns, button size and gap in design px. nil is
+-- today's: ten buttons in one row, 30 with 4 between.
 local function ResizeButtons(barSlot)
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
-    local size = BTN_SIZE_DESIGN * scale
-    local gap = BTN_GAP_DESIGN * scale
+    local size = (arrangement and arrangement.size or BTN_SIZE_DESIGN) * scale
+    local gap = (arrangement and arrangement.gap or BTN_GAP_DESIGN) * scale
 
     local previous
-    for _, button in ipairs(buttons) do
+    for index, button in ipairs(buttons) do
         button:SetSize(size, size)
         if button.fsAutoCastRing then SeatRing(button, button.fsAutoCastRing) end
         SeatHotkey(button)
+        UpdateHotkey(button)
         if button.cooldown then StyleCountdown(button.cooldown) end
         button:ClearAllPoints()
-        if previous then
+        if arrangement and arrangement.cols and arrangement.cols > 0 then
+            -- rows of `cols`, the first from the slot's top left
+            local col = (index - 1) % arrangement.cols
+            local row = math.floor((index - 1) / arrangement.cols)
+            button:SetPoint("TOPLEFT", barSlot, "TOPLEFT", col * (size + gap), -row * (size + gap))
+        elseif previous then
             button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
         else
             button:SetPoint("LEFT", barSlot, "LEFT", 0, 0)
@@ -873,6 +904,33 @@ local function ResizeButtons(barSlot)
 end
 
 local pendingResize = false
+
+FS.PetActionBar = FS.PetActionBar or {}
+
+-- Arranges the ten buttons: { cols, size, gap } in design px, or nil for today's single row. The buttons are secure, so
+-- the move is out of combat only: a request in combat is remembered and applied at PLAYER_REGEN_ENABLED, like a rescale.
+function FS.PetActionBar.Layout(spec)
+    if spec ~= nil then
+        if type(spec) ~= "table" or type(spec.cols) ~= "number" or type(spec.size) ~= "number" or type(spec.gap) ~= "number" then
+            return false
+        end
+        spec = { cols = spec.cols, size = spec.size, gap = spec.gap }
+    end
+    local same = (spec == nil and arrangement == nil)
+        or (spec and arrangement and spec.cols == arrangement.cols and spec.size == arrangement.size and spec.gap == arrangement.gap)
+    arrangement = spec
+    if same then return true end
+    local barSlot = FS.PetFrame and FS.PetFrame.barSlot
+    if built and barSlot then
+        if InCombatLockdown() then
+            pendingResize = true
+        else
+            pendingResize = false
+            ResizeButtons(barSlot)
+        end
+    end
+    return true
+end
 
 -- UI_SCALE_CHANGED/DISPLAY_SIZE_CHANGED (FS.Layout.OnRescale's trigger) can
 -- fire mid-combat -- the player alt-tabbing or the game auto-adjusting
