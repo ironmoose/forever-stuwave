@@ -1703,6 +1703,8 @@ function BuffTab.HostPoint()
         local ok, point, rel, relPoint, x, y = pcall(shoulder.HostPoint, BT.KEY)
         if ok and point then return point, rel, relPoint, x, y end
     end
+    -- the tab's Show switch is off (ClassTabs.lua): no seat anywhere
+    if FS.ClassTabs and FS.ClassTabs.IsHidden and FS.ClassTabs.IsHidden("shamanbuff") then return nil end
     local s = Scale()
     local console = ConsoleApi()
     if console and console.IsDrawn() and console.root then

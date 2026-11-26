@@ -112,6 +112,15 @@ local PIECES = {
     tooltip        = { none = true },
 }
 
+-- The class tabs (ClassTabs.lua): one piece per tab. A handle shows only while the tab is detached (its loose frame is the
+-- applied frame; a docked tab has none), and Settings opens the Addon tabs page.
+if type(FS.ClassTabs) == "table" and type(FS.ClassTabs.LIST) == "table" then
+    for _, tab in ipairs(FS.ClassTabs.LIST) do
+        MOVABLE[#MOVABLE + 1] = { id = tab.layoutId, label = tab.label .. " tab" }
+        PIECES[tab.layoutId] = { page = "tabs", tab = "general" }
+    end
+end
+
 -- Pieces that FS.Layout does not seat. Each provider answers Ready, Rect, Offsets, Move(x, y) and Reset;
 -- the objectives tracker is a Blizzard Edit Mode system, so its seat is written into the Edit Mode layout.
 local function Provider(id)

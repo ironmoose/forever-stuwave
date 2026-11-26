@@ -121,6 +121,68 @@ CW.RegisterCategory({
             get = CW.ClassView,
             set = function(value) CW.UIState("tabsCls", value) return true end,
         })
+        -- Placement of every tab: show, docked or detached, look, dock back, reset (ClassTabs.lua; moving is /fsedit)
+        local placement = Module("ClassTabs", "LIST", "Mode")
+        if placement then
+            UI.Section(content, {
+                title = "Detached tabs",
+                tip = "A tab can leave the action bars and stand on its own: Detach it here, then move it in the layout editor "
+                    .. "(/fsedit). Framed keeps the plate, outline and glow. Buttons only drops the plate and border. Mini strip "
+                    .. "shrinks the keys to one thin line. Changes wait until combat ends.",
+            })
+            local lookOptions = {}
+            for i, look in ipairs(placement.LOOKS) do lookOptions[i] = { value = look, text = placement.LOOK_TEXT[look] } end
+            UI.Segmented(content, {
+                label = "Detached look", options = lookOptions, regKey = "tabs.look",
+                tip = "The look of every detached tab. A tab can have its own look below.",
+                get = function() return Config.Get("tabs.look") end,
+                set = function(value) return placement.SetGlobalLook(value) end,
+            })
+            for _, tab in ipairs(placement.LIST) do
+                local when
+                if tab.class then
+                    when = CW.ClassWhen(tab.class)
+                else
+                    local mod = FS[tab.key == "ammo" and "AmmoTab" or "FiveSecondTab"]
+                    when = type(mod) == "table" and Applies(mod) or nil
+                end
+                local key = tab.key
+                UI.Section(content, { title = tab.label .. " tab", when = when })
+                if tab.canHide then
+                    UI.Toggle(content, {
+                        label = "Show " .. tab.label:lower() .. " tab", key = tab.showKey,
+                        tip = "Off hides the tab everywhere, docked or detached.",
+                    })
+                end
+                UI.Segmented(content, {
+                    label = "Placement", regKey = "tabs.placement." .. key, nodot = true,
+                    tip = "Docked stands on the action bars. Detached stands on its own; move it in the layout editor (/fsedit).",
+                    options = { { value = "docked", text = "Docked" }, { value = "detached", text = "Detached" } },
+                    get = function() return placement.IsDetachedSetting(key) and "detached" or "docked" end,
+                    set = function(value) return placement.SetDetached(key, value == "detached") end,
+                })
+                local looks = { { value = "", text = "Default" } }
+                for _, look in ipairs(placement.LOOKS) do
+                    if look ~= "mini" or tab.mini then looks[#looks + 1] = { value = look, text = placement.LOOK_TEXT[look] } end
+                end
+                UI.Segmented(content, {
+                    label = "Look when detached", regKey = tab.lookKey,
+                    tip = "Overrides the Detached look above for this tab.",
+                    options = looks,
+                    get = function() return Config.Get(tab.lookKey) or "" end,
+                    set = function(value) return placement.SetLook(key, value) end,
+                })
+                UI.Acts(content, {
+                    label = "Position", tip = "Dock back puts the tab on the action bars again. Reset position puts a detached tab back at its starting place.",
+                    buttons = {
+                        { text = "Dock back", onClick = function() placement.DockBack(key) end,
+                            enabled = function() return placement.IsDetachedSetting(key) and placement.CanChange() end },
+                        { text = "Reset position", onClick = function() placement.ResetPosition(key) end,
+                            enabled = function() return placement.IsMoved(key) and placement.CanChange() end },
+                    },
+                })
+            end
+        end
         -- Paladin
         UI.Section(content, {
             title = "Seal and aura block", when = CW.ClassWhen("PALADIN"),
