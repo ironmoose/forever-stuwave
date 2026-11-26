@@ -59,7 +59,7 @@ local function stubPet(docked)
         IsDocked = function() return docked.on end,
         NewStylePreview = function(stage)
             local f = CreateFrame("Frame", nil, stage); f:SetSize(348, 68)
-            return { frame = f, Restyle = function() end }
+            return { frame = f, Restyle = function() FS.__hover = FS.FrameStyle.hover end }
         end,
     }
 end
@@ -142,6 +142,50 @@ function T.the_ranges_are_the_layouts()
     CW.Open("pet", "style")
     local size = CW.RowByKey("pet.btnSize", "pet")
     eq(size.min, FS.PetLayout.RANGE.btn[1]); eq(size.max, FS.PetLayout.RANGE.btn[2])
+end
+
+function T.the_level_rows_wait_while_the_name_sits_on_the_bar()
+    local S, C, CW = boot()
+    stubPet({ on = false })
+    CW.Open("pet", "style")
+    local level = CW.RowByKey("bars.level", "pet")
+    yes(level, "the shared Level row is on the page")
+    yes(not level.row.fsRowOff, "Level is live in today's shape")
+    click("Minimal")   -- health bar 16 px: the name sits on it
+    CW.RefreshAll()
+    yes(level.row.fsRowOff, "the name on the bar greys Level")
+    yes(level.opts.reason and level.opts.reason:find("name sits on the health bar"), "and says why")
+    yes(CW.RowByKey("bars.levelSize", "pet").row.fsRowOff, "with its size row")
+    click("Split")    -- 30 px bar, but the name is on the bar there too
+    CW.RefreshAll()
+    yes(level.row.fsRowOff, "a tall health bar greys it")
+    C.Set("bars.pet.hpH", 8); C.Set("pet.btnSide", "bottom"); CW.RefreshAll()
+    yes(not level.row.fsRowOff, "a short bar brings the level back")
+    click("Vertical"); CW.RefreshAll()
+    yes(level.row.fsRowOff, "vertical bars draw no level")
+    click("Today"); CW.RefreshAll()
+    yes(not level.row.fsRowOff, "Today draws it")
+end
+
+function T.the_piece_switches_are_hover_previewed_and_the_seat_row_has_the_left_edge()
+    local S, C, CW = boot()
+    stubPet({ on = false })
+    CW.Open("pet", "style")
+    local Bars = FS.ConfigBars
+    for _, key in ipairs({ "pet.mana", "pet.buttons", "pet.portrait" }) do yes(Bars.HOVER[key], key .. " previews on hover") end
+    local portrait = CW.RowByKey("pet.portrait", "pet")
+    CW.SetHover(portrait)
+    eq(FS.__hover, "pet.portrait", "the pointer on Portrait reaches the preview")
+    CW.SetHover(nil)
+    eq(FS.__hover, nil, "and leaves with it")
+    eq(FS.FrameStyle.hover, nil)
+    local seat = CW.RowByKey("pet.anchor", "pet")
+    yes(seat, "the Sits row")
+    click("Left screen edge")
+    eq(C.Get("pet.anchor"), "left")
+    click("Vertical")
+    eq(C.Get("pet.anchor"), "left", "Vertical sits on the left edge")
+    eq(FS.PetLayout.Match(), "vertical")
 end
 
 return T

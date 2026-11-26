@@ -467,12 +467,33 @@ local warnedNoActionInfoApi = false
 -- for pet-bar slot i, matching the historical Blizzard pet-bar binding names.
 -- Neither of these returns a secret value; bindings are player config, not
 -- combat state.
+-- A layout's button size (PetLayout.lua) can be small. Under 24 px the key text shrinks and loses its modifier prefix
+-- (the mockup's number only), and under 20 px it is not drawn. Today's 30 is untouched.
+local KEY_SMALL_BELOW, KEY_NONE_BELOW, KEY_SMALL_SIZE_DESIGN = 24, 20, 7
+local arrangement = nil   -- see Layout() below: { cols, size, gap } in design px, or nil for today's row
+local function ButtonDesignSize()
+    return arrangement and arrangement.size or BTN_SIZE_DESIGN
+end
+
 local function UpdateHotkey(button)
     local hotkey = button.HotKey
     if not hotkey then return end
 
     local key = GetBindingKey("BONUSACTIONBUTTON" .. button.index)
     local text = FS.FrameHelpers.FormatBindingText(key)
+    local size = ButtonDesignSize()
+    if size < KEY_SMALL_BELOW then
+        local bare = text
+        while true do
+            local rest = bare:match("^%a+%-(.+)$")
+            if not rest then break end
+            bare = rest
+        end
+        text = bare
+    end
+    local drawn = size >= KEY_NONE_BELOW and 1 or 0
+    hotkey:SetAlpha(drawn)
+    if button.fsHotkeyPlate then button.fsHotkeyPlate:SetAlpha(drawn) end
 
     if text == "" then
         hotkey:SetText("")
@@ -682,13 +703,15 @@ local function SeatHotkey(button)
     if not hotkey then return end
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
     local padX, padY = PLATE_PAD_X_DESIGN * scale, PLATE_PAD_Y_DESIGN * scale
+    local small = ButtonDesignSize() < KEY_SMALL_BELOW
+    if small then padX, padY = 1 * scale, 0 end
     if FS.Theme.ApplyMono then
-        FS.Theme.ApplyMono(hotkey, HOTKEY_SIZE_DESIGN * scale, FS.Theme.COLOR_TEXT_WHITE)
+        FS.Theme.ApplyMono(hotkey, (small and KEY_SMALL_SIZE_DESIGN or HOTKEY_SIZE_DESIGN) * scale, FS.Theme.COLOR_TEXT_WHITE)
     end
     hotkey:ClearAllPoints()
     hotkey:SetWidth(0) -- auto width, so the plate hugs the text
-    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT",
-        -(HOTKEY_INSET_DESIGN * scale + padX), -(HOTKEY_INSET_DESIGN * scale + padY))
+    local inset = (small and 1 or HOTKEY_INSET_DESIGN) * scale
+    hotkey:SetPoint("TOPRIGHT", button, "TOPRIGHT", -(inset + padX), -(inset + padY))
     hotkey:SetJustifyH("RIGHT")
     local plate = button.fsHotkeyPlate
     if plate then
@@ -853,8 +876,6 @@ local built = false
 -- from the OnRescale callback EnsureButtons registers below.
 -- A pet bar layout's arrangement (FS.PetActionBar.Layout, PetLayout.lua): columns, button size and gap in design px. nil is
 -- today's: ten buttons in one row, 30 with 4 between.
-local arrangement = nil
-
 local function ResizeButtons(barSlot)
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
     local size = (arrangement and arrangement.size or BTN_SIZE_DESIGN) * scale
@@ -865,6 +886,7 @@ local function ResizeButtons(barSlot)
         button:SetSize(size, size)
         if button.fsAutoCastRing then SeatRing(button, button.fsAutoCastRing) end
         SeatHotkey(button)
+        UpdateHotkey(button)
         if button.cooldown then StyleCountdown(button.cooldown) end
         button:ClearAllPoints()
         if arrangement and arrangement.cols and arrangement.cols > 0 then

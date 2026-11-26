@@ -98,6 +98,7 @@ end
 local function Get(k)
     local style = FS.FrameStyle
     local value
+    if style and style.hover == k.key then return true end   -- the switch the pointer is on in the config window
     if k.key:sub(1, 9) == "bars.pet." and style and style.Get then
         value = style.Get("pet", k.key:sub(10))
     elseif Config then
@@ -126,7 +127,7 @@ function PetLayout.Read()
     c.rows = Pick(c.rows, PetLayout.ROWS, 1)
     c.side = Pick(c.side, PetLayout.SIDES, "bottom")
     c.chrome = c.chrome == "none" and "none" or "panel"
-    c.anchor = c.anchor == "player" and "player" or "free"
+    c.anchor = (c.anchor == "player" or c.anchor == "left") and c.anchor or "free"
     c.fadeAlpha = Num(Config and Config.Get("pet.fadeAlpha"), 30,
         PetLayout.RANGE.fadeAlpha[1], PetLayout.RANGE.fadeAlpha[2]) / 100
     c.castFree = (Config and Config.Get("pet.castFree")) == "gap" and "gap" or "wider"
@@ -140,7 +141,7 @@ end
 function PetLayout.IsCustom(c)
     c = c or PetLayout.Read()
     return c.buttons == false or c.portrait == true or c.btn ~= 30 or c.rows ~= 1 or c.side ~= "bottom"
-        or c.vert == true or c.chrome == "none" or c.anchor == "player"
+        or c.vert == true or c.chrome == "none" or c.anchor ~= "free"
 end
 
 -------------------------------------------------------------------------------
@@ -253,7 +254,7 @@ end
 -------------------------------------------------------------------------------
 
 -- Each preset names every switch it sets; a switch it leaves out is today's value. The values are the mockup's PRESETS
--- (the harness parses them back out of it). Pill also seats itself under the player frame (anchor).
+-- (the harness parses them back out of it). Pill also seats itself under the player frame and Vertical on the left screen edge (anchor).
 PetLayout.PRESETS = {
     { id = "minimal", text = "Minimal", set = {
         chrome = "none", cast = false, mana = true, buttons = false, name = true, level = false, portrait = false,
@@ -266,7 +267,7 @@ PetLayout.PRESETS = {
         hpH = 30, mpH = 5, w = 150, rows = 2, btn = 26, side = "left", vert = false, fade = false } },
     { id = "vertical", text = "Vertical", set = {
         chrome = "panel", cast = false, mana = true, buttons = true, name = true, level = false, portrait = false,
-        hpH = 12, mpH = 4, w = 150, rows = 5, btn = 20, side = "right", vert = true, fade = false } },
+        hpH = 12, mpH = 4, w = 150, rows = 5, btn = 20, side = "right", vert = true, fade = false, anchor = "left" } },
     { id = "pill", text = "Pill", set = {
         chrome = "none", cast = false, mana = true, buttons = false, name = true, level = false, portrait = true,
         hpH = 14, mpH = 2, w = 112, rows = 1, btn = 30, side = "bottom", vert = false, fade = true, anchor = "player" } },

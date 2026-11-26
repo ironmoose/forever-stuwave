@@ -464,6 +464,8 @@ CW.On("rowEnter", function(entry)
     if not (active and entry.page == active.page and entry.tab == active.tab) then return end
     local suffix = type(entry.key) == "string" and entry.key:match("^bars%.(.+)$")
     if suffix and entry.kind == "switch" then active.redraw({ suffix = suffix, value = true }) end
+    -- a switch of another page's own (Bars.HOVER, e.g. the pet bar's pieces) turns on through Style.hover
+    if not suffix and entry.kind == "switch" and Bars.HOVER and Bars.HOVER[entry.key] then active.redraw({ hover = entry.key }) end
 end)
 CW.On("rowLeave", function(entry)
     if active and entry.page == active.page and entry.tab == active.tab then active.redraw(nil) end
@@ -523,9 +525,11 @@ function Bars.BuildStyleTab(content, spec)
         end
         local p = previews[key]
         if not p then return end
-        Style.override = override and { frame = key, suffix = override.suffix, value = override.value } or nil
+        Style.override = override and override.suffix and { frame = key, suffix = override.suffix, value = override.value } or nil
+        Style.hover = override and override.hover or nil
         local ok, err = pcall(p.Restyle)
         Style.override = nil
+        Style.hover = nil
         if not ok then I.Forward(err) end
         local w, h = p.frame:GetWidth(), p.frame:GetHeight()
         local room = BAND_H - HEAD_H - 2 * STAGE_PAD

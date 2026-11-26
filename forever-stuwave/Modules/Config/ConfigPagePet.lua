@@ -42,7 +42,8 @@ local TIPS = {
         .. "its health bar red.",
     fade = "Drops the whole bar to the Faded opacity while neither you nor the pet is fighting, and brings it back in a fight.",
     fadeAlpha = "How strong the bar still shows when it fades.",
-    anchor = "Free is the dragged or default seat. Under player frame hangs the bar below your player frame and follows it.",
+    anchor = "Free is the dragged or default seat. Left screen edge seats it centred on the left edge until you drag it. "
+        .. "Under player frame hangs the bar below your player frame and follows it.",
     kind = "Same frame for every pet. What changes: the power rail colour (focus brown for hunter pets, mana blue for demons), "
         .. "the happiness dot on hunter pets, and whether the cast bar ever has a cast to show.",
     cast = "The plate right of the health and mana. Between casts it shows a faint empty row, as today.",
@@ -82,6 +83,46 @@ local function LockWhileDocked()
             end
         end
     end
+end
+
+-- The Level rows wait while the name sits on the bar (a tall health bar) or the bars stand up: the layout draws no level
+-- there. The shared Style block built the rows; this adds the ask in front of theirs, like LockWhileDocked.
+local LEVEL_REASON = "The name sits on the health bar or the bars run up and down here, so no level is drawn. "
+    .. "Make the health bar shorter than 12 px, or run the bars across, to show it."
+local LEVEL_ROWS = { "bars.level", "bars.levelSize", "bars.levelX" }
+
+local function LevelDrawn()
+    local PL = FS.PetLayout
+    if not PL then return true end
+    local lay = PL.Read()
+    if not PL.IsCustom(lay) then return true end
+    if lay.vert then return false end
+    return not PL.Compute(lay, lay.cast).inside
+end
+
+local function LockLevelWhenHidden()
+    for _, key in ipairs(LEVEL_ROWS) do
+        local entry = CW.RowByKey(key, "pet")
+        local opts = entry and entry.opts
+        if opts then
+            local shared = opts.enabled
+            opts.enabled = function()
+                if not LevelDrawn() then
+                    opts.reason = LEVEL_REASON
+                    return false
+                end
+                if shared then return shared() end
+                return true
+            end
+        end
+    end
+end
+
+-- Pointing at one of these switches turns it on in the preview for the moment (ConfigPageBars hover, Style.hover).
+local HOVER_KEYS = { "pet.mana", "pet.buttons", "pet.portrait" }
+if Bars then
+    Bars.HOVER = Bars.HOVER or {}
+    for _, key in ipairs(HOVER_KEYS) do Bars.HOVER[key] = true end
 end
 
 -- The preview: the pet panel drawn by the real pet frame code.
@@ -157,7 +198,8 @@ CW.RegisterCategory({
                         UI.Segmented(body, { label = "Frame", key = "pet.chrome", tip = TIPS.chrome,
                             options = { { value = "panel", text = "Panel" }, { value = "none", text = "None" } } })
                         UI.Segmented(body, { label = "Sits", key = "pet.anchor", tip = TIPS.anchor,
-                            options = { { value = "free", text = "Free" }, { value = "player", text = "Under player frame" } } })
+                            options = { { value = "free", text = "Free" }, { value = "left", text = "Left screen edge" },
+                                { value = "player", text = "Under player frame" } } })
                         UI.Toggle(body, { label = "Fade when out of combat", key = "pet.fade", tip = TIPS.fade })
                         UI.Slider(body, { label = "Faded opacity", key = "pet.fadeAlpha", sub = true, needs = "pet.fade",
                             nl = "Fade when out of combat", tip = TIPS.fadeAlpha,
@@ -177,6 +219,7 @@ CW.RegisterCategory({
                 end,
             })
             LockWhileDocked()
+            LockLevelWhenHidden()
         end },
         { key = "hunter", label = "Hunter", build = function(content)
             UI.Section(content, { title = "Hunter pet" })

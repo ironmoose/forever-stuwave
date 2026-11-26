@@ -273,6 +273,42 @@ def check_the_fade_is_alpha_only_and_off_by_default() -> None:
     rt.execute("__combat = false")
 
 
+def check_vertical_seats_on_the_left_screen_edge_until_dragged() -> None:
+    rt = runtime()
+    apply(rt, "vertical")
+    pf = rt.globals().FS.PetFrame
+    p, rel, rp, x, y = pf.container.GetPoint(pf.container)
+    assert (p, rp) == ("LEFT", "LEFT"), (p, rp)
+    PF.approx(x, 14, "14 design px from the screen edge")
+    PF.approx(y, 0, "centred on the screen")
+    assert pf.dragHandle.mouse is not False, "the left seat stays draggable"
+    rt.execute("ForeverSTUwaveDB = ForeverSTUwaveDB or {} ForeverSTUwaveDB.petFrame = { pos = { point = 'TOPLEFT', relativePoint = 'TOPLEFT', x = 300, y = -200 } }")
+    rt.eval("FS.PetFrame.ApplyStyle()")
+    p, rel, rp, x, y = pf.container.GetPoint(pf.container)
+    assert (p, x, y) == ("TOPLEFT", 300, -200), "a dragged position wins over the default seat"
+    apply(rt, "today")
+    assert not rt.eval("FS.PetFrame.IsCustom()")
+
+
+def check_the_hub_can_hide_the_pet_bar_and_the_hover_turns_a_piece_on() -> None:
+    rt = runtime()
+    pf = rt.globals().FS.PetFrame
+    rt.eval("FS.PetFrame.ApplyStyle()")
+    rt.execute("__fire('UNIT_PET', 'player')")
+    assert pf.container.shown is True, "the bar shows with no hub"
+    rt.execute("FS.BarLayout = { PieceMode = function(piece) return piece == 'pet' and 'hidden' or 'own' end }")
+    rt.execute("__fire('UNIT_PET', 'player')")
+    assert pf.container.shown is False, "a hub that hides the pet piece hides the bar"
+    rt.execute("FS.BarLayout = { PieceMode = function() return 'own' end }")
+    rt.execute("__fire('UNIT_PET', 'player')")
+    assert pf.container.shown is True, "own shows it again"
+    assert rt.eval("FS.PetLayout.Read().portrait") is False
+    rt.execute("FS.FrameStyle.hover = 'pet.portrait'")
+    assert rt.eval("FS.PetLayout.Read().portrait") is True, "the pointer on Portrait draws it in the preview"
+    rt.execute("FS.FrameStyle.hover = nil")
+    assert rt.eval("FS.PetLayout.Read().portrait") is False
+
+
 def check_the_preview_draws_each_layout_from_the_same_rectangles() -> None:
     for preset in ("minimal", "minikeys", "split", "vertical", "pill", "keys", "today"):
         rt = runtime()
@@ -323,6 +359,8 @@ def main() -> int:
         ("no frame: the red health bar pulses", check_the_red_health_bar_pulses_when_there_is_no_frame),
         ("a change in combat waits for regen", check_a_change_in_combat_waits_for_regen),
         ("the fade is alpha only", check_the_fade_is_alpha_only_and_off_by_default),
+        ("vertical seats on the left edge until dragged", check_vertical_seats_on_the_left_screen_edge_until_dragged),
+        ("the hub hides the bar; hover turns a piece on", check_the_hub_can_hide_the_pet_bar_and_the_hover_turns_a_piece_on),
         ("the preview draws each layout", check_the_preview_draws_each_layout_from_the_same_rectangles),
         ("the default preview is untouched", check_the_default_preview_is_untouched_by_the_layouts),
     ]

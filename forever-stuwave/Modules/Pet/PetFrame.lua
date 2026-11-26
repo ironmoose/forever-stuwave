@@ -570,10 +570,11 @@ FS.PetFrame.UpdatePortrait = UpdatePortrait
 
 -- Where the Pill layout hangs: under the player frame, a few design px down.
 local PILL_GAP = 4
+local LEFT_EDGE_INSET = 14   -- design px from the screen edge (the mockup's left anchor)
 local FLOAT_FALLBACK = { x = -363, bottom = -444 }   -- Layout.lua's petcontainer seat (CENTER -363, -410, 68 high)
 
 -- Seats the container for a layout (it is never docked): under the player frame when the layout says so and the frame
--- exists, else the player's dragged position, else the float seat's bottom centre, so a different height grows upward from
+-- exists, else the player's dragged position, else the left screen edge when the layout says so, else the float seat's bottom centre, so a different height grows upward from
 -- the same edge. Out of combat only (the container is protected).
 local function SeatCustom(scale, anchorWant)
     local playerFrame = anchorWant == "player" and _G.ForeverSTUwavePlayerFrame or nil
@@ -584,6 +585,13 @@ local function SeatCustom(scale, anchorWant)
     else
         anchored = false
         if not ApplySavedPosition() then
+            if anchorWant == "left" then
+                -- Vertical's default seat: the left screen edge, centred on the screen. A dragged position wins.
+                container:SetPoint("LEFT", UIParent, "LEFT", LEFT_EDGE_INSET * scale, 0)
+                FS.Layout._applied[container] = nil
+                customSeated = true
+                return
+            end
             local seat = FS.Layout.petcontainer
             local x = type(seat) == "table" and seat.x or FLOAT_FALLBACK.x
             local bottom = type(seat) == "table" and (seat.y - seat.h / 2) or FLOAT_FALLBACK.bottom
@@ -973,7 +981,15 @@ local function IsPetDead()
     return (dead and true or false) or (feign and true or false)
 end
 
+-- The Action bars hub (lane bars): with the hub off the pet bar is one of its pieces and can be set hidden there. Feature
+-- detected; without it the bar is always its own, as before.
+local function HubHidden()
+    local layout = FS.BarLayout
+    return layout ~= nil and type(layout.PieceMode) == "function" and layout.PieceMode("pet") == "hidden"
+end
+
 local function ShouldShow()
+    if HubHidden() then return false end
     if not UnitExists("pet") then return false end
     if not HasPetBar() then return false end
     if IsPetDead() then return false end
@@ -1943,6 +1959,8 @@ local function Build()
             FS.Config.OnChange(key, function() FS.PetFrame.ApplyStyle() end)
         end
     end
+
+    if FS.Config then FS.Config.OnChange("actionbars.piece.pet", function() Apply() end) end
 
     lastCustom = FS.PetFrame.IsCustom()
     local saved = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.petFrame

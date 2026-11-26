@@ -2489,6 +2489,28 @@ function T.pet_style_hotkey_plate_is_a_dark_plate_sized_from_the_text()
     eq(b.HotKey:IsShown(), false, "with its text")
 end
 
+function T.pet_style_hotkey_shrinks_on_small_layout_buttons()
+    __bindings["BONUSACTIONBUTTON1"] = "SHIFT-F"
+    __fire_event("UPDATE_BINDINGS")
+    local b = petButton(1)
+    local size30 = b.HotKey._font[2]
+    eq(b.HotKey:GetText(), "SHIFT-F", "today's 30 px button keeps the whole key")
+    eq(b.HotKey:GetAlpha(), 1)
+    FS.PetActionBar.Layout({ cols = 5, size = 22, gap = 3 })
+    eq(b.HotKey:GetText(), "F", "under 24 px the modifier prefix goes")
+    eq(math.abs(b.HotKey._font[2] - size30 * 0.7) < 1e-6, true, "and the text is 7 design px: " .. tostring(b.HotKey._font[2]))
+    eq(b.HotKey:GetAlpha(), 1, "still drawn at 22")
+    FS.PetActionBar.Layout({ cols = 5, size = 18, gap = 3 })
+    eq(b.HotKey:GetAlpha(), 0, "not drawn under 20 px")
+    eq(plateOf(b):GetAlpha(), 0, "nor its plate")
+    FS.PetActionBar.Layout(nil)
+    eq(b.HotKey:GetText(), "SHIFT-F", "today's row brings the whole key back")
+    eq(b.HotKey:GetAlpha(), 1)
+    eq(math.abs(b.HotKey._font[2] - size30) < 1e-6, true, "at today's size")
+    __bindings["BONUSACTIONBUTTON1"] = nil
+    __fire_event("UPDATE_BINDINGS")
+end
+
 function T.pet_style_hotkey_plate_and_text_follow_a_rescale()
     __bindings["BONUSACTIONBUTTON1"] = "F"
     __fire_event("UPDATE_BINDINGS")
