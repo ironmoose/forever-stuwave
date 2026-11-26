@@ -390,7 +390,7 @@ local function Build(g)
     end
     parts.fillTL = Textured("BACKGROUND", -7, TEX.fill, 1, 1, 1, 1)
     parts.fillBR = Textured("BACKGROUND", -7, TEX.fill, 1, 1, 1, 1)
-    parts.tabWedge = Textured("BACKGROUND", -7, TEX.slant, FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
+    parts.tabWedge = Textured("BACKGROUND", -7, (Theme.Tex and Theme.Tex(TEX.slant) or TEX.slant), FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
     parts.tabFill = Solid("BACKGROUND", -7, FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
 
     -- outline (BORDER): plain texel lines, two corner blocks, the foot rail

@@ -203,6 +203,8 @@ def square_shapes_bake_the_tab_ends_and_the_untapered_bars():
 def the_cast_tab_the_fighting_bars_the_aggro_swatch_and_the_xp_tooltip_read_the_theme():
     assert "Theme.Tex(TAB_SLANT_TEXTURE)" in src(ADDON / "Modules/CastBars/CastBars.lua")
     assert "Theme.Tex(path)" in src(UF / "FrameStyles.lua")
+    assert src(ADDON / "Modules/Chat/ChatTabs.lua").count("FS.Theme.Tex(TAB_SLANT_TEXTURE)") == 2
+    assert "Theme.Tex(TEX.slant)" in src(ADDON / "Modules/ActionBars/Console.lua")
     cfg = src(ADDON / "Modules/Config/ConfigPageBars.lua")
     assert 'T.Bind(AGGRO_PINK, "COLOR_HEALTH")' in cfg and "{ AGGRO_PINK, \"has aggro\" }" in cfg
     xp = src(ADDON / "Modules/DataBars/XPBar.lua")
