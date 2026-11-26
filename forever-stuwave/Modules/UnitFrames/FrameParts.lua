@@ -446,15 +446,34 @@ local function SeatBars(f)
         x.nameMoved = true
         local host = health.text:GetParent()
         if name.SetParent and host then name:SetParent(host) end
+        -- the Left and Right slots each take the name, the health number or nothing
+        local L, R = Get(f, "tagL"), Get(f, "tagR")
+        local nameAt = (L == "name" and "left") or (R == "name" and "right") or nil
+        local hpAt = (L == "hp" and "left") or (R == "hp" and "right") or nil
         name:ClearAllPoints()
-        name:SetPoint("LEFT", health, "LEFT", 5 + Num(f, "nameX"), 0)
-        name:SetPoint("RIGHT", health, "RIGHT", -64, 0)
-        name:SetJustifyH("LEFT")
-        local align = Style.IsStored(f.styleKey, "hpTa") and Get(f, "hpTa") or "right"
+        if nameAt == "right" then
+            name:SetPoint("RIGHT", health, "RIGHT", -5 + Num(f, "nameX"), 0)
+            name:SetPoint("LEFT", health, "LEFT", hpAt == "left" and 64 or 5, 0)
+            name:SetJustifyH("RIGHT")
+        else
+            name:SetPoint("LEFT", health, "LEFT", 5 + Num(f, "nameX"), 0)
+            name:SetPoint("RIGHT", health, "RIGHT", hpAt == "right" and -64 or -5, 0)
+            name:SetJustifyH("LEFT")
+        end
+        if nameAt and Get(f, "name") == true then name:Show() else name:Hide() end
+        local align = Style.IsStored(f.styleKey, "hpTa") and Get(f, "hpTa") or (hpAt or "right")
         Style.SeatBarText(health.text, health, Num(f, "hpTs"), align, Num(f, "hpTx"))
+        -- the number's own show and hide belongs to the text writer, so an empty slot clears it by opacity
+        health.text:SetAlpha(hpAt and 1 or 0)
+        x.slotsTouched = true
     elseif x.nameMoved then
         x.nameMoved = false
         if name.SetParent then name:SetParent(f.nameRow) end
+        if x.slotsTouched then
+            x.slotsTouched = false
+            health.text:SetAlpha(1)
+            name:SetShown(Get(f, "name") == true)
+        end
     end
 
     x.barsOn = tall or pos ~= "under" or big or namebar
