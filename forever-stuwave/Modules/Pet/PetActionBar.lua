@@ -851,19 +851,28 @@ local built = false
 -- SetPoint offset, so they need their own recompute on rescale exactly like
 -- PetFrame.lua's slot heights/gaps do. Called once at build time and again
 -- from the OnRescale callback EnsureButtons registers below.
+-- A pet bar layout's arrangement (FS.PetActionBar.Layout, PetLayout.lua): columns, button size and gap in design px. nil is
+-- today's: ten buttons in one row, 30 with 4 between.
+local arrangement = nil
+
 local function ResizeButtons(barSlot)
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
-    local size = BTN_SIZE_DESIGN * scale
-    local gap = BTN_GAP_DESIGN * scale
+    local size = (arrangement and arrangement.size or BTN_SIZE_DESIGN) * scale
+    local gap = (arrangement and arrangement.gap or BTN_GAP_DESIGN) * scale
 
     local previous
-    for _, button in ipairs(buttons) do
+    for index, button in ipairs(buttons) do
         button:SetSize(size, size)
         if button.fsAutoCastRing then SeatRing(button, button.fsAutoCastRing) end
         SeatHotkey(button)
         if button.cooldown then StyleCountdown(button.cooldown) end
         button:ClearAllPoints()
-        if previous then
+        if arrangement and arrangement.cols and arrangement.cols > 0 then
+            -- rows of `cols`, the first from the slot's top left
+            local col = (index - 1) % arrangement.cols
+            local row = math.floor((index - 1) / arrangement.cols)
+            button:SetPoint("TOPLEFT", barSlot, "TOPLEFT", col * (size + gap), -row * (size + gap))
+        elseif previous then
             button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
         else
             button:SetPoint("LEFT", barSlot, "LEFT", 0, 0)
@@ -873,6 +882,33 @@ local function ResizeButtons(barSlot)
 end
 
 local pendingResize = false
+
+FS.PetActionBar = FS.PetActionBar or {}
+
+-- Arranges the ten buttons: { cols, size, gap } in design px, or nil for today's single row. The buttons are secure, so
+-- the move is out of combat only: a request in combat is remembered and applied at PLAYER_REGEN_ENABLED, like a rescale.
+function FS.PetActionBar.Layout(spec)
+    if spec ~= nil then
+        if type(spec) ~= "table" or type(spec.cols) ~= "number" or type(spec.size) ~= "number" or type(spec.gap) ~= "number" then
+            return false
+        end
+        spec = { cols = spec.cols, size = spec.size, gap = spec.gap }
+    end
+    local same = (spec == nil and arrangement == nil)
+        or (spec and arrangement and spec.cols == arrangement.cols and spec.size == arrangement.size and spec.gap == arrangement.gap)
+    arrangement = spec
+    if same then return true end
+    local barSlot = FS.PetFrame and FS.PetFrame.barSlot
+    if built and barSlot then
+        if InCombatLockdown() then
+            pendingResize = true
+        else
+            pendingResize = false
+            ResizeButtons(barSlot)
+        end
+    end
+    return true
+end
 
 -- UI_SCALE_CHANGED/DISPLAY_SIZE_CHANGED (FS.Layout.OnRescale's trigger) can
 -- fire mid-combat -- the player alt-tabbing or the game auto-adjusting

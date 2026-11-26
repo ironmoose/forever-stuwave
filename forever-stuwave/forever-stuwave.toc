@@ -54,6 +54,7 @@ Modules/Skins/Professions.lua
 Modules/ActionBars/ActionBars.lua
 Modules/ActionBars/Console.lua
 Modules/ActionBars/StanceBar.lua
+Modules/Pet/PetLayout.lua
 Modules/Pet/PetFrame.lua
 Modules/Pet/PetDock.lua
 Modules/Pet/PetActionBar.lua

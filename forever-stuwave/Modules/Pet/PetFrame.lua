@@ -134,6 +134,13 @@ local healthBar, powerBar, nameText, levelText, nameRow
 local redHealthBar, redName
 local block            -- the status block's parts as one table, what SeatBlockGeometry and SeatBlockText take
 local happyDot, happyDotOn
+local lowBase, lowRed = {}, {}   -- extra frames on the low-HP curve (vertical bars, portrait edge), see ApplyLowAlpha
+local ApplySavedPosition, ApplyLockState, SetRailPulse, UpdatePortrait   -- defined further down
+local chip                      -- the portrait chip (built the first time a layout asks for one)
+local customSeated = false      -- the container is seated by a layout (PetLayout.IsCustom), not by Layout.lua / the dock
+local anchored = false          -- hung under the player frame by the Pill layout: drag is off while true
+local chromeHidden = false
+local lastCustom = false
 local pendingStyle = false   -- a size change waits for PLAYER_REGEN_ENABLED
 local locked = false
 local docked = false   -- seated on the Console by PetDock.lua (SeatDocked); drag is off while true
@@ -188,12 +195,24 @@ end
 -- the panel. `docked`: the Console sets the panel size, so width and heights are today's. `gone`: the cast plate
 -- never draws; with "Wider health and mana" the block then fills the interior, with "Leave the gap" it keeps its width.
 local function Plan(docked, gone)
+    -- The pet bar layouts (PetLayout.lua). A layout that changes the panel's shape is never docked: it floats and is
+    -- drawn from PetLayout.Compute. Without PetLayout (a bare harness) every reader answers today's panel.
+    local PL = FS.PetLayout
+    local lay = PL and PL.Read()
+    if lay and PL.IsCustom(lay) then
+        local g = PL.Compute(lay, not gone)
+        local st = g.status or g.vbars
+        local plan = { w = st.w, hp = g.hp, mp = g.mp, block = st.h, top = st.h, custom = g, layout = lay,
+            panelW = g.W, panelH = g.H, interior = g.W - g.pad.l - g.pad.r }
+        return plan
+    end
     local w, hp, mp = STATUS_WIDTH, RAIL_CORE_HEIGHT, RAIL_CORE_HEIGHT
     if not docked then
         w = Bounded("w", STATUS_WIDTH, 60, 400)
         hp = Bounded("hpH", RAIL_CORE_HEIGHT, 2, 60)
         mp = Bounded("mpH", RAIL_CORE_HEIGHT, 0, 40)
     end
+    if lay and not lay.mana then mp = 0 end   -- Pieces > Mana bar
     local plan = { w = w, hp = hp, mp = mp }
     plan.block = NAME_ROW_HEIGHT + ROW_GAP + hp + (mp > 0 and (RAIL_PAIR_GAP + mp) or 0)
     plan.top = math.max(TOP_HEIGHT, plan.block)
@@ -215,6 +234,13 @@ function FS.PetFrame.Plan(isDocked, hunter)
     return Plan(isDocked == true, CastGone(hunter == true))
 end
 FS.PetFrame.CastGone = CastGone
+
+-- True while the switches describe a layout other than today's shape (PetLayout.IsCustom): the panel floats and is drawn
+-- from PetLayout.Compute. PetDock asks before it docks.
+function FS.PetFrame.IsCustom()
+    local PL = FS.PetLayout
+    return PL ~= nil and PL.IsCustom() == true
+end
 
 -- The status block (name row, level, the happiness dot and the two rails) as one table of parts, built into any
 -- parent: the live status slot and the config window's preview use the same recipe and the same two Seat functions.
@@ -266,14 +292,113 @@ local function NewBlock(parent, scale)
     return b
 end
 
+-- Vertical bars (the Vertical layout): a health bar and a mana bar that fill upward, each with a plain track, built the
+-- first time a layout asks for them (the default panel never makes one). The health twin in red and the base bar sit on
+-- the same low-HP curve as the rails (lowBase / lowRed). The value under the bars is `v.text`, written through
+-- WriteValueText like a rail's. `scale` is the block's own (1 in the preview).
+local function NewVBar(parent, color)
+    local shell = CreateFrame("Frame", nil, parent)
+    local track = shell:CreateTexture(nil, "BACKGROUND")
+    local t = FS.Theme.COLOR_BAR_TRACK or { 0.04, 0.02, 0.09, 1 }
+    track:SetColorTexture(t[1], t[2], t[3], t[4] or 1)
+    track:SetAllPoints(shell)
+    local bar = CreateFrame("StatusBar", nil, shell)
+    bar:SetFrameLevel(shell:GetFrameLevel() + 1)
+    bar:SetStatusBarTexture(FS.Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8")
+    if bar.SetOrientation then bar:SetOrientation("VERTICAL") end
+    bar:SetStatusBarColor(color[1], color[2], color[3], 1)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar.shell = shell
+    return bar
+end
+
+local function EnsureVBars(b, scale)
+    if b.v then return b.v end
+    local v = {}
+    v.hp = NewVBar(b.slot, COLOR_HEALTH)
+    v.hpRed = NewVBar(b.slot, COLOR_RED)
+    v.hpRed.shell:SetAlpha(0)
+    v.mp = NewVBar(b.slot, COLOR_POWER)
+    local foot = b.slot:CreateFontString(nil, "OVERLAY")
+    foot:SetJustifyH("LEFT")
+    ApplyFontGeneric(foot, FONT_MONO, VALUE_FONT_SIZE * scale, nil, "OUTLINE")
+    v.hp.text = foot
+    b.v = v
+    if b.live then
+        lowBase[#lowBase + 1] = v.hp.shell
+        lowRed[#lowRed + 1] = v.hpRed.shell
+    end
+    return v
+end
+
+-- The vertical arrangement: the name above, the bars side by side, the number under them. The rails are hidden.
+local function SeatVerticalBlock(b, plan, scale)
+    local vb = plan.custom.vbars
+    local v = EnsureVBars(b, scale)
+    b.vertical = true
+    b.inside = false
+    local function Place(bar, x, w)
+        local shell = bar.shell
+        shell:ClearAllPoints()
+        shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", x * scale, -vb.hdr * scale)
+        shell:SetSize(w * scale, vb.len * scale)
+        shell:Show()
+        local inset = (w > 4) and scale or 0
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", shell, "TOPLEFT", inset, -inset)
+        bar:SetPoint("BOTTOMRIGHT", shell, "BOTTOMRIGHT", -inset, inset)
+    end
+    Place(v.hp, 0, vb.hpW)
+    Place(v.hpRed, 0, vb.hpW)
+    if vb.mpW > 0 then Place(v.mp, vb.hpW + 3, vb.mpW) else v.mp.shell:Hide() end
+    v.hp.text:ClearAllPoints()
+    v.hp.text:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, -(vb.hdr + vb.len + 2) * scale)
+    v.hp.text:Show()
+    b.nameRow:ClearAllPoints()
+    b.nameRow:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+    b.nameRow:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
+    b.nameRow:SetHeight(math.max(vb.hdr, 1) * scale)
+    b.nameRow:SetShown(vb.hdr > 0)
+    b.healthBar.shell:Hide()
+    b.powerBar.shell:Hide()
+    if b.redHealthBar then b.redHealthBar.shell:Hide() end
+end
+
+-- Back from the vertical arrangement: the rails return, the vertical bars go.
+local function LeaveVertical(b)
+    b.vertical = false
+    if b.v then
+        b.v.hp.shell:Hide()
+        b.v.hpRed.shell:Hide()
+        b.v.mp.shell:Hide()
+        b.v.hp.text:Hide()
+    end
+    b.nameRow:Show()
+    b.healthBar.shell:Show()
+    b.powerBar.shell:Show()
+    if b.redHealthBar then b.redHealthBar.shell:Show() end
+end
+
 -- Anchors, rail heights and the power rail's shell: the part of the block's look that a size change moves.
--- (Out of combat on the live panel, with the container.)
+-- (Out of combat on the live panel, with the container.) A layout (plan.custom, PetLayout.lua) can drop the name row,
+-- put the name on a tall health bar, or stand the bars up; today's plan has none of that and seats exactly as before.
 local function SeatBlockGeometry(b, plan, scale)
+    local g = plan.custom
+    if g and g.vbars then
+        if b.live and InCombatLockdown() and not b.v then return end   -- built at the next out of combat seat
+        SeatVerticalBlock(b, plan, scale)
+        return
+    end
+    if b.vertical then LeaveVertical(b) end
+    local inside = g ~= nil and g.inside == true
+    b.inside = inside
     local SetLaserRailSize = FS.FrameHelpers.SetLaserRailSize
     local function Rail(bar, height)
         local spark = FS.FrameHelpers.RailSparkSize(RAIL_SPARK_SIZE * scale, RAIL_CORE_HEIGHT * scale, height * scale)
         SetLaserRailSize(bar, height * scale, RAIL_BLOOM_SIZE * scale, spark, spark)
     end
+    local noRow = g ~= nil and g.nameRowH == 0
     local nameGap = ROW_GAP * scale
     local railGap = RAIL_PAIR_GAP * scale
     Rail(b.healthBar, plan.hp)
@@ -283,13 +408,33 @@ local function SeatBlockGeometry(b, plan, scale)
     b.powerBar.shell:SetShown(powerOn)
 
     b.nameRow:ClearAllPoints()
-    b.nameRow:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
-    b.nameRow:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
-    b.nameRow:SetHeight(NAME_ROW_HEIGHT * scale)
-
-    b.healthBar.shell:ClearAllPoints()
-    b.healthBar.shell:SetPoint("TOPLEFT", b.nameRow, "BOTTOMLEFT", 0, -nameGap)
-    b.healthBar.shell:SetPoint("TOPRIGHT", b.nameRow, "BOTTOMRIGHT", 0, -nameGap)
+    if inside then
+        -- the name sits on the health bar: the row is laid over it, above the rail's own layers
+        b.healthBar.shell:ClearAllPoints()
+        b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+        b.healthBar.shell:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
+        b.nameRow:SetPoint("TOPLEFT", b.healthBar.shell, "TOPLEFT", 0, 0)
+        b.nameRow:SetPoint("BOTTOMRIGHT", b.healthBar.shell, "BOTTOMRIGHT", 0, 0)
+        b.nameRow:SetFrameLevel(b.healthBar.shell:GetFrameLevel() + 6)
+        b.rowRaised = true
+    else
+        if b.rowRaised then
+            b.rowRaised = false
+            b.nameRow:SetFrameLevel(b.slot:GetFrameLevel() + 1)
+        end
+        b.nameRow:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+        b.nameRow:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
+        b.nameRow:SetHeight((noRow and 1 or NAME_ROW_HEIGHT) * scale)
+        b.healthBar.shell:ClearAllPoints()
+        if noRow then
+            -- no name and no level: the rails start at the top of the block
+            b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+            b.healthBar.shell:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
+        else
+            b.healthBar.shell:SetPoint("TOPLEFT", b.nameRow, "BOTTOMLEFT", 0, -nameGap)
+            b.healthBar.shell:SetPoint("TOPRIGHT", b.nameRow, "BOTTOMRIGHT", 0, -nameGap)
+        end
+    end
     b.powerBar.shell:ClearAllPoints()
     b.powerBar.shell:SetPoint("TOPLEFT", b.healthBar.shell, "BOTTOMLEFT", 0, -railGap)
     b.powerBar.shell:SetPoint("TOPRIGHT", b.healthBar.shell, "BOTTOMRIGHT", 0, -railGap)
@@ -319,7 +464,7 @@ end
 -- (or on the end when the level is off), and the name runs from its pad to the nearest of them.
 local function SeatNameRow(b, scale)
     local nameOn = Setting("name", true) ~= false
-    local levelOn = Setting("level", true) ~= false
+    local levelOn = Setting("level", true) ~= false and not b.inside and not b.vertical
     local nameX = Bounded("nameX", 0, -60, 60)
     local levelX = Bounded("levelX", 0, -60, 60)
     local gap = NAME_LEVEL_GAP * scale
@@ -378,6 +523,97 @@ end
 -- Slot geometry
 -------------------------------------------------------------------------------
 
+-- The portrait chip (Pieces > Portrait; the Pill layout): the pet's face in a square plate with a one unit edge in the
+-- health colour, and its red twin on the low-HP curve. Built the first time a layout asks for one, never in combat.
+local CHIP_FILL = { 0.07, 0.03, 0.12, 1 }
+local function NewChip(parent, scale, level)
+    local c = CreateFrame("Frame", nil, parent)
+    if level then c:SetFrameLevel(level) end
+    local bg = c:CreateTexture(nil, "BACKGROUND")
+    bg:SetColorTexture(CHIP_FILL[1], CHIP_FILL[2], CHIP_FILL[3], CHIP_FILL[4])
+    bg:SetAllPoints(c)
+    c.face = c:CreateTexture(nil, "ARTWORK")
+    c.face:SetPoint("TOPLEFT", c, "TOPLEFT", 2 * scale, -2 * scale)
+    c.face:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2 * scale, 2 * scale)
+    c.face:SetTexCoord(0.12, 0.88, 0.12, 0.88)
+    local function Edge(color)
+        local e = CreateFrame("Frame", nil, c)
+        e:SetAllPoints(c)
+        e:SetFrameLevel(c:GetFrameLevel() + 2)
+        local function Line(a, bpt, w, h)
+            local t = e:CreateTexture(nil, "OVERLAY")
+            t:SetColorTexture(color[1], color[2], color[3], 1)
+            t:SetPoint(a, e, a, 0, 0)
+            t:SetPoint(bpt, e, bpt, 0, 0)
+            if w then t:SetHeight(w * scale) else t:SetWidth(h * scale) end
+        end
+        Line("TOPLEFT", "TOPRIGHT", 1)
+        Line("BOTTOMLEFT", "BOTTOMRIGHT", 1)
+        Line("TOPLEFT", "BOTTOMLEFT", nil, 1)
+        Line("TOPRIGHT", "BOTTOMRIGHT", nil, 1)
+        return e
+    end
+    c.edge = Edge(COLOR_HEALTH)
+    c.redEdge = Edge(COLOR_RED)
+    c.redEdge:SetAlpha(0)
+    return c
+end
+
+-- Draws the pet's own face on the live chip. SetPortraitTexture is engine drawn (no secret value passes through Lua);
+-- feature detected and pcall'd, and the chip keeps its plate when the client has no such call.
+function UpdatePortrait()
+    if not (chip and chip:IsShown() and chip.face) then return end
+    if type(SetPortraitTexture) ~= "function" or not UnitExists("pet") then return end
+    pcall(SetPortraitTexture, chip.face, "pet")
+end
+FS.PetFrame.UpdatePortrait = UpdatePortrait
+
+-- Where the Pill layout hangs: under the player frame, a few design px down.
+local PILL_GAP = 4
+local FLOAT_FALLBACK = { x = -363, bottom = -444 }   -- Layout.lua's petcontainer seat (CENTER -363, -410, 68 high)
+
+-- Seats the container for a layout (it is never docked): under the player frame when the layout says so and the frame
+-- exists, else the player's dragged position, else the float seat's bottom centre, so a different height grows upward from
+-- the same edge. Out of combat only (the container is protected).
+local function SeatCustom(scale, anchorWant)
+    local playerFrame = anchorWant == "player" and _G.ForeverSTUwavePlayerFrame or nil
+    container:ClearAllPoints()
+    if playerFrame then
+        anchored = true
+        container:SetPoint("TOPLEFT", playerFrame, "BOTTOMLEFT", 0, -PILL_GAP * scale)
+    else
+        anchored = false
+        if not ApplySavedPosition() then
+            local seat = FS.Layout.petcontainer
+            local x = type(seat) == "table" and seat.x or FLOAT_FALLBACK.x
+            local bottom = type(seat) == "table" and (seat.y - seat.h / 2) or FLOAT_FALLBACK.bottom
+            container:SetPoint("BOTTOM", UIParent, "CENTER", x * scale, bottom * scale)
+        end
+    end
+    FS.Layout._applied[container] = nil   -- Layout.lua must not pull a layout back to the default seat
+    customSeated = true
+end
+
+-- Everything a layout changed outside the slots, put back for today's panel: the cast slot and button slot shown, the
+-- buttons in their one row, the portrait gone, the frame drawn, the red rail pulse off. Only the parts a layout touched.
+local function LeaveCustom()
+    if not customSeated then return end
+    customSeated = false
+    anchored = false
+    if castSlot and not castSlot:IsShown() then castSlot:Show() end
+    if barSlot and not barSlot:IsShown() then barSlot:Show() end
+    if FS.PetActionBar and FS.PetActionBar.Layout then FS.PetActionBar.Layout(nil) end
+    if chip then chip:Hide() end
+    if chromeHidden and FS.PetDock and FS.PetDock.SetChromeShown then
+        FS.PetDock.SetChromeShown(true)
+        chromeHidden = false
+    end
+    if SetRailPulse then SetRailPulse(false) end
+    FS.Layout.Apply(container, "petcontainer")
+    ApplySavedPosition()
+    if dragHandle then ApplyLockState() end
+end
+
 -- (Re)seats the container, the three slots and the status block from the current FS.Layout.Scale() and the style
 -- plan, so their literal SetSize/gap values (scaled pixels, not automatic like a plain SetPoint offset) stay
 -- correct across a UI Scale change or a style change. Called once at build time, from the OnRescale callback below
@@ -390,6 +626,66 @@ local function ApplySlotGeometry(scale)
     local plan = LivePlan()
     local insetTop = INSET_TOP * scale
     local insetSide = INSET_SIDE * scale
+    local g = plan.custom
+
+    if g then
+        -- A pet bar layout (PetLayout.lua): every slot comes from the layout's rectangles. The container floats.
+        container:SetSize(g.W * scale, g.H * scale)
+        local st = g.status or g.vbars
+        statusSlot:ClearAllPoints()
+        statusSlot:SetPoint("TOPLEFT", container, "TOPLEFT", st.x * scale, -st.y * scale)
+        statusSlot:SetSize(st.w * scale, st.h * scale)
+
+        castSlot:ClearAllPoints()
+        if g.cast then
+            castSlot:SetPoint("TOPLEFT", container, "TOPLEFT", g.cast.x * scale, -g.cast.y * scale)
+            castSlot:SetSize(g.cast.w * scale, g.cast.h * scale)
+        end
+        castSlot:SetShown(g.cast ~= nil)
+
+        barSlot:ClearAllPoints()
+        if g.grid then
+            -- two anchors and a height, never an explicit width (today's slot is sized the same way)
+            barSlot:SetPoint("TOPLEFT", container, "TOPLEFT", g.grid.x * scale, -g.grid.y * scale)
+            barSlot:SetPoint("TOPRIGHT", container, "TOPLEFT", (g.grid.x + g.grid.w) * scale, -g.grid.y * scale)
+            barSlot:SetHeight(g.grid.h * scale)
+        end
+        barSlot:SetShown(g.grid ~= nil)
+        if FS.PetActionBar and FS.PetActionBar.Layout then
+            FS.PetActionBar.Layout(g.grid and { cols = g.grid.cols, size = g.grid.btn, gap = g.grid.gap } or nil)
+        end
+
+        if g.chip then
+            if not chip then
+                chip = NewChip(container, scale, container:GetFrameLevel() + SLOT_LEVEL_OFFSET)
+                lowBase[#lowBase + 1] = chip.edge
+                lowRed[#lowRed + 1] = chip.redEdge
+            end
+            chip:ClearAllPoints()
+            chip:SetPoint("TOPLEFT", container, "TOPLEFT", g.chip.x * scale, -g.chip.y * scale)
+            chip:SetSize(g.chip.size * scale, g.chip.size * scale)
+            chip:Show()
+            UpdatePortrait()
+        elseif chip then
+            chip:Hide()
+        end
+
+        local wantNoChrome = plan.layout.chrome == "none"
+        if wantNoChrome ~= chromeHidden and FS.PetDock and FS.PetDock.SetChromeShown then
+            FS.PetDock.SetChromeShown(not wantNoChrome)
+            chromeHidden = wantNoChrome
+        end
+        if not docked then SeatCustom(scale, plan.layout.anchor) end
+        customSeated = true
+        if dragHandle then ApplyLockState() end   -- the Pill's seat under the player frame turns the drag off
+        if block then
+            SeatBlockGeometry(block, plan, scale)
+            SeatBlockText(block, scale)
+            if SetRailPulse then SetRailPulse(wantNoChrome) end
+        end
+        return
+    end
+    LeaveCustom()
 
     container:SetSize(plan.panelW * scale, plan.panelH * scale)
 
@@ -439,12 +735,13 @@ end
 -- saved drag position is never visibly preceded by the design default. A
 -- drag position is a per-player override, so it wins over FS.Layout.Apply's
 -- seat whenever one exists.
-local function ApplySavedPosition()
+function ApplySavedPosition()
     local saved = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.petFrame
     local pos = saved and saved.pos
-    if not (pos and pos.point and pos.relativePoint) then return end
+    if not (pos and pos.point and pos.relativePoint) then return false end
     container:ClearAllPoints()
     container:SetPoint(pos.point, UIParent, pos.relativePoint, pos.x, pos.y)
+    return true
 end
 
 -- Shared body for a rescale reconciliation, called from two places: the
@@ -485,14 +782,14 @@ end
 -- restricted family) -- a toggle requested mid-combat (from SetLocked below,
 -- called by the /fspet slash command) is deferred to PLAYER_REGEN_ENABLED
 -- via `pendingLockApply` rather than silently dropped.
-local function ApplyLockState()
+function ApplyLockState()
     if InCombatLockdown() then
         pendingLockApply = true
         return
     end
     pendingLockApply = false
     if dragHandle then
-        dragHandle:EnableMouse(not locked and not docked)
+        dragHandle:EnableMouse(not locked and not docked and not anchored)
     end
 end
 
@@ -691,8 +988,30 @@ end
 -- gate -- Phases 4/5/6 (cast bar, action buttons, status text) hook into
 -- this same gate rather than each re-deriving visibility.
 -- The panel's opacity (Frame > Opacity): the whole panel, buttons included. SetAlpha is legal in combat.
+-- Fade out of combat (Look > Fade when out of combat): the panel drops to the Faded opacity while neither you nor the pet
+-- is fighting. Alpha only, so it is legal in combat; the fade never applies in combat, and a read that is secret counts as
+-- a fight. Off by default: the factor is 1 and the alpha is the Opacity row's, as before.
+local function FightOn()
+    if InCombatLockdown() then return true end
+    if type(UnitAffectingCombat) ~= "function" then return true end
+    for _, unit in ipairs({ "player", "pet" }) do
+        local ok, fighting = pcall(UnitAffectingCombat, unit)
+        if not ok or FS.IsSecret(fighting) or fighting then return true end
+    end
+    return false
+end
+
+local function FadeFactor()
+    local Config = FS.Config
+    if not (Config and Config.Get("pet.fade") == true) then return 1 end
+    if FightOn() then return 1 end
+    local amount = Config.Get("pet.fadeAlpha")
+    if type(amount) ~= "number" or amount ~= amount then amount = 30 end
+    return math.max(10, math.min(90, amount)) / 100
+end
+
 local function PanelAlpha()
-    return Bounded("alpha", 100, 0, 100) / 100
+    return Bounded("alpha", 100, 0, 100) / 100 * FadeFactor()
 end
 
 local function Apply()
@@ -764,6 +1083,7 @@ end
 -- ApplySlotGeometry (they are scaled pixels).
 local function BuildStatus()
     block = NewBlock(statusSlot, FS.Layout.Scale())
+    block.live = true
     healthBar, powerBar = block.healthBar, block.powerBar
     nameRow, nameText, levelText = block.nameRow, block.nameText, block.levelText
     happyDot = block.dot
@@ -896,7 +1216,45 @@ do
         for i = 1, #edgeBase do
             ok = SetAlphaTo(edgeBase[i], base) and ok
         end
+        -- vertical bars and the portrait edge (a layout's pieces): empty on today's panel
+        for i = 1, #lowRed do ok = SetAlphaTo(lowRed[i], low) and ok end
+        for i = 1, #lowBase do ok = SetAlphaTo(lowBase[i], base) and ok end
         return ok
+    end
+
+    -- The red health bar pulses by itself when the panel has no frame to carry the red edge (the layouts with Frame set
+    -- to None): an Alpha animation on the red bar, a child of the curve driven shell, so the curve and the pulse
+    -- multiply and never fight. Off (and the bar back to alpha 1) with a frame.
+    local railPulses = {}
+    local railWanted = false
+    local function PulseTargets()
+        local list = { redHealthBar }
+        if block and block.v then list[#list + 1] = block.v.hpRed end
+        return list
+    end
+    function SetRailPulse(on)
+        railWanted = on == true
+        for _, target in ipairs(PulseTargets()) do
+            local group = railPulses[target]
+            if on and not group then
+                group = target:CreateAnimationGroup()
+                group:SetLooping("BOUNCE")
+                local a = group:CreateAnimation("Alpha")
+                a:SetFromAlpha(LOW_PULSE_TOP)
+                a:SetToAlpha(LOW_PULSE_FLOOR)
+                a:SetDuration(LOW_PULSE_LEG)
+                a:SetSmoothing("IN_OUT")
+                railPulses[target] = group
+            end
+            if group then
+                if on then
+                    pcall(group.Play, group)
+                else
+                    pcall(group.Stop, group)
+                    target:SetAlpha(1)
+                end
+            end
+        end
     end
 
     -- A hidden panel may stop its AnimationGroups; replay the pulse whenever the layer updates
@@ -904,6 +1262,11 @@ do
     local function EnsurePulse()
         if pulseGroup and not pulseGroup:IsPlaying() then
             pcall(pulseGroup.Play, pulseGroup)
+        end
+        if railWanted then
+            for _, group in pairs(railPulses) do
+                if not group:IsPlaying() then pcall(group.Play, group) end
+            end
         end
     end
 
@@ -1049,6 +1412,15 @@ local function UpdateStatusHealth()
         redHealthBar:SetValue(cur)
         WriteValueText(redHealthBar, "health", cur, max)
     end
+    -- the Vertical layout's bars (built only when a layout asks for them) get the same values
+    local v = block and block.v
+    if v then
+        v.hp:SetMinMaxValues(0, max)
+        v.hp:SetValue(cur)
+        v.hpRed:SetMinMaxValues(0, max)
+        v.hpRed:SetValue(cur)
+        WriteValueText(v.hp, "health", cur, max)
+    end
     UpdatePetLowHealth()
 end
 
@@ -1064,6 +1436,12 @@ local function UpdateStatusPower()
     -- UnitPowerType is not secret, so the table lookup is legal.
     local color = POWER_COLORS[UnitPowerType("pet")] or COLOR_POWER
     FS.FrameHelpers.SetLaserRailColor(powerBar, color[1], color[2], color[3])
+    local v = block and block.v
+    if v then
+        v.mp:SetMinMaxValues(0, max)
+        v.mp:SetValue(cur)
+        v.mp:SetStatusBarColor(color[1], color[2], color[3], 1)
+    end
 end
 
 -- A nil (uncached) name is shown as blank rather than guessed at --
@@ -1122,6 +1500,7 @@ FS.PetFrame.UpdateHappiness = UpdateHappiness
 if FS.Config then FS.Config.OnChange("pet.happy", UpdateHappiness) end
 
 local function RefreshStatus()
+    UpdatePortrait()
     UpdateHappiness()
     UpdateStatusHealth()
     UpdateStatusPower()
@@ -1155,6 +1534,14 @@ function FS.PetFrame.ApplyStyle()
     end
     pendingStyle = false
     ApplySlotGeometry(scale)
+    -- The layout may have crossed between today's shape (docked on the Console) and a floating one: the dock decides.
+    local custom = FS.PetFrame.IsCustom()
+    if custom ~= lastCustom then
+        lastCustom = custom
+        if FS.PetDock and FS.PetDock.Refresh then FS.PetDock.Refresh(true) end
+    end
+    UpdatePortrait()
+    UpdatePetLowHealth()
 end
 FS.PetFrame.ReseatStyle = function()
     if container and not InCombatLockdown() then ApplySlotGeometry(FS.Layout.Scale()) end
@@ -1180,6 +1567,16 @@ local function OnEvent(_, event, unit)
 
     if event == "UNIT_HAPPINESS" then
         UpdateHappiness()
+        return
+    end
+
+    if event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then
+        if unit == "pet" then UpdatePortrait() end
+        return
+    end
+
+    if event == "PLAYER_REGEN_DISABLED" then
+        Apply()   -- the fade: alpha only
         return
     end
 
@@ -1272,6 +1669,7 @@ local function RegisterEvents()
         "PLAYER_CONTROL_GAINED",
         "PLAYER_ENTERING_WORLD",
         "PLAYER_REGEN_ENABLED",
+        "PLAYER_REGEN_DISABLED",
         "SPELLS_CHANGED",
     }) do
         pcall(events.RegisterEvent, events, event)
@@ -1293,6 +1691,8 @@ local function RegisterEvents()
         "UNIT_DISPLAYPOWER",
         "UNIT_NAME_UPDATE",
         "UNIT_LEVEL",
+        "UNIT_PORTRAIT_UPDATE",
+        "UNIT_MODEL_CHANGED",
     }) do
         FS.FrameHelpers.SafeRegisterUnitEvent(events, event, "pet", function(ev, err)
             FS.LogDegradeOnce("petframe_status_" .. ev,
@@ -1358,9 +1758,47 @@ function FS.PetFrame.NewStylePreview(parent)
             parts.fill:SetVertexColor(Theme.COLOR_HUD_SCRIM[1], Theme.COLOR_HUD_SCRIM[2], Theme.COLOR_HUD_SCRIM[3], fillAlpha)
         end
 
-        parts.status:ClearAllPoints()
-        parts.status:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE, -INSET_TOP)
-        parts.status:SetSize(plan.w, plan.block)
+        local g = plan.custom
+        if g then
+            -- a pet bar layout: the same rectangles the live panel is seated from
+            local st = g.status or g.vbars
+            frame:SetSize(g.W, g.H)
+            parts.status:ClearAllPoints()
+            parts.status:SetPoint("TOPLEFT", panel, "TOPLEFT", st.x, -st.y)
+            parts.status:SetSize(st.w, st.h)
+            parts.wasCustom = true
+            local framed = plan.layout.chrome ~= "none"
+            if parts.outline then parts.outline:SetShown(framed) end
+            if parts.fill then parts.fill:SetShown(framed) end
+            if g.chip then
+                if not parts.chip then
+                    parts.chip = NewChip(panel, 1, nil)
+                end
+                parts.chip:ClearAllPoints()
+                parts.chip:SetPoint("TOPLEFT", panel, "TOPLEFT", g.chip.x, -g.chip.y)
+                parts.chip:SetSize(g.chip.size, g.chip.size)
+                parts.chip.face:SetTexture(hunter and "Interface\\Icons\\Ability_Hunter_BeastCall"
+                    or "Interface\\Icons\\Spell_Shadow_SummonImp")
+                parts.chip:Show()
+            elseif parts.chip then
+                parts.chip:Hide()
+            end
+        else
+            if parts.wasCustom then
+                parts.wasCustom = false
+                if parts.outline then parts.outline:Show() end
+                if parts.fill then parts.fill:Show() end
+                if parts.chip then parts.chip:Hide() end
+                if b.vertical then LeaveVertical(b) end
+                for _, button in ipairs(parts.buttons) do
+                    button:SetSize(BAR_HEIGHT, BAR_HEIGHT)
+                    button:Show()
+                end
+            end
+            parts.status:ClearAllPoints()
+            parts.status:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE, -INSET_TOP)
+            parts.status:SetSize(plan.w, plan.block)
+        end
         b.dotOn = hunter and Config ~= nil and Config.Get("pet.happy") == true
         SeatBlockGeometry(b, plan, 1)
         SeatBlockText(b, 1)
@@ -1385,12 +1823,23 @@ function FS.PetFrame.NewStylePreview(parent)
         Fill(b.powerBar, sample.mp, "mpFmt", "power")
         local tint = POWER_COLORS[sample.power] or COLOR_POWER
         FS.FrameHelpers.SetLaserRailColor(b.powerBar, tint[1], tint[2], tint[3])
+        if b.v then
+            Fill(b.v.hp, sample.hp, "hpFmt", "health")
+            b.v.hpRed.shell:SetAlpha(0)
+            b.v.mp:SetMinMaxValues(0, sample.mp[2])
+            b.v.mp:SetValue(sample.mp[1])
+            b.v.mp:SetStatusBarColor(tint[1], tint[2], tint[3], 1)
+        end
 
         if parts.cast then
             local cast = parts.cast
             cast.frame:ClearAllPoints()
-            cast.frame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -INSET_SIDE, -INSET_TOP)
-            cast.frame:SetShown(not CastGone(hunter))
+            if g then
+                if g.cast then cast.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", g.cast.x, -g.cast.y) end
+            else
+                cast.frame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -INSET_SIDE, -INSET_TOP)
+            end
+            cast.frame:SetShown((g and g.cast ~= nil) or (not g and not CastGone(hunter)))
             cast.Restyle({
                 casting = not hunter,
                 icon = Config == nil or Config.Get("pet.castIcon") ~= false,
@@ -1402,7 +1851,18 @@ function FS.PetFrame.NewStylePreview(parent)
         local rowTop = INSET_TOP + plan.top + ROW_GAP_TOP
         for i, button in ipairs(parts.buttons) do
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + (i - 1) * (BAR_HEIGHT + GAP), -rowTop)
+            if g then
+                local grid = g.grid
+                button:SetShown(grid ~= nil)
+                if grid then
+                    local col, row = (i - 1) % grid.cols, math.floor((i - 1) / grid.cols)
+                    button:SetSize(grid.btn, grid.btn)
+                    button:SetPoint("TOPLEFT", panel, "TOPLEFT", grid.x + col * (grid.btn + grid.gap),
+                        -(grid.y + row * (grid.btn + grid.gap)))
+                end
+            else
+                button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + (i - 1) * (BAR_HEIGHT + GAP), -rowTop)
+            end
         end
     end
     return { frame = frame, Restyle = Restyle, parts = parts }
@@ -1472,11 +1932,19 @@ local function Build()
     -- The Pet bar page: every bars.pet.* setting and the cast bar's room rewrite the panel as they change.
     if Style then Style.OnChange("pet", function() FS.PetFrame.ApplyStyle() end) end
     if FS.Config then
-        for _, key in ipairs({ "pet.cast", "pet.castShow", "pet.castFree" }) do
+        local keys = { "pet.cast", "pet.castShow", "pet.castFree" }
+        local PL = FS.PetLayout
+        if PL then
+            for _, key in ipairs(PL.OwnKeys()) do
+                if key:sub(1, 5) ~= "bars." then keys[#keys + 1] = key end   -- bars.pet.* come through Style.OnChange
+            end
+        end
+        for _, key in ipairs(keys) do
             FS.Config.OnChange(key, function() FS.PetFrame.ApplyStyle() end)
         end
     end
 
+    lastCustom = FS.PetFrame.IsCustom()
     local saved = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.petFrame
     locked = (saved and saved.locked) and true or false
     ApplyLockState()
