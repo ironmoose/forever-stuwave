@@ -28,3 +28,29 @@ CW.RegisterCategory({
         end },
     },
 })
+
+-- Two rows of the shared Style blocks that belong to this lane (ConfigPageBars.lua builds them like every other row): the
+-- Party frame style pick, next to the unit frames' own, and Link with, under Copy from in the Copy style section.
+do
+    local Bars = FS.ConfigBars
+    local styles, link = FS.PartyStyles, FS.FrameLink
+    if Bars and Bars.SECTIONS then
+        for _, sec in ipairs(Bars.SECTIONS) do
+            for at, row in ipairs(sec.rows) do
+                if styles and row.suffix == "frameStyle" and not row.partyStyle then
+                    table.insert(sec.rows, at + 1, { kind = "dd", suffix = "frameStyle", label = "Style", frames = { "party" }, partyStyle = true,
+                        options = styles.OPTIONS, available = "style",
+                        tip = "Four looks for the party row. Picking one sets the bar looks, bar heights, health text and background opacity below; STUwave cut corner puts them back to today's. Ring is for the player, target, focus and boss frames, which are tall enough for it." })
+                    if Bars.WIRED.party then Bars.WIRED.party.frameStyle = true end
+                    break
+                end
+                if link and row.kind == "copy" and not row.linkAfter then
+                    table.insert(sec.rows, at + 1, { kind = "dd", suffix = "link", label = "Link with", frames = sec.frames or { "player", "target", "focus", "boss" }, linkAfter = true,
+                        options = link.OPTIONS,
+                        tip = "Linked frames change together: a Style setting changed on one is changed on the other, until you set this back to None. Width stays each frame's own. Linking gives the other frame this frame's look." })
+                    break
+                end
+            end
+        end
+    end
+end
