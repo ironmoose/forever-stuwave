@@ -525,6 +525,15 @@ function Theme.FxOn(name)
     local fx = Theme.fx
     return fx ~= nil and fx[name] == true
 end
+-- An alpha a module draws a decorative piece at, answered through the theme: zero when the effect is off (Minimalist, or its
+-- switch), the same value when it is on. "scan" also follows the theme's own scanline strength (SCANLINE_ALPHA over the
+-- Synthwave .25, exactly 1 there). Synthwave returns `a` untouched, so the default look is identical.
+local SYNTH_SCAN_ALPHA = 0.25
+function Theme.FxA(name, a)
+    if not Theme.FxOn(name) then return 0 end
+    if name == "scan" and Theme.SCANLINE_ALPHA ~= SYNTH_SCAN_ALPHA then return a * (Theme.SCANLINE_ALPHA / SYNTH_SCAN_ALPHA) end
+    return a
+end
 Theme.PANEL_HEADER_H = 18     -- terminal title band, sized to the mono 10pt label
 
 -- Both methods were confirmed present on this client (interface 16001) by live
@@ -591,9 +600,52 @@ end
 -- AddSliceTexture with the chamfer margin, since the default rounded margin (5) would
 -- slice the 6 texel chamfer wrongly. `path` is one of the SLICE_CUT2_*_TEXTURE
 -- constants, `color` tints it.
+-- A glow region the picked theme does not draw (Minimalist, or its Glow switch off): hidden, and its setters keep it hidden, so
+-- a module that later colours, fades or shows it per state cannot bring it back. A region seen with the glow on is returned
+-- untouched, which is every Synthwave call. Plain regions only (a Texture is never protected), so it is legal in combat.
+function Theme.MuteGlow(tex)
+    if not tex or Theme.FxOn("glow") or tex.fsGlowMuted then return tex end
+    tex.fsGlowMuted = true
+    local setColor, setAlpha = tex.SetVertexColor, tex.SetAlpha
+    if tex.SetVertexColor then tex.SetVertexColor = function(self, r, g, b) setColor(self, r, g, b, 0) end end
+    if tex.SetAlpha then tex.SetAlpha = function(self) setAlpha(self, 0) end end
+    if tex.Show then tex.Show = function() end end
+    if tex.SetShown then tex.SetShown = function() end end
+    if tex.Hide then tex:Hide() end
+    return tex
+end
+
+-- A colour a module wrote out as numbers at file scope (its own copy of a Synthwave token). The swap runs at ADDON_LOADED,
+-- after every file has run, so a copy would keep Synthwave's values; a bound copy is listed here and written in place with the
+-- token's rgb at the swap (its own alpha kept). Synthwave rewrites nothing, so the default is exact. Returns the table, so it
+-- reads `local RAIL = Bind({ 0.133, 0.878, 1, 0.8 }, "COLOR_POWER")`.
+Theme.bound = {}
+function Theme.Bind(tbl, token)
+    Theme.bound[#Theme.bound + 1] = { tbl, token }
+    return tbl
+end
+function Theme.RebindColors()
+    for _, entry in ipairs(Theme.bound) do
+        local src = Theme[entry[2]]
+        if type(src) == "table" then entry[1][1], entry[1][2], entry[1][3] = src[1], src[2], src[3] end
+    end
+end
+
+-- A decorative animation group the picked theme does not play (the same flags FxOn answers): Play does nothing, so the region
+-- rests at its static alpha. A group seen with its effect on is returned untouched, which is every Synthwave call. Functional
+-- pulses (low health, an alert, a spell ready) must not go through this.
+function Theme.MuteAnim(group, name)
+    if not group or Theme.FxOn(name) then return group end
+    group.Play = function() end
+    group.Restart = function() end
+    if group.Stop then group:Stop() end
+    return group
+end
+
 function Theme.AddCut2Texture(frame, path, color, layer, sublevel, inset)
     local texture = Theme.AddSliceTexture(frame, path, color, layer, sublevel, inset)
     Theme.ApplyNineSlice(texture, Theme.SLICE_CUT_MARGIN)
+    if path == Theme.SLICE_CUT2_GLOW_TEXTURE and Theme.MuteGlow then Theme.MuteGlow(texture) end
     return texture
 end
 
@@ -1446,7 +1498,7 @@ function Theme.AddCutSliceFill(panel, color, radius)
     if Theme.CHROME_CORNERS ~= "cut" or not radius or radius <= 0 then return nil end
     local c = Theme.SnapCut(radius)
     local file = c == 6 and Theme.SLICE_CUT2_FILL_TEXTURE
-        or CUT_MEDIA .. "slice_cut2_fill_c" .. c .. ".tga"
+        or (Theme.Tex or function(path) return path end)(CUT_MEDIA .. "slice_cut2_fill_c" .. c .. ".tga")
     local t = panel:CreateTexture(nil, "BACKGROUND")
     t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
     t:SetTexture(file)
@@ -1600,6 +1652,11 @@ function Theme.AddCutFillErase(host, plateFrame, eraseColor, chamfer)
     local margin = chamfer or Theme.SLICE_MARGIN
     local file = Theme.SLICE_CUT2_ERASE_TEXTURES[margin]
     if not file then return nil end
+    -- The erase wedge is baked for each theme's shape (swapped by file name); a shape that baked none falls to the caller's
+    -- AddFillCorners, which follows the shape piece by piece.
+    local themed = Theme.Tex and Theme.Tex(file) or file
+    if Theme.IsShaped and Theme.IsShaped() and themed == file then return nil end
+    file = themed
     local clip = CreateFrame("Frame", nil, host)
     clip:SetAllPoints(host)
     clip:SetFrameLevel(host:GetFrameLevel())
@@ -1629,6 +1686,8 @@ end
 -- fill a sub-pixel nonzero so the region always has a rect.
 function Theme.AddGatedCutCorner(host, anchorFrame, eraseColor, c)
     if Theme.CHROME_CORNERS ~= "cut" then return nil end
+    -- the wedge is the BOTTOM-RIGHT cut; a shape with no cut there (Blade, Minimalist) has nothing to open and close
+    if Theme.IsShaped and Theme.IsShaped() and Theme.CornerCut("BOTTOMRIGHT", Theme.SnapCut(c)) <= 0 then return nil end
     c = Theme.SnapCut(c)
     if c == 0 then c = Theme.CUT_SIZES[1] end
     local bar = CreateFrame("StatusBar", nil, host)
@@ -1797,6 +1856,77 @@ function Theme.AddCutPillCaps(parent, bar, color, radius, fillHeight)
     tip:SetPoint("TOPLEFT", fillTexture, "TOPRIGHT", 0, 0)
     tip:SetPoint("BOTTOMLEFT", fillTexture, "BOTTOMRIGHT", 0, 0)
     tip:SetWidth(c)
+
+    -- A picked shape other than the two corner cut (Blade, Stair, Crystal, Minimalist): each cap is a column of `c` x the bar
+    -- height drawn from flat rects, with a fill_cut triangle and the rect beside it in every corner that is cut (the share of
+    -- the chamfer Theme.CornerCut gives it); a square corner is just the column. Synthwave never takes this branch.
+    if Theme.IsShaped and Theme.IsShaped() then
+        local textures = {}
+        local function rectPiece()
+            local t = host:CreateTexture(nil, "ARTWORK")
+            t:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+            textures[#textures + 1] = t
+            return t
+        end
+        local leftCol = CreateFrame("Frame", nil, host)
+        leftCol:SetPoint("TOPRIGHT", bar, "TOPLEFT", 0, 0)
+        leftCol:SetPoint("BOTTOMRIGHT", bar, "BOTTOMLEFT", 0, 0)
+        leftCol:SetWidth(c)
+        local sides = {
+            { col = leftCol, outer = "LEFT", inner = "RIGHT" },
+            { col = tip, outer = "RIGHT", inner = "LEFT" },
+        }
+        for _, side in ipairs(sides) do
+            side.mid = rectPiece()
+            for _, v in ipairs({ "TOP", "BOTTOM" }) do
+                side[v] = { tri = rectPiece(), inner = rectPiece(), corner = v .. side.outer }
+            end
+        end
+        local function layout(newChamfer, newFillHeight)
+            local size = Theme.SnapCut(newChamfer)
+            tip:SetWidth(size)
+            leftCol:SetWidth(size)
+            for _, side in ipairs(sides) do
+                local kT = Theme.CornerCut("TOP" .. side.outer, size)
+                local kB = Theme.CornerCut("BOTTOM" .. side.outer, size)
+                side.mid:ClearAllPoints()
+                side.mid:SetPoint("TOPLEFT", side.col, "TOPLEFT", 0, -kT)
+                side.mid:SetPoint("BOTTOMRIGHT", side.col, "BOTTOMRIGHT", 0, kB)
+                side.mid:SetTexture(Theme.FLAT_TEXTURE)
+                for _, v in ipairs({ "TOP", "BOTTOM" }) do
+                    local part, k = side[v], v == "TOP" and kT or kB
+                    part.tri:ClearAllPoints()
+                    part.inner:ClearAllPoints()
+                    part.tri:SetShown(k > 0)
+                    part.inner:SetShown(k > 0 and size > k)
+                    if k > 0 then
+                        part.tri:SetTexture(Theme.FILL_CUT_TEXTURES[k])
+                        part.tri:SetSize(k, k)
+                        part.tri:SetPoint(part.corner, side.col, part.corner, 0, 0)
+                        part.tri:SetTexCoord(CutCoords(part.corner, k))
+                        part.inner:SetTexture(Theme.FLAT_TEXTURE)
+                        part.inner:SetSize(math.max(size - k, 0.01), k)
+                        part.inner:SetPoint(v .. side.inner, side.col, v .. side.inner, 0, 0)
+                    end
+                end
+            end
+        end
+        layout(c, fillHeight)
+        return {
+            textures = textures,
+            tip = tip,
+            SetColor = function(r, g, b, a)
+                for _, t in ipairs(textures) do t:SetVertexColor(r, g, b, a or 1) end
+            end,
+            SetDesaturated = function(desaturated)
+                for _, t in ipairs(textures) do
+                    if t.SetDesaturated then t:SetDesaturated(desaturated) end
+                end
+            end,
+            SetRadius = function(newRadius, newFillHeight) layout(newRadius, newFillHeight) end,
+            SetShown = function(shown) host:SetShown(shown) end,
+        }
+    end
 
     local textures = {}
     local function piece(ownPoint, relFrame, relPoint)
@@ -2399,6 +2529,7 @@ function Theme.SkinButton(button, opts)
 
         skin.glow = glow
         Theme.RegisterGlow(glow, button, pad, skin)
+        if Theme.MuteGlow then Theme.MuteGlow(glow) end
 
         -- Rounded border: ONE nine-sliced ring (slice_border.tga), not four
         -- rails plus four corner quads.
