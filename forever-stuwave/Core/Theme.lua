@@ -426,6 +426,16 @@ Theme.CAST_CHEVRON_STRIP_TILE_H = 16
 Theme.SCANLINE_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\scanline.tga"
 Theme.SCANLINE_ALPHA = 0.25   -- lower than the chat terminal's .4: a panel is
                               -- something you read, not something you glance at
+-- What the picked theme keeps lit (Core/ThemeTokens.lua replaces this table at load, before any module builds). The
+-- defaults here are the Synthwave look with everything on, so a read is never nil. A module that draws a glow, a scanline or
+-- a decorative animation asks Theme.FxOn("glow" | "scan" | "caret" | ...) and draws nothing when it answers false;
+-- Theme.minimal is true for Minimalist (and a custom set based on it), which keeps none of them.
+Theme.minimal = false
+Theme.fx = { glow = true, scan = true, anim = true, caret = true, march = true, glint = true, blink = true }
+function Theme.FxOn(name)
+    local fx = Theme.fx
+    return fx ~= nil and fx[name] == true
+end
 Theme.PANEL_HEADER_H = 18     -- terminal title band, sized to the mono 10pt label
 
 -- Both methods were confirmed present on this client (interface 16001) by live
@@ -1015,6 +1025,7 @@ end
 -- are the plain square glow_corner.tga bloom, and the strips are inset by the chamfer
 -- only at the cut ends. Radius 0 stays fully square in either mode.
 function Theme.AddOuterGlow(frame, r, g, b, size, alpha, radius)
+    if Theme.fx and Theme.fx.glow == false then alpha = 0 end
     local rad = radius or 0 -- 0 = square corners (level badge); >0 = rounded (panel)
     local cut = Theme.CHROME_CORNERS == "cut" and rad > 0
     if cut then rad = Theme.SnapCut(rad) end
@@ -1869,7 +1880,7 @@ function Theme.AddPanelChrome(frame, opts)
     opts = opts or {}
     local fillColor = opts.fillColor or Theme.COLOR_BG
     local accent = opts.accent or Theme.COLOR_BORDER
-    local glowAlpha = opts.glowAlpha or 0.30
+    local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.30)
 
     local fill = Theme.AddSliceTexture(frame, Theme.SLICE_FILL_TEXTURE,
         { fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 0.92 },
@@ -2068,7 +2079,7 @@ function Theme.SkinButton(button, opts)
         -- ring whose radius and thickness live in slice_border.tga. Honouring
         -- them would mean scaling the corner slice, which is exactly the
         -- resampling that made the old arcs staircase.
-        local glowAlpha = opts.glowAlpha or 0.35
+        local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.35)
 
         skin = {}
 
