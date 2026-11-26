@@ -1716,13 +1716,15 @@ end
 -- The look of one button: the STUwave cut button, or a bare icon (the plate, ring and halo textures go to alpha 0 and the
 -- icon fills the face). Texture writes only.
 local function LookButton(button, look)
+    if button.fsLook == look then return end
+    button.fsLook = look
     local bare = look == "borderless"
-    if button.fsLookBare == bare then return end
-    button.fsLookBare = bare
+    local flat = look == "minimal"
+    -- cut: everything. minimal: the thin ring and fill stay, the glow goes. borderless: ring, fill and glow all go.
     local a = bare and 0 or 1
     if button.fsBg then button.fsBg:SetAlpha(a) end
     local skin = button.fsSkin
-    if skin and skin.glow then skin.glow:SetAlpha(a) end
+    if skin and skin.glow then skin.glow:SetAlpha((bare or flat) and 0 or 1) end
     if skin and skin.border and skin.border.ring then skin.border.ring:SetAlpha(a) end
     local icon = button.icon
     if icon then

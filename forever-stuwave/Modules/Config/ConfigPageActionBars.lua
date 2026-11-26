@@ -38,7 +38,7 @@ local TIPS = {
     count = "How many of the bar's twelve buttons are drawn. Keybinds and actions never change, only what is drawn.",
     per = "Buttons in one row. 1 makes a column.",
     edge = "Where the bar stands until you drag it in the layout editor: stacked at the bottom, or a column at the left or right edge.",
-    look = "Cut is the STUwave button. Borderless is the bare icon.",
+    look = "STUwave is the cut button. Minimal is flat: a thin edge, no glow. Borderless is the bare icon.",
     plate = "The bar's own small plate. Needs the hub off.",
     empty = "Empty slots draw nothing. They all show while you hold something on the cursor, and while the layout editor is open.",
     idle = "The bar is on screen when you are out of combat.",
@@ -191,7 +191,7 @@ local BARSTAB = { key = "bars", label = "Bars", build = function(content)
             BarRow(content, UI.Slider, "size", { label = "Button size", min = 20, max = 64, step = 1, fmt = "%d px" })
             BarRow(content, UI.Slider, "gap", { label = "Spacing", min = 0, max = 16, step = 1, fmt = "%d px" })
             BarRow(content, UI.Segmented, "look", { label = "Look", tip = TIPS.look,
-                options = { { value = "cut", text = "STUwave cut" }, { value = "borderless", text = "Borderless" } } })
+                options = { { value = "cut", text = "STUwave" }, { value = "minimal", text = "Minimal" }, { value = "borderless", text = "Borderless" } } })
             BarRow(content, UI.Toggle, "plate", { label = "Show plate", tip = TIPS.plate })
             BarRow(content, UI.Toggle, "hideEmpty", { label = "Hide empty slots", tip = TIPS.empty })
 

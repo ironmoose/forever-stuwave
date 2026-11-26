@@ -18,7 +18,7 @@
 --            All three on (the default) is "always". Alpha only, so a faded bar still takes the mouse and the secure
 --            frames are never shown or hidden in combat.
 --   hideEmpty  empty slots draw nothing (alpha, and every slot while something is on the cursor)
---   look     "cut" the STUwave cut button, "borderless" a bare icon;  plate  the bar's own small plate
+--   look     "cut" the STUwave cut button, "minimal" flat (thin edge, no glow), "borderless" a bare icon;  plate  the bar's own small plate
 --   edge     where it is placed until it is dragged: "B" stacked at the bottom centre, "L" and "R" a column at that edge
 --   x, y     a dragged seat (UI units, from the screen's top right, the same convention /fsedit providers use); no value
 --            means "placed by edge"
@@ -126,6 +126,12 @@ local function Whole(v, lo, hi, fallback)
     return math.floor(Clamp(v, lo, hi, fallback) + 0.5)
 end
 
+-- The look a bar has until it is set: today's cut button, or the flat Minimalist one while the Minimalist theme is on
+-- (the themes lane's `FS.Theme.minimal`; absent means false).
+function BarLayout.DefaultLook()
+    return (FS.Theme and FS.Theme.minimal == true) and "minimal" or "cut"
+end
+
 -- The resolved, clamped settings of bar `n` (a fresh table; design px for the sizes).
 function BarLayout.Bar(n)
     local d = FIELD_DEFAULT
@@ -143,7 +149,7 @@ function BarLayout.Bar(n)
         over = Get(Key(n, "over")) ~= false,
         combat = Get(Key(n, "combat")) ~= false,
         hideEmpty = Get(Key(n, "hideEmpty")) == true,
-        look = look == "borderless" and "borderless" or "cut",
+        look = (look == "borderless" or look == "minimal") and look or BarLayout.DefaultLook(),
         plate = Get(Key(n, "plate")) ~= false,
         edge = (edge == "L" or edge == "R") and edge or "B",
         x = Get(Key(n, "x")),
@@ -486,7 +492,7 @@ BarLayout.PRESETS = {
         apply = function()
             Config.Set("actionbars.hub", false)
             local function row(idle)
-                return { size = 40, gap = 4, look = "cut", plate = false, count = 12, per = 12, edge = "B",
+                return { size = 40, gap = 4, look = "minimal", plate = false, count = 12, per = 12, edge = "B",
                     idle = idle, over = true, combat = true }
             end
             Clear({ row(true), row(true), row(false) })

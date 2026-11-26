@@ -234,6 +234,35 @@ function T.hidden_bar_alpha_only_in_combat()
     eq(header:GetAlpha(), 1, "shown while something is on the cursor")
 end
 
+function T.minimal_look_is_an_option_and_the_theme_flag_makes_it_the_default()
+    eq(BL().Bar(1).look, "cut", "today's look without the flag")
+    Cfg().Set("actionbars.bar.1.look", "minimal")
+    eq(BL().Bar(1).look, "minimal")
+    Cfg().Set("actionbars.bar.1.look", "borderless")
+    eq(BL().Bar(1).look, "borderless")
+    Cfg().Set("actionbars.bar.1.look", nil)
+    FS.Theme.minimal = true
+    eq(BL().Bar(1).look, "minimal", "the Minimalist theme flips the default")
+    FS.Theme.minimal = false
+    eq(BL().Bar(1).look, "cut")
+    BL().ApplyPreset("minimal")
+    eq(BL().Bar(1).look, "minimal", "the minimal preset uses it")
+end
+
+function T.minimal_look_drops_the_glow_and_keeps_the_edge()
+    Cfg().Set("actionbars.hub", false)
+    Cfg().Set("actionbars.bar.1.look", "minimal")
+    __runTimers()
+    local b
+    for _, h in ipairs(FS.ActionBars.Headers()) do
+        if h.fsId == 1 then b = h.buttons[1] end
+    end
+    yes(b, "a bar 1 button")
+    eq(b.fsLook, "minimal")
+    if b.fsSkin and b.fsSkin.glow then eq(b.fsSkin.glow:GetAlpha(), 0, "glow off") end
+    if b.fsBg then eq(b.fsBg:GetAlpha(), 1, "fill stays") end
+end
+
 function T.hub_off_stance_and_micro_switches()
     Cfg().Set("actionbars.stance.show", false)
     no(BL().StanceShown())
