@@ -43,6 +43,8 @@ local function ReactionColor(unit)
     return HOSTILE
 end
 
+Options.ClassColor, Options.ReactionColor = ClassColor, ReactionColor
+
 local gradient = nil
 local function GradientCurve()
     if gradient ~= nil then return gradient end

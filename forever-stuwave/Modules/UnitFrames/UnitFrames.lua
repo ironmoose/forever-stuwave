@@ -102,6 +102,8 @@ local function PanelHeight(frame, showPower)
     local key = frame.styleKey
     local styled = FS.FrameStyles and FS.FrameStyles.Height(frame, showPower)
     if styled then return styled end
+    local parts = FS.FrameParts and FS.FrameParts.Height(frame, showPower)
+    if parts then return parts end
     local fixed, gap = Style.FixedHeight(key)
     local height = fixed + Style.Number(key, "hpH")
     local power = Style.Number(key, "mpH")
@@ -354,7 +356,7 @@ local SetPanelHeight   -- assigned with the power visibility code below
 
 -- Focus and boss are sized in design px by Layout (scaled); player and target in UI units.
 local function PanelWidth(frame)
-    local width = Style.Number(frame.styleKey, "w")
+    local width = (FS.FrameParts and FS.FrameParts.Width(frame)) or Style.Number(frame.styleKey, "w")
     if frame.unit and (frame.unit == "focus" or frame.unit:match("^boss%d$")) then
         local scale = FS.Layout.Scale and FS.Layout.Scale() or 1
         return width * (type(scale) == "number" and scale or 1)
@@ -476,6 +478,7 @@ local function ApplyStyle(f)
     if FS.FrameExtras then FS.FrameExtras.Seat(f) end
     SeatBars(f)
     if FS.FrameStyles then FS.FrameStyles.Seat(f) end
+    if FS.FrameParts then FS.FrameParts.Seat(f) end
     SeatPanelWidth(f)
     SetPanelHeight(f, f.powerShown ~= false)
     if FS.FrameExtras and f.unit and UnitExists(f.unit) then FS.FrameExtras.Update(f) end

@@ -35,6 +35,23 @@ Style.FRAME_STYLES = {
 }
 Style.ARCADE_BACKGROUNDS = { { "bezel", "Bezel" }, { "panel", "Panel only" }, { "glass", "Glass" }, { "none", "None" } }
 
+-- Option groups of FrameParts.lua. Value (stored), label (shown).
+Style.PORTRAIT_STYLES = { { "face", "Face" }, { "mosaic", "Mosaic" }, { "glyph", "Glyph" } }
+Style.PORTRAIT_PLACES = { { "row", "In row" }, { "slab", "Slab" }, { "hanging", "Hanging" } }
+Style.PORTRAIT_RINGS = { { "none", "None" }, { "class", "Class" }, { "reaction", "Reaction" }, { "violet", "Violet" } }
+Style.LAYOUTS = { { "stacked", "Stacked" }, { "tall", "Tall" } }
+Style.CORNERS = { { "cut", "Cut" }, { "slant", "Slant" }, { "square", "Square" } }
+Style.MIRRORS = { { "auto", "Auto" }, { "off", "Off" }, { "on", "On" } }
+Style.HP_WHERES = { { "bar", "On bar" }, { "big", "Big" }, { "namebar", "Name bar" } }
+Style.NAME_COLORS = { { "default", "Default" }, { "white", "White" }, { "class", "Class" }, { "reaction", "Reaction" } }
+Style.NAME_CASES = { { "typed", "As typed" }, { "caps", "Capitals" } }
+Style.INFO_LINES = { { "off", "Off" }, { "class", "Class" }, { "type", "Type" } }
+Style.POWER_POSITIONS = { { "under", "Under" }, { "line", "Line" }, { "side", "Side" } }
+Style.POWER_COLORS = { { "default", "Cyan" }, { "type", "By type" } }
+Style.POWER_ONLY = { { "all", "Everyone" }, { "mana", "Mana users" }, { "me", "Me" } }
+Style.THREAT_FX = { { "border", "Border" }, { "pulse", "Pulse glow" }, { "brackets", "Corner brackets" } }
+Style.LOW_FX = { { "off", "Off" }, { "wash", "Red wash" } }
+
 Style.TEXT_FORMATS = { { "none", "None" }, { "percent", "Percent" }, { "number", "Number" }, { "both", "Num + %" } }
 Style.RAID_TEXT_FORMATS = { { "none", "None" }, { "percent", "Percent" }, { "low", "Low only" }, { "number", "Number" } }
 Style.TEXT_POSITIONS = { { "left", "Left" }, { "center", "Center" }, { "right", "Right" } }
@@ -72,6 +89,16 @@ local COMMON = {
     mlPower = false, mlThick = 3,
     -- Option groups (FrameOptions.lua): health colour, fade.
     hpColor = "default", fade = "off", fadeAmt = 40,
+    -- Portrait (FrameParts.lua): face, mosaic or glyph; in the row (today), a slab or hanging outside; a ring colour.
+    ptStyle = "face", ptPlace = "row", ptSize = 62, ptRing = "none",
+    -- Shape: the stack (today) or a tall column; the plate's corners.
+    layout = "stacked", corners = "cut",
+    -- Text tags: where the health number sits, its size when big, the name's colour and case, a line of info above.
+    hpWhere = "bar", hpBig = 38, nameColor = "default", nameCase = "typed", infoLine = "off",
+    -- Power bar: under (today), a line inside the health bar or a side strip; its colour; which units show one.
+    mpPos = "under", mpThick = 4, mpColor = "default", mpOnly = "all",
+    -- Effects: the aggro look, a low health wash, an execute tick, target arrows.
+    threatFx = "border", lowFx = "off", lowAt = 25, execTick = false, execAt = 20, arrows = false,
 }
 
 local PER_FRAME = {
@@ -227,11 +254,11 @@ end
 function Style.RowHeight(frame)
     local u = Style.UNIT
     local shown, h = false, 0
-    if Style.Get(frame, "name") then
+    if Style.Get(frame, "name") and Style.Get(frame, "hpWhere") ~= "namebar" then
         shown = true
         h = math.max(h, Number(frame, "nameSize") + u.NAME_PAD)
     end
-    if Style.Get(frame, "classIcon") or Style.Get(frame, "portrait") then
+    if Style.Get(frame, "classIcon") or (Style.Get(frame, "portrait") and Style.Get(frame, "ptPlace") == "row") then
         shown = true
         h = math.max(h, Number(frame, "iconSize") + u.ICON_PAD)
     end
@@ -244,18 +271,30 @@ function Style.RowHeight(frame)
     return math.max(h, u.NAME_ROW)
 end
 
+-- The band under the data row that holds a big health number (Text tags, "Big"): 0 unless that is picked.
+function Style.BigBand(frame)
+    if Style.Get(frame, "hpWhere") == "big" and Style.Get(frame, "layout") ~= "tall" then return Number(frame, "hpBig") + 2 end
+    return 0
+end
+
+-- Whether the power bar takes room of its own: only under the health bar does it (a line or a side strip sits on it).
+function Style.PowerTakesRoom(frame)
+    return Style.Get(frame, "mpPos") == "under" and Style.Get(frame, "layout") ~= "tall"
+end
+
 -- Fixed part of the height and the gap under the data row, for the frame.
 function Style.FixedHeight(frame)
     local fixed = Style.FIXED[frame]
     if fixed then return fixed[1], fixed[2] end
     local u = Style.UNIT
     local row = Style.RowHeight(frame)
-    return 2 * u.PAD_Y + row + (row > 0 and u.NAME_GAP or 0), u.BAR_GAP
+    return 2 * u.PAD_Y + row + (row > 0 and u.NAME_GAP or 0) + Style.BigBand(frame), u.BAR_GAP
 end
 
 function Style.FrameHeight(frame)
     local fixed, gap = Style.FixedHeight(frame)
     local hp, mp = Number(frame, "hpH"), Number(frame, "mpH")
+    if not Style.PowerTakesRoom(frame) then mp = 0 end
     return fixed + hp + (mp > 0 and (gap + mp) or 0)
 end
 
@@ -263,7 +302,7 @@ end
 function Style.SetFrameHeight(frame, height)
     if type(height) ~= "number" then return false end
     local fixed, gap = Style.FixedHeight(frame)
-    local mp = Number(frame, "mpH")
+    local mp = Style.PowerTakesRoom(frame) and Number(frame, "mpH") or 0
     local hp = height - fixed - (mp > 0 and (gap + mp) or 0)
     hp = math.max(2, math.min(60, math.floor(hp + 0.5)))
     return Style.Set(frame, "hpH", hp)

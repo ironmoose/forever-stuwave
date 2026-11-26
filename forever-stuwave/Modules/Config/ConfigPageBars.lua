@@ -167,6 +167,14 @@ Bars.SECTIONS = {
         { kind = "sl", suffix = "glowAmt", og = true, label = "Glow strength", frames = Except("raid"), min = 10, max = 100 + 100, step = 10,
           unit = "%", sub = true, needs = "glow", nl = "Border glow" },
     } },
+    { title = "Shape", frames = UNIT4, tip = "The shape of the frame. Tall and Corners belong to the STUwave cut corner style; Mirror works in every style.", rows = {
+        { kind = "seg", suffix = "layout", og = true, label = "Layout", frames = UNIT4, options = Style.LAYOUTS,
+          tip = "Stacked is today's frame. Tall is a 100 by 190 column with the health and power bars running up. A tall frame resizes the frame itself, so a change in a fight applies after it." },
+        { kind = "seg", suffix = "corners", og = true, label = "Corners", frames = UNIT4, options = Style.CORNERS,
+          tip = "Cut is today's plate. Slant cuts the two corners deeper, Square has none." },
+        { kind = "seg", suffix = "mirror", label = "Mirror", frames = UNIT4, options = Style.MIRRORS,
+          tip = "Auto keeps the frame's own side: the player faces right, the others face left. Off and On force a side." },
+    } },
     { title = "Health bar", rows = {
         { kind = "dd", suffix = "hpStyle", og = true, label = "Bar style", frames = Except("raid"), looks = true,
           tip = "The bar looks STUwave already draws elsewhere: cut corner (player and target today), laser rail (party today), flat, LED segments (mana regen and quest timer), slant cells (XP bar), chevron (cast bars) and Blizzard's stock bar." },
@@ -194,10 +202,43 @@ Bars.SECTIONS = {
           tip = "Where the text sits on the bar. Offset then nudges it left or right." },
         { kind = "sl", suffix = "mpTx", label = "Text offset", frames = Except("raid"), min = -60, max = 60, step = 1, unit = "px", sub = true,
           tip = "Below 0 moves the text left, above 0 moves it right." },
+        { kind = "seg", suffix = "mpPos", og = true, label = "Position", frames = UNIT4, options = Style.POWER_POSITIONS,
+          tip = "Under is today's bar. Line is a thin bar inside the bottom of the health bar and Side a strip at the frame's edge; both take no height of their own. A tall frame always puts it beside the health bar." },
+        { kind = "sl", suffix = "mpThick", og = true, label = "Thickness", frames = UNIT4, min = 2, max = 14, step = 1, unit = "px", sub = true,
+          notWhen = { "mpPos", "under" }, nl = "a Position other than Under", tip = "The line's height or the strip's width." },
+        { kind = "seg", suffix = "mpColor", og = true, label = "Colour", frames = UNIT4, options = Style.POWER_COLORS,
+          tip = "By type colours the bar by what the unit uses: mana blue, rage red, energy yellow." },
+        { kind = "seg", suffix = "mpOnly", og = true, label = "Only for", frames = UNIT4, options = Style.POWER_ONLY,
+          tip = "Mana users hides the bar on units that use rage, energy and the rest. Me shows it on your own frame only." },
     } },
     { title = "Colours", frames = UNIT4, tip = "How the health fill is coloured. STUwave is today's colour.", rows = {
         { kind = "dd", suffix = "hpColor", label = "Health colour", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.HP_COLORS or { { "default", "STUwave" } },
           tip = "Class uses the unit's class colour, Reaction is green friendly, yellow neutral and red hostile. Gradient runs from red at empty through yellow to green at full; the game picks the colour, so it needs a quick check in game. A unit with no class or reaction keeps the STUwave colour." },
+    } },
+    { title = "Text tags", frames = UNIT4, tip = "Where the health number sits, and how the name and an info line read.", rows = {
+        { kind = "seg", suffix = "hpWhere", og = true, label = "Health number", frames = UNIT4, options = Style.HP_WHERES,
+          tip = "On bar is today. Big puts the number in a band of its own above the bar. Name bar moves the name onto the bar, with the number on the right. Tall frames keep it on the bar." },
+        { kind = "sl", suffix = "hpBig", og = true, label = "Number size", frames = UNIT4, min = 14, max = 48, step = 1, unit = "px", sub = true,
+          only = { "hpWhere", "big" }, nl = "Health number set to Big" },
+        { kind = "dd", suffix = "nameColor", label = "Name colour", frames = UNIT4, options = Style.NAME_COLORS,
+          tip = "Default is today: the player's surname in cyan, other units by reaction. Class uses the unit's class colour, Reaction green, yellow or red. A unit with no class or reaction keeps white." },
+        { kind = "seg", suffix = "nameCase", label = "Name case", frames = UNIT4, options = Style.NAME_CASES },
+        { kind = "seg", suffix = "infoLine", label = "Info line", frames = UNIT4, options = Style.INFO_LINES,
+          tip = "A small line above the frame: the unit's class, or its creature type." },
+    } },
+    { title = "Effects", frames = UNIT4, tip = "Loud on purpose: alerts you can see in the corner of your eye. The low health wash is an engine curve over the health percent, so it needs a quick check in game.", rows = {
+        { kind = "dd", suffix = "threatFx", label = "Aggro look", frames = UNIT4, options = Style.THREAT_FX, needs = "threat", nl = "Aggro status",
+          tip = "How the aggro border draws: a plain border (today), a border that breathes, or corner brackets." },
+        { kind = "seg", suffix = "lowFx", label = "Low health", frames = UNIT4, options = Style.LOW_FX,
+          tip = "A red wash and border over the frame that pulses while health is under the chosen percent." },
+        { kind = "sl", suffix = "lowAt", label = "Below", frames = UNIT4, min = 5, max = 60, step = 5, unit = "%", sub = true,
+          notWhen = { "lowFx", "off" }, nl = "Low health" },
+        { kind = "sw", suffix = "execTick", label = "Execute tick", frames = UNIT4,
+          tip = "A thin white line on the health bar at a fixed percent, for finishing blows. It is a mark at a place you pick; it does not follow health." },
+        { kind = "sl", suffix = "execAt", label = "Tick at", frames = UNIT4, min = 5, max = 60, step = 5, unit = "%", sub = true,
+          needs = "execTick", nl = "Execute tick" },
+        { kind = "sw", suffix = "arrows", label = "Target arrows", frames = { "player", "focus", "boss" },
+          tip = "A cyan ring and two arrows on this frame while it is the unit you are targeting." },
     } },
     { title = "Fade", frames = UNIT4, tip = "Dims the whole frame when it is not needed. Every part dims together.", rows = {
         { kind = "dd", suffix = "fade", label = "Fade", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.FADES or { { "off", "Off" } },
@@ -246,6 +287,16 @@ Bars.SECTIONS = {
           tip = "The narrow slot beside each row with that member's pet health. Dashed and empty when they have no pet." },
         { kind = "sw", suffix = "portrait", label = "Portrait", frames = { "player", "target", "focus", "party", "boss" },
           tip = "A face portrait in the class icon spot, at the icon size. Creatures get one too." },
+        { kind = "seg", suffix = "ptStyle", og = true, label = "Portrait look", frames = UNIT4, options = Style.PORTRAIT_STYLES, sub = true,
+          needs = "portrait", nl = "Portrait",
+          tip = "Face is the unit's face. Mosaic lays a block grid over it. Glyph is the class icon instead of a face." },
+        { kind = "seg", suffix = "ptPlace", og = true, label = "Portrait place", frames = UNIT4, options = Style.PORTRAIT_PLACES, sub = true,
+          needs = "portrait", nl = "Portrait",
+          tip = "In row is today's spot. Slab is a full height block beside the bars. Hanging sits outside the frame. A tall frame keeps it in the row." },
+        { kind = "sl", suffix = "ptSize", og = true, label = "Portrait size", frames = UNIT4, min = 24, max = 80, step = 2, unit = "px", sub = true,
+          needs = "portrait", nl = "Portrait", tip = "The slab's width, or the hanging portrait's width and height." },
+        { kind = "seg", suffix = "ptRing", og = true, label = "Portrait ring", frames = UNIT4, options = Style.PORTRAIT_RINGS, sub = true,
+          needs = "portrait", nl = "Portrait", tip = "A thin ring around the portrait in the unit's class or reaction colour, or violet." },
         { kind = "sw", suffix = "cast", label = "Cast bar on the frame", frames = { "target", "focus", "boss" },
           tip = "A thin cast bar under the frame with the spell name. Needs a quick check in game first: other units' cast times may be hidden from addons." },
         { kind = "sw", suffix = "pvp", label = "PvP flag", frames = { "player", "target", "focus", "party" },
@@ -369,12 +420,16 @@ local function BuildRow(content, row, ctx)
         isChanged = function() return Style.IsStored(frame(), row.derived and "hpH" or suffix) end,
         reset = function() Style.Reset(frame(), row.derived and "hpH" or suffix) end,
     }
-    if row.needs or row.og or row.notWhen or Bars.WIRED[ctx.firstFrame] ~= nil or ctx.firstFrame ~= frame() then
+    if row.needs or row.og or row.notWhen or row.only or Bars.WIRED[ctx.firstFrame] ~= nil or ctx.firstFrame ~= frame() then
         local needsReason = row.needs and ("Requires |cffffffff" .. (row.nl or row.needs) .. "|r to be on.") or nil
         entry.enabled = function()
             if row.suffix and not Bars.IsWired(frame(), row.derived and "hpH" or row.suffix) then entry.reason = NOT_WIRED; return false end
             if row.needs and Style.Get(frame(), row.needs) ~= true then entry.reason = needsReason; return false end
             if row.og and Is(UNIT4, frame()) and Style.Get(frame(), "frameStyle") ~= "og" then entry.reason = STYLE_NOT_OG; return false end
+            if row.only and Style.Get(frame(), row.only[1]) ~= row.only[2] then
+                entry.reason = "Requires |cffffffff" .. (row.nl or row.only[1]) .. "|r."
+                return false
+            end
             if row.notWhen and Style.Get(frame(), row.notWhen[1]) == row.notWhen[2] then
                 entry.reason = "Requires |cffffffff" .. (row.nl or row.notWhen[1]) .. "|r."
                 return false
