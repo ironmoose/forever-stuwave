@@ -10,13 +10,14 @@ local _, FS = ...
 FS.ProfessionBarArt = {
     W = 441, H = 18, CW = 443, CH = 20, COLS = 2, SHEET_W = 1024, SHEET_H = 256, FRAMES = 24, FPS = 8,
     EDGE = { W = 96, H = 18, AX = 48, CW = 98, CH = 20, COLS = 10, SHEET_W = 1024, SHEET_H = 128, LOOP = 0, UP = 24, UPN = 9, GOLD = 33, GOLDN = 9 },
-    glints = "profbar/glints", band = { file = "profbar/band", w = 32, h = 32, cx = 16, bw = 24 },
+    SNAP = { SHEET_H = 512 }, SPLASH = { W = 96, H = 36, BASE = 18, CW = 98, CH = 38, COLS = 10, SHEET_W = 1024, SHEET_H = 128 },
+    glints = "profbar/glints", band = { file = "profbar/band", w = 32, h = 32, cx = 16, bw = 24 }, ripple = { file = "profbar/ripple", w = 32, h = 32, cx = 16 },
     seam = { file = "profbar/seam", w = 512, h = 32, sw = 441, sh = 18 },
     profs = {
         alchemy = { scene = "profbar/alchemy_scene", edge = "profbar/alchemy_edge", acc = { 0.224, 1.000, 0.604 }, accL = { 0.847, 1.000, 0.910 }, gain = 0.25, ids = { 171 }, names = { "alchemy" } },
         blacksmithing = { scene = "profbar/blacksmithing_scene", edge = "profbar/blacksmithing_edge", acc = { 1.000, 0.627, 0.157 }, accL = { 1.000, 0.886, 0.478 }, gain = 0.25, ids = { 164 }, names = { "blacksmith" } },
         enchanting = { scene = "profbar/enchanting_scene", edge = "profbar/enchanting_edge", acc = { 1.000, 0.302, 0.847 }, accL = { 1.000, 1.000, 1.000 }, gain = 0.25, ids = { 333 }, names = { "enchant" } },
-        engineering = { scene = "profbar/engineering_scene", edge = "profbar/engineering_edge", acc = { 0.133, 0.878, 1.000 }, accL = { 1.000, 0.941, 0.659 }, gain = 0.25, ids = { 202 }, names = { "engineer" } },
+        engineering = { scene = "profbar/engineering_scene", edge = "profbar/engineering_edge", acc = { 0.133, 0.878, 1.000 }, accL = { 1.000, 0.941, 0.659 }, gain = 0.25, snap = "profbar/engineering_snap", splash = "profbar/engineering_splash", ids = { 202 }, names = { "engineer" } },
         herbalism = { scene = "profbar/herbalism_scene", edge = "profbar/herbalism_edge", acc = { 0.651, 0.941, 0.439 }, accL = { 0.925, 1.000, 0.690 }, gain = 0.25, ids = { 182 }, names = { "herbal" } },
         leatherworking = { scene = "profbar/leatherworking_scene", edge = "profbar/leatherworking_edge", acc = { 1.000, 0.878, 0.690 }, accL = { 1.000, 0.878, 0.690 }, gain = 0.25, ids = { 165 }, names = { "leatherwork" } },
         mining = { scene = "profbar/mining_scene", edge = "profbar/mining_edge", acc = { 0.753, 0.690, 0.690 }, accL = { 1.000, 1.000, 1.000 }, gain = 0.25, seam = true, ids = { 186 }, names = { "mining" } },

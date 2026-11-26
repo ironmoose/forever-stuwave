@@ -2,7 +2,7 @@
 
 Ported from the approved mockup (mockups/profession-skill-bar-8bit-r2-2026-11-25.html, V.T ... V.I). A scene is
 base(x, y, T) -> colour for every pixel, then top(S, T, buf) draws the particles and props over it (S puts one pixel).
-Nits fixed in the port, per Parker's review of the mockup: Engineering is calmer at 1x (fewer, bigger cogs, no spoke
+Nits fixed in the port: Engineering is calmer at 1x (fewer, bigger cogs, no spoke
 cut outs, softer tooth highlights, dimmed under the oil), Cooking is brighter and denser at the left end (the part a
 1/75 fill shows), First Aid carries its own lower maxed gain (see PROFS in bake.py)."""
 
@@ -13,6 +13,7 @@ from lib import (AMBER, GOLD, H, INK, NF, PL, TAU, W, WHITE, breathe, clamp, dit
 
 sin, cos = math.sin, math.cos
 IN, IH = W, H
+SNAP = 0   # Engineering: the skill up snap, 0 none, 1 and 2 the two half tooth steps (set by render)
 
 
 def _scene(name, acc, accL, base, top):
@@ -361,14 +362,12 @@ def engineering():
         return rp(OIL, v, x, y)
 
     def top(S, T, buf):
-        dim = [None] * (IN * IH)
-
         def put(x, y, c):
             x, y = fl(x), fl(y)
             if 0 <= x < IN and 0 <= y < IH:
                 buf[y * IN + x] = mix(buf[y * IN + x], c, 0.82)   # the cog layer sits a little back
         for g in CL:
-            gear(put, g["cx"], 9, g["sg"] * (T * TAU * 2) / g["n"], g["off"], g["n"])
+            gear(put, g["cx"], 9, g["sg"] * (T * TAU * 2 + SNAP * 0.5) / g["n"], g["off"], g["n"])
         for k, cx in enumerate(CON):
             a = frac(T - hash_(k + 520))
             if a < 0.09 and k % 5 == 1 and oil_level(cx, T) > 12:   # sparser than the mockup (every 5th mesh, not every 3rd)
@@ -721,8 +720,10 @@ BUILD = {"tailoring": tailoring, "blacksmithing": blacksmithing, "herbalism": he
          "mining": mining, "skinning": skinning, "cooking": cooking, "firstaid": firstaid}
 
 
-def render(sc, f):
-    """The IN x IH colour list of frame f."""
+def render(sc, f, snap=0):
+    """The IN x IH colour list of frame f (snap: Engineering's skill up cog step, 0 to 2)."""
+    global SNAP
+    SNAP = snap
     T = f / NF
     base, top = sc["base"], sc["top"]
     buf = [base(x, y, T) for y in range(IH) for x in range(IN)]

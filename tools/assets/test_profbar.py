@@ -40,14 +40,14 @@ def _luma(c) -> float:
 
 def test_the_bake_writes_twelve_profession_sheet_pairs_and_the_shared_art(baked) -> None:
     names = {Path(n).name for n in baked}
-    assert len(names) == 27, sorted(names)
+    assert len(names) == 30, sorted(names)
     for pid, *_ in bake.PROFS:
         assert f"{pid}_scene.tga" in names and f"{pid}_edge.tga" in names
-    assert {"glints.tga", "band.tga", "seam.tga"} <= names
+    assert {"glints.tga", "band.tga", "seam.tga", "ripple.tga", "engineering_snap.tga", "engineering_splash.tga"} <= names
 
 
 def test_every_sheet_is_a_power_of_two_32_bit_top_left_tga(baked) -> None:
-    expect = {"scene": (1024, 256), "edge": (1024, 128), "glints": (1024, 256), "band": (32, 32), "seam": (512, 32)}
+    expect = {"scene": (1024, 256), "edge": (1024, 128), "glints": (1024, 256), "band": (32, 32), "seam": (512, 32), "snap": (1024, 512), "splash": (1024, 128), "ripple": (32, 32)}
     for name, data in baked.items():
         kind = Path(name).stem.split("_")[-1]
         w, h = expect[kind]

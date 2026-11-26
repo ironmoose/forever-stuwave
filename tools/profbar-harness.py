@@ -137,7 +137,7 @@ case("the crop: the fill is a whole number of scene pixels of the cell, the trac
     local tc = t.track.texcoord
     assert(Near(tc[2], u0 + 441 / 1024) and Near(t.track.w, 441 * rec.sx), 'track is not the whole cell')
     assert(Near(t.track.alpha, 0.14), 'track alpha ' .. t.track.alpha)
-    assert(t.fill.layer == 'ARTWORK' and t.track.layer == 'BACKGROUND', 'layers')
+    assert(t.fill.layer == 'BORDER' and t.track.layer == 'BACKGROUND', 'layers')
     Fill(rb, 0.25)
     assert(Near(t.fill.texcoord[2], u0 + 110 / 1024), 'a quarter is 110 px, got ' .. (t.fill.texcoord[2] - u0) * 1024)
     Fill(rb, 0.0005)
@@ -166,7 +166,8 @@ case("layers: the clip frame is under the stock rank text, the scrim is the text
     local rb, rec = Up()
     local t = rec.t
     assert(rec.host.level < rb.Rank.level, 'the clip frame is above the stock rank text')
-    assert(t.scrim.layer == 'OVERLAY' and t.edge.layer == 'ARTWORK', 'the scrim must be over the edge strip')
+    assert(t.scrim.layer == 'OVERLAY' and t.edge.layer == 'OVERLAY' and t.scrim.sub > t.edge.sub and t.scrim.sub > t.splash.sub and t.scrim.sub > t.burst.sub, 'the scrim must be over the edge strip, splash and burst')
+    for _, tx in pairs(t) do assert(tx.sub == nil or (tx.sub >= -8 and tx.sub <= 7), 'sublevel out of range') end
     local p = t.scrim.points[1]
     assert(p.point == 'CENTER' and p.rel == rb.Rank.Text, 'the scrim is not seated on the text')
     assert(Near(t.scrim.w, rb.Rank.Text:GetStringWidth() + 8 * rec.sx), 'scrim width ' .. t.scrim.w)
@@ -260,8 +261,8 @@ case("moment: reaching max sweeps in the accent, ends in a gold burst at the rig
     assert(rec.moment and rec.moment.kind == 'max' and rec.maxed)
     Tick(rec, 0.5)
     local acc = FS.ProfessionBarArt.profs.blacksmithing.acc
-    assert(t.band:IsShown() and Near(t.band.vertex[1], acc[1]), 'the max sweep is not in the accent')
-    assert(t.core:IsShown(), 'no white core on the sweep')
+    assert(t.ripple:IsShown() and Near(t.ripple.vertex[1], acc[1]), 'the max ripple is not in the accent')
+    assert(t.core:IsShown(), 'no white core on the ripple')
     local u = ECell(33 + 4)
     assert(t.burst:IsShown() and Near(t.burst.texcoord[1], u), 'no gold burst')
     assert(Edge(S)[3] > 0.99, 'the ring is not flickering white at step 4')
@@ -270,6 +271,57 @@ case("moment: reaching max sweeps in the accent, ends in a gold burst at the rig
     Tick(rec, 1.0)
     assert(rec.moment == nil and not t.core:IsShown(), 'the moment did not end')
     assert(t.band:IsShown() and Near(t.band.vertex[1], FS.ProfessionBarArt.profs.blacksmithing.accL[1]), 'no idle sweep after')
+"""))
+
+case("which profession: the name the open window shows finds the scene when the ids and the rank text do not", lua("""
+    local rb, rec = Up()
+    ProfessionsFrame.TitleContainer = { TitleText = { GetText = function() return 'Skinning' end } }
+    C_TradeSkillUI = { GetBaseProfessionInfo = function() return { professionID = 99999, skillLevel = 9, maxSkillLevel = 75 } end }
+    Set(rb, 'Nonsense', 0.5)
+    assert(rec.id == 'skinning', 'title name gave ' .. tostring(rec.id))
+    ProfessionsFrame.TitleContainer = nil
+    C_TradeSkillUI = nil
+    GetTradeSkillLine = function() return 'Fishing', 20, 75 end
+    Set(rb, 'Nonsense', 0.5)
+    assert(rec.id == 'fishing' and rec.skill == 20, 'GetTradeSkillLine gave ' .. tostring(rec.id))
+    GetTradeSkillLine = nil
+"""))
+
+case("moment: Engineering steps its cogs on a skill up; the splash rides the oil at the fill edge; the +1 floats and ends", lua("""
+    local rb, rec = Up()
+    local t = rec.t
+    local texts = {}
+    rec.newLabel = function()
+        local fs = { shown = false }
+        function fs:ClearAllPoints() end
+        function fs:SetPoint() end
+        function fs:SetTextColor() end
+        function fs:SetAlpha() end
+        function fs:SetText(x) self.text = x end
+        function fs:Show() self.shown = true end
+        function fs:Hide() self.shown = false end
+        texts[#texts + 1] = fs
+        return fs
+    end
+    Set(rb, 'Engineering 40/75', 40 / 75)
+    assert(rec.id == 'engineering' and t.splash:IsShown(), 'no splash on a part filled Engineering bar')
+    assert(t.splash.path == MEDIA .. 'engineering_splash.tga' and t.snap.path == MEDIA .. 'engineering_snap.tga', 'sheets')
+    local fx = rec.fx
+    local T = rec.frame / 24
+    local want = math.floor(FS.ProfessionBar.OilLevel(fx - 1, T) + 0.5) - FS.ProfessionBarArt.SPLASH.BASE
+    assert(Near(t.splash.points[1].y, -want * rec.sy), 'the splash is not on the oil surface')
+    assert(Near(t.splash.points[1].x, (fx - 48) * rec.sx), 'the splash is not on the fill edge')
+    Set(rb, 'Engineering 41/75', 41 / 75)
+    assert(rec.moment and rec.moment.kind == 'up')
+    Tick(rec, 0.125)
+    assert(t.snap:IsShown(), 'the cogs did not step')
+    assert(#texts == 1 and texts[1].shown and texts[1].text == '+1', 'no +1')
+    Tick(rec, 1.2)
+    assert(not t.snap:IsShown() and not texts[1].shown, 'the step or the +1 did not end')
+    Set(rb, 'Blacksmithing 10/150', 10 / 150)
+    Set(rb, 'Blacksmithing 11/150', 11 / 150)
+    Tick(rec, 0.125)
+    assert(not t.snap:IsShown() and not t.splash:IsShown(), 'only Engineering steps and splashes')
 """))
 
 case("the setting off frees the sheets and brings the flat fill back; on again draws the scene", lua("""
@@ -306,7 +358,9 @@ for stem in ("alchemy blacksmithing enchanting engineering herbalism leatherwork
         p = MEDIA / (stem + suffix)
         if not p.exists() or p.stat().st_size != size:
             missing.append(p.name)
-for name, size in {"glints.tga": 18 + 1024 * 256 * 4, "band.tga": 18 + 32 * 32 * 4, "seam.tga": 18 + 512 * 32 * 4}.items():
+for name, size in {"glints.tga": 18 + 1024 * 256 * 4, "band.tga": 18 + 32 * 32 * 4, "seam.tga": 18 + 512 * 32 * 4,
+                   "ripple.tga": 18 + 32 * 32 * 4, "engineering_snap.tga": 18 + 1024 * 512 * 4,
+                   "engineering_splash.tga": 18 + 1024 * 128 * 4}.items():
     p = MEDIA / name
     if not p.exists() or p.stat().st_size != size:
         missing.append(name)

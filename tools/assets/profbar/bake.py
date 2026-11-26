@@ -7,6 +7,8 @@ band and seam textures, and the manifest Modules/Skins/ProfessionBarArt.lua.
     python tools/assets/profbar/bake.py preview OUT.png [scale] [frames]   contact sheet of every profession at three fills
 
 Scene sheet  <id>_scene.tga : 24 frames of 441 x 18 (8 fps, 3 s loop), 1 texel gutter, 2 across x 12 down in 1024 x 256.
+Engineering also has engineering_snap.tga (the scene with the cogs stepped, 2 levels x 24 frames, 1024 x 512) and
+engineering_splash.tga (its oil splash, 24 strips of 96 x 36 with the surface on row 18). ripple.tga: the smooth reaching-max ripple.
 Edge sheet   <id>_edge.tga  : 96 x 18 strips, 10 across in 1024 x 128: frames 0..23 the loop, 24..32 the skill up moment, 33..41
                               the gold burst at the end of the bar (reaching max). The fill edge is column 48 of a strip.
 glints.tga   : 24 frames of 441 x 18, transparent, the few gold glints of a maxed bar (same layout as a scene sheet).
@@ -41,6 +43,10 @@ EDGE_CELL = (edges.EW + 2, edges.EH + 2)
 EDGE_COLS = 10
 EDGE_UP, EDGE_UPN, EDGE_GOLD, EDGE_GOLDN = NF, 9, NF + 9, 9
 EDGE_FRAMES = NF + 9 + 9
+SNAP_SHEET = (1024, 512)      # Engineering's skill up cog step: 2 levels x 24 frames of the scene, same cell layout
+SPLASH_SHEET = (1024, 128)    # Engineering's splash: 24 strips of 96 x 36, 10 across
+SPLASH_CELL = (edges.SW + 2, edges.SH + 2)
+RIPPLE = (32, 32)
 
 # id (the file stem and the Lua key), mockup letter, scene builder, the skill line ids the profession window reports, the
 # lower case name fragments tried when no id matches, and how much brighter a maxed bar is (the ADD overlay alpha; First Aid is
@@ -74,6 +80,14 @@ def scene_cell_bytes(name, f):
     return bytes(out)
 
 
+def scene_cell_bytes_snap(name, f, snap):
+    sc = scenes.BUILD[name]()
+    out = bytearray()
+    for c in scenes.render(sc, f, snap=snap):
+        out += bytes((q8(c[0]), q8(c[1]), q8(c[2]), 255))
+    return bytes(out)
+
+
 def bake_prof(args):
     """(scene sheet bytes, edge sheet bytes) of one profession."""
     pid, key, name = args[0], args[1], args[2]
@@ -94,7 +108,22 @@ def bake_prof(args):
         esheet.put(edges.burst_frame(key, acc, k), *cell_origin(EDGE_UP + k, EDGE_CELL, EDGE_COLS))
     for k in range(EDGE_GOLDN):
         esheet.put(edges.burst_frame(key, acc, k, gold=True), *cell_origin(EDGE_GOLD + k, EDGE_CELL, EDGE_COLS))
-    return pid, bytes(sheet.buf), bytes(esheet.buf)
+    extras = {}
+    if name == "engineering":
+        snap = Sheet(*SNAP_SHEET)
+        for level in (1, 2):
+            for f in range(NF):
+                buf = scenes.render(sc, f, snap=level)
+                im = Img(W, H)
+                for i, c in enumerate(buf):
+                    px = im.d[i]
+                    px[0], px[1], px[2], px[3] = c[0], c[1], c[2], 255.0
+                snap.put(im, *cell_origin((level - 1) * NF + f, SCENE_CELL, SCENE_COLS))
+        spl = Sheet(*SPLASH_SHEET)
+        for f in range(NF):
+            spl.put(edges.splash_frame(f), *cell_origin(f, SPLASH_CELL, EDGE_COLS))
+        extras = {"engineering_snap": (SNAP_SHEET, bytes(snap.buf)), "engineering_splash": (SPLASH_SHEET, bytes(spl.buf))}
+    return pid, bytes(sheet.buf), bytes(esheet.buf), extras
 
 
 def glints_sheet():
@@ -114,6 +143,18 @@ def glints_sheet():
                     for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                         im.P(px + dx, py + dy, gold)
         sheet.put(im, *cell_origin(f, SCENE_CELL, SCENE_COLS))
+    return bytes(sheet.buf)
+
+
+def ripple_sheet():
+    """The reaching-max ripple: white, smooth alpha falling from 85% at column 16 to 0 at 8 texels either side, rows 0..17."""
+    sheet = Sheet(*RIPPLE)
+    for y in range(18):
+        for x in range(32):
+            d = abs(x - 16)
+            if d < 8:
+                i = (y * 32 + x) * 4
+                sheet.buf[i:i + 4] = bytes((255, 255, 255, q8((1 - d / 8) * 0.85 * 255)))
     return bytes(sheet.buf)
 
 
@@ -165,7 +206,9 @@ def manifest_text():
         "    EDGE = { W = %d, H = %d, AX = %d, CW = %d, CH = %d, COLS = %d, SHEET_W = %d, SHEET_H = %d, LOOP = %d, UP = %d, UPN = %d, GOLD = %d, GOLDN = %d }," % (
             edges.EW, edges.EH, edges.AX, EDGE_CELL[0], EDGE_CELL[1], EDGE_COLS, EDGE_SHEET[0], EDGE_SHEET[1], 0, EDGE_UP,
             EDGE_UPN, EDGE_GOLD, EDGE_GOLDN),
-        '    glints = "%s/glints", band = { file = "%s/band", w = 32, h = 32, cx = 16, bw = 24 },' % (SUBDIR, SUBDIR),
+        '    SNAP = { SHEET_H = %d }, SPLASH = { W = %d, H = %d, BASE = %d, CW = %d, CH = %d, COLS = %d, SHEET_W = %d, SHEET_H = %d },' % (
+            SNAP_SHEET[1], edges.SW, edges.SH, edges.SB, SPLASH_CELL[0], SPLASH_CELL[1], EDGE_COLS, SPLASH_SHEET[0], SPLASH_SHEET[1]),
+        '    glints = "%s/glints", band = { file = "%s/band", w = 32, h = 32, cx = 16, bw = 24 }, ripple = { file = "%s/ripple", w = 32, h = 32, cx = 16 },' % (SUBDIR, SUBDIR, SUBDIR),
         '    seam = { file = "%s/seam", w = 512, h = 32, sw = %d, sh = 18 },' % (SUBDIR, W),
         "    profs = {",
     ]
@@ -176,7 +219,9 @@ def manifest_text():
         lines.append(
             '        %s = { scene = "%s/%s_scene", edge = "%s/%s_edge", acc = %s, accL = %s, gain = %.2f,%s ids = { %s }, names = { %s } },' % (
                 pid, SUBDIR, pid, SUBDIR, pid, lua_color(sc["acc"]), lua_color(sc["accL"]), gain,
-                " seam = true," if pid == "mining" else "", ids_t, frag_t))
+                " seam = true," if pid == "mining" else (
+                    ' snap = "%s/engineering_snap", splash = "%s/engineering_splash",' % (SUBDIR, SUBDIR) if pid == "engineering" else ""),
+                ids_t, frag_t))
     lines += ["    },", "}", ""]
     return "\n".join(lines)
 
@@ -193,11 +238,14 @@ def outputs(workers=None):
     files = {}
     jobs = [(p[0], p[1], p[2]) for p in PROFS]
     with multiprocessing.Pool(workers) as pool:
-        for pid, scene, edge in pool.imap_unordered(bake_prof, jobs):
+        for pid, scene, edge, extras in pool.imap_unordered(bake_prof, jobs):
             files["%s/%s_scene.tga" % (SUBDIR, pid)] = tga(*SCENE_SHEET, scene)
             files["%s/%s_edge.tga" % (SUBDIR, pid)] = tga(*EDGE_SHEET, edge)
+            for name, (size, data) in extras.items():
+                files["%s/%s.tga" % (SUBDIR, name)] = tga(*size, data)
     files["%s/glints.tga" % SUBDIR] = tga(*SCENE_SHEET, glints_sheet())
     files["%s/band.tga" % SUBDIR] = tga(32, 32, band_sheet())
+    files["%s/ripple.tga" % SUBDIR] = tga(*RIPPLE, ripple_sheet())
     files["%s/seam.tga" % SUBDIR] = tga(512, 32, seam_sheet())
     return files
 
@@ -260,6 +308,15 @@ def cmd_check(a):
                 got = tga_cell(edge_p, idx, EDGE_CELL, EDGE_COLS, edges.EW, edges.EH)
                 if got != bytes(sh.buf):
                     bad.append("%s edge frame %d" % (pid, idx))
+    if not a.full:
+        p = TEXTURES / SUBDIR / "engineering_splash.tga"
+        sh = Sheet(edges.SW, edges.SH)
+        sh.put(edges.splash_frame(5), 0, 0)
+        if not p.exists() or tga_cell(p, 5, SPLASH_CELL, EDGE_COLS, edges.SW, edges.SH) != bytes(sh.buf):
+            bad.append("engineering_splash")
+        p = TEXTURES / SUBDIR / "engineering_snap.tga"
+        if not p.exists() or tga_cell(p, NF + 13, SCENE_CELL, SCENE_COLS, W, H) != scene_cell_bytes_snap("engineering", 13, 2):
+            bad.append("engineering_snap")
     if bad:
         print("profession bar art is stale:", ", ".join(bad))
         sys.exit(1)

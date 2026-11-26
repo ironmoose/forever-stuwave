@@ -25,7 +25,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Select committed runtime paths; development files never enter the archive.
 mapfile -t RUNTIME < <(git -C "$REPO" ls-tree -r --name-only HEAD | \
-  "$PYTHON" -c 'import sys,re; print("\n".join(p for p in sys.stdin.read().splitlines() if re.fullmatch(r"LICENSE|forever-stuwave/(?:forever-stuwave\.toc|Bindings\.xml|(?:Core|Modules)/.+\.lua|Media/Textures/[^/]+\.tga|Media/Fonts/[^/]+\.ttf|Media/Fonts/(?:OFL|LICENSE|COPYING)(?:[-_][^/]+)?\.txt)", p)))')
+  "$PYTHON" -c 'import sys,re; print("\n".join(p for p in sys.stdin.read().splitlines() if re.fullmatch(r"LICENSE|forever-stuwave/(?:forever-stuwave\.toc|Bindings\.xml|(?:Core|Modules)/.+\.lua|Media/Textures/(?:[^/]+/)*[^/]+\.tga|Media/Fonts/[^/]+\.ttf|Media/Fonts/(?:OFL|LICENSE|COPYING)(?:[-_][^/]+)?\.txt)", p)))')
 (( ${#RUNTIME[@]} > 0 )) || { echo "ERROR: no committed runtime files" >&2; exit 1; }
 STAGE="$TMP/forever-stuwave"
 mkdir -p "$TMP/committed" "$STAGE"

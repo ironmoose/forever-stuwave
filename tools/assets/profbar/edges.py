@@ -60,8 +60,10 @@ def edge_frame(key, acc, accL, f):
             im.DP(AX + i, y, acc, a)
     n, vx, vy, g, lf, cols, flags = SPARKS[key]
     flags = flags.split()
+    if "surf" in flags:
+        n = 0   # Engineering's splash is its own strip (splash_frame), seated on the oil surface at the fill edge in the game
     r = rng(900 + ord(key))
-    scy = oil_level(220, T) if "surf" in flags else CY
+    scy = CY
     for i in range(n):
         ph = r()
         life = lf[0] + r() * (lf[1] - lf[0])
@@ -207,6 +209,35 @@ def edge_frame(key, acc, accL, f):
                 dx = jround(math.sqrt(max(0, rr * rr - dy * dy * (rr * rr / 36))) * 0.55)
                 if dith(dy + 20, q, a):
                     im.P(AX + dx, CY + dy, accL)
+    return im
+
+
+SW, SH, SB = EW, 36, 18   # the splash strip: 96 x 36 with the oil surface on row 18
+
+
+def splash_frame(f):
+    """Engineering: the splash that leaves the oil at the fill edge, frame f of the loop. Drawn relative to the surface (row
+    SB), so the game can seat the strip on the live surface height at the fill edge."""
+    im = Img(SW, SH)
+    T = f / NF
+    n, vx, vy, g, lf, cols, flags = SPARKS["G"]
+    r = rng(900 + ord("G"))
+    for i in range(n):
+        ph = r()
+        life = lf[0] + r() * (lf[1] - lf[0])
+        sx = vx[0] + r() * (vx[1] - vx[0])
+        sy = vy[0] + r() * (vy[1] - vy[0])
+        cs = r()
+        age = frac(T - ph)
+        if age >= life:
+            continue
+        u = age / life
+        x = AX + sx * u
+        y = SB + sy * u + g * u * u * 0.5
+        col = cols[min(len(cols) - 1, fl(u * len(cols)))]
+        im.DP(x, y, col, (1 - u) / 0.3 if u > 0.7 else 1)
+        if cs > 0.5:
+            im.DP(x + 1, y, col, 0.6)
     return im
 
 

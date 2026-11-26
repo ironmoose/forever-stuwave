@@ -515,6 +515,13 @@ local function SkinRankBar(page)
             local edge = key == "flash" and { 1, 1, 1, 1 } or key == "max" and C.amber or C.violet
             Char.PaintBox(S.rankBar, C.ink, 1, edge, 1, 1)
         end
+        -- the "+1" that floats over the bar when a skill goes up
+        rec.newLabel = function()
+            local fs = bar:CreateFontString(nil, "OVERLAY", nil, 7)
+            if type(fs) ~= "table" then return nil end
+            Mono(fs, bar, 10, C.pink)
+            return fs
+        end
         PB.Register(rec)
     end
     Kit.HookFunc(bar.Mask, "SetWidth", function() PaintRankFill(bar) end)
