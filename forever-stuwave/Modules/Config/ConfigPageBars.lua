@@ -112,6 +112,13 @@ local function PlayerClassToken()
     return ok and type(token) == "string" and token or nil
 end
 
+-- The aggro swatch's pink is the frames' own (FrameExtras.PINK, bound to the health token): a bound copy follows the theme.
+local AGGRO_PINK = { 1, 0.180, 0.592 }
+do
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then T.Bind(AGGRO_PINK, "COLOR_HEALTH") end
+end
+
 local function DispelSwatches()
     local colors = FS.Theme and FS.Theme.DISPEL_COLORS or {}
     local out = {}
@@ -312,7 +319,7 @@ Bars.SECTIONS = {
         { kind = "sw", suffix = "threat", label = "Aggro status", frames = Except("pet"),
           tip = "Target, focus and boss: the border goes orange as you near the top of that mob's threat, pink when it turns to you. Player: pink while any mob is on you. Party and raid: pink on whoever a mob is attacking." },
         { kind = "swatch", label = "Colours", frames = Except("pet"), sub = true, needs = "threat", nl = "Aggro status",
-          colors = { { { 1, 0.7137, 0.2824 }, "close" }, { { 1, 0.180, 0.592 }, "has aggro" } } },
+          colors = { { { 1, 0.7137, 0.2824 }, "close" }, { AGGRO_PINK, "has aggro" } } },
         { kind = "sw", suffix = "threatPct", label = "Aggro %", frames = Except("pet", "player"), sub = true, needs = "threat", nl = "Aggro status",
           tip = "Share of the mob's threat, 100 means it is on them. Target, focus and boss: yours on that mob. Party and raid: each member's on your target." },
         { kind = "sl", suffix = "threatX", label = "Aggro % offset", frames = Except("pet", "player"), min = -60, max = 60, step = 1, unit = "px",

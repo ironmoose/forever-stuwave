@@ -455,7 +455,11 @@ end
 -- Fighting game
 -------------------------------------------------------------------------------
 
-local function Pick(mirrored, name) return TEX .. name .. (mirrored and "_r.tga" or ".tga") end
+-- Blade and Minimalist bake the bars without their lean under the same names (Theme.Tex answers the path).
+local function Pick(mirrored, name)
+    local path = TEX .. name .. (mirrored and "_r.tga" or ".tga")
+    return Theme and Theme.Tex and Theme.Tex(path) or path
+end
 
 local function BuildFighting(f, x)
     local L = Styles.LAYOUT.fighting
