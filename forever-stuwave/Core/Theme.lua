@@ -620,6 +620,8 @@ end
 -- token's rgb at the swap (its own alpha kept). Synthwave rewrites nothing, so the default is exact. Returns the table, so it
 -- reads `local RAIL = Bind({ 0.133, 0.878, 1, 0.8 }, "COLOR_POWER")`.
 Theme.bound = {}
+-- A file that loads before this one (Nameplates) queues its tables on FS.themeBindQueue; they join the list here.
+for _, entry in ipairs(FS.themeBindQueue or {}) do Theme.bound[#Theme.bound + 1] = entry end
 function Theme.Bind(tbl, token)
     Theme.bound[#Theme.bound + 1] = { tbl, token }
     return tbl
