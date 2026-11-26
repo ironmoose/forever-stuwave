@@ -53,6 +53,7 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 -------------------------------------------------------------------------------
 -- Theme
 -------------------------------------------------------------------------------
@@ -82,8 +83,8 @@ local BAR_RADIUS = 6
 local ROWS, BARS_PER_ROW, BUTTONS_PER_BAR = 3, 2, 12
 
 local BAR_FILL = { 0.039, 0.020, 0.086, 0.32 }
-local BAR_BORDER = { 0.659, 0.333, 0.969, 0.30 }
-local MAIN_FILL = { 1, 0.180, 0.592, 0.08 }
+local BAR_BORDER = Bind({ 0.659, 0.333, 0.969, 0.30 }, "COLOR_BORDER")
+local MAIN_FILL = Bind({ 1, 0.180, 0.592, 0.08 }, "COLOR_HEALTH")
 -- The button background's #241640 -> #160c2b gradient now lives BAKED into
 -- media/slice_cut2_button.tga (see media/generate_cut_corner_outline.py); change it there.
 
@@ -1287,6 +1288,7 @@ local function StyleButton(button, size)
         glow:SetPoint("TOPLEFT", button, "TOPLEFT", -pad, pad)
         glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
         glow:SetBlendMode("ADD")
+        if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
         glow:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], 0.9)
         glow:Hide()
         button.fsHoverGlow = glow

@@ -244,7 +244,7 @@ local function CreateTabPill(parent)
         scan:SetTexCoord(0, Chat.TERM_TABS_HEIGHT * 3 / Chat.SCANLINE_TILE_PX,
                          0, Chat.TERM_TABS_HEIGHT / Chat.SCANLINE_TILE_PX)
     end
-    scan:SetAlpha(0.35)
+    scan:SetAlpha(Chat.FxA("scan", 0.35))
     pill.scan = scan
 
     -- MAGENTA edge, glowing INWARD, on the left, right and top. The sides come
@@ -255,6 +255,7 @@ local function CreateTabPill(parent)
     local function CapGlow(cap, flip)
         local glow = pill:CreateTexture(nil, "ARTWORK", nil, 1)
         glow:SetTexture(TAB_SLANT_GLOW_TEXTURE)
+        if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
         glow:SetAllPoints(cap)
         if flip then glow:SetTexCoord(1, 0, 1, 0) end
         glow:SetBlendMode("ADD")
@@ -287,6 +288,7 @@ local function CreateTabPill(parent)
     -- right.
     local midGlow = pill:CreateTexture(nil, "ARTWORK", nil, 1)
     midGlow:SetTexture(TAB_MID_GLOW_TEXTURE)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(midGlow) end
     midGlow:SetAllPoints(mid)
     midGlow:SetBlendMode("ADD")
     pill.midGlow = midGlow
@@ -418,7 +420,7 @@ local function PaintPill(pill, isActive)
         region:SetVertexColor(edge[1], edge[2], edge[3], lineAlpha)
     end
 
-    pill.scan:SetAlpha(isActive and 0.35 or 0.20)
+    pill.scan:SetAlpha(Chat.FxA("scan", isActive and 0.35 or 0.20))
 
     -- The label is just one more thing wearing the edge colour, at the same
     -- alpha as the lines. Player: "cyan text for teh deactived tabs, magenta
@@ -524,7 +526,7 @@ function Chat.BuildSocialTab()
         scan:SetTexCoord(0, Chat.TERM_TABS_HEIGHT * 3 / Chat.SCANLINE_TILE_PX,
                          0, Chat.TERM_TABS_HEIGHT / Chat.SCANLINE_TILE_PX)
     end
-    scan:SetAlpha(0.35)
+    scan:SetAlpha(Chat.FxA("scan", 0.35))
 
     -- Neon green raster over the plate, so this reads as the head of the strip
     -- rather than a differently-coloured tab. ADD-blended off scanline_glow,
@@ -562,6 +564,7 @@ function Chat.BuildSocialTab()
     -- texture, the straight run's into the mid texture, one curve for both.
     local capGlow = tab:CreateTexture(nil, "ARTWORK", nil, 1)
     capGlow:SetTexture(TAB_SLANT_GLOW_TEXTURE)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(capGlow) end
     capGlow:SetAllPoints(cap)
     capGlow:SetTexCoord(1, 0, 1, 0)
     capGlow:SetBlendMode("ADD")
@@ -570,6 +573,7 @@ function Chat.BuildSocialTab()
 
     local midGlow = tab:CreateTexture(nil, "ARTWORK", nil, 1)
     midGlow:SetTexture(TAB_MID_GLOW_TEXTURE)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(midGlow) end
     midGlow:SetAllPoints(mid)
     midGlow:SetBlendMode("ADD")
     midGlow:SetVertexColor(green[1], green[2], green[3], SOCIAL_GLOW_ALPHA)

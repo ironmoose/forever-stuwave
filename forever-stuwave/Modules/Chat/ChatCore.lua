@@ -90,6 +90,12 @@ Chat.GLOW_ROUND_TEXTURE = GLOW_ROUND_TEXTURE
 local SCANLINE_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\scanline.tga"
 local SCANLINE_ALPHA = 0.4
 local SCANLINE_TILE_PX = 4
+-- A decorative alpha through the theme (zero when its effect is off); Synthwave answers the value unchanged.
+function Chat.FxA(name, a)
+    local T = FS.Theme
+    if T and T.FxA then return T.FxA(name, a) end
+    return a
+end
 Chat.SCANLINE_TEXTURE = SCANLINE_TEXTURE
 Chat.SCANLINE_ALPHA = SCANLINE_ALPHA
 Chat.SCANLINE_TILE_PX = SCANLINE_TILE_PX
