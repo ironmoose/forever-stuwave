@@ -46,6 +46,8 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
         "fg_mp_track": (256, 16), "fg_mp_track_r": (256, 16), "fg_mp_edge": (256, 16), "fg_mp_edge_r": (256, 16),
         "fg_mp_fill": (256, 16), "fg_mp_fill_r": (256, 16),
     },
+    # generate_role_glyphs.py: the shield, cross and blade of the raid and party cells (white masks, tinted in Lua).
+    "role_glyphs": {"role_glyph_tank": (16, 16), "role_glyph_heal": (16, 16), "role_glyph_dps": (16, 16)},
     # generate_addon_icon.py: the addon list icon, the pixel STU logo from addon_icon_art/.
     "addon_icon": (64, 64),
     # generate_druid_gunsight.py: the Druid class module's atlas, claw gash fills, energy and rage fills and three cooldown chips.

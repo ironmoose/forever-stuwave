@@ -689,6 +689,11 @@ local function SetRowDispel(frame, color)
     -- In a fight the engine's edge strips are the signal (FrameExtras.Engine): the held Lua halo stays out.
     local engine = FS.FrameExtras and FS.FrameExtras.Engine
     if color and frame.engine and engine and engine.Covers(frame.engine, "edge") then color = nil end
+    -- Cells, Dispel look Wash: the box tints and the halo and edge stay idle (the held colour in a fight)
+    local cells = FS.GroupCells
+    if cells and frame.box and cells.Wash(frame, "party", (not frame.rowDown) and frame.dispelRaw or nil, frame.box, frame.box:GetFrameLevel(), BOX_CHAMFER) then
+        color = nil
+    end
     TintHealthDispel(frame.health, color)
     frame.dispelColor = color
     ApplyBoxEdge(frame)
@@ -1978,6 +1983,7 @@ local function UpdateRowRole(frame)
     local color = style[2]
     frame.roleLetter:SetText(style[1])
     frame.roleLetter:SetTextColor(color[1], color[2], color[3], 1)
+    if FS.GroupCells then FS.GroupCells.PartyRole(frame, role, color) end   -- Role tag Style: Glyph
     frame.roleTag.fsSkin.border.ring:SetVertexColor(color[1], color[2], color[3], HEADER.TAG_STROKE_ALPHA)
     frame.roleTag:Show()
 end
@@ -2040,8 +2046,9 @@ local function UpdateRowAlerts(frame)
     -- The health rail's dispel halo carries the dispel colour: that is the
     -- at-a-glance signal, and it reads from across the screen where a 22px
     -- icon does not.
-    if #cleansable > 0 then
-        SetRowDispel(frame, GetDispelColor(cleansable[1].dispelType) or COLOR_CLEANSABLE_UNKNOWN)
+    local pick = FS.GroupCells and FS.GroupCells.PickDispel("party", cleansable, harmful) or cleansable[1]
+    if pick then
+        SetRowDispel(frame, GetDispelColor(pick.dispelType) or COLOR_CLEANSABLE_UNKNOWN)
     else
         SetRowDispel(frame, nil)
     end
@@ -2158,16 +2165,17 @@ end
 -- ~1000 times a session. Feature-detect the engine setter that consumes a
 -- secret boolean directly; if this build lacks it, leave the row at full
 -- alpha (no dimming) rather than throw every tick.
-local function ApplyRangeAlpha(region, inRange)
+local function ApplyRangeAlpha(region, inRange, outAlpha)
+    outAlpha = type(outAlpha) == "number" and outAlpha or RANGE_ALPHA_OUT_RANGE   -- the Cells group's out of range opacity
     if IsSecret(inRange) then
         if type(region.SetAlphaFromBoolean) == "function" then
-            region:SetAlphaFromBoolean(inRange, RANGE_ALPHA_IN_RANGE, RANGE_ALPHA_OUT_RANGE)
+            region:SetAlphaFromBoolean(inRange, RANGE_ALPHA_IN_RANGE, outAlpha)
         else
             region:SetAlpha(RANGE_ALPHA_IN_RANGE)
         end
         return
     end
-    region:SetAlpha(inRange and RANGE_ALPHA_IN_RANGE or RANGE_ALPHA_OUT_RANGE)
+    region:SetAlpha(inRange and RANGE_ALPHA_IN_RANGE or outAlpha)
 end
 
 local function UpdateRangeFor(frame)
@@ -2186,11 +2194,12 @@ local function UpdateRangeFor(frame)
         return
     end
 
-    ApplyRangeAlpha(frame.visual, UnitInRange(frame.unit))
+    local out = FS.GroupCells and FS.GroupCells.OutAlpha("party")
+    ApplyRangeAlpha(frame.visual, UnitInRange(frame.unit), out)
 
     local pet = frame.petFrame
     if pet and UnitExists(pet.unit) then
-        ApplyRangeAlpha(pet.visual, UnitInRange(pet.unit))
+        ApplyRangeAlpha(pet.visual, UnitInRange(pet.unit), out)
     end
 end
 
@@ -2998,6 +3007,8 @@ function PartyFrames.ApplyStyle()
         PartyFrames.StyleRow(row)
         if not PartyFrames.SizeRow(row) then PartyFrames.sizeOwed = true end
         PartyFrames.SeatTray(row)   -- after SizeRow: it centres on the row height the row has now
+        if row.unit then UpdateRangeFor(row) end   -- the Cells group's out of range opacity
+        if row.dispelRaw ~= nil or row.wash then SetRowDispel(row, row.dispelRaw) end   -- Dispel look
         if row.engine and next(row.engine.parts) and FS.FrameExtras and FS.FrameExtras.Engine then
             FS.FrameExtras.Engine.Restyle(row.engine)   -- built ones only; the rest are made on first use
         end
@@ -3043,6 +3054,7 @@ function PartyFrames.NewStylePreview(parent, index)
         if role and row.roleTag then
             row.roleLetter:SetText(role[1])
             row.roleLetter:SetTextColor(role[2][1], role[2][2], role[2][3], 1)
+            if FS.GroupCells then FS.GroupCells.PartyRole(row, "HEALER", role[2]) end
             row.roleTag:Show()
         end
         local fx = FS.FrameExtras

@@ -28,6 +28,8 @@ local Theme = FS.Theme
 local Style = FS.FrameStyle
 local IsSecret = FS.IsSecret
 local Extras = FS.FrameExtras
+local RaidLayouts = FS.RaidLayouts   -- where each cell goes for Lanes and Strip (RaidLayouts.lua)
+local GroupCells = FS.GroupCells   -- the Cells group (RaidCells.lua): role glyph, dispel wash, out of range opacity
 -- In borrow mode (FrameExtras.Borrow) a compact frame that carries aura icons keeps its events; everything else is swept as ever.
 local DimBlizzardFrame = function(frame)
     local borrow = Extras and Extras.Borrow
@@ -91,6 +93,9 @@ local LOOKS = {
           fill = { 13 / 255, 6 / 255, 32 / 255, 0.85 }, idle = { ring = 1, glow = 0.35 } },
     C = { w = 58, h = 40, gx = 3, gy = 3, hdr = 12, tickInset = 5,
           fill = { 6 / 255, 3 / 255, 18 / 255, 0.92 * 0.9 }, idle = { ring = 0.55, glow = 0 } },
+    -- Strip (Arrange: Strip): the name and a 2 px health line, no mana line; look A's pieces on a 16 high cell
+    S = { w = 84, h = 16, gx = 4, gy = 3, hdr = 0, tickInset = 3, strip = true,
+          fill = { 13 / 255, 6 / 255, 32 / 255, 0.85 }, idle = { ring = 1, glow = 0.35 } },
 }
 
 -- The party's laser rail recipe at cell size (the study's rail(): track .18, core .35 tail to 1, a 2 bloom at .4, a
@@ -308,7 +313,7 @@ local function BuildLookA(cell)
     fmt:SetJustifyH("RIGHT")
     SetColor(fmt, COLOR_WHITE, 0.9)
     fmt:Hide()
-    parts.fmt = fmt
+    parts.fmt, parts.host = fmt, host
     if Extras and Extras.BuildMarkers then parts.markers = Extras.BuildMarkers(frame, base + 9, frame) end
     if parts.aggro then Extras.SeatGroupAggro(parts.aggro, "raid", "RIGHT", "TOPRIGHT", -26, -7.5) end
 
@@ -396,7 +401,7 @@ local function BuildLookC(cell)
     fmt:SetPoint("CENTER", frame, "TOP", 0, -25.5)
     SetColor(fmt, COLOR_WHITE, 0.9)
     fmt:Hide()
-    parts.fmt = fmt
+    parts.fmt, parts.host = fmt, host
     if Extras and Extras.BuildMarkers then parts.markers = Extras.BuildMarkers(frame, base + 7, frame) end
     if parts.aggro then Extras.SeatGroupAggro(parts.aggro, "raid", "BOTTOM", "BOTTOM", 0, 3) end
 
@@ -408,7 +413,19 @@ local function BuildLookC(cell)
     return parts
 end
 
-local BUILDERS = { A = BuildLookA, C = BuildLookC }
+-- Strip: look A's cell on the strip's 16 high spec. It keeps look "A" for every paint step (the rail, the name colour, the
+-- low health layer); only the rail's seat and thickness and the missing mana line differ (ApplyCellStyle reads parts.strip).
+local function BuildLookS(cell)
+    local parts = BuildLookA(cell)
+    parts.spec, parts.strip = LOOKS.S, true
+    parts.health.shell:ClearAllPoints()
+    parts.health.shell:SetPoint("TOPLEFT", parts.frame, "TOPLEFT", 4, -12)
+    parts.health.shell:SetPoint("TOPRIGHT", parts.frame, "TOPRIGHT", -4, -12)
+    parts.mana.shell:Hide()
+    return parts
+end
+
+local BUILDERS = { A = BuildLookA, C = BuildLookC, S = BuildLookS }
 
 -------------------------------------------------------------------------------
 -- Cell updates (each takes the cell; the active look's pieces are cell.parts)
@@ -421,6 +438,8 @@ local function ApplyEdge(cell)
     local parts = cell.parts
     local down = cell.down and true or false
     local lit = cell.dispelColor
+    -- Dispel look Wash: the cell tints and the border stays idle (the held colour in a fight, like the border's)
+    if GroupCells and GroupCells.Wash(parts, "raid", (not down) and lit or nil, parts.frame, parts.frame:GetFrameLevel(), CHAMFER) then lit = nil end
     -- in a fight the engine's edge strips are the signal; the held colour stays out while they draw it
     if lit and cell.engine and Extras and Extras.Engine and Extras.Engine.Covers(cell.engine, "edge") then lit = nil end
     local color = (down and COLOR_STEEL) or lit or COLOR_POWER
@@ -621,9 +640,11 @@ local function PaintRole(parts, role)
     if Style and not Style.Get("raid", "role") then style = nil end
     if not style then
         parts.role:Hide()
+        if GroupCells then GroupCells.HideGlyph(parts) end
         return
     end
     parts.role:SetText(style[1])
+    if GroupCells and GroupCells.RaidRole(parts, role, style[2]) then parts.role:Show(); return end
     SetColor(parts.role, style[2])
     parts.role:Show()
 end
@@ -660,8 +681,10 @@ local function UpdateAuras(cell)
     if not FS.AurasReadable() then return end
     local cleansable, harmful = ScanDebuffs(cell.unit)
     local color = nil
-    if #cleansable > 0 then
-        color = GetDispelColor(cleansable[1].dispelType) or Shared.COLOR_CLEANSABLE_UNKNOWN
+    -- the debuff to highlight: one I can remove, or with "only what I can remove" off any with a dispel type
+    local pick = GroupCells and GroupCells.PickDispel("raid", cleansable, harmful) or cleansable[1]
+    if pick then
+        color = GetDispelColor(pick.dispelType) or Shared.COLOR_CLEANSABLE_UNKNOWN
     end
     -- the debuff the player can remove lights the edge (Debuff border); the colour is kept so the switch can follow
     cell.dispelRaw = color
@@ -771,6 +794,7 @@ local function EffSpec(spec)
     local w, h = Style.Number("raid", "w"), Style.FrameHeight("raid")
     local wantW = tiles and math.floor(w * LOOKS.C.w / LOOKS.A.w + 0.5) or w
     local wantH = tiles and math.floor(h * LOOKS.C.h / LOOKS.A.h + 0.5) or h
+    if spec.strip then wantH = spec.h end   -- the strip's height is its own
     local hit = specCache[spec]
     if hit and hit.w == wantW and hit.h == wantH then return hit end
     local copy = {}
@@ -830,7 +854,9 @@ local function ApplyCellStyle(cell)
         local sig = hp .. ":" .. mp .. ":" .. eff.w .. ":" .. eff.h
         if parts.geomSig ~= sig then
             parts.geomSig = sig
-            if id == "A" then
+            if parts.strip then
+                SetRailCore(parts.health, 2, RAIL_HEALTH)   -- the strip's line is 2 px whatever the bar height says
+            elseif id == "A" then
                 SetRailCore(parts.health, hp, RAIL_HEALTH)
                 parts.mana.shell:ClearAllPoints()
                 parts.mana.shell:SetPoint("TOPLEFT", parts.frame, "TOPLEFT", 4, -(15 + hp + 2))
@@ -856,8 +882,9 @@ local function ApplyCellStyle(cell)
             Extras.PaintMarkers(parts.markers, "raid", parts.markers.list, parts.markers.shown)
         end
         if parts.aggro then
-            Extras.SeatGroupAggro(parts.aggro, "raid", id == "A" and "RIGHT" or "BOTTOM", id == "A" and "TOPRIGHT" or "BOTTOM",
-                id == "A" and -26 or 0, id == "A" and -7.5 or 3)
+            local boxLike = id ~= "C"   -- boxes and the strip seat it at the right of the name row
+            Extras.SeatGroupAggro(parts.aggro, "raid", boxLike and "RIGHT" or "BOTTOM", boxLike and "TOPRIGHT" or "BOTTOM",
+                boxLike and -26 or 0, boxLike and -7.5 or 3)
             if not Style.Get("raid", "threat") then parts.aggro.ring:Hide(); parts.aggro.pct:Hide() end
         end
     end
@@ -896,6 +923,7 @@ end
 
 -- The look a roster of n draws: Auto is mini boxes up to SMALL_RAID and tiles above; the setting can force either.
 local function LookIdFor(n)
+    if RaidLayouts and RaidLayouts.Arrange() == "strip" then return "S" end
     local pick = Style and Style.Get("raid", "raidLook") or "auto"
     if pick == "boxes" then return "A" end
     if pick == "tiles" then return "C" end
@@ -907,21 +935,24 @@ local function RaidScale()
     return FS.Layout.Scale() * pct / 100
 end
 
-local function SeatCell(host, cell, spec, column, row)
+local function SeatCell(host, cell, spec, column, row, xoff)
     spec = EffSpec(spec)
     cell:ClearAllPoints()
-    cell:SetPoint("TOPLEFT", host, "TOPLEFT", column * (spec.w + spec.gx), -(spec.hdr + row * (spec.h + spec.gy)))
+    cell:SetPoint("TOPLEFT", host, "TOPLEFT", (xoff or 0) + column * (spec.w + spec.gx), -(spec.hdr + row * (spec.h + spec.gy)))
     cell:SetSize(spec.w, spec.h)
 end
 
 local SORT_ROLE = { TANK = 1, HEALER = 2, DAMAGER = 3 }
 
 -- Member indexes 1..n in the order the Sort setting names. infoOf(i) answers { class, role, name } as plain values.
-local function SortedMembers(n, infoOf)
+local function SortedMembers(n, infoOf, ownIndex)
     local list = {}
     for i = 1, n do list[i] = i end
     local by = FS.Config.Get("raid.sort") or "group"
-    if by == "group" or not infoOf then return list end
+    local own = RaidLayouts and RaidLayouts.MeFirst() and ownIndex or nil   -- Me first
+    if by == "group" or not infoOf then
+        return own and RaidLayouts.OwnFirst(list, own) or list
+    end
     local function key(i)
         local m = infoOf(i) or {}
         if by == "role" then return SORT_ROLE[m.role] or 4 end
@@ -933,7 +964,7 @@ local function SortedMembers(n, infoOf)
         if ka ~= kb then return ka < kb end
         return a < b
     end)
-    return list
+    return own and RaidLayouts.OwnFirst(list, own) or list
 end
 
 -- Lays out one grid (`grid` holds its cells, labels, content and container: the real one or the editor preview's):
@@ -946,11 +977,55 @@ local function PlaceGrid(grid, spec, columns, groups, playerGroup, infoOf)
     local eff = EffSpec(spec)
     local placed, rows = {}, 0
     local count, wide = 0, 0
-    if FS.Config.Get("raid.arrange") == "grid" then
+    local mode = RaidLayouts and RaidLayouts.Arrange() or FS.Config.Get("raid.arrange")
+    if mode == "lanes" or mode == "strip" then
+        -- Lanes (a row per role, a label to the left) and Strip: RaidLayouts answers the seats, plain numbers
         local n = 0
         for _, group in ipairs(columns) do n = n + #groups[group] end
         local perRow = math.max(1, (tonumber(FS.Config.Get("raid.perRow")) or 5))
-        local order = SortedMembers(n, infoOf)
+        local order = SortedMembers(n, infoOf, grid.ownIndex)
+        local plan = RaidLayouts.Plan(mode, order, function(i) local m = infoOf and infoOf(i); return m and m.role end, perRow)
+        local bare = {}
+        for k, v in pairs(eff) do bare[k] = v end
+        bare.hdr, bare.eff = 0, true
+        for _, c in ipairs(plan.cells) do
+            SeatCell(host, gridCells[c.index], bare, c.col, c.row, plan.labelW)
+            placed[c.index] = true
+        end
+        for k = 1, GROUP_COUNT do
+            local label, lane = gridLabels[k], plan.labels[k]
+            if lane then
+                label:ClearAllPoints()
+                label:SetPoint("LEFT", host, "TOPLEFT", LABEL_X, -(lane.row * (eff.h + eff.gy) + eff.h / 2))
+                label:SetText(lane.text)
+                SetColor(label, COLOR_BORDER, LABEL_ALPHA)
+                label:Show()
+            else
+                label:Hide()
+            end
+        end
+        wide = math.max(plan.cols, 1)
+        rows = plan.rows
+        local spare = 0
+        for i = 1, RAID_SIZE do
+            if not placed[i] then
+                SeatCell(host, gridCells[i], bare, perRow + math.floor(spare / GROUP_SIZE), spare % GROUP_SIZE, plan.labelW)
+                spare = spare + 1
+            end
+        end
+        local w = plan.labelW + wide * eff.w + math.max(wide - 1, 0) * eff.gx
+        local h = math.max(rows, 1) * eff.h + math.max(rows - 1, 0) * eff.gy
+        local scale = RaidScale()
+        host:SetScale(scale)
+        host:SetSize(w, h)
+        grid.container:SetSize(w * scale, h * scale)
+        return w, h
+    end
+    if mode == "grid" then
+        local n = 0
+        for _, group in ipairs(columns) do n = n + #groups[group] end
+        local perRow = math.max(1, (tonumber(FS.Config.Get("raid.perRow")) or 5))
+        local order = SortedMembers(n, infoOf, grid.ownIndex)
         local bare = {}   -- no group labels, so no header gap
         for k, v in pairs(eff) do bare[k] = v end
         bare.hdr, bare.eff = 0, true
@@ -979,6 +1054,7 @@ local function PlaceGrid(grid, spec, columns, groups, playerGroup, infoOf)
     end
     for k, group in ipairs(columns) do
         local members = groups[group]
+        if RaidLayouts and RaidLayouts.MeFirst() and group == playerGroup then members = RaidLayouts.OwnFirst(members, grid.ownIndex) end
         for row, index in ipairs(members) do
             SeatCell(host, gridCells[index], spec, k - 1, row - 1)
             placed[index] = true
@@ -1021,6 +1097,7 @@ local function RosterInfo(i)
 end
 
 local function Place()
+    realGrid.ownIndex = state.playerIndex
     PlaceGrid(realGrid, LOOKS[state.look], state.columns, state.groups, state.playerGroup, RosterInfo)
 end
 
@@ -1130,7 +1207,7 @@ function RefreshRanges()
         if i == state.playerIndex or not UnitExists(cell.unit) then
             cell.visual:SetAlpha(Shared.RANGE_ALPHA_IN_RANGE)
         else
-            ApplyRangeAlpha(cell.visual, UnitInRange(cell.unit))
+            ApplyRangeAlpha(cell.visual, UnitInRange(cell.unit), GroupCells and GroupCells.OutAlpha("raid"))
         end
     end
 end
@@ -1253,7 +1330,7 @@ local function PaintPreviewCell(cell, i, ownIndex)
     PaintPower(cell, m.power * 100, 100, m.powerType)
     PaintNameText(parts, m.name)
     PaintRole(parts, m.role)
-    ApplyRangeAlpha(cell.visual, not m.far)
+    ApplyRangeAlpha(cell.visual, not m.far, GroupCells and GroupCells.OutAlpha("raid"))
     ShowTick(cell, i == ownIndex)
 end
 
@@ -1285,6 +1362,7 @@ local function BuildPreview()
         grid.labels[k] = label
     end
     for i = 1, RAID_SIZE do grid.cells[i] = NewPreviewCell(host) end
+    grid.ownIndex = 1   -- the player is member 1 in the previews
     frame:Hide()
     pv.container, pv.content, pv.cells, pv.labels = frame, host, grid.cells, grid.labels
 end
@@ -1415,6 +1493,7 @@ function RaidFrames.NewStylePreview(parent)
         grid.labels[k] = label
     end
     for i = 1, RAID_SIZE do grid.cells[i] = NewPreviewCell(host) end
+    grid.ownIndex = 1   -- the player is member 1 in the previews
     local groups, columns = {}, {}
     for g = 1, GROUP_COUNT do groups[g] = {} end
     local function Restyle()
@@ -1615,6 +1694,8 @@ local function Init()
                     if cells[i].parts then TryStep(cells[i], "role", UpdateRole) end
                 end
             end
+            -- Lanes are made of roles: the grid is re-seated (out of combat; a fight owes it to the end)
+            if RaidLayouts and RaidLayouts.Arrange() == "lanes" then QueueReflow() end
         elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then
             QueueSweep()
         else
@@ -1645,11 +1726,19 @@ local function Init()
             -- the health text format and the aggro ring read the unit again; markers read its auras
             local readsHealth = suffix == "raidFmt"
             local readsThreat = type(suffix) == "string" and suffix:sub(1, 6) == "threat"
-            local readsAuras = type(suffix) == "string" and (suffix:sub(1, 2) == "mk" or suffix == "dispelEdge")
+            local readsAuras = type(suffix) == "string" and (suffix:sub(1, 2) == "mk" or suffix == "dispelEdge"
+                or suffix == "dispelLook" or suffix == "dispelMine")
+            local readsRole = suffix == "roleStyle" or suffix == "role"
             for _, cell in ipairs(cells) do
                 ApplyCellStyle(cell)
+                if suffix == "dispelLook" then
+                    -- border and wash swap: every look repaints its edge for the colour the cell holds
+                    for _, parts in pairs(cell.looks or {}) do parts.edgeColor = nil end
+                    if cell.parts then ApplyEdge(cell) end
+                end
                 if flags.active and cell.parts and UnitExists(cell.unit) then
                     if readsHealth then TryStep(cell, "health", UpdateHealth) end
+                    if readsRole then TryStep(cell, "role", UpdateRole) end
                     if readsThreat and Extras and Extras.UpdateGroupRow then TryStep(cell, "aggro", Extras.UpdateGroupRow) end
                 end
             end
@@ -1658,10 +1747,11 @@ local function Init()
             Preview.Reseat()
             -- markers read auras: only while the client allows it, else the old squares hold until the fight ends
             if readsAuras and FS.AurasReadable() then RescanAuras() end
+            if suffix == "oorAlpha" then RefreshRanges() end
         end
         Style.OnChange("raid", Restyle)
         -- the layout settings are raid.* keys, not bars.raid.*
-        for _, key in ipairs({ "raid.scale", "raid.arrange", "raid.perRow", "raid.sort" }) do FS.Config.OnChange(key, Restyle) end
+        for _, key in ipairs({ "raid.scale", "raid.arrange", "raid.perRow", "raid.sort", "raid.meFirst" }) do FS.Config.OnChange(key, Restyle) end
     end
 
     FS.Layout.OnRescale(function()
