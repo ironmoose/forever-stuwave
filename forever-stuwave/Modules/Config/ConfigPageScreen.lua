@@ -1,6 +1,6 @@
--- Forever STUwave: Config pages, the screen pieces with little to set: Cast bars, Action bars, Buffs and debuffs, Bags.
--- Cast bars and Buffs and debuffs are note pages (the power button in the page list turns each off). Action bars
--- holds the background grid and the micro menu icon style; Bags holds the bag bar's special bag right click.
+-- Forever STUwave: Config pages, the screen pieces with little to set: Cast bars, Buffs and debuffs, Bags.
+-- Cast bars and Buffs and debuffs are note pages (the power button in the page list turns each off); Bags holds the bag
+-- bar's special bag right click. The Action bars page is ConfigPageActionBars.lua.
 
 local _, FS = ...
 
@@ -31,29 +31,5 @@ CW.RegisterCategory({
     tabs = { { key = "g", label = "Bags", build = function(content)
         UI.Section(content, { title = "Bag bar" })
         UI.Toggle(content, { label = "Right click opens only that bag", key = SPECIAL_BAG_KEY, tip = SPECIAL_BAG_TIP })
-    end } },
-})
-
--- Gradient or stock icons for the micro menu (MicroBars.lua), repainted live and explained by its ? tip.
-local STYLE_TEXT = { gradient = "Gradient", stock = "Stock" }
-
-CW.RegisterCategory({
-    key = "ab", label = "Action bars", group = "SCREEN", order = 2,
-    tabs = { { key = "g", label = "Action bars", build = function(content)
-        UI.Section(content, { title = "Action bars" })
-        UI.Toggle(content, { label = "Background grid", key = "actionbars.grid" })
-        local micro = FS.MicroBars
-        if micro and micro.SETTING and micro.Style then
-            local def = micro.SETTING
-            UI.Section(content, { title = "Micro menu" })
-            local options = {}
-            for i, value in ipairs(micro.STYLES) do options[i] = { value = value, text = STYLE_TEXT[value] or tostring(value) } end
-            UI.Segmented(content, {
-                label = def.label, tip = def.tip, options = options,
-                get = function() return micro.Style() end,
-                set = function(value) return Config.Set(def.key, value) end,
-                regKey = def.key,
-            })
-        end
     end } },
 })

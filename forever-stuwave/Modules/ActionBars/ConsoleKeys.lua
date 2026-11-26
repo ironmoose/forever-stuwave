@@ -720,12 +720,71 @@ local function KeyDrawn(piece, profile)
     return loginEnabled and not inactive and ConsoleKeys.KeyShown(piece, profile)
 end
 
--- The drawn set under the current profile: "1" or "0" per DEFS entry.
+-------------------------------------------------------------------------------
+-- Where the keys stand: on the Console's tab, on a strip of their own, or nowhere
+-------------------------------------------------------------------------------
+
+-- With the hub on the keys ride the Console's tab (everything above). With the hub off (Action bars page) the strip is
+-- their own flat frame, placed in /fsedit as "Quick keys", or the keys are hidden: `actionbars.piece.keys`.
+local STRIP_SEAT_X, STRIP_SEAT_TOP = 1560, 1294     -- design px, the mockup's seat: left edge, top from the screen top
+local strip
+
+local function Mode()
+    local L = FS.BarLayout
+    if L and L.Free and L.Free() then
+        return L.PieceMode("keys") == "hidden" and "hidden" or "strip"
+    end
+    return "tab"
+end
+ConsoleKeys.Mode = Mode
+
+local function Strip()
+    if not strip then
+        strip = CreateFrame("Frame", "FSQuickKeys", UIParent)
+        strip:SetFrameStrata("MEDIUM")
+        strip:EnableMouse(false)
+        ConsoleKeys.strip = strip
+    end
+    return strip
+end
+
+-- The strip's frame size for `n` keys, in design px.
+local function StripSize(n)
+    return n * (KEY_W + Console.KEY.GAP) - Console.KEY.GAP, KEY_H
+end
+
+-- Seats the strip: a dragged seat (offsets from the screen's top right) or the mockup's seat.
+local function SeatStrip(n, s)
+    local f = Strip()
+    local w, h = StripSize(math.max(n, 1))
+    f:SetSize(w * s, h * s)
+    f:ClearAllPoints()
+    local ox, oy
+    if FS.Config then
+        ox, oy = FS.Config.Get("actionbars.piece.keys.x"), FS.Config.Get("actionbars.piece.keys.y")
+    end
+    if type(ox) ~= "number" or type(oy) ~= "number" then
+        local W = UIParent:GetWidth() or 2560
+        ox = W / 2 + (STRIP_SEAT_X - 1280 + w) * s - W
+        oy = -STRIP_SEAT_TOP * s
+    end
+    f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", ox, oy)
+end
+
+-- The strip's rect for the layout editor: left, top from the screen bottom, width, height (UI units).
+function ConsoleKeys.StripRect()
+    if not (strip and strip:IsShown()) then return nil end
+    local left, top, w, h = strip:GetLeft(), strip:GetTop(), strip:GetWidth(), strip:GetHeight()
+    if not (left and top) then return nil end
+    return left, top, w, h
+end
+
+-- The drawn set under the current profile: "1" or "0" per DEFS entry, then the mode.
 local function ShownSignature()
     local p = Profile()
     local out = {}
     for i, def in ipairs(DEFS) do out[i] = KeyDrawn(def.key, p) and "1" or "0" end
-    return table.concat(out)
+    return table.concat(out) .. Mode()
 end
 
 -- Gives the drawn keys consecutive slots, sizes the Console's tab for them, then seats, shows and hides. Out of
@@ -738,20 +797,42 @@ local function ApplyLayout()
         if k.shown then k.slot = slot; slot = slot + 1 else k.slot = nil end
     end
     shownCount = slot
+    local mode = Mode()
+    if mode == "tab" and Console.SetKeyCount then Console.SetKeyCount(slot) end   -- makes the tab if it is not there yet
+    local anchor = Console.tab
+    if host then
+        local home = mode == "strip" and Strip() or Console.tab
+        if mode == "strip" then anchor = home end
+        -- Only moves the host when it is not already under its home (the hub-on default never reparents).
+        if home and host:GetParent() ~= home then
+            host:SetParent(home)
+            host:ClearAllPoints()
+            host:SetAllPoints(home)
+        end
+    end
     Switch.HookLate()
     local quests = byPiece.quests
     local minimise = TrackerMinimise()
     if quests and minimise and quests.btn:GetAttribute("clickbutton") ~= minimise then
         quests.btn:SetAttribute("clickbutton", minimise)
     end
-    Console.SetKeyCount(slot)   -- the party key is always drawn, so never 0 (the Console would draw no tab)
     local s = Scale()
     local half = Console.KEY.GAP / 2
+    if mode == "strip" then
+        SeatStrip(slot, s)
+        strip:Show()
+    elseif strip then
+        strip:Hide()
+    end
     for _, k in ipairs(keys) do
-        if k.shown then
+        if k.shown and mode ~= "hidden" then
             local r = Console.KeyRect(k.slot, s)
             k.btn:ClearAllPoints()
-            k.btn:SetPoint("TOPLEFT", Console.tab, "TOPLEFT", r.x, -r.y)
+            if mode == "strip" then
+                k.btn:SetPoint("TOPLEFT", anchor, "TOPLEFT", k.slot * (KEY_W + Console.KEY.GAP) * s, 0)
+            else
+                k.btn:SetPoint("TOPLEFT", anchor, "TOPLEFT", r.x, -r.y)
+            end
             k.btn:SetSize(r.w, r.h)
             k.art:SetScale(s)
             if k.btn.SetHitRectInsets then
@@ -789,10 +870,12 @@ end
 -- Builds the keys once the Gunsight state is final AND the Console has made its tab. All eight are built whatever
 -- the Gunsight is doing (the party key is wanted with the HUD off), and KeyDrawn decides which of them are drawn.
 local function Ensure()
-    if built or not (gunsightReady or HudModuleOff()) or not Console.tab then return end
+    if built or not (gunsightReady or HudModuleOff()) then return end
+    if not Console.tab and Mode() ~= "strip" then return end
     local ok, err = pcall(function()
-        host = CreateFrame("Frame", nil, Console.tab)
-        host:SetAllPoints(Console.tab)
+        local home = Mode() == "strip" and Strip() or Console.tab
+        host = CreateFrame("Frame", nil, home)
+        host:SetAllPoints(home)
         host:EnableMouse(false)
         driver = CreateFrame("Frame")
         for i, def in ipairs(DEFS) do
@@ -874,6 +957,14 @@ events:SetScript("OnEvent", function(_, event)
     Ensure()
     Refresh()
 end)
+
+-- The hub, the quick keys piece or its seat changed: seat again (out of combat, or when it ends).
+if FS.Config and FS.Config.OnChange then
+    local function Follow() Reseat() end
+    for _, key in ipairs({ "actionbars.hub", "actionbars.piece.keys", "actionbars.piece.keys.x", "actionbars.piece.keys.y" }) do
+        FS.Config.OnChange(key, Follow)
+    end
+end
 
 -- Another profile holds another tracker state: follow it when the profile changes (a row change fires this too, with the
 -- state already in place, and then there is nothing to do).

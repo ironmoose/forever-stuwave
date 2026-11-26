@@ -132,7 +132,18 @@ local BARS = {
     { id = 4, firstAction = 25, blizzard = "MultiBarRight",       binding = "MULTIACTIONBAR3BUTTON" },
     { id = 5, firstAction = 37, blizzard = "MultiBarLeft",        binding = "MULTIACTIONBAR4BUTTON" },
     { id = 6, firstAction = MULTIBAR5_FIRST_ACTION, blizzard = "MultiBar5",           binding = "MULTIACTIONBAR5BUTTON" },
+    -- Bars 7 and 8 (MultiBar6 and MultiBar7, pages 14 and 15; the slot and binding names follow the same pattern and are
+    -- INFERRED, not read from a client). Built only while the hub is off and the bar is switched on, and only where the
+    -- stock frame exists (see ExtraAvailable): the default layout never builds them.
+    { id = 7, extra = true, page = 14, pageName = "MULTIBAR_6_ACTIONBAR_PAGE", blizzard = "MultiBar6", binding = "MULTIACTIONBAR6BUTTON" },
+    { id = 8, extra = true, page = 15, pageName = "MULTIBAR_7_ACTIONBAR_PAGE", blizzard = "MultiBar7", binding = "MULTIACTIONBAR7BUTTON" },
 }
+for _, spec in ipairs(BARS) do
+    if spec.extra then
+        local page = type(_G[spec.pageName]) == "number" and _G[spec.pageName] or spec.page
+        spec.firstAction = (page - 1) * BUTTONS_PER_BAR + 1
+    end
+end
 
 -- MultiCastActionBarFrame is Blizzard's totem bar (the Shaman's, from the first totem at level 4: a floating slot
 -- button over the Console, and a yellow flyout arrow on hover). MultiCastFlyoutFrame is its flyout. Both are found
@@ -717,6 +728,8 @@ local function UpdateHotkey(button)
     end
 
     local text = FS.FrameHelpers.FormatBindingText(key)
+    local layout = FS.BarLayout
+    if layout and layout.KeysOn and not layout.KeysOn() then text = "" end
     if text == "" then
         hotkey:SetText("")
         hotkey:Hide()
@@ -1212,7 +1225,7 @@ local function StyleButton(button, size)
     -- texture's RGB rather than applied with SetGradient: a gradient is a
     -- per-vertex effect and a nine-sliced texture is nine quads, so it would
     -- band at every slice boundary. Tinted white here to pass it through.
-    FS.Theme.AddCut2Texture(
+    button.fsBg = FS.Theme.AddCut2Texture(
         button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
 
     -- ActionButtonTemplate brings Blizzard's gold frame along. These are OUR
@@ -1425,6 +1438,7 @@ end
 local function BuildBar(spec, geo, parent)
     local header = CreateFrame("Frame", "FSActionBar" .. spec.id, parent)
     header:SetSize(geo.barW, geo.barH)
+    header.fsId = spec.id
 
     -- The pill's own chrome (fill, border, MAIN glow and tag) lives on ONE child
     -- frame so the Console can hide it with a single call. It sits at the header's
@@ -1649,12 +1663,193 @@ function ActionBars.OnGeometry(fn)
     if ActionBars.geometry then pcall(fn, ActionBars.geometry) end
 end
 
+-------------------------------------------------------------------------------
+-- Free layout (hub off): every bar is its own frame, laid out by BarLayout.lua
+--
+-- Everything here is a secure write (sizes, anchors, Show and Hide of headers and buttons) and runs from SeatAll, which
+-- only runs out of combat. The look of a button (cut or borderless, empty slots) and the alpha live elsewhere: the look is
+-- texture alpha only, the bar's alpha is BarFade.lua's.
+-------------------------------------------------------------------------------
+
+local cdNumbersShown = true     -- the cooldown numbers setting as last applied
+local detachedSent = false      -- what ClassTabs.ForceDetached was last told
+local freeApplied = false     -- the headers are currently seated by the free layout
+
+function ActionBars.ExtraAvailable(id)
+    for _, spec in ipairs(BARS) do
+        if spec.extra and spec.id == id then return _G[spec.blizzard] ~= nil end
+    end
+    return false
+end
+
+function ActionBars.IsFree()
+    return freeApplied
+end
+
+function ActionBars.Headers()
+    return headers
+end
+
+local function HeaderById(id)
+    for _, header in ipairs(headers) do
+        if header.fsId == id then return header end
+    end
+end
+
+-- Builds bar 7 or 8 the first time it is wanted. Out of combat only (SeatAll). A failed build is logged once and the
+-- bar stays absent.
+local extraFailed = {}
+local function EnsureExtra(spec, geo)
+    if HeaderById(spec.id) or extraFailed[spec.id] or not ActionBars.ExtraAvailable(spec.id) then return end
+    local ok, header = pcall(BuildBar, spec, geo, stack)
+    if not ok or not header then
+        extraFailed[spec.id] = true
+        if FS.LogDegradeOnce then FS.LogDegradeOnce("bar_extra_" .. spec.id, "|cffff4488Forever STUwave|r: action bar " .. spec.id .. " failed to build: " .. tostring(header)) end
+        return
+    end
+    header.fsIndex = spec.id
+    headers[#headers + 1] = header
+    UpdateAll()
+    UpdateAllHotkeys()
+end
+
+-- The look of one button: the STUwave cut button, or a bare icon (the plate, ring and halo textures go to alpha 0 and the
+-- icon fills the face). Texture writes only.
+local function LookButton(button, look)
+    local bare = look == "borderless"
+    if button.fsLookBare == bare then return end
+    button.fsLookBare = bare
+    local a = bare and 0 or 1
+    if button.fsBg then button.fsBg:SetAlpha(a) end
+    local skin = button.fsSkin
+    if skin and skin.glow then skin.glow:SetAlpha(a) end
+    if skin and skin.border and skin.border.ring then skin.border.ring:SetAlpha(a) end
+    local icon = button.icon
+    if icon then
+        local inset = bare and 1 or FS.FrameHelpers.CutIconInset(button)
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", button, "TOPLEFT", inset, -inset)
+        icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
+    end
+end
+
+-- Empty slots: alpha only. `all` shows every slot (something is on the cursor, or the layout editor is open).
+function ActionBars.ApplyEmpty(all)
+    local layout = FS.BarLayout
+    if not all and type(GetCursorInfo) == "function" and GetCursorInfo() ~= nil then all = true end
+    for _, header in ipairs(headers) do
+        local hide = false
+        if freeApplied and not all and layout then
+            hide = header.fsHideEmpty == true
+        end
+        for _, button in ipairs(header.buttons or {}) do
+            local a = 1
+            if hide and button.action and not HasAction(button.action) then a = 0 end
+            if button.fsEmptyAlpha ~= a then
+                button.fsEmptyAlpha = a
+                button:SetAlpha(a)
+            end
+        end
+    end
+end
+
+local function SeatFreeBars(geo)
+    local layout = FS.BarLayout
+    for _, spec in ipairs(BARS) do
+        if spec.extra and layout.Bar(spec.id).on then EnsureExtra(spec, geo) end
+    end
+    local seats = layout.Seats()
+    for _, header in ipairs(headers) do
+        local seat = seats[header.fsId]
+        if not seat then
+            header:Hide()
+        else
+            local cfg, d = seat.cfg, seat.dims
+            header:SetSize(seat.w, seat.h)
+            header:ClearAllPoints()
+            header:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", seat.ox, seat.oy)
+            header:Show()
+            header.fsHideEmpty = cfg.hideEmpty
+            header.fsSeat = seat
+            if header.fsChrome then header.fsChrome:SetShown(cfg.plate) end
+            for i, button in ipairs(header.buttons or {}) do
+                if i <= cfg.count then
+                    local x, y = layout.ButtonOffset(d, i)
+                    button:SetSize(d.size, d.size)
+                    button:ClearAllPoints()
+                    button:SetPoint("TOPLEFT", header, "TOPLEFT", x, -y)
+                    LookButton(button, cfg.look)
+                    button:Show()
+                else
+                    button:Hide()
+                end
+            end
+        end
+    end
+    freeApplied = true
+    ActionBars.seats = seats
+end
+
+-- Puts the hub layout's anchors and sizes back on every button after a free layout.
+local function RestoreHubBars(geo)
+    for _, header in ipairs(headers) do
+        header.fsSeat = nil
+        header.fsHideEmpty = nil
+        header:SetAlpha(1)
+        if header.fsId and header.fsId >= 7 then
+            header:Hide()
+        else
+            header:Show()
+            local previous
+            for _, button in ipairs(header.buttons or {}) do
+                button:ClearAllPoints()
+                if previous then
+                    button:SetPoint("LEFT", previous, "RIGHT", BTN_GAP, 0)
+                else
+                    button:SetPoint("LEFT", header, "LEFT", BAR_PAD, 0)
+                end
+                button:SetSize(geo.btnSize, geo.btnSize)
+                LookButton(button, "cut")
+                button:Show()
+                previous = button
+            end
+        end
+    end
+    freeApplied = false
+    ActionBars.seats = nil
+    ActionBars.ApplyEmpty(true)
+end
+
 local function SeatAll(geo)
     if not stack then return end
     stack:SetSize(geo.stackW, geo.stackH)
 
+    local layout = FS.BarLayout
+    local free = layout ~= nil and not consoleActive and layout.Free()
+    if free then
+        local ok, err = pcall(SeatFreeBars, geo)
+        if not ok then
+            free = false
+            if FS.LogDegradeOnce then FS.LogDegradeOnce("bars_free_seat", "|cffff4488Forever STUwave|r: free bar layout failed: " .. tostring(err)) end
+        end
+    elseif freeApplied then
+        RestoreHubBars(geo)
+    end
+    -- With the hub off the class tabs stand alone (lane tabs owns FS.ClassTabs.ForceDetached; absent until it lands).
+    if free ~= detachedSent then
+        local tabs = FS.ClassTabs
+        if tabs and tabs.ForceDetached then
+            pcall(tabs.ForceDetached, free)
+            detachedSent = free
+        elseif free then
+            detachedSent = nil   -- ask again at the next seat in case the tabs lane has loaded by then
+        end
+    end
+
     for _, header in ipairs(headers) do
+        if free then break end
         local index = header.fsIndex
+        if index > BARS_PER_ROW * ROWS then break end
         local row = math.floor((index - 1) / BARS_PER_ROW)
         local col = (index - 1) % BARS_PER_ROW
 
@@ -1681,6 +1876,7 @@ local function SeatAll(geo)
     ActionBars.geometry = {
         stack = stack,
         console = consoleActive,
+        free = freeApplied,
         shown = usingFS,
         scale = FS.Layout and FS.Layout.Scale and FS.Layout.Scale() or 1,
         btnSize = geo.btnSize,
@@ -1713,6 +1909,7 @@ local function RequestSeat()
     end
     pendingSeat = false
     SeatAll(ComputeGeometry(L))
+    ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
     return true
 end
 
@@ -1720,6 +1917,27 @@ end
 -- Returns true when applied (or when there is no stack yet and the next build
 -- will pick it up). Otherwise false plus the reason: "combat" (waits for regen) or
 -- "unavailable" (no layout to seat from yet; the choice is held).
+-- A bar setting changed (BarLayout.OnChanged): seat again out of combat, or when combat ends.
+function ActionBars.Reapply()
+    if not stack then return end
+    RequestSeat()
+    ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
+    UpdateAllHotkeys()
+    local layout = FS.BarLayout
+    if layout and layout.CooldownNumbersOn then
+        local show = layout.CooldownNumbersOn()
+        if cdNumbersShown ~= show then
+            cdNumbersShown = show
+            for _, button in ipairs(allButtons) do
+                local cd = button.cooldown
+                if cd and cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(not show) end
+            end
+        end
+    end
+    local fade = FS.BarFade
+    if fade and fade.Refresh then fade.Refresh() end
+end
+
 function ActionBars.SetConsoleActive(on)
     on = on and true or false
     if on == consoleActive then
@@ -1758,9 +1976,11 @@ local function BuildStack()
     stack:SetFrameStrata("LOW")
 
     for index, spec in ipairs(BARS) do
-        local header = BuildBar(spec, geo, stack)
-        header.fsIndex = index
-        headers[#headers + 1] = header
+        if not spec.extra then
+            local header = BuildBar(spec, geo, stack)
+            header.fsIndex = index
+            headers[#headers + 1] = header
+        end
     end
 
     SeatAll(geo)
@@ -1798,7 +2018,10 @@ local function OnEvent(_, event, arg1)
             ApplyPage(true)     -- held through the fight, so normally unchanged; a missed event is caught here
         end
         UpdateAll()
+    elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
+        ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true or event == "ACTIONBAR_SHOWGRID")
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
+        ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
         -- arg1 is the changed slot, or 0 meaning "all of them".
         if arg1 and arg1 ~= 0 then
             for _, button in ipairs(allButtons) do
@@ -1838,6 +2061,8 @@ local function RegisterEvents()
         "PLAYER_ENTERING_WORLD",
         "PLAYER_REGEN_ENABLED",
         "ACTIONBAR_SLOT_CHANGED",
+        "ACTIONBAR_SHOWGRID",
+        "ACTIONBAR_HIDEGRID",
         "ACTIONBAR_UPDATE_COOLDOWN",
         "ACTIONBAR_UPDATE_USABLE",
         "ACTIONBAR_UPDATE_STATE",
