@@ -44,6 +44,9 @@ THEME = ADDON / "Core/Theme.lua"
 LAYOUT = ADDON / "Core/Layout.lua"
 CONFIG = ADDON / "Core/Config.lua"
 TOKENS = ADDON / "Core/ThemeTokens.lua"
+CHROME = ADDON / "Core/ThemeChromeData.lua"
+HELPERS = ADDON / "Core/FrameHelpers.lua"
+CONFIGWINDOW = ADDON / "Modules/Config/ConfigWindow.lua"
 PAGE = ADDON / "Modules/Config/ConfigPageTheme.lua"
 TOC = ADDON / "forever-stuwave.toc"
 
@@ -143,11 +146,12 @@ def world(db: str = "nil", extra: str = "", with_tokens: bool = True) -> "LuaRun
     lua.globals().src_layout = read(LAYOUT)
     lua.globals().src_config = read(CONFIG)
     lua.globals().src_tokens = read(TOKENS)
+    lua.globals().src_chrome = read(CHROME)
     lua.execute(
         f"""
         local db = {db}
         local files = {{ {{ "Theme.lua", src_theme }}, {{ "Layout.lua", src_layout }}, {{ "Config.lua", src_config }}
-        {', { "ThemeTokens.lua", src_tokens }' if with_tokens else ''} }}
+        {', { "ThemeChromeData.lua", src_chrome }, { "ThemeTokens.lua", src_tokens }' if with_tokens else ''} }}
         {extra}
         files[#files + 1] = {{ "ADDON_LOADED" }}
         FS = __boot(files, db)
@@ -468,7 +472,9 @@ local CW = { UI = {}, I = {}, Spec = { BTN_H = 24, BTN_PAD_X = 12, TEXT = 12, CT
 CW.RefreshAll = function() __refreshed = (__refreshed or 0) + 1 end
 CW.AddReloadSource = function(fn) __source = fn return true end
 CW.RegisterCategory = function(spec) __category = spec return true end
-for _, k in ipairs({ "Section", "Segmented", "Info", "Value", "Note", "Toggle", "Dropdown", "Acts" }) do CW.UI[k] = rec(k) end
+for _, k in ipairs({ "Section", "Segmented", "Info", "Value", "Note", "Toggle", "Dropdown", "Acts", "Stack" }) do CW.UI[k] = rec(k) end
+CW.I.Label = function() return setmetatable({}, { __index = function() return function() end end }) end
+CW.I.Track = function(fn) __tracked = (__tracked or 0) + 1 __trackfn = fn end
 CW.UI.Info = function(content, o)
     local r = { kind = "Info", o = o }
     r.fsValue = setmetatable({}, { __index = function() return function() end end })
@@ -511,14 +517,14 @@ def load_page(lua) -> None:
 
 
 @check
-def the_page_registers_two_tabs_in_general_before_profiles():
+def the_page_registers_two_tabs_in_the_look_group_first():
     lua = page_world()
     lua.execute("__rows = {}")
     load_page(lua)
     spec = lua.eval("__category")
     assert spec["key"] == "theme" and spec["label"] == "Theme"
     assert [t["key"] for t in spec["tabs"].values()] == ["pick", "colors"]
-    assert spec["group"] == "GENERAL" and spec["order"] == 0
+    assert spec["group"] == "LOOK" and spec["order"] == 0
 
 
 @check
@@ -530,7 +536,7 @@ def the_pick_row_offers_seven_and_writes_the_pick():
         __rows = {}
         __category.tabs[1].build({})
         local seg
-        for _, r in ipairs(__rows) do if r.kind == "Segmented" then seg = r.o end end
+        for _, r in ipairs(__rows) do if r.kind == "Segmented" and not seg then seg = r.o end end
         ok(seg, "a segmented pick row")
         eq(#seg.options, 7)
         eq(seg.options[1].text, "Synthwave") eq(seg.options[7].value, "custom")
@@ -574,6 +580,183 @@ def the_colors_tab_has_five_rows_and_the_hex_button_writes_a_swatch():
         eq(no, false) ok(reason)
         """
     )
+
+
+# ---- phase 2: per theme chrome and fills --------------------------------------------------------------------------------
+
+MEDIA_PREFIX = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+
+
+def synth_media_fields() -> dict:
+    lua = new_lua()
+    lua.globals().src_theme = read(THEME)
+    lua.execute('__load("Theme.lua", src_theme) T = __FS.Theme')
+    return dict(lua.eval(
+        '(function() local o = {} for k, v in pairs(T) do if type(v) == "string" and v:sub(1, 39) == "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\" then o[k] = v end end return o end)()'
+    ))
+
+
+@check
+def synthwave_keeps_every_texture_and_the_flat_fill():
+    want = synth_media_fields()
+    assert len(want) > 20, len(want)
+    lua = world(profile('{ ["theme.id"] = "synth" }'))
+    got = dict(lua.eval(
+        '(function() local o = {} for k, v in pairs(Theme) do if type(v) == "string" and v:sub(1, 39) == "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\" then o[k] = v end end return o end)()'
+    ))
+    assert got == want, [k for k in want if got.get(k) != want[k]]
+    lua.execute(
+        """
+        eq(Theme.texMap, nil)
+        eq(Theme.BAR_FILL_TEXTURE, Theme.FLAT_TEXTURE) eq(Theme.BAR_FILL_TILE, false)
+        eq(Theme.barLook, "theme")
+        eq(Theme.Tex("barFill"), Theme.FLAT_TEXTURE)
+        eq(Theme.Tex("panelFill"), Theme.SLICE_FILL_TEXTURE)
+        local p = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\slice_cut2_fill_c3.tga"
+        eq(Theme.Tex(p), p) eq(Theme.Tex("Interface\\\\Elsewhere.tga"), "Interface\\\\Elsewhere.tga")
+        local c = Theme.Chrome()
+        eq(c.shape, "cut") eq(c.fill, Theme.SLICE_FILL_TEXTURE) eq(c.margin, 6) eq(c.barFill, Theme.FLAT_TEXTURE)
+        """
+    )
+
+
+@check
+def a_picked_theme_swaps_its_baked_files_in_under_the_same_names():
+    lua = world(profile('{ ["theme.id"] = "viking" }'))
+    lua.execute(
+        """
+        local root = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\"
+        eq(Theme.SLICE_CUT2_FILL_TEXTURE, root .. "themes\\\\viking\\\\slice_cut2_fill.tga")
+        eq(Theme.SLICE_BORDER_TEXTURE, root .. "themes\\\\viking\\\\slice_cut2_border_c6.tga")
+        eq(Theme.CAST_CHEVRON_FILL_TEXTURE, root .. "themes\\\\viking\\\\cast_chevron_fill.tga")
+        eq(Theme.Tex(root .. "slice_cut2_fill_c3.tga"), root .. "themes\\\\viking\\\\slice_cut2_fill_c3.tga")
+        eq(Theme.Tex("panelFill"), Theme.SLICE_FILL_TEXTURE)
+        eq(Theme.Tex("barFill"), root .. "themes\\\\viking\\\\bar_fill.tga") eq(Theme.BAR_FILL_TILE, true)
+        eq(Theme.Chrome().shape, "stair")
+        """
+    )
+    for tid, tile in (("ice", True), ("fire", False), ("shades", None), ("mini", None)):
+        lua = world(profile('{ ["theme.id"] = "%s" }' % tid))
+        lua.globals().want_tile = tile
+        lua.execute(
+            """
+            if want_tile == nil then
+                eq(Theme.BAR_FILL_TEXTURE ~= Theme.FLAT_TEXTURE, Theme.themeId == "shades")
+            else
+                ok(Theme.BAR_FILL_TEXTURE:find("themes\\\\" .. Theme.themeId .. "\\\\bar_fill.tga", 1, true))
+                eq(Theme.BAR_FILL_TILE, want_tile)
+            end
+            """
+        )
+    # shades only repaints the button face, so its panel fill stays Synthwave's
+    lua = world(profile('{ ["theme.id"] = "shades" }'))
+    lua.execute(
+        """
+        local root = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\"
+        eq(Theme.SLICE_CUT2_FILL_TEXTURE, root .. "slice_cut2_fill.tga")
+        eq(Theme.SLICE_CUT2_BUTTON_TEXTURE, root .. "themes\\\\shades\\\\slice_cut2_button.tga")
+        """
+    )
+    # Your colors wears the base theme's chrome
+    lua = world(profile('{ ["theme.id"] = "custom", ["theme.base"] = "ice", ["theme.accent"] = "#ff0000" }'))
+    lua.execute('ok(Theme.SLICE_CUT2_FILL_TEXTURE:find("themes\\\\ice\\\\", 1, true)) eq(Theme.themeId, "custom")')
+
+
+@check
+def every_manifest_file_exists_and_every_theme_has_the_full_set():
+    lua = new_lua()
+    lua.execute('__load("ThemeChromeData.lua", ' + "[=[" + read(CHROME) + "]=])")
+    names = list(lua.eval("(function() local o = {} for k in pairs(__FS.ThemeChrome) do o[#o + 1] = k end table.sort(o) return o end)()").values())
+    assert names == ["fire", "ice", "mini", "shades", "viking"], names
+    for name in names:
+        files = list(lua.eval(f'(function() local o = {{}} for k in pairs(__FS.ThemeChrome.{name}.files) do o[#o + 1] = k end table.sort(o) return o end)()').values())
+        assert files, name
+        for f in files:
+            assert (ADDON / "Media/Textures/themes" / name / f).is_file(), f"{name}/{f} is in the manifest but not on disk"
+        if name != "shades":
+            for need in ("slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "slice_cut2_glow.tga", "cast_chevron_fill.tga"):
+                assert need in files, f"{name} lacks {need}"
+        has_fill = (ADDON / "Media/Textures/themes" / name / "bar_fill.tga").is_file()
+        assert has_fill == (name != "mini"), name
+
+
+@check
+def the_bar_look_setting_is_saved_cleaned_and_pending():
+    lua = world(profile('{ ["theme.barlook"] = "bogus" }'))
+    lua.execute(
+        """
+        eq(Tokens.BarLook(), "theme") eq(Theme.barLook, "theme")
+        Tokens.SetBarLook("led") eq(Config.Get("theme.barlook"), "led")
+        eq(Tokens.Pending(), true)
+        Tokens.SetBarLook("nonsense") eq(Tokens.BarLook(), "theme") eq(Tokens.Pending(), false)
+        """
+    )
+    lua = world(profile('{ ["theme.barlook"] = "flat" }'))
+    lua.execute('eq(Theme.barLook, "flat")')
+
+
+@check
+def the_bar_helper_changes_nothing_for_synthwave_and_wears_the_theme_fill_otherwise():
+    src = read(HELPERS)
+    a = src.index("local function ThemeFill(bar)")
+    b = src.index("end\n", src.index("function Helpers.ApplyThemeBar(bar)"))
+    b = src.index("\nend\n", src.index("function Helpers.ApplyThemeBar(bar)")) + 5
+    lua = new_lua()
+    lua.globals().chunk = "local Theme, Helpers = ...\n" + src[a:b] + "\nreturn Helpers"
+    lua.execute(
+        """
+        local log = {}
+        local function bar()
+            local tex = { SetTexture = function(_, p, h) log[#log + 1] = "tex " .. p .. " " .. tostring(h) end,
+                SetHorizTile = function(_, v) log[#log + 1] = "tile " .. tostring(v) end }
+            return { GetStatusBarTexture = function() return tex end }
+        end
+        local Theme = { FLAT_TEXTURE = "flat", BAR_FILL_TEXTURE = "flat", BAR_FILL_TILE = false, barLook = "theme" }
+        local H = loadstring(chunk)(Theme, {})
+        H.ApplyThemeBar(bar()) eq(#log, 0, "Synthwave: no texture call")
+        Theme.BAR_FILL_TEXTURE, Theme.BAR_FILL_TILE = "planks", true
+        H.ApplyThemeBar(bar()) eq(log[1], "tex planks REPEAT") eq(log[2], "tile true")
+        log = {}
+        local looked
+        H.SetBarLook = function(b, l) looked = l end
+        Theme.barLook = "led" H.ApplyThemeBar(bar()) eq(looked, "led") eq(#log, 0)
+        """
+    )
+
+
+@check
+def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row():
+    lua = page_world('{ ["theme.id"] = "synth" }')
+    load_page(lua)
+    lua.execute(
+        """
+        local v = Tokens.Preview("viking")
+        eq(v.shape, "stair") eq(v.castKind, "plank") eq(v.barTile, true)
+        ok(v.fill:find("themes\\\\viking\\\\", 1, true))
+        local s = Tokens.Preview("synth")
+        eq(s.barFill, Theme.FLAT_TEXTURE) ok(not s.fill:find("themes", 1, true))
+        near(v.hp[1], 0xB3 / 255, "viking health", 1e-9)
+        __rows = {}
+        __category.tabs[1].build({})
+        local seg = {}
+        for _, r in ipairs(__rows) do if r.kind == "Segmented" then seg[#seg + 1] = r.o end end
+        eq(#seg, 2, "the theme pick and the bar look")
+        eq(seg[2].label, "Bar look") eq(#seg[2].options, 8) eq(seg[2].options[1].value, "theme")
+        ok(seg[2].tip, "an explanation in a tooltip")
+        eq(seg[2].get(), "theme") seg[2].set("slant") eq(Config.Get("theme.barlook"), "slant")
+        local stacked = 0
+        for _, r in ipairs(__rows) do if r.kind == "Stack" then stacked = stacked + 1 end end
+        eq(stacked, 1, "one block of cards")
+        """
+    )
+
+
+@check
+def the_nav_has_a_look_group_first():
+    src = read(CONFIGWINDOW)
+    assert 'local NAV_GROUPS = { "LOOK", "FRAMES", "SCREEN", "PANELS", "GENERAL" }' in src
+    toc = [ln.strip() for ln in read(TOC).splitlines() if ln.strip() and not ln.startswith("##")]
+    assert toc.index("Core/ThemeChromeData.lua") < toc.index("Core/ThemeTokens.lua")
 
 
 # ---- source rules ------------------------------------------------------------------------------------------------------

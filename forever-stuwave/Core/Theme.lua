@@ -220,7 +220,8 @@ function Theme.Cut2ButtonSet(c)
     if c == 0 then c = Theme.CUT_SIZES[1] end
     if c == 6 then return Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.SLICE_CUT2_GLOW_TEXTURE, c end
     local base = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_"
-    return base .. "outline_c" .. c .. ".tga", base .. "glow_c" .. c .. ".tga", c
+    local tex = Theme.Tex or function(path) return path end
+    return tex(base .. "outline_c" .. c .. ".tga"), tex(base .. "glow_c" .. c .. ".tga"), c
 end
 
 -- Texcoords (L, R, T, B) of a cut piece of chamfer c at TOPLEFT or BOTTOMRIGHT.
@@ -420,6 +421,57 @@ Theme.CAST_CHEVRON_GLOW_PAD_FRACTION = 0.5     -- the same pad as a fraction of 
 Theme.CAST_CHEVRON_STRIP_TILE_W = 32           -- strip texture width in pixels (SetHorizTile period)
 Theme.CAST_CHEVRON_STRIP_TILE_H = 16
 
+-------------------------------------------------------------------------------
+-- Per theme textures (Core/ThemeTokens.lua fills these in; Synthwave never touches them)
+-------------------------------------------------------------------------------
+
+-- The fill of a health or power bar. Synthwave's is the flat white the bar colour tints; a theme with its own (planks, shards,
+-- a heat ramp) swaps the path and says whether the engine tiles it (SetHorizTile) or stretches it over the bar.
+Theme.BAR_FILL_TEXTURE = Theme.FLAT_TEXTURE
+Theme.BAR_FILL_TILE = false
+-- A bar look every bar wears unless its frame picked its own ("theme" is each theme's own fill; the others are the names
+-- FrameHelpers.SetBarLook takes).
+Theme.barLook = "theme"
+-- { [file name under Media/Textures] = themed path }: a theme that bakes its own chrome sets it, nil otherwise.
+Theme.texMap = nil
+local TEX_PREFIX = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+-- The named textures a module asks for, each the Theme field that holds today's file (a themed path once a theme swapped it).
+Theme.TEX_SLOTS = {
+    barFill = "BAR_FILL_TEXTURE", panelFill = "SLICE_FILL_TEXTURE", panelButton = "SLICE_BUTTON_TEXTURE",
+    panelBorder = "SLICE_BORDER_TEXTURE", panelGlow = "SLICE_GLOW_TEXTURE", plateFill = "SLICE_CUT2_FILL_TEXTURE",
+    plateButton = "SLICE_CUT2_BUTTON_TEXTURE", plateOutline = "SLICE_CUT2_OUTLINE_TEXTURE",
+    plateGlow = "SLICE_CUT2_GLOW_TEXTURE", castFill = "CAST_CHEVRON_FILL_TEXTURE",
+    castOutline = "CAST_CHEVRON_OUTLINE_TEXTURE", castGlow = "CAST_CHEVRON_GLOW_TEXTURE",
+    castBurst = "CAST_CHEVRON_BURST_TEXTURE", castStrip = "CAST_CHEVRON_STRIP_TEXTURE",
+}
+
+-- Theme.Tex("barFill" | "panelFill" | ...) is the texture of that slot for the picked theme; Theme.Tex(path) is a Media
+-- texture path with the picked theme's file in its place when the theme baked one under the same name, else the path as it was.
+-- Synthwave answers today's exact files either way.
+function Theme.Tex(key)
+    local field = Theme.TEX_SLOTS[key]
+    if field then return Theme[field] end
+    local map = Theme.texMap
+    if map and type(key) == "string" and key:sub(1, #TEX_PREFIX) == TEX_PREFIX then
+        local hit = map[key:sub(#TEX_PREFIX + 1)]
+        if hit then return hit end
+    end
+    return key
+end
+
+-- The chrome of the picked theme as one table: its shape and the nine-slice set with the margins that go with it.
+function Theme.Chrome()
+    local look = Theme.look
+    return {
+        shape = look and look.shape and look.shape.kind or "cut",
+        look = look,
+        fill = Theme.SLICE_FILL_TEXTURE, button = Theme.SLICE_BUTTON_TEXTURE, border = Theme.SLICE_BORDER_TEXTURE,
+        glow = Theme.SLICE_GLOW_TEXTURE, margin = Theme.SLICE_MARGIN, glowPad = Theme.SLICE_GLOW_PAD,
+        glowMargin = Theme.SLICE_GLOW_MARGIN, barFill = Theme.BAR_FILL_TEXTURE, barFillTile = Theme.BAR_FILL_TILE,
+        castStrip = Theme.CAST_CHEVRON_STRIP_TEXTURE,
+    }
+end
+
 -- Shared with Chat.lua's terminal scrim: a 4x4 tiling texture, one dark row
 -- over transparent. Tiled, never stretched -- stretching it resamples the row
 -- into grey mush at any size the panel happens to be.
@@ -471,6 +523,7 @@ end
 -- carries its own baked gradient, so tint it white to keep that).
 function Theme.AddSliceTexture(frame, path, color, layer, sublevel, inset)
     local texture = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel)
+    if Theme.Tex then path = Theme.Tex(path) end
     texture:SetTexture(path)
     Theme.ApplyNineSlice(texture)
     inset = inset or 0

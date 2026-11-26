@@ -12,6 +12,7 @@ Modules/Nameplates/Nameplates.lua
 Core/Theme.lua
 Core/Layout.lua
 Core/Config.lua
+Core/ThemeChromeData.lua
 Core/ThemeTokens.lua
 Core/ProfileCodec.lua
 Core/ModuleSwitch.lua

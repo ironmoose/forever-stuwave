@@ -589,12 +589,37 @@ function Helpers.CreatePillBar(parent, opts)
         bar.text = text
     end
 
+    Helpers.ApplyThemeBar(bar)
     return bar
 end
 
 -------------------------------------------------------------------------------
 -- Bar looks: one bar, six drawings of it (health and power bars of every frame page)
 -------------------------------------------------------------------------------
+
+-- The picked theme's own fill (planks, shards, a heat ramp...) on a pill bar, when it has one. Synthwave's fill is the flat
+-- white the bar was built with, so nothing changes for it. The caller's own look (SetBarLook) still wins afterwards.
+local function ThemeFill(bar)
+    local path = Theme.BAR_FILL_TEXTURE
+    if not path or path == Theme.FLAT_TEXTURE or not bar.GetStatusBarTexture then return end
+    local tex = bar:GetStatusBarTexture()
+    if not tex then return end
+    local tile = Theme.BAR_FILL_TILE == true
+    tex:SetTexture(path, tile and "REPEAT" or "CLAMP", "CLAMP")
+    if tex.SetHorizTile then tex:SetHorizTile(tile) end
+end
+Helpers.ThemeFill = ThemeFill
+
+-- Called by both bar builders as the last step: a Theme "Bar look" other than Theme's own is worn by every bar, else the
+-- theme's own fill. A frame page that sets a look for its frame redraws the bar after this.
+function Helpers.ApplyThemeBar(bar)
+    local look = Theme.barLook
+    if look and look ~= "theme" and Helpers.SetBarLook then
+        Helpers.SetBarLook(bar, look)
+    elseif not bar.fsRail then
+        ThemeFill(bar)
+    end
+end
 
 -- A look is the chrome around the fill and the texture of the fill, nothing more. Health and power are secret, so a
 -- segmented look is a tile the StatusBar's own fill texture repeats (SetHorizTile): the engine crops the pattern at the
@@ -686,6 +711,8 @@ function Helpers.SetBarLook(bar, look)
             tex:SetTexture(Theme.FLAT_TEXTURE, "CLAMP", "CLAMP")
         end
         if tex.SetHorizTile then tex:SetHorizTile(tile ~= nil) end
+        -- the bar's own look wears the theme's own fill (nothing for Synthwave, whose fill is the flat one)
+        if own and not tile and look ~= "stock" and not bar.fsRail then ThemeFill(bar) end
     end
     if rail and rail.r then
         -- the rail's gradient is for the laser look only: any other look takes the plain tint
@@ -1120,6 +1147,7 @@ function Helpers.CreateLaserRail(parent, spec)
     end
 
     Helpers.SetLaserRailColor(bar, spec.color[1], spec.color[2], spec.color[3])
+    Helpers.ApplyThemeBar(bar)
     return bar
 end
 
@@ -1727,6 +1755,7 @@ function Helpers.SeatAuraTile(button)
         local path = Theme.SLICE_CUT2_BUTTON_TEXTURE
         if c ~= 6 then
             path = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_button_c" .. c .. ".tga"
+            if Theme.Tex then path = Theme.Tex(path) end
         end
         local plate = Theme.AddSliceTexture(button, path, { 1, 1, 1, 1 }, "BACKGROUND", -8)
         Theme.ApplyNineSlice(plate, c)
@@ -2636,7 +2665,8 @@ end
 function Helpers.CutHotkeyPlate(plate)
     local c = { 0.024, 0.012, 0.071, 0.78 }
     local Theme = FS.Theme
-    plate:SetTexture("Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_fill_c3.tga")
+    plate:SetTexture(Theme.Tex and Theme.Tex("Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_fill_c3.tga")
+        or "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_fill_c3.tga")
     if Theme.ApplyNineSlice and Theme.ApplyNineSlice(plate, 3) then
         plate:SetVertexColor(c[1], c[2], c[3], c[4])
     else

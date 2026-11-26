@@ -170,7 +170,7 @@ local ANIMS = { "caret", "march", "glint", "blink", "rune", "ember", "spark", "f
 
 local KEYS = {
     id = "theme.id", base = "theme.base", glow = "theme.glow", scan = "theme.scan", anim = "theme.anim",
-    accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
+    barlook = "theme.barlook", accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
 }
 Tokens.KEYS = KEYS
 -- The five colours of "Your colors", in the order the page lists them: key, label, tip, and the palette slot a base theme
@@ -188,6 +188,7 @@ Config.RegisterDefault(KEYS.base, "synth")
 Config.RegisterDefault(KEYS.glow, true)
 Config.RegisterDefault(KEYS.scan, true)
 Config.RegisterDefault(KEYS.anim, true)
+Config.RegisterDefault(KEYS.barlook, "theme")
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
 
 local function Setting(key)
@@ -301,6 +302,7 @@ function Tokens.Signature()
     local id = CleanId(Setting("id"))
     parts[1] = id
     for _, name in ipairs({ "glow", "scan", "anim" }) do parts[#parts + 1] = tostring(Setting(name)) end
+    parts[#parts + 1] = Tokens.BarLook()
     if id == "custom" then
         parts[#parts + 1] = CleanBase(Setting("base"))
         local c = Tokens.CustomColors()
@@ -312,6 +314,101 @@ end
 -- True while the saved pick differs from what this session applied: the page lights its Reload UI row.
 function Tokens.Pending()
     return applied.signature ~= nil and Tokens.Signature() ~= applied.signature
+end
+
+-- The look every bar wears: "theme" (each theme's own fill) or one of FrameHelpers.SetBarLook's names.
+Tokens.BAR_LOOKS = {
+    { "theme", "Theme" }, { "cut", "Cut" }, { "laser", "Laser" }, { "flat", "Flat" }, { "led", "LED" },
+    { "slant", "Slant" }, { "chevron", "Chevron" }, { "stock", "Stock" },
+}
+local function CleanLook(value)
+    for _, l in ipairs(Tokens.BAR_LOOKS) do
+        if l[1] == value then return value end
+    end
+    return "theme"
+end
+function Tokens.BarLook() return CleanLook(Setting("barlook")) end
+function Tokens.SetBarLook(value) return Config.Set(KEYS.barlook, CleanLook(value)) end
+
+-- Per theme textures. Every Media path the Theme constants hold is kept the first time (Synthwave's), and a theme that baked
+-- its own files under the same names (Core/ThemeChromeData.lua) gets those paths in their place. Synthwave puts them all back.
+local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+local originals
+function Tokens.ApplyChrome(key)
+    if not originals then
+        originals = {}
+        for name, v in pairs(Theme) do
+            if type(v) == "string" and v:sub(1, #MEDIA) == MEDIA then originals[name] = v end
+        end
+    end
+    local spec = FS.ThemeChrome and FS.ThemeChrome[key]
+    local map
+    if spec then
+        map = {}
+        local root = MEDIA .. "themes\\" .. spec.dir .. "\\"
+        for file in pairs(spec.files) do map[file] = root .. file end
+    end
+    Theme.texMap = map
+    for name, v in pairs(originals) do
+        Theme[name] = (map and map[v:sub(#MEDIA + 1)]) or v
+    end
+    if spec and spec.barFill ~= nil then
+        Theme.BAR_FILL_TEXTURE = MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga"
+        Theme.BAR_FILL_TILE = spec.barFill == true
+    else
+        Theme.BAR_FILL_TEXTURE = Theme.FLAT_TEXTURE
+        Theme.BAR_FILL_TILE = false
+    end
+end
+
+-- The path of a theme's baked file (a name under Media/Textures), for the Theme page's preview cards: nil when the theme
+-- keeps Synthwave's.
+function Tokens.TexOf(id, file)
+    local key = id
+    if id == "custom" then key = CleanBase(Setting("base")) end
+    local spec = FS.ThemeChrome and FS.ThemeChrome[key]
+    if spec and (file == "bar_fill.tga" and spec.barFill ~= nil or spec.files[file]) then
+        return MEDIA .. "themes\\" .. spec.dir .. "\\" .. file
+    end
+end
+
+-- What a preview card of a theme draws: its colours as r, g, b (0..1) and the baked textures it would use (a path, or the
+-- Synthwave file where it keeps it). The card never reads FS.Theme, so it shows a theme whatever is picked.
+local SYNTH_FILES = {
+    fill = "slice_cut2_fill.tga", border = "slice_cut2_border_c6.tga",
+}
+function Tokens.Preview(id)
+    id = THEMES[id] and id or "synth"
+    local key = id
+    if id == "custom" then key = CleanBase(Setting("base")) end
+    local colors = id == "custom" and Tokens.CustomColors() or nil
+    local function rgb(hex)
+        local r, g, b = Hex2(hex)
+        return { r / 255, g / 255, b / 255 }
+    end
+    local function slot(name, s) return rgb(colors and colors[name] or SlotHex(key, s)) end
+    local plate = THEMES[key].hex.plate
+    local look = THEMES[key].look
+    local out = {
+        id = id, key = key, name = THEMES[id].name,
+        plate = rgb(plate[1]), plateAlpha = plate[2],
+        line = slot("chrome", "line"), track = slot("bg", "track"), acc = slot("accent", "acc"),
+        hp = slot("health", "hp"), mp = slot("power", "mp"), cast = rgb(SlotHex(key, "cast")),
+        shape = look.shape.kind, castKind = look.cast, margin = 6,
+        fill = MEDIA .. SYNTH_FILES.fill, border = MEDIA .. SYNTH_FILES.border,
+        barFill = Theme.FLAT_TEXTURE, barTile = false,
+    }
+    if colors then out.cast = out.acc end
+    if key ~= "synth" then
+        out.fill = Tokens.TexOf(key, SYNTH_FILES.fill) or out.fill
+        out.border = Tokens.TexOf(key, SYNTH_FILES.border) or out.border
+        local spec = FS.ThemeChrome and FS.ThemeChrome[key]
+        if spec and spec.barFill ~= nil then
+            out.barFill = MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga"
+            out.barTile = spec.barFill == true
+        end
+    end
+    return out
 end
 
 -- Writes `resolved` into FS.Theme. In place, so an alias or a kept reference follows; the two tokens that were the same
@@ -334,6 +431,8 @@ function Tokens.Write(resolved)
     Theme.minimal = resolved.fx.minimal
     Theme.look = resolved.look
     Theme.themeId = resolved.id
+    Theme.barLook = CleanLook(Setting("barlook"))
+    Tokens.ApplyChrome(resolved.id == "custom" and resolved.base or resolved.id)
     Theme.SCANLINE_ALPHA = resolved.fx.scan and (resolved.id == "synth" and SYNTH_SCAN or resolved.fx.scanAlpha) or 0
 end
 

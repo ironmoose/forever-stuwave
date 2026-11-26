@@ -13,6 +13,7 @@ local I = CW.I
 local S = CW.Spec
 local C = CW.C
 local Tokens = FS.ThemeTokens
+local Theme = FS.Theme
 if not Tokens then return end
 
 local function Say(text)
@@ -109,6 +110,103 @@ local function ColorRow(content, color)
     return row
 end
 
+-- The mockup's six cards: a plate in the theme's own chrome with a health bar, a power bar and a cast bar on it, drawn from
+-- the baked textures and the theme's colours (Tokens.Preview), so a card shows its theme whatever is picked. Click a card to pick it.
+local CARD_H, CARD_GAP, CARD_COLS = 74, 8, 3
+
+local function CardTexture(parent, layer, path, tint, alpha)
+    local t = parent:CreateTexture(nil, layer)
+    t:SetAllPoints(parent)
+    t:SetTexture(path)
+    if t.SetTextureSliceMargins then
+        t:SetTextureSliceMargins(6, 6, 6, 6)
+        if t.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+            t:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        end
+    end
+    t:SetVertexColor(tint[1], tint[2], tint[3], alpha or 1)
+    return t
+end
+
+local function CardBar(parent, spec, color, y, h, fillTex, tile, fraction)
+    local track = parent:CreateTexture(nil, "ARTWORK")
+    track:SetColorTexture(spec.track[1], spec.track[2], spec.track[3], 1)
+    track:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -y)
+    track:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -y)
+    track:SetHeight(h)
+    local fill = parent:CreateTexture(nil, "OVERLAY")
+    fill:SetTexture(fillTex, tile and "REPEAT" or "CLAMP", "CLAMP")
+    if tile and fill.SetHorizTile then fill:SetHorizTile(true) end
+    fill:SetVertexColor(color[1], color[2], color[3], 1)
+    fill:SetPoint("TOPLEFT", track, "TOPLEFT", 0, 0)
+    fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT", 0, 0)
+    local list = rawget(parent, "fsFills")
+    if not list then
+        list = {}
+        parent.fsFills = list
+    end
+    list[#list + 1] = { fill = fill, track = track, fraction = fraction }
+    return track
+end
+
+local function BuildCard(holder, id)
+    local spec = Tokens.Preview(id)
+    local card = CreateFrame("Button", nil, holder)
+    card:SetHeight(CARD_H)
+    CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
+    local edge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
+    card.fsEdge = edge
+    card.fsSpec = spec
+    local name = I.Label(card, spec.name:upper(), S.SMALL, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
+    name:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
+    CardBar(card, spec, spec.hp, 22, 10, spec.barFill, spec.barTile, 0.72)
+    CardBar(card, spec, spec.mp, 36, 6, spec.barFill, spec.barTile, 0.45)
+    CardBar(card, spec, spec.cast, 48, 12, Theme.FLAT_TEXTURE, false, 0.6)
+    card:SetScript("OnClick", function()
+        Tokens.Pick(id)
+        Refresh()
+    end)
+    return card
+end
+
+local function LayCards(holder)
+    local w = holder:GetWidth()
+    if type(w) ~= "number" or w <= 0 then return end
+    local cw = math.floor((w - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
+    for i, card in ipairs(holder.fsCards) do
+        local col, row = (i - 1) % CARD_COLS, math.floor((i - 1) / CARD_COLS)
+        card:ClearAllPoints()
+        card:SetWidth(cw)
+        card:SetPoint("TOPLEFT", holder, "TOPLEFT", col * (cw + CARD_GAP), -row * (CARD_H + CARD_GAP))
+        for _, bar in ipairs(rawget(card, "fsFills") or {}) do
+            bar.fill:SetWidth(math.max(1, math.floor((cw - 16) * bar.fraction)))
+        end
+    end
+end
+
+local function BuildCards(content)
+    local rows = math.ceil(#Tokens.ORDER / CARD_COLS)
+    local holder = CreateFrame("Frame", nil, content)
+    holder:SetHeight(rows * CARD_H + (rows - 1) * CARD_GAP + 4)
+    holder.fsCards = {}
+    for _, id in ipairs(Tokens.ORDER) do
+        holder.fsCards[#holder.fsCards + 1] = BuildCard(holder, id)
+    end
+    holder.fsOnResize = function() LayCards(holder) end
+    UI.Stack(content, holder)
+    holder:SetScript("OnSizeChanged", function() LayCards(holder) end)
+    LayCards(holder)
+    I.Track(function()
+        local picked = Tokens.Picked()
+        for _, card in ipairs(holder.fsCards) do
+            local on = card.fsSpec.id == picked
+            local c = card.fsSpec.line
+            card.fsEdge:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.45)
+        end
+    end)
+    return holder
+end
+
 local function BuildPick(content)
     UI.Section(content, {
         title = "Theme",
@@ -123,6 +221,7 @@ local function BuildPick(content)
             return true
         end,
     })
+    BuildCards(content)
     UI.Info(content, {
         label = "Colors", tip = "The five colors of the picked theme: accent, health, power, chrome, background.",
         value = function() return Tokens.Chips(Tokens.Picked()) end,
@@ -134,6 +233,17 @@ local function BuildPick(content)
     UI.Note(content, {
         text = "Your pick applies at the next Reload UI. Use Reload UI at the bottom of this window.",
         when = function() return Tokens.Pending() end,
+    })
+    local looks = {}
+    for _, l in ipairs(Tokens.BAR_LOOKS) do looks[#looks + 1] = { value = l[1], text = l[2] } end
+    UI.Segmented(content, {
+        label = "Bar look", options = looks,
+        tip = "Theme means each theme's own fill. Pick one to force it on every bar. A frame that sets its own look in Frames still wins. It applies at the next Reload UI.",
+        get = Tokens.BarLook,
+        set = function(value)
+            Tokens.SetBarLook(value)
+            return true
+        end,
     })
     UI.Section(content, { title = "Keep from theme" })
     UI.Toggle(content, {
@@ -203,7 +313,7 @@ if CW.AddReloadSource then
 end
 
 CW.RegisterCategory({
-    key = "theme", label = "Theme", group = "GENERAL", order = 0,
+    key = "theme", label = "Theme", group = "LOOK", order = 0,
     tabs = {
         { key = "pick", label = "Pick", build = BuildPick },
         { key = "colors", label = "Colors", build = BuildColors },

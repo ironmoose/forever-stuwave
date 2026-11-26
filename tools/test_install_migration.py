@@ -18,7 +18,7 @@ RUNTIME = REPO / "forever-stuwave"
 INSTALLER = REPO / "tools" / "deploy-forever-stuwave.sh"
 # Frozen from the pre-reorganization manifest: dependency order must survive moves.
 LOAD_ORDER = (
-    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
+    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ThemeChromeData.lua", "ThemeTokens.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
     "Role.lua", "FrameHelpers.lua", "IconStyleData.lua", "IconStyle.lua", "SpellArt.lua", "ChevronCastBar.lua", "HeldArt.lua",
     "ButtonSkins.lua", "ScrollBarSkins.lua", "ControlKit.lua", "CheckSkins.lua", "SliderSkins.lua", "FieldSkins.lua",
     "DropdownSkins.lua", "ItemSlotSkins.lua", "TabSkins.lua", "InsetSkins.lua", "PanelSkins.lua", "Tracker.lua", "TrackerSeat.lua",
@@ -48,7 +48,7 @@ LOAD_ORDER = (
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
     "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
     "ConfigPageGunsight.lua", "ConfigPageChat.lua", "ConfigPageMinimap.lua", "ConfigPageTracker.lua", "ConfigPageDataBar.lua",
-    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
+    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
     "ConfigFooter.lua", "ConfigFlash.lua", "ConfigTargets.lua", "ConfigShare.lua", "ConfigModules.lua",
     "MenuButton.lua", "LayoutEdit.lua",
 )
@@ -105,7 +105,7 @@ def test_module_manifest_preserves_dependency_order_and_loads_every_runtime_modu
     modules = [Path(entry) for entry in entries if entry.endswith(".lua")]
 
     assert tuple(path.name for path in modules) == LOAD_ORDER
-    assert len(set(modules)) == 213
+    assert len(set(modules)) == 216
     assert all((RUNTIME / entry).is_file() for entry in entries)
     assert all(path.parts[0] in {"Core", "Modules"} for path in modules)
     assert not list(RUNTIME.glob("*.lua"))
