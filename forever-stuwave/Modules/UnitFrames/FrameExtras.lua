@@ -17,7 +17,12 @@ local Extras = {}
 FS.FrameExtras = Extras
 
 local Theme = FS.Theme
-local PINK = { 1, 0.180, 0.592 }     -- #ff2e97: it has aggro
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+local PINK = Bind({ 1, 0.180, 0.592 }, "COLOR_HEALTH") -- #ff2e97: it has aggro
 local AMBER = { 1, 0.7137, 0.2824 }  -- #ffb648: close to the top of the threat list
 Extras.PINK, Extras.AMBER = PINK, AMBER
 Extras.NEAR = 80                     -- scaled threat at or above this reads as "close"

@@ -43,8 +43,8 @@ local CELL_EMPTY  = { 0.086, 0.055, 0.157, 1 }    -- unlit cell
 -- alone before you read a single number.
 local FILL_STOPS = {
     { 0.486, 0.227, 0.929 },   -- #7c3aed violet
-    { 0.659, 0.333, 0.969 },   -- #a855f7 light violet
-    { 1.000, 0.180, 0.592 },   -- #ff2e97 magenta
+    Bind({ 0.659, 0.333, 0.969 }, "COLOR_BORDER"),   -- #a855f7 light violet
+    Bind({ 1.000, 0.180, 0.592 }, "COLOR_HEALTH"),   -- #ff2e97 magenta
 }
 -- Rested cells run ahead of the lit ones in cyan, so "how much bonus is banked"
 -- is readable at a glance without a second bar or a wash over the fill.
@@ -549,6 +549,10 @@ local function LayoutCells(initial)
     local n = v.cells or MAX_CELLS
     local gap = v.gap or CELL_GAP
     local texture = v.texture or CELL_TEXTURE
+    -- A flat cell (the ribbon and the blocky looks) wears the theme's own fill when it has one; the slanted cell is a shape
+    -- of its own and stays. Synthwave's fill is the flat texture, so it changes nothing there.
+    local themed = FS.Theme.BAR_FILL_TEXTURE
+    if texture == FLAT_TEXTURE and themed and themed ~= FLAT_TEXTURE then texture = themed end
     bar:SetSize(screenWidth, v.barHeight)
 
     -- Widths come from a WEIGHT profile normalised to the usable width, so a
@@ -984,8 +988,21 @@ end
 -- Build
 -------------------------------------------------------------------------------
 
+-- The colours that are not one token but sit on the theme's: the ramp's low stop, the unlit cell and the track. Another theme
+-- takes them from its own border, bar border and bar track (a darker border, a dim bar border, the bar track), so the bar
+-- keeps its look in that palette; Synthwave keeps its numbers. The per value colours (lit ramp, rested) stay readable.
+local function ThemeColours()
+    local T = FS.Theme
+    if not T or T.themeId == nil or T.themeId == "synth" then return end
+    local b, e, t = T.COLOR_BORDER, T.COLOR_BAR_BORDER, T.COLOR_BAR_TRACK
+    if b then FILL_STOPS[1][1], FILL_STOPS[1][2], FILL_STOPS[1][3] = b[1] * 0.72, b[2] * 0.72, b[3] * 0.72 end
+    if e then CELL_EMPTY[1], CELL_EMPTY[2], CELL_EMPTY[3] = e[1] * 0.4, e[2] * 0.4, e[3] * 0.4 end
+    if t then TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3] = t[1], t[2], t[3] end
+end
+
 local function Build()
     if bar then return bar end
+    ThemeColours()
 
     bar = CreateFrame("Frame", "ForeverSTUwaveXPBar", UIParent)
 
