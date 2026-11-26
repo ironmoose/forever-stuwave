@@ -15,7 +15,7 @@ class shoulder), and pins the detach contract of the tabs detach mockup (approve
   * combat: nothing moves in combat, the change replays at regen;
   * the layout editor lists a piece for every tab, the config page has the rows, no em dashes.
 
-It is NOT the real client; how the plates and the mini strip look is a visual check for Parker.
+It is NOT the real client; how the plates and the mini strip look is a visual check in the client.
 
     python3 tools/classtabs-harness.py
 """

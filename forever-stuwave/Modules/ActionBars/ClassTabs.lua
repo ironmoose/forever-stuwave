@@ -17,7 +17,7 @@
 -- 28 px keys (the host's scale, 28 / 38) with one thin line under them. A tab that is hero art rather than keys (mana regen,
 -- ammo) has no mini look and reads as buttons. In /fsedit every loose tab wears a name chip (and the buttons look a dashed
 -- outline) so it can be found and grabbed; nothing of that shows in play.
--- Reflow (best guess, logged for Parker): framed and mini close the gap on the strip, buttons keeps its seat reserved so
+-- Reflow (best guess, logged): framed and mini close the gap on the strip, buttons keeps its seat reserved so
 -- the other tabs do not jump (ClassShoulder.lua works that out from Reserves(key)).
 --
 -- ForceDetached(on): while on, every shown tab is loose whatever its setting says (the Console's hub off mode calls it); the
