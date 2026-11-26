@@ -197,6 +197,7 @@ function(unitFramesSrc, configSrc, targetAurasSrc, opts)
     assert(load(configSrc, "@Config.lua"))("forever-stuwave", FS)
     assert(load(__styleSrc, "@FrameStyle.lua"))("forever-stuwave", FS)
     assert(load(__extrasSrc, "@FrameExtras.lua"))("forever-stuwave", FS)
+    assert(load(__frameAurasSrc, "@FrameAuras.lua"))("forever-stuwave", FS)
     assert(load(unitFramesSrc, "@UnitFrames.lua"))("forever-stuwave", FS)
     assert(load(targetAurasSrc, "@TargetAuras.lua"))("forever-stuwave", FS)
     __log = {}     -- only calls made after the frames are built count
@@ -511,6 +512,7 @@ def boot() -> "LuaRuntime":
     lua.globals().__extrasSrc = EXTRAS_FILE.read_text(encoding="utf-8")
     lua.globals().__configSrc = CONFIG_FILE.read_text(encoding="utf-8")
     lua.globals().__targetAurasSrc = TARGETAURAS_FILE.read_text(encoding="utf-8")
+    lua.globals().__frameAurasSrc = (ADDON / "Modules/UnitFrames/FrameAuras.lua").read_text(encoding="utf-8")
     lua.globals().__helpersSrc = (ADDON / "Core/FrameHelpers.lua").read_text(encoding="utf-8")
     lua.execute(CHECKS)
     return lua
