@@ -19,6 +19,7 @@
 -- Data bar page calls (the order, the switches, the titles, the model of rows to draw).
 
 local addonName, FS = ...
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 
 -------------------------------------------------------------------------------
 -- Theme (shared chrome + palette; see Theme.lua for signatures)
@@ -464,7 +465,7 @@ local DUR_SLOT_NAMES = {
     [15] = "Back", [16] = "Main Hand", [17] = "Off Hand", [18] = "Ranged", [19] = "Tabard",
 }
 local DUR_COLOR_WARN = { 1, 0.714, 0.282 }  -- --amber
-local DUR_COLOR_LOW = { 1, 0.180, 0.592 }   -- --pink
+local DUR_COLOR_LOW = Bind({ 1, 0.180, 0.592 }, "COLOR_HEALTH")   -- --pink
 
 local function DurabilityPieces()
     local pieces = {}
@@ -540,7 +541,7 @@ local BAGS_WARN = 0.75
 local BAGS_FULL = 0.90
 local BAGS_COLOR_OK = { 0.133, 1, 0.463 }    -- --green
 local BAGS_COLOR_WARN = { 1, 0.714, 0.282 }  -- --amber
-local BAGS_COLOR_FULL = { 1, 0.180, 0.592 }  -- --pink
+local BAGS_COLOR_FULL = Bind({ 1, 0.180, 0.592 }, "COLOR_HEALTH")  -- --pink
 
 -- Perf segments. The player is seeing 25 fps in Undercity and wants to know whether
 -- this addon is the cause, so the bar reports OUR cost specifically rather than

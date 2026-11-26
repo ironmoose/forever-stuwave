@@ -17,6 +17,11 @@
 -- threat STATE (UnitThreatSituation) is plain for both; every read has a plain fallback.
 local _, FS = ...
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 local PT = {}
 FS.PlateThreat = PT
 
@@ -26,9 +31,9 @@ FS.PlateThreat = PT
 
 -- The three threat colours of the prototype (#22e0ff, #ffb648, #ff2e97). The tables are handed to the plates as they are:
 -- a plate skips a fill it already wears by table identity.
-local CYAN = { 0.133, 0.878, 1, 1 }
+local CYAN = Bind({ 0.133, 0.878, 1, 1 }, "COLOR_POWER")
 local AMBER = { 1, 0.714, 0.282, 1 }
-local PINK = { 1, 0.180, 0.592, 1 }
+local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")
 PT.PALETTE = { cyan = CYAN, amber = AMBER, pink = PINK }
 
 -- What the Roles page shows under "Colours": { colour, word } in the order of the prototype.

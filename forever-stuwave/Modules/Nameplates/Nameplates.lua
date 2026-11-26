@@ -3,6 +3,13 @@
 
 local _, FS = ...
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    FS.themeBindQueue = FS.themeBindQueue or {}
+    FS.themeBindQueue[#FS.themeBindQueue + 1] = { t, token }
+    return t
+end
 -- Old clients may lack the nameplate API entirely; bail out cleanly instead of erroring.
 if not C_NamePlate then return end
 
@@ -124,7 +131,7 @@ local COLOR_NAME_FRIENDLY = { 1, 1, 1, 1 }
 -- than "what this bar's static hostility color is", and the two ideas should
 -- stay free to diverge later.
 local COLOR_ENGAGEMENT_NEUTRAL = { 1, 0.714, 0.282, 1 }      -- #ffb648, on someone else's threat table
-local COLOR_ENGAGEMENT_AGGRO = { 1, 0.180, 0.592, 1 }        -- #ff2e97, tanking/high on the table
+local COLOR_ENGAGEMENT_AGGRO = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")        -- #ff2e97, tanking/high on the table
 
 -- Gradient fill: darkened-left-to-full-right (HUD mockup). Multiplier chosen
 -- to keep the dark stop visibly tinted rather than reading near-black.
