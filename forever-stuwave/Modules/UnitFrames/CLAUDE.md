@@ -5,6 +5,8 @@ Unit, party and raid frames. Settings for how a frame looks are one shape, `bars
 ## Key Files
 - `FrameStyle.lua` -- defaults, readers and writers, linked frame and bar heights, text formats, `OnChange`
 - `FrameExtras.lua` -- elite mark, target of target, combat icon, portrait, cast bar, PvP flag, leader crown, aggro border and percent; for the group frames the corner markers (`ReadMarkers`, `PaintMarkers`, `Rehold`), the group aggro ring (`BuildGroupAggro`, `UpdateGroupAggro`) and `NewFill` (a fill that can be drawn at another opacity)
+- `FrameStyles.lua` -- the whole frame styles (og, fighting, ring, arcade, minimal) for player, target, focus and boss: re-seats the OG frame after `ApplyStyle`, builds nothing while the style is og, and `Restore` puts the OG frame back. Health and power reach the pieces only through StatusBar fills and engine curves. Harness `tools/framestyles-harness.py`
+- `FrameOptions.lua` -- option groups on top of a style: health colour (class, reaction, engine gradient), fade (full health curve, out of combat), copy style and reset frame
 - `UnitFrames.lua` -- player, target, focus and boss frames, and the plain-frame preview the Style tab draws
 - `PartyFrames.lua`, `RaidFrames.lua` -- the group frames (PartyFrames is at the 200 file-local limit: add no new file-level locals)
 

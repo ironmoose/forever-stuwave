@@ -39,11 +39,13 @@ _spec.loader.exec_module(BH)
 CWH = BH.CWH
 
 STYLES_FILE = BH.ADDON / "Modules/UnitFrames/FrameStyles.lua"
+OPTIONS_FILE = BH.ADDON / "Modules/UnitFrames/FrameOptions.lua"
 
 SESSION = BH.SESSION.replace(
     '''if opts.noStyle ~= true then assert(load(src.extras, "@FrameExtras.lua"))("forever-stuwave", FS) end''',
     '''if opts.noStyle ~= true then assert(load(src.extras, "@FrameExtras.lua"))("forever-stuwave", FS) end
-    if opts.noStyles ~= true then assert(load(src.styles, "@FrameStyles.lua"))("forever-stuwave", FS) end''',
+    if opts.noStyles ~= true then assert(load(src.styles, "@FrameStyles.lua"))("forever-stuwave", FS) end
+    if opts.noOptions ~= true then assert(load(src.options, "@FrameOptions.lua"))("forever-stuwave", FS) end''',
 )
 assert SESSION != BH.SESSION
 
@@ -200,6 +202,65 @@ function T.the_style_tab_has_its_rows_in_order_and_gates_them_by_style()
     yes(not row("hpTs").og, "text rows stay")
 end
 
+function T.copy_style_brings_the_look_and_keeps_the_size()
+    local S = boot()
+    S.Set("player", "frameStyle", "arcade"); S.Set("player", "hpColor", "class"); S.Set("player", "w", 300)
+    S.Set("target", "w", 220)
+    local ok = FS.FrameOptions.Copy("player", "target")
+    yes(ok)
+    eq(S.Get("target", "frameStyle"), "arcade"); eq(S.Get("target", "hpColor"), "class")
+    eq(S.Get("target", "w"), 220, "width stays")
+    eq(FS.target.visual:GetHeight(), 16 + 16 + 6 + 14 + 5 + 14, "the target redrew in the copied style")
+    eq(FS.FrameOptions.Copy("player", "player"), false)
+end
+
+function T.reset_frame_puts_every_setting_back_and_leaves_other_frames()
+    local S = boot()
+    S.Set("target", "frameStyle", "ring"); S.Set("target", "fade", "combat"); S.Set("player", "frameStyle", "minimal")
+    yes(FS.FrameOptions.ResetFrame("target"))
+    eq(S.Get("target", "frameStyle"), "og"); eq(S.Get("target", "fade"), "off")
+    eq(FS.target.visual:GetHeight(), 73)
+    eq(S.Get("player", "frameStyle"), "minimal")
+    yes(not FS.Config.IsStored("bars.target.frameStyle"))
+end
+
+function T.health_colour_takes_class_and_reaction_and_keeps_the_default_otherwise()
+    local S = boot()
+    local o = FS.FrameOptions
+    UnitClass = function() return "Shaman", "SHAMAN" end
+    RAID_CLASS_COLORS = { SHAMAN = { r = 0, g = 0.44, b = 0.87 } }
+    UnitReaction = function() return 2 end
+    local painted
+    FS.target.health.SetStatusBarColor = function(_, r, g, b) painted = { r, g, b } end
+    eq(o.OnHealth(FS.target), false, "default paints nothing")
+    S.Set("target", "hpColor", "class"); yes(o.OnHealth(FS.target)); eq(painted[3], 0.87)
+    S.Set("target", "hpColor", "reaction"); yes(o.OnHealth(FS.target)); eq(painted[1], 1)
+    UnitReaction = function() return nil end
+    eq(o.OnHealth(FS.target), false, "no reaction keeps the STUwave colour")
+end
+
+function T.fade_out_of_combat_dims_and_full_health_fade_uses_an_engine_curve()
+    local S = boot({ curves = true })
+    local o = FS.FrameOptions
+    UnitAffectingCombat = function() return false end
+    S.Set("target", "fade", "combat"); S.Set("target", "fadeAmt", 50)
+    eq(FS.target.visual:GetAlpha(), 0.5)
+    UnitAffectingCombat = function() return true end
+    o.ApplyFade(FS.target); eq(FS.target.visual:GetAlpha(), 1)
+    S.Set("target", "fade", "full")
+    __pctCalls = {}
+    o.ApplyFade(FS.target)
+    eq(#__pctCalls, 1, "one curve read")
+    S.Set("target", "fade", "off"); eq(FS.target.visual:GetAlpha(), 1)
+end
+
+function T.the_new_sections_sit_after_the_power_bar_and_before_data()
+    boot()
+    local at = {}
+    for i, sec in ipairs(FS.ConfigBars.SECTIONS) do at[sec.title] = i end
+    yes(at["Power bar"] < at["Colours"] and at["Colours"] < at["Fade"] and at["Fade"] < at["Copy style"] and at["Copy style"] < at["Data"])
+end
+
 return T
 """
 
@@ -211,6 +272,7 @@ def boot():
     lua.globals().__session = lua.eval(SESSION)
     src = BH.sources()
     src["styles"] = STYLES_FILE.read_text(encoding="utf-8")
+    src["options"] = OPTIONS_FILE.read_text(encoding="utf-8")
     lua.globals().__src = CWH.to_lua(lua, src)
     lua.globals().__protoPet = CWH.to_lua(lua, BH.proto_pet_rows())
     lua.globals().__checks = lua.execute(CHECKS)

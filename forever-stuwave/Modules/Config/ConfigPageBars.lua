@@ -195,6 +195,22 @@ Bars.SECTIONS = {
         { kind = "sl", suffix = "mpTx", label = "Text offset", frames = Except("raid"), min = -60, max = 60, step = 1, unit = "px", sub = true,
           tip = "Below 0 moves the text left, above 0 moves it right." },
     } },
+    { title = "Colours", frames = UNIT4, tip = "How the health fill is coloured. STUwave is today's colour.", rows = {
+        { kind = "dd", suffix = "hpColor", label = "Health colour", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.HP_COLORS or { { "default", "STUwave" } },
+          tip = "Class uses the unit's class colour, Reaction is green friendly, yellow neutral and red hostile. Gradient runs from red at empty through yellow to green at full; the game picks the colour, so it needs a quick check in game. A unit with no class or reaction keeps the STUwave colour." },
+    } },
+    { title = "Fade", frames = UNIT4, tip = "Dims the whole frame when it is not needed. Every part dims together.", rows = {
+        { kind = "dd", suffix = "fade", label = "Fade", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.FADES or { { "off", "Off" } },
+          tip = "At full health dims the frame while the unit is unhurt (needs a quick check in game). Out of combat dims it until you fight." },
+        { kind = "sl", suffix = "fadeAmt", label = "Faded opacity", frames = UNIT4, min = 0, max = 100, step = 5, unit = "%", sub = true,
+          notWhen = { "fade", "off" }, nl = "a Fade other than Off", tip = "How much of the frame's opacity is left while it is faded." },
+    } },
+    { title = "Copy style", frames = UNIT4, tip = "Copies the look of another frame onto this one, or puts this frame back to its defaults. Sizes stay as they are.", rows = {
+        { kind = "copy", label = "Copy from", frames = UNIT4,
+          tip = "Pick a frame to give this one its look: style, bars, colours, text and extras. Its width and height are left alone." },
+        { kind = "reset", label = "Reset this frame", frames = UNIT4,
+          tip = "Every setting of this frame goes back to its default." },
+    } },
     { title = "Data", rows = {
         { kind = "sw", suffix = "name", label = "Show name", tip = "Off leaves only the bars, for small frames." },
         { kind = "sl", suffix = "nameSize", label = "Name size", lim = { unit4 = { 10, 20, 1 }, other = { 6, 20, 0.5 } }, unit = "px",
@@ -388,6 +404,26 @@ local function BuildRow(content, row, ctx)
         end
         entry.reset = function() shared.SetBuff(buff.key, nil) end
         return UI.Toggle(content, entry)
+    end
+    if row.kind == "copy" or row.kind == "reset" then
+        local options = FS.FrameOptions
+        local function when() return RowShown(row, frame()) and options ~= nil end
+        if row.kind == "reset" then
+            return UI.Button(content, { label = row.label, tip = row.tip, text = "Reset", warn = true, when = when,
+                confirm = function() return "Put every setting of the " .. (Style.LABELS[frame()] or frame()) .. " frame back to its default?" end,
+                onClick = function() if options then options.ResetFrame(frame()) end end })
+        end
+        return UI.Dropdown(content, { label = row.label, tip = row.tip, when = when,
+            items = function()
+                local out = {}
+                for _, id in ipairs(UNIT4) do
+                    if id ~= frame() then out[#out + 1] = { value = id, text = Style.LABELS[id] or id } end
+                end
+                return out
+            end,
+            text = function() return "Choose a frame" end,
+            get = function() return nil end,
+            set = function(value) if options and value then options.Copy(value, frame()) end return true end })
     end
     if row.kind == "swatch" then
         return UI.Swatch(content, { label = row.label, sub = row.sub, colors = row.colors, tip = row.tip,

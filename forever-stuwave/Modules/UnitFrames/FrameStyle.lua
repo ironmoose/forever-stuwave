@@ -70,6 +70,8 @@ local COMMON = {
     frameStyle = "og", fgTrail = false, mirror = "auto",
     arBg = "bezel", arBgAlpha = 100, arShadow = false,
     mlPower = false, mlThick = 3,
+    -- Option groups (FrameOptions.lua): health colour, fade.
+    hpColor = "default", fade = "off", fadeAmt = 40,
 }
 
 local PER_FRAME = {
