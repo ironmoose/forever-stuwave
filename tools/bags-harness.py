@@ -171,6 +171,8 @@ function hooksecurefunc(a, b, c)
     rawset(tbl, name, function(...) local r = { orig(...) }; fn(...); return unpack(r) end)
 end
 
+function UpdateContainerFrameAnchors() end  -- Blizzard seats the open container frames here (after their Update)
+
 -- widget methods ---------------------------------------------------------------------------------
 function Class:GetObjectType() return self._kind end
 function Class:SetAlpha(a) self._alpha = a end
@@ -2066,6 +2068,21 @@ def check_window_combat() -> None:
     check("window.combat.nothing_swallowed", w.swallowed() == "", w.swallowed())
 
 
+def check_window_first_open() -> None:
+    # A bag that opens alone (the reagent bag): Blizzard runs its Update before UpdateContainerFrameAnchors places it, so the
+    # first layout pass sees no rect. The anchors pass must lay the window out, or the items float with no window behind them.
+    w = World()
+    w.run("OpenFull(c2)")
+    if not window_ok(w, "window.first_open.exists", "c2"):
+        return
+    check("window.first_open.no_rect_draws_nothing_yet", not w.ev("FS.BagsWindow.Of(c2).chrome._shown"))
+    w.run("PlaceGrid(c2, %s); UpdateContainerFrameAnchors()" % (PLACE % 2))
+    check("window.first_open.anchors_pass_draws_the_window", bool(w.ev("FS.BagsWindow.Of(c2).chrome._shown")))
+    w.run("c2:Hide(); FS.BagsWindow.Of(c2).chrome:Hide(); UpdateContainerFrameAnchors()")
+    check("window.first_open.a_closed_window_is_left_alone", not w.ev("FS.BagsWindow.Of(c2).chrome._shown"))
+    check("window.first_open.nothing_swallowed", w.swallowed() == "", w.swallowed())
+
+
 def check_window_degrade() -> None:
     # no geometry yet (a window that was never laid out): nothing placed, Blizzard's controls untouched, no error, no log
     w = World()
@@ -2452,6 +2469,7 @@ def main() -> int:
     check_empty_wells()
     check_window_taint_surface()
     check_window_combat()
+    check_window_first_open()
     check_window_degrade()
     check_window_tokens()
     check_special_window()

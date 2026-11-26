@@ -1550,6 +1550,19 @@ RefreshWindow = function(frame)
     if not ok then WarnWindow("layout failed: " .. tostring(err)) end
 end
 
+-- ContainerFrame_GenerateFrame runs the container's Update (our UpdateItems hook) BEFORE UpdateContainerFrameAnchors seats
+-- the frame, so on a bag's first open the frame has no rect yet and ApplyWindow draws nothing. The backpack and the combined
+-- window get a second pass from UpdateCurrencyFrames; a bag that opens alone (the reagent bag) has no such call and kept
+-- its items on no window. So every shown window is laid out again once Blizzard has placed the frames.
+local function RefreshShownWindows()
+    for frame in pairs(windows) do
+        if FrameShown(frame) then RefreshWindow(frame) end
+    end
+end
+if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then
+    hooksecurefunc("UpdateContainerFrameAnchors", RefreshShownWindows)
+end
+
 FS.BagsWindow = {
     Of = function(frame) return windows[frame] end,
     Layout = ComputeLayout,
