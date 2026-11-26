@@ -713,9 +713,16 @@ end
 -- Painting (texture and font writes only)
 -------------------------------------------------------------------------------
 
-local BG = { 13 / 255, 6 / 255, 32 / 255 }                 -- #0d0620
-local REC = { 6 / 255, 2 / 255, 16 / 255 }                 -- #060210 the gauge well
-local STALE = { 0xb9 / 255, 0xae / 255, 0xe0 / 255 }       -- #b9aee0 the kept rate
+-- Synthwave's dark violets: a picked theme binds the chip ground and the gauge well to its bar track, and the kept rate to its
+-- muted text colour (rgb written in place at the swap).
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+local BG = Bind({ 13 / 255, 6 / 255, 32 / 255 }, "COLOR_BAR_TRACK")                 -- #0d0620
+local REC = Bind({ 6 / 255, 2 / 255, 16 / 255 }, "COLOR_BAR_TRACK")                 -- #060210 the gauge well
+local STALE = Bind({ 0xb9 / 255, 0xae / 255, 0xe0 / 255 }, "COLOR_MUTED")           -- #b9aee0 the kept rate
 local WHITE = { 1, 1, 1 }
 
 -- The font size for `text`: `px`, or smaller so the string stays inside `room` design px at the current scale; whole and half
@@ -1253,8 +1260,9 @@ local function BuildFace()
         local hero = CreateFrame("Frame", nil, cells)
         hero:EnableMouse(false)
         -- the page's violet gradient is baked into led_well.tga (a nine-slice, chamfer 6, top left and bottom right), so the
-        -- plate is drawn white and never tinted; the idle dimming is the zone's alpha
-        hero.fsPlate = T.AddCut2Texture(hero, MEDIA .. "led_well.tga", { 1, 1, 1, 1 }, "BACKGROUND", -8)
+        -- plate is drawn white and never tinted; the idle dimming is the zone's alpha. A picked theme gets its own flat plate
+        -- (Theme.AddWellPlate)
+        hero.fsPlate = T.AddWellPlate(hero, MEDIA .. "led_well.tga", "BACKGROUND", -8)
         T.SkinCutButton(hero, { borderColor = T.COLOR_BORDER, glowAlpha = FT.CHROME.idleGlow })
         -- the plate and the ring are nine-slices with a one texel stroke, so they are snapped like every other piece of the face
         -- (the shared skin leaves them to the client's default); the frame they fill is placed on whole pixels by LayoutFace

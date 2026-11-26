@@ -220,10 +220,17 @@ end
 local looks            -- mode -> colours, built once the theme exists
 local GOLD = { 0xd9 / 255, 0xa5 / 255, 0x21 / 255 }        -- #d9a521 the chip gold
 local FG = { 0xe9 / 255, 0xe2 / 255, 1 }                   -- #e9e2ff the soft foreground
-local BG = { 13 / 255, 6 / 255, 32 / 255 }                 -- #0d0620
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
+local BG = Ground({ 13 / 255, 6 / 255, 32 / 255 })                 -- #0d0620
 local GAP_FILL = { 0x1a / 255, 0x0f / 255, 0x2e / 255 }    -- #1a0f2e the dashes of the estimate underline
 local WHITE = { 1, 1, 1 }
-local LABEL_PLATE = { 0.024, 0.012, 0.071, 0.78 }              -- rgba(6,3,18,.78) the label plate of the aura tiles
+local LABEL_PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 })              -- rgba(6,3,18,.78) the label plate of the aura tiles
 
 local function Mix(a, b, t)
     return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t }

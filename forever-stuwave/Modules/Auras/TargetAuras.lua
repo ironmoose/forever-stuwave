@@ -23,7 +23,13 @@ local COLOR_BORDER = FS.Theme.COLOR_BORDER
 -- local COLOR_BORDER_EXPIRING) -- Theme.COLOR_POWER is this addon's cyan
 -- power-bar color, not pink, so this reuses UnitFrames.lua's local pink
 -- (COLOR_CARET_POWER, #ff4dd8) value instead of a mismatched token.
-local COLOR_OWN_CAST = { 1, 0.302, 0.847, 1 } -- #ff4dd8
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- A picked theme binds it to the caret power token, the same pink FrameAuras and its engine bind their own-cast tint to.
+local COLOR_OWN_CAST = Bind({ 1, 0.302, 0.847, 1 }, "COLOR_CARET_POWER") -- #ff4dd8
 
 -------------------------------------------------------------------------------
 -- Layout constants (the defaults of the Auras settings, see FrameAuras.lua)

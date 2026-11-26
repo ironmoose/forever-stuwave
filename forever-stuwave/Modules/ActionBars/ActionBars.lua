@@ -82,7 +82,7 @@ local BTN_GAP = 7
 local BAR_RADIUS = 6
 local ROWS, BARS_PER_ROW, BUTTONS_PER_BAR = 3, 2, 12
 
-local BAR_FILL = { 0.039, 0.020, 0.086, 0.32 }
+local BAR_FILL = Bind({ 0.039, 0.020, 0.086, 0.32 }, "COLOR_BAR_TRACK")
 local BAR_BORDER = Bind({ 0.659, 0.333, 0.969, 0.30 }, "COLOR_BORDER")
 local MAIN_FILL = Bind({ 1, 0.180, 0.592, 0.08 }, "COLOR_HEALTH")
 -- The button background's #241640 -> #160c2b gradient now lives BAKED into

@@ -67,6 +67,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     SPX = 1.25,                        -- image px per sprite px
     SW = 150, SH = 86,                 -- the mockup canvas in sprite px
@@ -100,7 +109,7 @@ local C = {
     EMBER_ANGLES = { 124, 152, 180, 208, 236 },
     POP = 0.35,
     COLORS = {
-        white = Hex("#ffffff"), amber = Hex("#ffb648"), muted = Hex("#9d93c4"), frostLabel = Hex("#c8faff"),
+        white = Hex("#ffffff"), amber = Hex("#ffb648"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), frostLabel = Hex("#c8faff"),
         iceLabel = Hex("#c8faff"), manaLabel = Hex("#d0c8ff"), buffLabel = Hex("#ff8ad8"), arcLabel = Hex("#e09cff"),
         fireLabel = Hex("#ffcf3a"), costCool = Hex("#c8b8ff"), costHot = Hex("#ff8ad8"), fingerMark = Hex("#9ff0ff"),
         edgeIdle = Hex("#5fd4e8"), shardBig = Hex("#d4fbff"), shardDot = Hex("#ffffff"), mote = Hex("#c8faff"),

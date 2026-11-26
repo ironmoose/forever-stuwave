@@ -83,7 +83,7 @@ local POWER_TYPE_RAGE = (Enum and Enum.PowerType and Enum.PowerType.Rage) or 1
 local POWER_TYPE_ENERGY = (Enum and Enum.PowerType and Enum.PowerType.Energy) or 3
 
 local COLOR_TEXT = { 0.886, 0.910, 0.941, 1 }        -- #E2E8F0, no Theme equivalent
-local COLOR_BAR_SOLID = { 0.486, 0.227, 0.929, 1 }   -- #7C3AED, flat default fill before a unit resolves
+local COLOR_BAR_SOLID = Bind({ 0.486, 0.227, 0.929, 1 }, "COLOR_BORDER")   -- #7C3AED, flat default fill before a unit resolves (the accent line under a picked theme)
 local COLOR_BAR_TAPPED = { 0.42, 0.42, 0.45, 1 }     -- tapped by someone else: no credit for you
 
 -- Power strip fill colors, keyed by numeric power type via GetPowerTypeColors
@@ -101,7 +101,7 @@ local COLOR_POWER_ENERGY = { 1, 0.882, 0.302, 1 }  -- #ffe14d
 -- is the precedent -- its neutral/hostile hexes differ from these, since this
 -- is a separate palette for the nameplate mockup, not a shared token).
 local COLOR_REACTION_NEUTRAL = { 1, 0.714, 0.282, 1 }  -- #ffb648
-local COLOR_REACTION_FRIEND  = { 0.224, 1, 0.078, 1 }  -- #39ff14
+local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_CARET_HEALTH")  -- #39ff14, as the unit frames' friendly reaction
 
 -- Quest marker tint: amber, same hex as COLOR_REACTION_NEUTRAL above -- aliased
 -- rather than duplicated so the two stay one source of truth for the color,

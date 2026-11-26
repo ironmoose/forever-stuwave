@@ -65,6 +65,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     SPX = 1.25,                        -- image px per sprite px
     SW = 150, SH = 86,                 -- the mockup canvas in sprite px
@@ -89,10 +98,10 @@ local C = {
     CYCLE_SLACK = 0.01,                -- s a cycle may drift before the plant zone is laid out again
     COLORS = {
         white = Hex("#ffffff"), free = Hex("#22e0ff"), freeHi = Hex("#b8f6ff"), plant = Hex("#ffd36a"), plantHi = Hex("#fff1b8"),
-        plantLo = Hex("#4a3a12"), outerLo = Hex("#8a6a20"), pink = Hex("#ff2e97"), pinkHi = Hex("#ff9ccc"), melee = Hex("#ff6a2a"),
-        meleeHi = Hex("#ffb48a"), amber = Hex("#ffb648"), muted = Hex("#9d93c4"), dim = Hex("#3a2c5c"), mint = Hex("#4dffb4"),
+        plantLo = Hex("#4a3a12"), outerLo = Hex("#8a6a20"), pink = Bind(Hex("#ff2e97"), "COLOR_HEALTH"), pinkHi = Hex("#ff9ccc"), melee = Hex("#ff6a2a"),
+        meleeHi = Hex("#ffb48a"), amber = Hex("#ffb648"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), dim = Hex("#3a2c5c"), mint = Hex("#4dffb4"),
         mintHi = Hex("#c8ffe6"), rimBase = Hex("#1a1028"), tick = Hex("#5a4a88"), lineCalm = Hex("#22183a"), skull = Hex("#ffc2d6"),
-        farLabel = Hex("#b8aee0"), youBack = Hex("#0a0416"), black = Hex("#000000"), slotCalm = Hex("#2a1f44"),
+        farLabel = Hex("#b8aee0"), youBack = Bind(Hex("#0a0416"), "COLOR_BAR_TRACK"), black = Hex("#000000"), slotCalm = Hex("#2a1f44"),
         borderCalm = Hex("#241838"), flame = Hex("#ff6a2a"), flameHi = Hex("#ffb48a"), flake = Hex("#7ad8ff"), flakeHi = Hex("#d8f6ff"),
     },
 }

@@ -240,6 +240,7 @@ local HEADER = {
     TILE = 16, TILE_CHAMFER = 3, TILE_FILL = { 0.024, 0.012, 0.071, 0.85 * 0.9 }, TILE_STROKE_ALPHA = 0.85,
     TAG_W = 13, TAG_H = 12, TAG_TOP = 2, TAG_GAP = 3, TAG_CHAMFER = 4, TAG_STROKE_ALPHA = 0.9,
     TAG_FILL = { 0.051, 0.024, 0.125, 0.95 * 0.95 }, -- mockup pA(.95) x rgba(13,6,32,.95)
+    ALERT_BACKING = { 0.024, 0.012, 0.071, 1 },   -- the opaque backing behind an alert icon
     NAME_GAP = 3, NAME_ALPHA = 0.95,
     -- Level text hangs 1 past the rail's right edge. The LOW tag's right edge sits LOW_GAP left of
     -- the rail edge + 1 with no level, and a further LEVEL_RESERVE (the mockup's fixed 36, room for
@@ -250,6 +251,17 @@ local HEADER = {
     -- then the FontString's own width truncates it.
     NAME_RIGHT_GAP = 6, NAME_SIZE = 10.5, NAME_FLOOR = 9,
 }
+-- The dark ground colours above (the row box, the pet column, the header tile and tags, an alert icon's backing) are Synthwave's
+-- near-black violets: a picked theme binds each to its bar track (rgb written in place at the swap, the alpha kept), Synthwave
+-- keeps the numbers. A block, not a local helper: this file is held at its file scope local count.
+do
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then
+        for _, t in ipairs({ BOX_FILL, PET_FILL, PET_EMPTY_FILL, HEADER.TILE_FILL, HEADER.TAG_FILL, HEADER.ALERT_BACKING }) do
+            T.Bind(t, "COLOR_BAR_TRACK")
+        end
+    end
+end
 
 -- The header row's width (a row is MEMBER_WIDTH wide, the row inset PAD_X each side) and where the
 -- name starts in it: after the class plate, the role tag and the gaps.
@@ -1155,7 +1167,7 @@ local function CreateAlertIcon(parent)
     -- (Theme.CutSizeIcon, what SkinButton picks for this size) on a child frame outset 1px
     -- and one level BELOW the icon, so it stays behind the icon art. A same-chamfer
     -- outset is a diagonal parallel to the ring's, about 1.4px out.
-    local backingColor = { 0.024, 0.012, 0.071, 1 }
+    local backingColor = HEADER.ALERT_BACKING
     if FS.Theme.CHROME_CORNERS == "cut" then
         local backing = CreateFrame("Frame", nil, icon)
         backing:SetPoint("TOPLEFT", icon, "TOPLEFT", -1, 1)

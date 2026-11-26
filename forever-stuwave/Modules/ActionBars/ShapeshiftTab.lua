@@ -99,10 +99,17 @@ local function Metrics()
 end
 
 -- The look of a lit and an idle button (SealBar's numbers).
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
 Kit.LOOK = {
     BORDER_ALPHA = 0.35, ACTIVE_ALPHA = 0.4, RING_LIFT = 0.5, GLOW_ACTIVE = 0.7,
     DIM_ALPHA = 0.55, NUDGE_ALPHA = 0.45, NUDGE_TIME = 0.8, TEXT_PX = 10,
-    PLATE = { 0.024, 0.012, 0.071, 0.78 },
+    PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 }),
 }
 local LOOK = Kit.LOOK
 

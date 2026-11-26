@@ -155,6 +155,26 @@ local OUTLINE_ALPHA = 0.72
 -- stroke alpha instead of a copy: the fill's top stop is all a shoulder above the chassis ever shows.
 Console.FILL_TOP = FILL_TOP
 Console.OUTLINE_ALPHA = OUTLINE_ALPHA
+-- The dark slash across each screw head: a Synthwave ink, bound to the bar track for a picked theme.
+local function Bind(t, token)
+    if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
+    return t
+end
+local SCREW_INK = Bind({ 12 / 255, 5 / 255, 28 / 255 }, "COLOR_BAR_TRACK")
+
+-- A picked theme's plate. The literals above are Synthwave's: the top stop is its plate colour (#1a1025) about 16% toward its
+-- line colour (#a855f7), the bottom stop is its bar track, and the alphas are the plate's .80 and that plus .08. A theme
+-- writes the same recipe from its own tokens, IN PLACE (the class shoulders and the pet dock hold FILL_TOP), when the swap
+-- runs; Synthwave never runs it and keeps the numbers above.
+local function ThemePlate()
+    local bg, line, track = Theme.COLOR_BG, Theme.COLOR_BORDER, Theme.COLOR_BAR_TRACK
+    if not (bg and line and track and Theme.MixRgb) then return end
+    FILL_TOP[1], FILL_TOP[2], FILL_TOP[3] = Theme.MixRgb(bg, line, 0.16)
+    FILL_TOP[4] = bg[4] or 1
+    FILL_BOT[1], FILL_BOT[2], FILL_BOT[3] = track[1], track[2], track[3]
+    FILL_BOT[4] = math.min(1, (bg[4] or 1) + 0.08)
+end
+if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then Theme.OnRebind(ThemePlate) end
 
 -------------------------------------------------------------------------------
 -- Layout: pure geometry
@@ -428,7 +448,7 @@ local function Build(g)
     for i = 1, 2 do
         parts.screws[i] = {
             disc = Textured("OVERLAY", 0, TEX.round, VR, VG, VB, 0.5),
-            slash = Solid("OVERLAY", 1, 12 / 255, 5 / 255, 28 / 255, 0.81),
+            slash = Solid("OVERLAY", 1, SCREW_INK[1], SCREW_INK[2], SCREW_INK[3], 0.81),
         }
     end
     built = true

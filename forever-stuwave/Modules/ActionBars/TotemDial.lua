@@ -80,6 +80,14 @@ local MUTED = Color("COLOR_MUTED") or { 0.6157, 0.5765, 0.7686, 1 }
 local TRACK = Color("COLOR_BAR_TRACK") or { 0.039, 0.016, 0.086, 1 }
 local VIOLET = Color("COLOR_BORDER") or { 0.659, 0.333, 0.969, 1 }
 local WHITE = { 1, 1, 1, 1 }
+-- Synthwave's near-black violets, each bound to the bar track for a picked theme (rgb written in place at the swap, the alpha is
+-- set where it is drawn): the plate behind a totem glyph, the ground of the dial, its chooser and its cards.
+local function Ground(t)
+    if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
+local ICON_BACK = Ground({ 0.04, 0.02, 0.09 })
+local GROUND = Ground({ 0.051, 0.024, 0.125 })
 local ELEMENT = (type(Theme.COLOR_TOTEM) == "table" and Theme.COLOR_TOTEM) or {
     fire = { 1, 0.3529, 0.2353, 1 }, earth = { 0.6588, 0.8784, 0.3882, 1 },
     water = { 0.2902, 0.6588, 1, 1 }, air = { 0.8863, 0.8314, 1, 1 },
@@ -182,7 +190,7 @@ local function NewPlate(parent, level)
     if plate.SetFrameLevel and parent.GetFrameLevel then plate:SetFrameLevel(parent:GetFrameLevel() + level) end
     plate.fill = plate:CreateTexture(nil, "BACKGROUND")
     plate.fill:SetAllPoints(plate)
-    plate.fill:SetColorTexture(0.051, 0.024, 0.125, 0.94)
+    plate.fill:SetColorTexture(GROUND[1], GROUND[2], GROUND[3], 0.94)
     plate.edges = NewEdges(plate, "BORDER", 0)
     plate.text = plate:CreateFontString(nil, "OVERLAY")
     plate.squares = {}
@@ -475,7 +483,7 @@ local function PaintArcs(button, st)
     end
 end
 
-local DIM = { 0.051, 0.024, 0.125 }     -- the face colour an unset cell is darkened with
+local DIM = Ground({ 0.051, 0.024, 0.125 })     -- the face colour an unset cell is darkened with
 
 -- Repaints one cell from the rules. Textures, font strings and colours only, so it is legal in combat.
 function Paint(button)
@@ -695,7 +703,7 @@ local function Mix3(a, b, t)
     return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t }
 end
 
-local FILL = { 0.051, 0.024, 0.125 }
+local FILL = Ground({ 0.051, 0.024, 0.125 })
 
 -- A button's look from its state. Normal comes from b.fsLook (ring colour, text colour, fill, edge alpha, a fill mix
 -- toward the ring); hover brightens the fill toward the ring (the config window's hover, 0.16) and takes the ring to full
@@ -924,7 +932,7 @@ local function OpenChooser(row)
         chooser:EnableMouse(true)
         chooser.fill = chooser:CreateTexture(nil, "BACKGROUND")
         chooser.fill:SetAllPoints(chooser)
-        chooser.fill:SetColorTexture(0.051, 0.024, 0.125, 0.97)
+        chooser.fill:SetColorTexture(GROUND[1], GROUND[2], GROUND[3], 0.97)
         chooser.edges = Edges(chooser, "BORDER", 0)
         chooser.tiles = {}
         chooser:Hide()
@@ -997,7 +1005,7 @@ local function OpenChooser(row)
             SeatEdges(tile.hl, tile, thick)
             SetTileDisabled(tile, false)
             if item.leave then
-                tile.icon:SetColorTexture(0.04, 0.02, 0.09, 0.9)
+                tile.icon:SetColorTexture(ICON_BACK[1], ICON_BACK[2], ICON_BACK[3], 0.9)
                 Mono(tile.text, 11, MUTED)
                 tile.text:SetText("--")
                 tile.text:Show()
@@ -1271,7 +1279,7 @@ local function BuildCard()
     card:EnableMouse(true)
     card.fill = card:CreateTexture(nil, "BACKGROUND")
     card.fill:SetAllPoints(card)
-    card.fill:SetColorTexture(0.051, 0.024, 0.125, 0.97)
+    card.fill:SetColorTexture(GROUND[1], GROUND[2], GROUND[3], 0.97)
     card.edges = Edges(card, "BORDER", 0)
     card.title = card:CreateFontString(nil, "OVERLAY")
     card.close = FS.ButtonSkins.NewCloseButton(card, function() Dial.CloseEditor() end) -- the shared STUwave X, seats itself

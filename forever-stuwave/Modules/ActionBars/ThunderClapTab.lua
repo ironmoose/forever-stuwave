@@ -222,6 +222,14 @@ local function Color(name, fallback)
     return (theme and theme[name]) or fallback
 end
 
+-- The word band's ground is Synthwave's near-black violet: a picked theme binds it to its bar track (rgb written in place at
+-- the swap, the .96 alpha is set where the band is drawn).
+local BAND_FILL = { 0.071, 0.039, 0.133 }
+do
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then T.Bind(BAND_FILL, "COLOR_BAR_TRACK") end
+end
+
 local function PixelUnit(frame)
     local FH = FS.FrameHelpers
     local unit = FH and FH.PixelUnit and FH.PixelUnit(frame)
@@ -314,7 +322,7 @@ local function BuildKey()
 
     -- the word band (RAGE, STANCE): the label plate colour, a word centred on it
     local band = over:CreateTexture(nil, "OVERLAY", nil, 4)
-    band:SetColorTexture(0.071, 0.039, 0.133, 0.96)
+    band:SetColorTexture(BAND_FILL[1], BAND_FILL[2], BAND_FILL[3], 0.96)
     band:Hide()
     key.fsBand = band
     local word = over:CreateFontString(nil, "OVERLAY")

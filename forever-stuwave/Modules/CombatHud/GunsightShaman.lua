@@ -58,6 +58,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 -- Module coordinates are image px from the module's top left: x from 0 to W across the area's width less the inset, y from 0 at
 -- the area's top (the mockup's y0). seat(rect) centres the module across rect.w, so rect.x + 7 is the mockup's x = 1220.
 local C = {
@@ -88,8 +97,8 @@ local C = {
     GLOW_PAD = 4,                             -- the cut2 glow's pad (Theme.SLICE_CUT2_GLOW_PAD)
     HEAD_CUT = 2,                             -- the head's chamfer
     COLORS = {                                -- the mockup's :root tokens
-        bg = Hex("#0d0620"), violet = Hex("#a855f7"), amber = Hex("#ffb648"), muted = Hex("#9d93c4"),
-        white = Hex("#f3fbff"), ink = Hex("#0a0416"),
+        bg = Bind(Hex("#0d0620"), "COLOR_BAR_TRACK"), violet = Bind(Hex("#a855f7"), "COLOR_BORDER"), amber = Hex("#ffb648"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"),
+        white = Hex("#f3fbff"), ink = Bind(Hex("#0a0416"), "COLOR_BAR_TRACK"),
     },
     -- Pole x and width from PX = { fire: [1220, 50], earth: [1274, 32], water: [1310, 32], air: [1346, 32] } less 1220; ins is the
     -- block inset (5 for the hero pole, 3 for the others); crown scale k from generate_totem_glyphs.py (the glyph box is 16 / k px)

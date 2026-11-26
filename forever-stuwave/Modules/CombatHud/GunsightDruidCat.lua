@@ -102,11 +102,20 @@ Cat.C = C
 local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
+
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 local function Mix(a, b, k) return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k } end
 
 local K = {
     white = { 1, 1, 1 }, hot = Hex("#ff2040"), halo = Hex("#ff1030"), gold = Hex("#ffd23f"), ember = Hex("#fff4b0"),
-    amber = Hex("#ffb648"), muted = Hex("#9d93c4"), thorn = Hex("#5fd35a"), line = Hex("#3a2168"), out = Hex("#0a0414"),
+    amber = Hex("#ffb648"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), thorn = Hex("#5fd35a"), line = Bind(Hex("#3a2168"), "COLOR_BAR_BORDER"), out = Hex("#0a0414"),
     tan = Hex("#d2a06a"), fur = Hex("#7a5230"),
     bloodLt = Hex("#d8202e"), bloodMd = Hex("#a01020"), bloodDk = Hex("#5a0610"),
 }

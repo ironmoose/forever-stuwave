@@ -127,7 +127,7 @@ local LEVEL_SLOT = LEVEL_CHASSIS + 3
 local TEX_DIVIDER = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\deck_divider.tga"
 
 local CYAN = FS.Theme.COLOR_POWER -- #22e0ff; Theme.lua loads before Deck.lua
-local VIOLET = { 0.486, 0.227, 0.929, 1 } -- #7C3AED
+local VIOLET = Bind({ 0.486, 0.227, 0.929, 1 }, "COLOR_BORDER") -- #7C3AED; the line colour for a picked theme (the // divider's top)
 local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")       -- #ff2e97
 
 -- The border is the data bar's: a flat COLOR_POWER edge at alpha 0.8 (DataBar.lua

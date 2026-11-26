@@ -702,6 +702,15 @@ end
 -- The portrait chip (Pieces > Portrait; the Pill layout): the pet's face in a square plate with a one unit edge in the
 -- health colour, and its red twin on the low-HP curve. Built the first time a layout asks for one, never in combat.
 local CHIP_FILL = { 0.07, 0.03, 0.12, 1 }
+local BADGE_FILL = { 0.027, 0.012, 0.055 }   -- the level badge's plate
+do
+    -- Synthwave's near-black violets: a picked theme binds each to its bar track (rgb in place at the swap, alpha kept)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then
+        T.Bind(CHIP_FILL, "COLOR_BAR_TRACK")
+        T.Bind(BADGE_FILL, "COLOR_BAR_TRACK")
+    end
+end
 function NewChip(parent, scale, level)
     local c = CreateFrame("Frame", nil, parent)
     if level then c:SetFrameLevel(level) end
@@ -744,7 +753,7 @@ function NewChip(parent, scale, level)
     badge:SetFrameLevel(c:GetFrameLevel() + 4)
     local bgold = FS.Theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
     local bfill = badge:CreateTexture(nil, "BACKGROUND")
-    bfill:SetColorTexture(0.027, 0.012, 0.055, 1)
+    bfill:SetColorTexture(BADGE_FILL[1], BADGE_FILL[2], BADGE_FILL[3], 1)
     bfill:SetAllPoints(badge)
     for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
         { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do

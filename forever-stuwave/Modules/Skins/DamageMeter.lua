@@ -471,7 +471,7 @@ local GLYPH_ALPHA_HOVER = 1.00
 local GLYPH_PAD_R = 6                      -- the minimise glyph's gap from the right border
 local ICON_MINIMIZE = MEDIA .. "icon_minimize.tga"
 local ICON_MAXIMIZE = MEDIA .. "icon_maximize.tga"
-local GREEN = { 0.22, 1, 0.08, 1 }         -- the chat term bar's restore green
+local GREEN = Bind({ 0.22, 1, 0.08, 1 }, "COLOR_CARET_HEALTH")   -- the chat term bar's restore green (the same token the chat binds it to)
 
 local function Hold(region)
     if not region then return end

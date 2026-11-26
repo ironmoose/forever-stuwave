@@ -62,7 +62,13 @@ local COLOR_PINK = COLOR_HEALTH
 -- plate under the rows (mockup --plate #0b0618 at .94) that starts where the map ends: the map is the Minimap frame's own
 -- render, the body frame sits above it, so a plate over the map would hide it.
 local BODY_EDGE = COLOR_POWER
-local BODY_PLATE = { 0.043, 0.024, 0.094, 0.94 }
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- (a picked theme binds the plate to its bar track, the .94 alpha kept)
+local BODY_PLATE = Bind({ 0.043, 0.024, 0.094, 0.94 }, "COLOR_BAR_TRACK")
 -- The faint rule where the map meets the key row (mockup: cyan at 35%, 1 px at 2x so under 1 px; drawn as 1 px).
 local BODY_RULE = { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.35 }
 

@@ -81,11 +81,17 @@ local EMPTY_BAG_ICON = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 local ICON_L, ICON_R = 0.08, 0.92
 
 local PLATE = { 0.078, 0.039, 0.141, 0.95 }      -- #140a24
-local EDGE_EMPTY = { 0.29, 0.23, 0.455 }         -- #4a3a74, the mockup's empty-slot edge
-local SILHOUETTE_TINT = { 0.62, 0.52, 0.9 }
+-- The slot's edge and accents are theme colours: a picked theme writes its own rgb into these in place at the swap (Synthwave
+-- keeps the numbers). The plate stays: it is the colour the key cover next door is baked in.
+local function Bind(t, token)
+    if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
+    return t
+end
+local EDGE_EMPTY = Bind({ 0.29, 0.23, 0.455 }, "COLOR_BAR_BORDER")   -- #4a3a74, the mockup's empty-slot edge
+local SILHOUETTE_TINT = Bind({ 0.62, 0.52, 0.9 }, "COLOR_MUTED")
 local COLOR_CYAN = Theme.COLOR_POWER or { 0.133, 0.878, 1 }
-local COLOR_VIOLET = { 0.627, 0.424, 1 }         -- #a06cff
-local COLOR_GREEN = { 0.224, 1, 0.078 }          -- #39ff14
+local COLOR_VIOLET = Bind({ 0.627, 0.424, 1 }, "COLOR_BORDER")        -- #a06cff, the bags' accent
+local COLOR_GREEN = Bind({ 0.224, 1, 0.078 }, "COLOR_CARET_HEALTH")   -- #39ff14, the reagent slot and the drop target
 local COLOR_AMBER = { 1, 0.69, 0.13 }
 local COLOR_PINK = Theme.COLOR_HEALTH or { 1, 0.18, 0.592 }
 

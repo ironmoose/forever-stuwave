@@ -51,8 +51,15 @@ local CX, CY = G.CX, G.CY
 -- Constants (mockup names in the comments; gunsightdots-harness.py re-reads them from the v7 mockup)
 -------------------------------------------------------------------------------
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- violet and the pink tick are the line and health tokens for a picked theme (rgb written in place at the swap)
 local K = {
-    violet = { 168 / 255, 85 / 255, 247 / 255 },    -- #a855f7
+    violet = Bind({ 168 / 255, 85 / 255, 247 / 255 }, "COLOR_BORDER"),    -- #a855f7
+    pink = Bind({ 1, 0.18, 0.59 }, "COLOR_HEALTH"),
     amber = { 255 / 255, 182 / 255, 72 / 255 },     -- #ffb648
     fg = { 233 / 255, 226 / 255, 255 / 255 },       -- #e9e2ff
     white = { 243 / 255, 251 / 255, 255 / 255 },    -- #f3fbff
@@ -132,6 +139,13 @@ local function Mix(a, b, t)
     return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t }
 end
 local BAR_COLOR = Mix(K.violet, { 1, 1, 1 }, 0.25)
+-- derived from K.violet at file scope, so a picked theme writes it again from its own line colour at the swap
+if type(FS.Theme) == "table" and type(FS.Theme.bound) == "table" and type(FS.Theme.OnRebind) == "function" then
+    FS.Theme.OnRebind(function()
+        local m = Mix(K.violet, { 1, 1, 1 }, 0.25)
+        BAR_COLOR[1], BAR_COLOR[2], BAR_COLOR[3] = m[1], m[2], m[3]
+    end)
+end
 local WARM_PLATE = { 1, 0.88, 0.7 }
 local PLAIN_PLATE = { 1, 1, 1 }
 
@@ -469,7 +483,7 @@ local function BuildChromeH(m)
         rules[j] = t
         if j >= 1 then
             local k = Tex(m, "BACKGROUND")
-            k:SetColorTexture(1, 0.18, 0.59, H.TICK_A)
+            k:SetColorTexture(K.pink[1], K.pink[2], K.pink[3], H.TICK_A)
             ticks[j] = k
         end
     end

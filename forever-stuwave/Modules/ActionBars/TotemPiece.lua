@@ -219,10 +219,21 @@ local function Put(art, tex, x, y, w, h)
     tex:SetSize(w, h)
 end
 
+-- The fill a shoulder's flat parts wear when its owner gives none: the Console's plate top. Synthwave keeps its own numbers
+-- (they equal the Console's); a picked theme takes the Console's themed plate.
+local FALLBACK_FILL = { 0.176, 0.106, 0.306, 0.8 }
+local function ShoulderFill(shoulder)
+    if shoulder.fillTint then return shoulder.fillTint end
+    local theme, console = FS.Theme, FS.Console
+    local top = console and console.FILL_TOP
+    if theme and theme.themeId and theme.themeId ~= "synth" and type(top) == "table" and type(top[1]) == "number" then return top end
+    return FALLBACK_FILL
+end
+
 local function MakeParts(shoulder)
     local art, normal = shoulder.art, shoulder.normal
     local parts = { shoulder = shoulder }
-    local fill = shoulder.fillTint or { 0.176, 0.106, 0.306, 0.8 }
+    local fill = ShoulderFill(shoulder)
     local function flat(name)
         local tex = art:CreateTexture(nil, "BACKGROUND")
         tex:SetTexture(FS.Theme.FLAT_TEXTURE)
@@ -278,7 +289,7 @@ local function MakeFly(parts)
     local shoulder = parts.shoulder
     local art, normal = shoulder.art, shoulder.normal
     local theme = FS.Theme
-    local fill = shoulder.fillTint or { 0.176, 0.106, 0.306, 0.8 }
+    local fill = ShoulderFill(shoulder)
     local fly = { fills = {}, strokes = {}, halos = {} }
     local function flat(name)
         local tex = art:CreateTexture(nil, "BACKGROUND")

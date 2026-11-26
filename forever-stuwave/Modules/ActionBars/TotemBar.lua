@@ -97,6 +97,14 @@ local _, FS = ...
 local TotemBar = {}
 FS.TotemBar = TotemBar
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- The dark plate behind a totem glyph (rgb bound to the bar track for a picked theme, the .9 alpha is set where it is drawn).
+local ICON_BACK = Bind({ 0.04, 0.02, 0.09 }, "COLOR_BAR_TRACK")
+
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 
 local TB = {
@@ -1160,7 +1168,7 @@ local function ApplyFixed(button, def)
     button.fsSpellID = primary.id
     button.fsShiftName = second and second.name or nil
     -- the glyph is the face; the icon is a dark plate behind it
-    button.icon:SetColorTexture(0.04, 0.02, 0.09, 0.9)
+    button.icon:SetColorTexture(ICON_BACK[1], ICON_BACK[2], ICON_BACK[3], 0.9)
     button.icon:Show()
     UpdateCooldown(button)
     UpdateUsable(button)

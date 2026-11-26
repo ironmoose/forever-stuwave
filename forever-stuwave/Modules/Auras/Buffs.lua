@@ -39,9 +39,17 @@ local SetTipSpell = FS.FrameHelpers.SetTipSpell
 -- UnitFrames.lua keeps its reaction/caret colors local rather than in Theme).
 local COLOR_BORDER_EXPIRING = { 0.925, 0.286, 0.600, 1 } -- #EC4899
 
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
+
 -- The dark plate behind a count / duration label: FrameHelpers' LABEL_PLATE
 -- (the action button keybind plate, rgba(6,3,18,.78)), which is file-local there.
-local COLOR_LABEL_PLATE = { 0.024, 0.012, 0.071, 0.78 }
+local COLOR_LABEL_PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 })
 
 -------------------------------------------------------------------------------
 -- Layout constants

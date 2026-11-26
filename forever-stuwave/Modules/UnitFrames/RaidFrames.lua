@@ -88,14 +88,21 @@ local RELOAD_LINE = "Reload to restore the game's raid frames"
 local EDGE_LIT = { ring = 1, glow = 0.5 }
 
 -- The near-black cell inks: A rgba(13,6,32,.85), C rgba(6,3,18,.92) drawn at .9.
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
 local LOOKS = {
     A = { w = 84, h = 30, gx = 4, gy = 3, hdr = 12, tickInset = 4,
-          fill = { 13 / 255, 6 / 255, 32 / 255, 0.85 }, idle = { ring = 1, glow = 0.35 } },
+          fill = Ground({ 13 / 255, 6 / 255, 32 / 255, 0.85 }), idle = { ring = 1, glow = 0.35 } },
     C = { w = 58, h = 40, gx = 3, gy = 3, hdr = 12, tickInset = 5,
-          fill = { 6 / 255, 3 / 255, 18 / 255, 0.92 * 0.9 }, idle = { ring = 0.55, glow = 0 } },
+          fill = Ground({ 6 / 255, 3 / 255, 18 / 255, 0.92 * 0.9 }), idle = { ring = 0.55, glow = 0 } },
     -- Strip (Arrange: Strip): the name and a 2 px health line, no mana line; look A's pieces on a 16 high cell
     S = { w = 84, h = 16, gx = 4, gy = 3, hdr = 0, tickInset = 3, strip = true,
-          fill = { 13 / 255, 6 / 255, 32 / 255, 0.85 }, idle = { ring = 1, glow = 0.35 } },
+          fill = Ground({ 13 / 255, 6 / 255, 32 / 255, 0.85 }), idle = { ring = 1, glow = 0.35 } },
 }
 
 -- The party's laser rail recipe at cell size (the study's rail(): track .18, core .35 tail to 1, a 2 bloom at .4, a
@@ -106,7 +113,7 @@ local RAIL_MANA = { coreHeight = 2, bloomSize = 1, sparkWidth = 4, sparkHeight =
                     trackAlpha = 0.18, bloomAlpha = 0, sparkAlpha = 0, color = COLOR_POWER }
 
 -- Look C's fill gradient: the deep foot is the class colour mixed 35% into #0d0620, the hot top the class colour.
-local GRADIENT_INK = { 13 / 255, 6 / 255, 32 / 255 }
+local GRADIENT_INK = Ground({ 13 / 255, 6 / 255, 32 / 255 })
 local GRADIENT_MIX = 0.35
 local GRADIENT_ALPHA = 0.85
 local GLOSS_ALPHA = 0.6
