@@ -972,6 +972,8 @@ local function Drop(id)
     end
     if SnapOn() then x, y = Snap(x), Snap(y) end
     Commit(id, x, y)
+    -- a detached class tab dropped on the Console's dock zone docks back (ClassTabs.lua)
+    if FS.ClassTabs and FS.ClassTabs.OnEditDrop then pcall(FS.ClassTabs.OnEditDrop, id) end
 end
 
 -------------------------------------------------------------------------------
@@ -1969,6 +1971,11 @@ local function ShowHandles()
         end
     end
     return chatSkipped
+end
+
+-- Puts the handles right again after a piece came or went (a class tab detached or docked back while editing).
+function LayoutEdit.RefreshHandles()
+    if editing then pcall(ShowHandles) end
 end
 
 -- A preview shown, resized or re-seated this very frame may not have a rect to measure yet, so its handle is not up: it

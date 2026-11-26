@@ -517,6 +517,172 @@ function ClassTabs.ForceDetached(on)
 end
 
 -------------------------------------------------------------------------------
+-- /fsedit on the strip: a grip over each docked tab (drag it off to detach), a dashed ghost for each reserved seat, and the
+-- dock zone (drop a detached tab there to dock it back). Plain frames, no secure parts: safe in combat to show or hide.
+-------------------------------------------------------------------------------
+
+local overlays, ghosts = {}, {}
+local zone
+local dragging = false
+
+local function ConsoleRoot()
+    local console = FS.Console
+    if type(console) == "table" and console.root then return console.root end
+end
+
+local function Inside(x, y)
+    if not (zone and zone:IsShown()) then return false end
+    local l, b, r, t = zone:GetLeft(), zone:GetBottom(), zone:GetRight(), zone:GetTop()
+    if not (l and b and r and t and x and y) then return false end
+    return x >= l and x <= r and y >= b and y <= t
+end
+
+local function BuildZone()
+    zone = CreateFrame("Frame", nil, UIParent)
+    zone:SetFrameStrata("FULLSCREEN_DIALOG")
+    zone:SetFrameLevel(20)
+    zone:Hide()
+    local fill = zone:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints(zone)
+    fill:SetColorTexture(1, 0.2, 0.7, 0.12)
+    zone.fill = fill
+    zone.edges = {}
+    for i = 1, 4 do
+        local e = zone:CreateTexture(nil, "BORDER")
+        e:SetColorTexture(1, 0.2, 0.7, 0.8)
+        zone.edges[i] = e
+    end
+    zone.text = zone:CreateFontString(nil, "OVERLAY")
+    if FS.Theme and FS.Theme.ApplyMono then FS.Theme.ApplyMono(zone.text, C.CHIP_FONT, { 1, 0.2, 0.7, 1 }) end
+    zone.text:SetText("DOCK ZONE")
+    zone.text:SetPoint("CENTER", zone, "CENTER", 0, 0)
+end
+
+local function SeatZone(root)
+    if not zone then BuildZone() end
+    local s = Scale()
+    local one = math.max(1, s)
+    zone:ClearAllPoints()
+    zone:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, -4 * s)
+    zone:SetPoint("TOPRIGHT", root, "TOPRIGHT", 0, 61 * s)
+    local e = zone.edges
+    e[1]:ClearAllPoints(); e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(one)
+    e[2]:ClearAllPoints(); e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(one)
+    e[3]:ClearAllPoints(); e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(one)
+    e[4]:ClearAllPoints(); e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(one)
+end
+
+local function SeatOverlay(o, root, dx, w, h)
+    local s = Scale()
+    o.frame:ClearAllPoints()
+    o.frame:SetPoint("BOTTOMLEFT", root, "TOPLEFT", dx * s, 0)
+    o.frame:SetSize(w * s, h * s)
+    o.rec.geo = { fw = w * s, fh = h * s }
+    SeatChip(o.rec)
+    SeatDashes(o.rec)
+    o.rec.ed.holder:Show()
+    o.frame:Show()
+end
+
+local function NewOverlay(key, ghost)
+    local tab = BY_KEY[key]
+    local frame = CreateFrame("Frame", nil, UIParent)
+    frame:SetFrameStrata("FULLSCREEN_DIALOG")
+    frame:SetFrameLevel(30)
+    local rec = { key = key, frame = frame, look = "buttons", geo = { fw = 10, fh = 10 } }
+    rec.ed = BuildEditor(frame, (tab and tab.label or key) .. (ghost and " (reserved)" or ""))
+    if ghost then rec.ed.holder:SetAlpha(0.55) end
+    local o = { frame = frame, rec = rec, key = key, ghost = ghost }
+    if not ghost then
+        frame:EnableMouse(true)
+        frame:SetMovable(true)
+        frame:RegisterForDrag("LeftButton")
+        frame:SetScript("OnDragStart", function(self)
+            if InCombatLockdown() or not editing then return end
+            dragging = true
+            if zone then zone:Show() end
+            self:StartMoving()
+        end)
+        frame:SetScript("OnDragStop", function(self)
+            self:StopMovingOrSizing()
+            dragging = false
+            local cx, cy = self:GetCenter()
+            if InCombatLockdown() or Inside(cx, cy) then
+                ClassTabs.EditorSync()
+                return
+            end
+            local l, b = self:GetLeft(), self:GetBottom()
+            local s = Scale()
+            if l and b and tab and FS.Layout and FS.Layout.SetOverride then
+                FS.Layout.SetOverride(tab.layoutId, l / s, b / s)
+                ClassTabs.SetDetached(key, true)
+            end
+            ClassTabs.EditorSync()
+            if FS.LayoutEdit and FS.LayoutEdit.RefreshHandles then FS.LayoutEdit.RefreshHandles() end
+        end)
+    end
+    return o
+end
+
+-- Brings the strip overlays in line with the strip (called by ClassShoulder.Refresh and when editing starts or ends).
+function ClassTabs.EditorSync()
+    local SH = FS.ClassShoulder
+    local root = ConsoleRoot()
+    local want = editing and root and SH and SH.EachDocked
+    if not want then
+        for _, o in pairs(overlays) do o.frame:Hide() end
+        for _, o in pairs(ghosts) do o.frame:Hide() end
+        if zone then zone:Hide() end
+        return
+    end
+    local seen, gseen = {}, {}
+    SH.EachDocked(function(key, dx, w, h)
+        if not BY_KEY[key] then return end
+        seen[key] = true
+        local o = overlays[key] or NewOverlay(key, false)
+        overlays[key] = o
+        if not (dragging and o.frame.IsMouseOver and o.frame:IsMouseOver()) then SeatOverlay(o, root, dx, w, h) end
+    end)
+    SH.EachReserved(function(key, dx, w, h)
+        gseen[key] = true
+        local o = ghosts[key] or NewOverlay(key, true)
+        ghosts[key] = o
+        SeatOverlay(o, root, dx, w, h)
+    end)
+    for k, o in pairs(overlays) do if not seen[k] then o.frame:Hide() end end
+    for k, o in pairs(ghosts) do if not gseen[k] then o.frame:Hide() end end
+    local any = false
+    for _ in pairs(loose) do any = true break end
+    SeatZone(root)
+    zone:SetShown(any or dragging)
+end
+
+-- The editor's grip over a docked tab, or its ghost over a reserved seat (nil when none stands); the dock zone with key nil.
+function ClassTabs.EditorFrame(key, ghost)
+    if key == nil then return zone end
+    local o = (ghost and ghosts or overlays)[key]
+    return o and o.frame.IsShown(o.frame) and o.frame or nil
+end
+
+-- LayoutEdit calls this after any handle drop: a detached tab let go over the dock zone docks back.
+function ClassTabs.OnEditDrop(id)
+    if InCombatLockdown() then return end
+    for _, tab in ipairs(LIST) do
+        if tab.layoutId == id and loose[tab.key] then
+            local h = FS.LayoutEdit and FS.LayoutEdit.GetHandle and FS.LayoutEdit.GetHandle(id)
+            if h and h.GetCenter and zone then
+                local cx, cy = h:GetCenter()
+                if Inside(cx, cy) then
+                    ClassTabs.DockBack(tab.key)
+                    if FS.LayoutEdit.RefreshHandles then FS.LayoutEdit.RefreshHandles() end
+                end
+            end
+            return
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Events
 -------------------------------------------------------------------------------
 
@@ -538,6 +704,7 @@ events:SetScript("OnEvent", function()
         FS.LayoutEdit.OnEditChanged(function(on)
             editing = on == true
             for _, rec in pairs(loose) do PaintEditor(rec) end
+            ClassTabs.EditorSync()
         end)
     end
     if FS.LayoutEdit and FS.LayoutEdit.IsEditing and FS.LayoutEdit.IsEditing() then editing = true end

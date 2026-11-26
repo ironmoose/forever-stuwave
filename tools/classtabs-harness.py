@@ -51,6 +51,13 @@ run, fire, combat, standing, tab, buttons, shown = ss.run, ss.fire, ss.combat, s
 
 LAYOUT = """
 FS.Layout._applied = {}
+FS.Layout._over = {}
+FS.Layout.SetOverride = function(id, x, y)
+    FS.Layout._over[id] = true
+    if FS.Layout[id] then FS.Layout[id].x, FS.Layout[id].y = x, y end
+    return true
+end
+FS.Layout.IsOverridden = function(id) return FS.Layout._over[id] == true end
 FS.Layout.Apply = function(frame, id, parent)
     local L = FS.Layout[id]
     if not (frame and L) then return end
@@ -63,11 +70,30 @@ end
 """
 
 
+# a stand-in for the layout editor: it keeps the edit callback and counts handle refreshes
+EDIT = """
+FS.LayoutEdit = { _on = false, _n = 0 }
+FS.LayoutEdit.OnEditChanged = function(fn) FS.LayoutEdit._cb = fn end
+FS.LayoutEdit.IsEditing = function() return FS.LayoutEdit._on end
+FS.LayoutEdit.RefreshHandles = function() FS.LayoutEdit._n = FS.LayoutEdit._n + 1 end
+FS.LayoutEdit.GetHandle = function() return FS.LayoutEdit._handle end
+-- the mock frames lack the drag calls the editor grips use
+local __cf = CreateFrame
+CreateFrame = function(...)
+    local f = __cf(...)
+    for _, m in ipairs({ "SetMovable", "RegisterForDrag", "StartMoving", "StopMovingOrSizing" }) do
+        if not f[m] then f[m] = function() end end
+    end
+    return f
+end
+"""
+
+
 def boot(**kw):
     kw.setdefault("learn", ss.DRUID_ALL)
     kw["tabs"] = tuple(kw.get("tabs", ())) + (CLASSTABS,)
     # the mock layout seats by size only: give it the real one's applied list and its noSize rule
-    kw["pre"] = LAYOUT + kw.get("pre", "")
+    kw["pre"] = LAYOUT + EDIT + kw.get("pre", "")
     lua = ss.boot(**kw)
     LUA[0] = lua
     return lua
@@ -278,6 +304,57 @@ def check_the_layout_editor_and_the_config_page_know_the_tabs():
         assert needle in page, needle
     toc = (ADDON / "forever-stuwave.toc").read_text(encoding="utf-8")
     assert toc.index("ClassShoulder.lua") < toc.index("ClassTabs.lua") < toc.index("SealBar.lua")
+
+
+def edit(lua, on=True):
+    lua.execute("FS.LayoutEdit._on = %s; if FS.LayoutEdit._cb then FS.LayoutEdit._cb(%s) end" % (("true",) * 2 if on else ("false",) * 2))
+
+
+def check_editing_puts_a_grip_on_each_docked_tab_and_nothing_outside_the_editor():
+    lua = boot()
+    ct = g(lua).FS.ClassTabs
+    assert ct.EditorFrame("druid", False) is None, "a grip outside /fsedit"
+    edit(lua)
+    assert ct.EditorFrame("druid", False) is not None, "no grip over the docked tab"
+    assert ct.EditorFrame(None) is None or not shown(ct.EditorFrame(None)), "the dock zone shows with nothing detached"
+    edit(lua, False)
+    assert ct.EditorFrame("druid", False) is None, "the grip stays after /fsedit"
+
+
+def check_dragging_a_grip_off_the_strip_detaches_and_the_dock_zone_docks_back():
+    lua = boot()
+    ct = g(lua).FS.ClassTabs
+    edit(lua)
+    grip = ct.EditorFrame("druid", False)
+    # the dock zone sits at 0..50 here, well away from where the grip is dropped
+    box = "z.GetLeft = function() return 0 end; z.GetRight = function() return %d end; z.GetBottom = function() return 0 end; z.GetTop = function() return %d end"
+    lua.execute("local z = ...; " + box % (50, 50), ct.EditorFrame(None))
+    lua.execute("local f = ...; f.StartMoving = function() end; f.StopMovingOrSizing = function() end; "
+                "f.GetCenter = function() return 100, 900 end; f.GetLeft = function() return 80 end; "
+                "f.GetBottom = function() return 880 end", grip)
+    lua.execute("local f = ...; f:GetScript('OnDragStart')(f); f:GetScript('OnDragStop')(f)", grip)
+    assert ct.Mode("druid") == "loose", f"the drag did not detach: {ct.Mode('druid')}"
+    assert ct.IsMoved("druid"), "the drop spot was not saved as the tab's seat"
+    assert lua.eval("FS.LayoutEdit._n") >= 1, "the editor handles were not refreshed"
+    # a handle dropped on the dock zone docks it back
+    zone = ct.EditorFrame(None)
+    assert zone is not None and shown(zone), "no dock zone with a tab detached"
+    lua.execute("local z = ...; " + box % (5000, 5000) + "; FS.LayoutEdit._handle = { GetCenter = function() return 10, 10 end }", zone)
+    ct.OnEditDrop("classtab_druid")
+    assert ct.Mode("druid") == "docked", "the drop on the dock zone did not dock back"
+
+
+def check_a_reserved_seat_gets_a_dashed_ghost_in_the_editor():
+    lua = boot(klass="MAGE", learn=(3561, 10059, 587, 5504), tabs=(
+        ADDON / "Modules/ActionBars/PortalsTab.lua", ADDON / "Modules/ActionBars/ConjureTab.lua"))
+    ct = g(lua).FS.ClassTabs
+    run(lua, 'FS.ClassTabs.SetGlobalLook("buttons")')
+    detach(lua, "mage")
+    edit(lua)
+    assert ct.EditorFrame("mage", True) is not None, "no ghost over the reserved seat"
+    assert ct.EditorFrame("mage", False) is None, "a grip over a tab that is not docked"
+    run(lua, "FS.ClassTabs.DockBack('mage')")
+    assert ct.EditorFrame("mage", True) is None, "the ghost stays after dock back"
 
 
 def check_the_file_says_no_dashes():

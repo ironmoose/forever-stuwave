@@ -225,6 +225,7 @@ AMMO.dx = C.DX
 AMMO.w, AMMO.h = BlockSize(AMMO.cols, AMMO.rows)
 DEFS[AMMO.key] = AMMO
 
+local reservedNow = {}   -- the loose defs whose seat on the strip stays empty (buttons only look), set by Refresh
 local stands = {}      -- key -> { shoulder, shown }: built once per def, never resized (NewShoulder has no resize)
 local primary             -- the def of the player's class's first shoulder (what the key-less calls answer)
 local holdsGap = false
@@ -289,8 +290,8 @@ local function Wanted()
     local tabs = FS.ClassTabs
     local drawn = console and console.IsDrawn()
     local forced = tabs and tabs.IsForced and tabs.IsForced()
-    if not (drawn or forced) then return console, {}, {} end
-    local list, loose = {}, {}
+    if not (drawn or forced) then return console, {}, {}, {} end
+    local list, loose, reserved = {}, {}, {}
     local base = C.DX
     if drawn and PetReserved() then base = FS.PetDock.DockRight() + PET_AFTER end
     local cursor   -- where the last seated (or reserved) def ends
@@ -309,6 +310,7 @@ local function Wanted()
         if mode == "loose" then
             loose[#loose + 1] = def
             if not (drawn and tabs.Reserves and tabs.Reserves(def.key)) then return end
+            reserved[#reserved + 1] = def
         end
         if not cursor then
             def.dx = base
@@ -326,7 +328,7 @@ local function Wanted()
     end
     if FIVE.wants() then Seat(FIVE) end
     if AMMO.wants() then Seat(AMMO) end
-    return console, list, loose
+    return console, list, loose, reserved
 end
 
 local function Build(console, def)
@@ -517,7 +519,8 @@ function ClassShoulder.Refresh()
         return
     end
     pending = false
-    local console, wanted, loose = Wanted()
+    local console, wanted, loose, reserved = Wanted()
+    reservedNow = reserved
     local want, told, toldKey = {}, {}, {}
     local function Tell(def)
         if def and not toldKey[def.key] then
@@ -563,6 +566,8 @@ function ClassShoulder.Refresh()
     for _, def in ipairs(told) do
         if def.changed then pcall(def.changed) end
     end
+    -- the layout editor's grips and reserved ghosts follow the strip
+    if tabs and tabs.EditorSync then pcall(tabs.EditorSync) end
 end
 
 -- true while the shoulder (the class's first, or the one named by `key`) stands.
@@ -601,6 +606,19 @@ function ClassShoulder.EachStanding(fn)
         local def = DEFS[key]
         if st.shown and st.shoulder and def then fn(def.dx, def.w, def.h) end
     end
+end
+
+-- Calls fn(key, dx, width, height) for every DOCKED shoulder standing now (the layout editor puts a grip over each).
+function ClassShoulder.EachDocked(fn)
+    for key, st in pairs(stands) do
+        local def = DEFS[key]
+        if st.shown and st.shoulder and def then fn(key, def.dx, def.w, def.h) end
+    end
+end
+
+-- Calls fn(key, dx, width, height) for every detached tab whose seat on the strip is kept empty (the buttons only look).
+function ClassShoulder.EachReserved(fn)
+    for _, def in ipairs(reservedNow) do fn(def.key, def.dx, def.w, def.h) end
 end
 
 -- The owner's seat, from the same numbers: nil while no shoulder stands (the owner then uses its own).
