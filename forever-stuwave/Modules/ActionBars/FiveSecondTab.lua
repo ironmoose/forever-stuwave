@@ -751,6 +751,7 @@ local function BreathGroup(region, lo)
     if not region.CreateAnimationGroup then return nil end
     local group = region:CreateAnimationGroup()
     group:SetLooping("REPEAT")
+    if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(group, "anim") end
     local half = FT.BREATH_TIME / 2
     local up = group:CreateAnimation("Alpha")
     up:SetFromAlpha(lo)
@@ -1335,6 +1336,7 @@ local function BuildFace()
         local chip = {}
         chip.glow = rateZone:CreateTexture(nil, "BACKGROUND", nil, 0)
         chip.glow:SetTexture(glowPath)
+        if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(chip.glow) end
         T.ApplyNineSlice(chip.glow, (T.SLICE_CUT2_GLOW_PAD or 4) + c)
         chip.glow:SetBlendMode("ADD")
         chip.fill = rateZone:CreateTexture(nil, "BACKGROUND", nil, 1)

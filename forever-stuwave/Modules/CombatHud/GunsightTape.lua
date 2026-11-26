@@ -255,6 +255,7 @@ local function BuildPulse(edgeHost)
         if anim.SetSmoothing then anim:SetSmoothing("IN_OUT") end
     end
     group:SetLooping("REPEAT")
+    if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(group, "anim") end
     edgeHost:SetAlpha(C.EDGE_A0 + C.EDGE_A1 * 0.5)
     return group
 end

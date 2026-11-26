@@ -450,6 +450,7 @@ function Tokens.Write(resolved)
             end
         end
     end
+    if resolved.id ~= "synth" and Theme.RebindColors then Theme.RebindColors() end
     Theme.fx = resolved.fx
     Theme.minimal = resolved.fx.minimal
     Theme.look = resolved.look

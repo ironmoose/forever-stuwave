@@ -296,6 +296,7 @@ function ButtonSkins.SkinCloseButton(button, opts)
     p.disc = button:CreateTexture(nil, "OVERLAY", nil, 2)
     p.disc:SetTexture(GLOW_ROUND_TEXTURE)
     p.disc:SetBlendMode("ADD")
+    if Theme.MuteGlow then Theme.MuteGlow(p.disc) end
     p.disc:SetSize(X.DISC, X.DISC)
     p.disc:SetPoint("CENTER", button, "CENTER", 0, 0)
 

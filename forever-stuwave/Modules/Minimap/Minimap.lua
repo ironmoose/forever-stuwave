@@ -168,6 +168,12 @@ local KEY_LEVEL_OFFSET = 3
 -- SCANLINE_ALPHA keeps the scrim subtle over the small, blip-busy map face.
 local SCANLINE_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\scanline.tga"
 local SCANLINE_ALPHA = 0.65 -- mockup scan:26 -> opacity 26/40
+-- A decorative alpha through the theme (zero when its effect is off); Synthwave answers the value unchanged.
+local function FxA(name, a)
+    local T = FS.Theme
+    if T and T.FxA then return T.FxA(name, a) end
+    return a
+end
 
 -- The map face's mask: only the TOP-LEFT is cut, the body's bottom-right belongs to its last row (generate_mask_minimap_tl.py).
 local MASK_MINIMAP_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\mask_minimap_tl.tga"
@@ -1169,8 +1175,8 @@ local function ApplyScanline()
         return tex
     end
 
-    Minimap.fsScanline = TileTexture(SCANLINE_TEXTURE, SCANLINE_ALPHA)
-    Minimap.fsScanlineEdge = TileTexture(SCANLINE_TEXTURE, SCANLINE_ALPHA)
+    Minimap.fsScanline = TileTexture(SCANLINE_TEXTURE, FxA("scan", SCANLINE_ALPHA))
+    Minimap.fsScanlineEdge = TileTexture(SCANLINE_TEXTURE, FxA("scan", SCANLINE_ALPHA))
     if SeatScanline then pcall(SeatScanline) end
 end
 
@@ -1347,6 +1353,13 @@ local Body = {}
 -- The chamfer in pixels, or 0 when the cut chrome is off (the body is then square).
 local function BodyCut()
     if FS.Theme.CHROME_CORNERS ~= "cut" then return 0 end
+    -- A picked shape with neither the top-left nor the bottom-right cut (Blade, Minimalist) leaves the body square; Stair and
+    -- Crystal keep both, their baked pieces already stand in the file tables the body reads.
+    local T = FS.Theme
+    if T.IsShaped and T.IsShaped() and T.CornerCut
+        and T.CornerCut("TOPLEFT", BODY_CHAMFER) <= 0 and T.CornerCut("BOTTOMRIGHT", BODY_CHAMFER) <= 0 then
+        return 0
+    end
     return BODY_CHAMFER
 end
 
