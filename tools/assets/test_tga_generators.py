@@ -39,6 +39,13 @@ TGA_HEADER_SIZE = 18
 #     slice_button, slice_border, slice_glow).
 EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "anti_corner": (64, 64),
+    # generate_frame_style_bars.py: the Fighting game frame style's tapered health and power bars (track, edge, fill, each with an _r mirror).
+    "frame_style_bars": {
+        "fg_hp_track": (256, 32), "fg_hp_track_r": (256, 32), "fg_hp_edge": (256, 32), "fg_hp_edge_r": (256, 32),
+        "fg_hp_fill": (256, 32), "fg_hp_fill_r": (256, 32),
+        "fg_mp_track": (256, 16), "fg_mp_track_r": (256, 16), "fg_mp_edge": (256, 16), "fg_mp_edge_r": (256, 16),
+        "fg_mp_fill": (256, 16), "fg_mp_fill_r": (256, 16),
+    },
     # generate_addon_icon.py: the addon list icon, the pixel STU logo from addon_icon_art/.
     "addon_icon": (64, 64),
     # generate_druid_gunsight.py: the Druid class module's atlas, claw gash fills, energy and rage fills and three cooldown chips.
