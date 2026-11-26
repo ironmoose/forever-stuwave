@@ -69,6 +69,7 @@ Modules/ActionBars/BarLayout.lua
 Modules/ActionBars/BarFade.lua
 Modules/ActionBars/StanceBar.lua
 Modules/Pet/PetLayout.lua
+Modules/Pet/PetPolish.lua
 Modules/Pet/PetFrame.lua
 Modules/Pet/PetDock.lua
 Modules/Pet/PetActionBar.lua
