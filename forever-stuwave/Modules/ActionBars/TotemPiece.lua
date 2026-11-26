@@ -132,7 +132,9 @@ function TotemPiece.Attach(arrow, color)
     local piece = { color = color }
     for _, spec in ipairs(LAYERS) do
         local tex = arrow:CreateTexture(nil, spec.layer, nil, spec.sub)
-        tex:SetTexture(MEDIA .. spec.file .. ".tga")
+        -- a theme with a square top left corner bakes its own cap layers under the same names (Theme.Tex answers the path)
+        local path = MEDIA .. spec.file .. ".tga"
+        tex:SetTexture((FS.Theme and FS.Theme.Tex and FS.Theme.Tex(path)) or path)
         piece[spec.key] = tex
     end
     arrow.fsPiece = piece

@@ -819,7 +819,9 @@ end
 -- generate_mask_minimap_tl.py.
 local function ApplySquareMask()
     if Minimap and Minimap.SetMaskTexture then
-        Minimap:SetMaskTexture(MASK_MINIMAP_TEXTURE)
+        -- Blade and Minimalist bake a square mask (no top left nick) under the same name; Theme.Tex answers the path
+        local T = FS.Theme
+        Minimap:SetMaskTexture((T and T.Tex and T.Tex(MASK_MINIMAP_TEXTURE)) or MASK_MINIMAP_TEXTURE)
     end
 end
 
