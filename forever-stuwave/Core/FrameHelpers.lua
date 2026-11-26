@@ -1124,6 +1124,7 @@ function Helpers.CreateLaserRail(parent, spec)
     spark:SetSize(spec.sparkWidth, spec.sparkHeight)
     spark:SetPoint("CENTER", fill, "RIGHT", 0, 0)
     spark:SetBlendMode("ADD")
+    if Theme.MuteGlow then Theme.MuteGlow(bloomTop); Theme.MuteGlow(bloomBottom); Theme.MuteGlow(spark) end
 
     bar.fsRail = {
         trackLeft = trackLeft, trackRight = trackRight, host = host,

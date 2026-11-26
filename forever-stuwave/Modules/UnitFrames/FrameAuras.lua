@@ -10,6 +10,11 @@
 -- the number timer. Player and boss show nothing until switched on.
 
 local _, FS = ...
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 
 local Style = FS.FrameStyle
 if not Style then return end
@@ -183,7 +188,7 @@ local SAMPLE_ICONS = {
     "Interface\\Icons\\Spell_Holy_PowerWordShield", "Interface\\Icons\\Spell_Nature_Rejuvenation",
     "Interface\\Icons\\Spell_Fire_FlameBolt", "Interface\\Icons\\Spell_Frost_FrostBolt02",
 }
-local OWN = { 1, 0.302, 0.847 }
+local OWN = Bind({ 1, 0.302, 0.847 }, "COLOR_CARET_POWER")
 local TYPE_TINTS = { { 0.2, 0.6, 1 }, { 0.6, 0, 1 }, { 0, 0.6, 0 }, { 0.6, 0.4, 0 } }
 
 local function SampleButton(parent)

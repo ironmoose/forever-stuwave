@@ -19,6 +19,11 @@ if not FA then return end
 
 local E = {}
 FS.FrameAurasEngine = E
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 
 E.TEMPLATE = "CustomAuraContainerTemplate"
 E.fight = false
@@ -28,7 +33,7 @@ E.gaveUp = false
 
 local PLACES = { "below", "above", "left", "right" }
 local KINDS = { "Magic", "Curse", "Poison", "Disease" }
-local OWN_COLOR = { 1, 0.302, 0.847, 1 }   -- #ff4dd8, the Lua layer's own debuff tint
+local OWN_COLOR = Bind({ 1, 0.302, 0.847, 1 }, "COLOR_CARET_POWER")   -- #ff4dd8, the Lua layer's own debuff tint
 
 local function Quiet(obj, method, ...)
     if type(obj) ~= "table" or type(obj[method]) ~= "function" then return false end

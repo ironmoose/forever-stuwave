@@ -21,6 +21,11 @@ if not Style then return end
 
 local IsSecret = FS.IsSecret or function() return false end
 local Theme = FS.Theme
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 
 local Styles = {}
 FS.FrameStyles = Styles
@@ -29,12 +34,12 @@ local TEX = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local SEG_FONT = "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\FSSegment-Regular.ttf"
 local FLAT = Theme and Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8"
 local ORBITRON = Theme and Theme.FONT_ORBITRON or "Fonts\\FRIZQT__.TTF"
-local VIOLET = { 0.659, 0.333, 0.969, 1 }
+local VIOLET = Bind({ 0.659, 0.333, 0.969, 1 }, "COLOR_BORDER")
 local HOSTILE = { 1, 0.027, 0.227, 1 }
-local PINK = { 1, 0.180, 0.592, 1 }
-local CYAN = { 0.133, 0.878, 1, 1 }
+local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")
+local CYAN = Bind({ 0.133, 0.878, 1, 1 }, "COLOR_POWER")
 local AMBER = { 1, 0.7137, 0.2824, 1 }
-local MUTED = { 0.616, 0.576, 0.769, 1 }
+local MUTED = Bind({ 0.616, 0.576, 0.769, 1 }, "COLOR_MUTED")
 
 Styles.UNIT4 = { player = true, target = true, focus = true, boss = true }
 Styles.LAYOUT = {

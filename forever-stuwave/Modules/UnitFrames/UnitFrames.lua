@@ -13,6 +13,11 @@
 -- Both frames are fully usable without them.
 
 local _, FS = ...
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 
 -- Chrome helpers/constants shared with future component skins live in
 -- Theme.lua (loaded immediately before this file, see the .toc); localized
@@ -46,7 +51,7 @@ local DimBlizzardFrame = FS.FrameHelpers.DimBlizzardFrame
 -- Palette (locked mockup values)
 -------------------------------------------------------------------------------
 
-local COLOR_REACTION_FRIEND  = { 0.224, 1, 0.078, 1 }        -- #39ff14
+local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_CARET_HEALTH")        -- #39ff14
 local COLOR_REACTION_NEUTRAL = { 0.918, 1, 0, 1 }            -- #eaff00
 local COLOR_REACTION_HOSTILE = { 1, 0.027, 0.227, 1 }        -- #ff073a
 -- Solid bright green (was translucent 0.35) per the player's in-game review:
@@ -187,6 +192,7 @@ local function AddSoftGlow(region, r, g, b, alpha, inset)
     glow:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", inset, -inset)
     glow:SetBlendMode("ADD")
     glow:SetVertexColor(r, g, b, alpha)
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     return glow
 end
 

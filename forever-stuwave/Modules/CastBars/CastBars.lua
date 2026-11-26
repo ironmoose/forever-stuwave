@@ -351,6 +351,7 @@ local function BuildGlow(parent)
     local glow = AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, COLOR_HEALTH, "BACKGROUND", -1, -pad)
     ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
     glow:SetBlendMode("ADD")
+    if Theme.MuteGlow then Theme.MuteGlow(glow) end
     return glow
 end
 

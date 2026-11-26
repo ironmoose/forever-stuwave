@@ -24,15 +24,20 @@ local Theme = FS.Theme
 
 local Parts = {}
 FS.FrameParts = Parts
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
 
 local TEX = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local GRID = TEX .. "portrait_mosaic_grid.tga"
 local CLASS_ICONS = "Interface\\WorldStateFrame\\Icons-Classes"
 local PORTRAIT_FALLBACK = "Interface\\CharacterFrame\\TemporaryPortrait"
 local FLAT = Theme and Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8"
-local VIOLET = { 0.659, 0.333, 0.969 }
+local VIOLET = Bind({ 0.659, 0.333, 0.969 }, "COLOR_BORDER")
 local RED = { 1, 0.1, 0.18 }
-local CYAN = { 0.133, 0.878, 1 }
+local CYAN = Bind({ 0.133, 0.878, 1 }, "COLOR_POWER")
 
 Parts.TALL = { w = 100, h = 190 }
 Parts.SLANT_CUT = 14
@@ -527,7 +532,10 @@ local function SeatThreat(f)
         if x.brackets then ShowAll(x.brackets, false) end
         ShowAll(ex.edges, true)
     end
-    if not x.pulse then x.pulse = Breathe(ex.threat, 0.35, 0.8) end
+    if not x.pulse then
+        x.pulse = Breathe(ex.threat, 0.35, 0.8)
+        if Theme and Theme.MuteAnim then Theme.MuteAnim(x.pulse, "anim") end
+    end
     Run(x.pulse, fx == "pulse" and ex.threat:IsShown())
     if fx ~= "pulse" then ex.threat:SetAlpha(1) end
 end
