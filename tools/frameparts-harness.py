@@ -223,6 +223,23 @@ function T.the_name_bar_puts_the_name_on_the_health_bar_and_gives_the_row_back_i
     eq(FS.target.fp.nameMoved, false)
 end
 
+function T.the_name_bar_slots_take_the_name_the_number_or_nothing()
+    local S = boot()
+    __exists.target = true
+    S.Set("target", "hpWhere", "namebar")
+    eq(FS.target.health.text:GetAlpha(), 1)
+    S.Set("target", "tagL", "hp"); S.Set("target", "tagR", "name")
+    eq(FS.target.health.text:GetAlpha(), 1)
+    yes(FS.target.name:IsShown())
+    S.Set("target", "tagR", "none")
+    eq(FS.target.name:IsShown(), false)
+    S.Set("target", "tagL", "name"); S.Set("target", "tagR", "none")
+    yes(FS.target.name:IsShown()); eq(FS.target.health.text:GetAlpha(), 0, "an empty number slot clears the text")
+    S.Set("target", "hpWhere", "bar")
+    eq(FS.target.health.text:GetAlpha(), 1)
+    yes(FS.target.name:IsShown())
+end
+
 function T.name_case_and_colour_and_the_info_line()
     local S = boot()
     __exists.target = true
@@ -318,7 +335,7 @@ function T.the_style_tab_has_its_sections_in_order_and_its_rows()
     end
     yes(at["Frame"] < at["Shape"] and at["Shape"] < at["Health bar"], "Shape after Frame")
     yes(at["Colours"] < at["Text tags"] and at["Text tags"] < at["Effects"] and at["Effects"] < at["Fade"])
-    for _, k in ipairs({ "layout", "corners", "mirror", "ptStyle", "ptPlace", "ptSize", "ptRing", "hpWhere", "hpBig", "nameColor",
+    for _, k in ipairs({ "layout", "corners", "mirror", "ptStyle", "ptPlace", "ptSize", "ptRing", "hpWhere", "tagL", "tagR", "hpBig", "nameColor",
         "nameCase", "infoLine", "mpPos", "mpThick", "mpColor", "mpOnly", "threatFx", "lowFx", "lowAt", "execTick", "execAt", "arrows" }) do
         yes(rows[k], "row " .. k)
     end

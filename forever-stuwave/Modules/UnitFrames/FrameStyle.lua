@@ -43,6 +43,8 @@ Style.LAYOUTS = { { "stacked", "Stacked" }, { "tall", "Tall" } }
 Style.CORNERS = { { "cut", "Cut" }, { "slant", "Slant" }, { "square", "Square" } }
 Style.MIRRORS = { { "auto", "Auto" }, { "off", "Off" }, { "on", "On" } }
 Style.HP_WHERES = { { "bar", "On bar" }, { "big", "Big" }, { "namebar", "Name bar" } }
+Style.TAG_LEFT = { { "name", "Name" }, { "hp", "Health number" }, { "none", "None" } }
+Style.TAG_RIGHT = { { "hp", "Health number" }, { "name", "Name" }, { "none", "None" } }
 Style.NAME_COLORS = { { "default", "Default" }, { "white", "White" }, { "class", "Class" }, { "reaction", "Reaction" } }
 Style.NAME_CASES = { { "typed", "As typed" }, { "caps", "Capitals" } }
 Style.INFO_LINES = { { "off", "Off" }, { "class", "Class" }, { "type", "Type" } }
@@ -94,7 +96,7 @@ local COMMON = {
     -- Shape: the stack (today) or a tall column; the plate's corners.
     layout = "stacked", corners = "cut",
     -- Text tags: where the health number sits, its size when big, the name's colour and case, a line of info above.
-    hpWhere = "bar", hpBig = 38, nameColor = "default", nameCase = "typed", infoLine = "off",
+    hpWhere = "bar", tagL = "name", tagR = "hp", hpBig = 38, nameColor = "default", nameCase = "typed", infoLine = "off",
     -- Power bar: under (today), a line inside the health bar or a side strip; its colour; which units show one.
     mpPos = "under", mpThick = 4, mpColor = "default", mpOnly = "all",
     -- Effects: the aggro look, a low health wash, an execute tick, target arrows.
