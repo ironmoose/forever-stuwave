@@ -48,7 +48,10 @@ Modules/UnitFrames/FrameStyle.lua
 Modules/UnitFrames/FrameExtras.lua
 Modules/UnitFrames/FrameStyles.lua
 Modules/UnitFrames/FrameOptions.lua
+Modules/UnitFrames/FrameAuras.lua
 Modules/UnitFrames/UnitFrames.lua
+Modules/UnitFrames/FrameCast.lua
+Modules/UnitFrames/FrameAurasEngine.lua
 Modules/Auras/TargetAuras.lua
 Modules/UnitFrames/PartyFrames.lua
 Modules/UnitFrames/RaidFrames.lua
@@ -206,6 +209,7 @@ Modules/Config/ConfigWindow.lua
 Modules/Config/ConfigBuilders.lua
 Modules/Config/ConfigPageBars.lua
 Modules/Config/ConfigPageUnitFrames.lua
+Modules/Config/ConfigPageFrameAuras.lua
 Modules/Config/ConfigPageParty.lua
 Modules/Config/ConfigPageRaid.lua
 Modules/Config/ConfigPagePet.lua

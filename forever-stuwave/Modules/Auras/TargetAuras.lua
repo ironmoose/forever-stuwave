@@ -26,18 +26,12 @@ local COLOR_BORDER = FS.Theme.COLOR_BORDER
 local COLOR_OWN_CAST = { 1, 0.302, 0.847, 1 } -- #ff4dd8
 
 -------------------------------------------------------------------------------
--- Layout constants
+-- Layout constants (the defaults of the Auras settings, see FrameAuras.lua)
 -------------------------------------------------------------------------------
 
-local ICON_SIZE = 24
-local ICON_SPACING = 4
-local COLS = 9 -- 9*24 + 8*4 = 248, fits UnitFrames.lua's PANEL_WIDTH (260)
-local ROWS_VISIBLE = 2 -- broad-strokes container sizing; see BuildAuraDisplay
-local CONTAINER_HEIGHT = ROWS_VISIBLE * (ICON_SIZE + ICON_SPACING)
-local CONTAINER_GAP = 4 -- gap below the panel, and between debuff/buff blocks
-
-local MAX_BUFF_SLOTS = 32
-local MAX_DEBUFF_SLOTS = 16
+local FA = FS.FrameAuras
+local ICON_SIZE = FA.TODAY.SIZE
+local ICON_SPACING = FA.TODAY.GAP
 
 -------------------------------------------------------------------------------
 -- Small helpers
@@ -122,25 +116,22 @@ local function AuraButton_OnLeave()
     GameTooltip:Hide()
 end
 
--- Icon + count + duration, skinned once via Theme.SkinButton and reused
--- across refreshes (acquired/released from a pool below), same construction
--- as Buffs.lua's CreateAuraButton.
-local function CreateAuraButton(parent)
+-- Icon + count + duration, skinned once via Theme.SkinButton and reused across refreshes (a pool per block, rebuilt when
+-- the block's icon size changes). Same construction as Buffs.lua's CreateAuraButton.
+local function CreateAuraButton(parent, size)
     local button = CreateFrame("Frame", nil, parent)
-    button:SetSize(ICON_SIZE, ICON_SIZE)
+    button:SetSize(size, size)
     button:EnableMouse(true)
     button:SetScript("OnEnter", AuraButton_OnEnter)
     button:SetScript("OnLeave", AuraButton_OnLeave)
 
-    -- Seated by FS.FrameHelpers.SeatAuraTile right after SkinButton below, once the
-    -- chamfer is known (Theme.CutSizeIcon(ICON_SIZE), 4 for the 24 tile): plate behind,
+    -- Seated by FS.FrameHelpers.SeatAuraTile right after SkinButton below, once the chamfer is known: plate behind,
     -- icon inset ceil(c / 2) and cropped, label plates.
     local icon = button:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints(button)
     button.icon = icon
 
     local count = button:CreateFontString(nil, "OVERLAY")
-    -- Re-anchored to the seated icon, with a dark plate, by SeatAuraTile below.
     ApplyMono(count, 9)
     button.count = count
 
@@ -160,10 +151,25 @@ local function CreateAuraButton(parent)
     return button
 end
 
+-- The sweep (timer = "sweep"): a plain cooldown over the icon, built the first time a button needs it.
+local function EnsureSweep(button)
+    if button.fsSweep then return button.fsSweep end
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, button, "CooldownFrameTemplate")
+    if not ok or not cd then return nil end
+    pcall(function()
+        cd:SetAllPoints(button.icon)
+        cd:SetHideCountdownNumbers(true)
+        cd:SetDrawEdge(false)
+        cd:SetReverse(true)
+    end)
+    button.fsSweep = cd
+    return cd
+end
+
 local function AcquireButton(pool, parent, index)
     local button = pool[index]
     if not button then
-        button = CreateAuraButton(parent)
+        button = CreateAuraButton(parent, pool.size)
         pool[index] = button
     end
     return button
@@ -175,83 +181,67 @@ local function ReleaseUnused(pool, fromIndex)
     end
 end
 
--------------------------------------------------------------------------------
--- Layout
--------------------------------------------------------------------------------
-
--- Grid anchored to `parent`'s TOPLEFT, growing right within a row then down.
-local function PositionButton(button, index, parent)
-    local col = index % COLS
-    local row = math.floor(index / COLS)
-    button:ClearAllPoints()
-    button:SetPoint("TOPLEFT", parent, "TOPLEFT",
-        col * (ICON_SIZE + ICON_SPACING), -(row * (ICON_SIZE + ICON_SPACING)))
+-- A pool of buttons at `size`; a pool at another size is emptied (its buttons stay hidden) and replaced.
+local function PoolFor(holder, cat, size)
+    local pool = holder[cat]
+    if pool and pool.size == size then return pool end
+    if pool then ReleaseUnused(pool, 1) end
+    pool = { size = size }
+    holder[cat] = pool
+    return pool
 end
 
 -------------------------------------------------------------------------------
 -- Per-unit display state
 -------------------------------------------------------------------------------
 
--- Keyed by unit token ("target"/"focus"); each display owns its own
--- containers/pools/counts so scanning one unit never touches the other's
--- icons. One parametrized builder (BuildAuraDisplay) rather than two
--- divergent copies of this whole file.
+-- Keyed by unit token ("player", "target", "focus", "boss1".."boss5"); each display owns its own containers and pools, so
+-- scanning one unit never touches another's icons.
 local displays = {}
+local ORDER = { "debuff", "buff" }
 
--- debuffContainer is sized DYNAMICALLY to its actual active-debuff row count
--- (collapsing to a ~1px floor at zero debuffs) so it doesn't reserve a big
--- fixed block of dead space above buffContainer when the target has few or
--- no debuffs -- see the CLAUDE.md TargetAuras.lua entry for the full "target
--- buffs sat way too far down" root cause. A nonzero floor, not SetHeight(0),
--- since SetHeight(0)'s effect on a still-anchored child (buffContainer, below)
--- is UNVERIFIED in-game on this client.
-local function DebuffContainerHeight(activeDebuffCount)
-    if not activeDebuffCount or activeDebuffCount <= 0 then
-        return 1
+-- One container per block, parented to the frame's visual. A block that is off keeps its container hidden. Containers are
+-- sized to the icons that are drawn (a one pixel floor at none), so a block that follows another sits right behind it.
+local function BuildAuraDisplay(key, unit, frame)
+    local display = { key = key, unit = unit, frame = frame, pools = {}, counts = { debuff = 0, buff = 0 }, containers = {} }
+    for _, cat in ipairs(ORDER) do
+        local container = CreateFrame("Frame", nil, frame.visual)
+        container:SetSize(1, 1)
+        container:Hide()
+        display.containers[cat] = container
     end
-    local rows = math.ceil(activeDebuffCount / COLS)
-    return rows * (ICON_SIZE + ICON_SPACING)
-end
-
--- Debuffs anchor directly off the panel's `.visual` bottom edge (closest to
--- the frame -- the player's ask for visual priority on their own dots); buffs sit
--- below that. debuffContainer's height is measured from the live debuff row
--- count (DebuffContainerHeight, above); buffContainer keeps a fixed
--- broad-strokes height (ROWS_VISIBLE rows) and simply follows debuffContainer's
--- own BOTTOM edge, so it no longer sits behind a big reserved dead-space block
--- when there are few or no debuffs. Icons beyond buffContainer's nominal box
--- are still positioned but not clipped. The player will retune spacing/rows in-game.
-local function BuildAuraDisplay(unit, frame)
-    local display = {
-        unit = unit,
-        buffPool = {},
-        debuffPool = {},
-        activeBuffCount = 0,
-        activeDebuffCount = 0,
-    }
-
-    local debuffContainer = CreateFrame("Frame", nil, frame.visual)
-    debuffContainer:SetPoint("TOPLEFT", frame.visual, "BOTTOMLEFT", 0, -CONTAINER_GAP)
-    debuffContainer:SetPoint("TOPRIGHT", frame.visual, "BOTTOMRIGHT", 0, -CONTAINER_GAP)
-    debuffContainer:SetHeight(DebuffContainerHeight(0))
-
-    local buffContainer = CreateFrame("Frame", nil, frame.visual)
-    buffContainer:SetPoint("TOPLEFT", debuffContainer, "BOTTOMLEFT", 0, -CONTAINER_GAP)
-    buffContainer:SetPoint("TOPRIGHT", debuffContainer, "BOTTOMRIGHT", 0, -CONTAINER_GAP)
-    buffContainer:SetHeight(CONTAINER_HEIGHT)
-
-    display.debuffContainer = debuffContainer
-    display.buffContainer = buffContainer
-
     displays[unit] = display
     return display
+end
+
+-- Hangs each shown block off the frame (or the block before it on the same side) and sizes it to what it holds.
+local function Layout(display)
+    local key = display.key
+    local last = {}
+    for _, cat in ipairs(ORDER) do
+        local container = display.containers[cat]
+        local c = FA.Read(key, cat)
+        if c.show then
+            container:ClearAllPoints()
+            local ref = last[c.place] or display.frame.visual
+            for _, a in ipairs(FA.Anchors(c.place)) do
+                container:SetPoint(a[1], ref, a[2], a[3], a[4])
+            end
+            local w, h = FA.Extent(c.place, display.counts[cat], c.size, ICON_SPACING, FA.PerLine(key, cat))
+            if FA.Sideways(c.place) then container:SetSize(w, h) else container:SetHeight(h) end
+            container:Show()
+            last[c.place] = container
+        else
+            container:Hide()
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
 -- Refresh
 -------------------------------------------------------------------------------
 
-local function ApplyAuraData(button, aura, unit, filter, index, isDebuff)
+local function ApplyAuraData(button, aura, unit, filter, index, isDebuff, c)
     button.icon:SetTexture(aura.icon)
     if aura.count and aura.count > 1 then
         SetAuraLabel(button.count, aura.count)
@@ -261,43 +251,69 @@ local function ApplyAuraData(button, aura, unit, filter, index, isDebuff)
         button.count:Hide()
     end
 
-    -- Tooltip lookup fields: `index` is the same slot the aura was just read
-    -- from (RefreshCategory breaks on the first missing slot), matching what
-    -- SetUnitAura/SetUnitDebuff/SetUnitBuff expect.
+    -- Tooltip lookup fields: `index` is the same slot the aura was just read from.
     button.unit = unit
     button.filter = filter
     button.auraIndex = index
     -- Caches the spell id and name for the in-combat tooltip, where the slot cannot be read.
-    -- A secret or missing id clears the previous aura's id, so a reused slot never shows a stale spell.
     SetTipSpell(button, aura.spellId, aura.name)
 
     local remaining = SecondsRemaining(aura)
-    if remaining and remaining > 0 then
+    if c.timer == "number" and remaining and remaining > 0 then
         SetAuraLabel(button.duration, FormatDuration(remaining))
     else
         SetAuraLabel(button.duration, nil)
     end
+    if c.timer == "sweep" then
+        local cd = EnsureSweep(button)
+        local dur, exp = aura.duration, aura.expirationTime
+        if cd then
+            if type(dur) == "number" and type(exp) == "number" and not (FS.IsSecret and (FS.IsSecret(dur) or FS.IsSecret(exp)))
+                and dur > 0 then
+                pcall(cd.SetCooldown, cd, exp - dur, dur)
+                cd:Show()
+            else
+                cd:Hide()
+            end
+        end
+    elseif button.fsSweep then
+        button.fsSweep:Hide()
+    end
 
-    -- `caster` is a plain string field, not a secret value (PartyFrames.lua's
-    -- FindPlayerCastBuff already compares it the same way), so this
-    -- comparison is legal without an IsSecret guard.
+    -- `caster` is a plain string field, not a secret value (PartyFrames.lua's FindPlayerCastBuff compares it the same way).
     local baseColor = COLOR_BORDER
     if isDebuff and aura.caster == "player" then
         baseColor = COLOR_OWN_CAST
+    end
+    if isDebuff and c.byType then
+        local kind = aura.dispelType
+        if type(kind) == "string" and not (FS.IsSecret and FS.IsSecret(kind)) then
+            baseColor = FS.Theme.DISPEL_COLORS and FS.Theme.DISPEL_COLORS[kind] or baseColor
+        end
     end
     button.fsBaseColor = baseColor
     TintAuraBorder(button.fsSkin, baseColor)
 end
 
-local function RefreshCategory(pool, unit, filter, maxSlots, parent, isDebuff)
+local function RefreshCategory(display, cat)
+    local key, unit = display.key, display.unit
+    local c = FA.Read(key, cat)
+    local isDebuff = cat == "debuff"
+    local container = display.containers[cat]
+    local pool = PoolFor(display.pools, cat, c.size)
+    local filter = isDebuff and (c.mine and "HARMFUL|PLAYER" or "HARMFUL") or (c.mine and "HELPFUL|PLAYER" or "HELPFUL")
+    local perLine = FA.PerLine(key, cat)
+    local max = FA.MaxCount(key, cat)
     local shown = 0
-    for slot = 1, maxSlots do
+    for slot = 1, max do
         local aura = ReadAuraSlot(unit, slot, filter)
         if not aura then break end
         shown = shown + 1
-        local button = AcquireButton(pool, parent, shown)
-        ApplyAuraData(button, aura, unit, filter, slot, isDebuff)
-        PositionButton(button, shown - 1, parent)
+        local button = AcquireButton(pool, container, shown)
+        ApplyAuraData(button, aura, unit, filter, slot, isDebuff, c)
+        local point, x, y = FA.SlotPoint(c.place, shown - 1, c.size, ICON_SPACING, perLine)
+        button:ClearAllPoints()
+        button:SetPoint(point, container, point, x, y)
         button:Show()
     end
     ReleaseUnused(pool, shown + 1)
@@ -305,106 +321,112 @@ local function RefreshCategory(pool, unit, filter, maxSlots, parent, isDebuff)
 end
 
 local function ReleaseAll(display)
-    ReleaseUnused(display.debuffPool, 1)
-    ReleaseUnused(display.buffPool, 1)
-    display.activeDebuffCount = 0
-    display.activeBuffCount = 0
-    display.debuffContainer:SetHeight(DebuffContainerHeight(0))
+    for _, cat in ipairs(ORDER) do
+        if display.pools[cat] then ReleaseUnused(display.pools[cat], 1) end
+        display.counts[cat] = 0
+    end
+    Layout(display)
 end
 
 local function RefreshDisplay(display)
-    if not display then return end -- that frame was handed back to the game (unitFrames.useTarget / useFocus)
+    if not display then return end
     local unit = display.unit
     if not UnitExists(unit) then
         ReleaseAll(display)
         return
     end
 
-    -- Aura reads are REFUSED (not secret -- refused, with an error) under
-    -- combat lockdown. Bailing keeps whatever is already displayed rather
-    -- than clearing/repositioning on a refusal -- see Buffs.lua's
-    -- RefreshAurasEvent comment for the 9.2MB leak this gate avoids.
+    -- Aura reads are REFUSED (not secret, refused with an error) under combat lockdown. Bailing keeps whatever is already
+    -- drawn rather than clearing on a refusal (Buffs.lua's RefreshAurasEvent comment: the 9.2MB leak this gate avoids).
+    -- The in combat layer (FrameAurasEngine.lua) draws the blocks while the lockdown lasts.
     if not FS.AurasReadable() then return end
 
-    -- Debuffs first: the player's ask is to see their own dots on the target, so
-    -- the debuff container (closest to the panel) is populated before buffs.
-    local debuffOk, debuffCountOrErr = pcall(
-        RefreshCategory, display.debuffPool, unit, "HARMFUL", MAX_DEBUFF_SLOTS, display.debuffContainer, true
-    )
-    if debuffOk then
-        display.activeDebuffCount = debuffCountOrErr
-        display.debuffContainer:SetHeight(DebuffContainerHeight(display.activeDebuffCount))
-    else
-        ReportOnce("refresh debuffs (" .. unit .. ")", debuffCountOrErr)
+    for _, cat in ipairs(ORDER) do
+        local c = FA.Read(display.key, cat)
+        if c.show then
+            local ok, countOrErr = pcall(RefreshCategory, display, cat)
+            if ok then
+                display.counts[cat] = countOrErr
+            else
+                ReportOnce("refresh " .. cat .. "s (" .. unit .. ")", countOrErr)
+            end
+        else
+            if display.pools[cat] then ReleaseUnused(display.pools[cat], 1) end
+            display.counts[cat] = 0
+        end
     end
+    Layout(display)
+end
 
-    local buffOk, buffCountOrErr = pcall(
-        RefreshCategory, display.buffPool, unit, "HELPFUL", MAX_BUFF_SLOTS, display.buffContainer, false
-    )
-    if buffOk then
-        display.activeBuffCount = buffCountOrErr
-    else
-        ReportOnce("refresh buffs (" .. unit .. ")", buffCountOrErr)
+local function Safe(display)
+    local ok, err = pcall(RefreshDisplay, display)
+    if not ok then ReportOnce("refresh " .. tostring(display and display.unit), err) end
+end
+
+-- A setting changed (or a profile switch): every block lays out again, reads again, and the in combat layer follows.
+local function ApplyKey(key)
+    for _, entry in ipairs(FA.Units(key)) do
+        local display = displays[entry.unit]
+        if display then
+            Layout(display)
+            Safe(display)
+            local engine = FS.FrameAurasEngine
+            if engine and engine.Sync then pcall(engine.Sync, display) end
+        end
     end
 end
 
 -------------------------------------------------------------------------------
--- Init (event-driven only -- no OnUpdate/ticker anywhere in this file; a
--- ticker-driven aura scan under combat lockdown caused a 9.2MB leak on
--- 2026-09-20, see Buffs.lua's RefreshAurasEvent comment. Duration text is
--- therefore static between UNIT_AURA events, an accepted broad-strokes
--- limitation.)
+-- Init (event-driven only: no OnUpdate or ticker anywhere in this file; a ticker driven aura scan under combat lockdown
+-- caused a 9.2MB leak on 2026-09-20, see Buffs.lua's RefreshAurasEvent comment)
 -------------------------------------------------------------------------------
 
 local function Init()
-    -- UnitFrames.lua's .toc load order guarantees FS.target/FS.focus are
-    -- already set by the time this runs, except a rare in-combat-reload race
-    -- (this file's own combat defer below, racing UnitFrames.lua's). Bail
-    -- loudly instead of throwing on a nil frame.
-    -- A frame switched off on the Unit Frames page is not built (FS.target / FS.focus nil): its rows are skipped quietly.
-    if not FS.target and not FS.focus then return end
+    -- A frame switched off on the Unit Frames page is not built (FS.target and the rest are nil): its blocks are skipped.
+    local any = false
+    for _, key in ipairs(FA.FRAMES) do
+        for _, entry in ipairs(FA.Units(key)) do
+            BuildAuraDisplay(key, entry.unit, entry.frame)
+            any = true
+        end
+    end
+    if not any then return end
 
-    if FS.target then BuildAuraDisplay("target", FS.target) end
-    if FS.focus then BuildAuraDisplay("focus", FS.focus) end
+    for _, key in ipairs(FA.FRAMES) do
+        for _, entry in ipairs(FA.Units(key)) do
+            local display = displays[entry.unit]
+            local events = CreateFrame("Frame")
+            SafeRegisterUnitEvent(events, "UNIT_AURA", entry.unit)
+            if key == "target" then events:RegisterEvent("PLAYER_TARGET_CHANGED") end
+            if key == "focus" then events:RegisterEvent("PLAYER_FOCUS_CHANGED") end
+            if key == "boss" then
+                events:RegisterEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+                events:RegisterEvent("UNIT_TARGETABLE_CHANGED")
+            end
+            events:SetScript("OnEvent", function() Safe(display) end)
+        end
+        local keyName = key
+        FS.FrameStyle.OnChange(keyName, function() ApplyKey(keyName) end)
+    end
 
-    local targetEvents = CreateFrame("Frame")
-    SafeRegisterUnitEvent(targetEvents, "UNIT_AURA", "target")
-    targetEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
-    targetEvents:SetScript("OnEvent", function()
-        local ok, err = pcall(RefreshDisplay, displays.target)
-        if not ok then ReportOnce("refresh target", err) end
-    end)
-
-    local focusEvents = CreateFrame("Frame")
-    SafeRegisterUnitEvent(focusEvents, "UNIT_AURA", "focus")
-    focusEvents:RegisterEvent("PLAYER_FOCUS_CHANGED")
-    focusEvents:SetScript("OnEvent", function()
-        local ok, err = pcall(RefreshDisplay, displays.focus)
-        if not ok then ReportOnce("refresh focus", err) end
-    end)
-
-    -- The one event that makes the combat gate survivable (mirrors
-    -- Buffs.lua's PLAYER_REGEN_ENABLED registration comment): without a scan
-    -- at the moment lockdown lifts, a dot applied in combat and still running
-    -- afterwards is never drawn at all, not until some later, unrelated
-    -- UNIT_AURA happens to fire. Refreshes BOTH units.
-    local function RefreshBoth()
-        local ok, err = pcall(RefreshDisplay, displays.target)
-        if not ok then ReportOnce("refresh target", err) end
-        ok, err = pcall(RefreshDisplay, displays.focus)
-        if not ok then ReportOnce("refresh focus", err) end
+    -- The one event that makes the combat gate survivable: a scan when the lockdown lifts, so an aura applied in combat and
+    -- still running afterwards is drawn (Buffs.lua's PLAYER_REGEN_ENABLED comment).
+    local function RefreshAll()
+        for _, display in pairs(displays) do Safe(display) end
     end
     local regenEvents = CreateFrame("Frame")
     regenEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
-    regenEvents:SetScript("OnEvent", RefreshBoth)
-    -- The scan above is refused while the client still says auras are secret: the shared retry
-    -- chain (Theme.lua) runs it again once reads work.
-    FS.OnAurasReadable(RefreshBoth)
+    regenEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+    regenEvents:SetScript("OnEvent", RefreshAll)
+    -- The scan is refused while the client still says auras are secret: the shared retry chain (Theme.lua) runs it again.
+    if FS.OnAurasReadable then FS.OnAurasReadable(RefreshAll) end
 
-    local ok, err = pcall(RefreshDisplay, displays.target)
-    if not ok then ReportOnce("refresh target", err) end
-    ok, err = pcall(RefreshDisplay, displays.focus)
-    if not ok then ReportOnce("refresh focus", err) end
+    for _, display in pairs(displays) do
+        Layout(display)
+        Safe(display)
+    end
+    local engine = FS.FrameAurasEngine
+    if engine and engine.Start then pcall(engine.Start) end
 end
 
 local function Start()
@@ -420,8 +442,11 @@ local function Start()
     end
 end
 
--- Module power (Core/ModuleSwitch.lua): the aura rows hang off the target and focus frames, so they belong to Unit frames. With
--- that switch off there are no frames to hang them on, nothing here runs and no event is registered.
+-- Public: the displays by unit and the entry points the in combat layer and the harness use.
+FS.TargetAuras = { displays = displays, Layout = Layout, Refresh = Safe, Apply = ApplyKey, Init = Init }
+
+-- Module power (Core/ModuleSwitch.lua): the aura blocks hang off the unit frames, so they belong to Unit frames. With that
+-- switch off there are no frames to hang them on, nothing here runs and no event is registered.
 if FS.ModuleSwitch then
     FS.ModuleSwitch.WhenOn("m.uf", Start)
 else
