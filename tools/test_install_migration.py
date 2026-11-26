@@ -23,12 +23,8 @@ LOAD_ORDER = (
     "ButtonSkins.lua", "ScrollBarSkins.lua", "ControlKit.lua", "CheckSkins.lua", "SliderSkins.lua", "FieldSkins.lua",
     "DropdownSkins.lua", "ItemSlotSkins.lua", "TabSkins.lua", "InsetSkins.lua", "PanelSkins.lua", "Tracker.lua", "TrackerSeat.lua",
     "ChatCore.lua", "ChatTabs.lua", "ChatEditBox.lua", "ChatTermBar.lua", "ChatWindowState.lua", "ChatFrameSkin.lua",
-    "ChatSlashCommands.lua", "ChatFormat.lua", "FrameStyle.lua", "FrameExtras.lua", "UnitFrames.lua", "TargetAuras.lua", "PartyFrames.lua", "RaidFrames.lua",
-<<<<<<< HEAD
-    "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "BarLayout.lua", "BarFade.lua", "StanceBar.lua", "PetFrame.lua",
-=======
-    "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "StanceBar.lua", "PetLayout.lua", "PetFrame.lua",
->>>>>>> worktree-agent-a140b51b0c53f488b
+    "ChatSlashCommands.lua", "ChatFormat.lua", "FrameStyle.lua", "FrameExtras.lua", "FrameStyles.lua", "FrameOptions.lua", "UnitFrames.lua", "TargetAuras.lua", "PartyFrames.lua", "RaidFrames.lua",
+    "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "BarLayout.lua", "BarFade.lua", "StanceBar.lua", "PetLayout.lua", "PetFrame.lua",
     "PetDock.lua", "PetActionBar.lua", "PetCastBar.lua", "Minimap.lua", "InstanceBanner.lua", "StockButton.lua", "QuestTimer.lua", "Panels.lua",
     "Mail.lua", "Character.lua", "Reputation.lua", "Currency.lua", "Inspect.lua", "Talents.lua", "TalentBgArt.lua", "TalentBackdrops.lua",
     "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "ProfessionBarArt.lua", "ProfessionBar.lua", "Services.lua", "GroupKit.lua",

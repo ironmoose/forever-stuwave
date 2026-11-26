@@ -28,6 +28,13 @@ Style.BAR_STYLES = {
     { "slant", "Slant cells" }, { "chevron", "Chevron" }, { "stock", "Stock" },
 }
 
+-- The whole frame styles (FrameStyles.lua). Value (stored), label (shown).
+Style.FRAME_STYLES = {
+    { "og", "STUwave cut corner" }, { "fighting", "Fighting game" }, { "ring", "Ring" },
+    { "arcade", "Arcade readout" }, { "minimal", "Minimal line" },
+}
+Style.ARCADE_BACKGROUNDS = { { "bezel", "Bezel" }, { "panel", "Panel only" }, { "glass", "Glass" }, { "none", "None" } }
+
 Style.TEXT_FORMATS = { { "none", "None" }, { "percent", "Percent" }, { "number", "Number" }, { "both", "Num + %" } }
 Style.RAID_TEXT_FORMATS = { { "none", "None" }, { "percent", "Percent" }, { "low", "Low only" }, { "number", "Number" } }
 Style.TEXT_POSITIONS = { { "left", "Left" }, { "center", "Center" }, { "right", "Right" } }
@@ -59,6 +66,12 @@ local COMMON = {
     mkPoison = true, mkDisease = true, mkBuff = false, mkSize = 5, mkPos = "topright",
     alerts = true, alertSide = "left", alertSize = 22, alertMax = 3, alertCleanse = true, alertBuffs = true,
     raidLook = "auto", raidFmt = "low",
+    -- Whole frame style (FrameStyles.lua): og, fighting, ring, arcade, minimal. Player, target, focus and boss draw it.
+    frameStyle = "og", fgTrail = false, mirror = "auto",
+    arBg = "bezel", arBgAlpha = 100, arShadow = false,
+    mlPower = false, mlThick = 3,
+    -- Option groups (FrameOptions.lua): health colour, fade.
+    hpColor = "default", fade = "off", fadeAmt = 40,
 }
 
 local PER_FRAME = {

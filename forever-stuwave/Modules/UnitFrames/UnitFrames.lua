@@ -100,6 +100,8 @@ local Style = FS.FrameStyle
 -- the power bar. At the defaults this is PANEL_HEIGHT (73), or PANEL_HEIGHT_NO_POWER (51) with the power bar hidden.
 local function PanelHeight(frame, showPower)
     local key = frame.styleKey
+    local styled = FS.FrameStyles and FS.FrameStyles.Height(frame, showPower)
+    if styled then return styled end
     local fixed, gap = Style.FixedHeight(key)
     local height = fixed + Style.Number(key, "hpH")
     local power = Style.Number(key, "mpH")
@@ -442,7 +444,10 @@ local function SeatBars(f)
     power.shell:SetPoint("TOPLEFT", health.shell, "BOTTOMLEFT", 0, -BAR_GAP)
     power.shell:SetPoint("TOPRIGHT", health.shell, "BOTTOMRIGHT", 0, -BAR_GAP)
 
-    local healthHeight, powerHeight = Style.Number(key, "hpH"), Style.Number(key, "mpH")
+    local Styles = FS.FrameStyles
+    local healthHeight = (Styles and Styles.HealthHeight(f)) or Style.Number(key, "hpH")
+    local powerHeight = Styles and Styles.PowerHeight(f)
+    if powerHeight == nil then powerHeight = Style.Number(key, "mpH") end
     if health.fsPillHeight ~= healthHeight then
         health:SetPillHeight(healthHeight)
         local glow = health.healOverlay and health.healOverlay.glow
@@ -461,13 +466,16 @@ end
 local function ApplyStyle(f)
     local key = f.styleKey
     if not key then return end
+    if FS.FrameStyles then f.mirrored = FS.FrameStyles.Mirrored(f) end
     f.visual:SetAlpha(Style.Number(key, "alpha") / 100)
+    if FS.FrameOptions then FS.FrameOptions.ApplyFade(f) end
     f.fillHost:SetAlpha(Style.Number(key, "bgAlpha") / 100)
     f.glowHost:SetAlpha(0.38 * Style.Number(key, "glowAmt") / 100)
     f.glowHost:SetShown(Style.Get(key, "glow") == true)
     SeatDataRow(f)
     if FS.FrameExtras then FS.FrameExtras.Seat(f) end
     SeatBars(f)
+    if FS.FrameStyles then FS.FrameStyles.Seat(f) end
     SeatPanelWidth(f)
     SetPanelHeight(f, f.powerShown ~= false)
     if FS.FrameExtras and f.unit and UnitExists(f.unit) then FS.FrameExtras.Update(f) end
@@ -573,6 +581,7 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     -- Where the pieces sit (mirrored for target, focus and boss) is SeatDataRow, called once the frame is assembled and
     -- again whenever a data row setting changes.
     f.mirrored = mirrored
+    f.baseMirrored = mirrored
     f.nameRow, f.badgeAnchor = nameRow, nil
     f.classIconTex, f.markerTex = icon, raidMarker
 
@@ -800,6 +809,7 @@ local function UpdateHealthBar(frame)
     SetBarDesaturated(bar, false)
     if bar.cornerMask and (bar.fsLook == nil or bar.fsLook == "cut") then bar.cornerMask:Show() end
     bar:SetStatusBarColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], COLOR_HEALTH[4] or 1)
+    if FS.FrameOptions then FS.FrameOptions.OnHealth(frame) end
     frame.name:SetAlpha(1)
     bar.shell:SetAlpha(1)
     frame.power.shell:SetAlpha(1)
@@ -815,9 +825,11 @@ local function UpdateHealthBar(frame)
 
     bar:SetMinMaxValues(0, max)
     bar:SetValue(cur)
-    Style.WriteBarText(bar.text, Style.Get(frame.styleKey, "hpFmt"), unit, "health", cur, max)
+    Style.WriteBarText(bar.text, FS.FrameStyles and FS.FrameStyles.Fmt(frame, "hpFmt") or Style.Get(frame.styleKey, "hpFmt"), unit, "health", cur, max)
     UpdateHealOverlay(frame, max)
     UpdateAbsorbOverlay(frame, max)
+    if FS.FrameStyles then FS.FrameStyles.OnHealth(frame, cur, max) end
+    if FS.FrameOptions and Style.Get(frame.styleKey, "fade") == "full" then FS.FrameOptions.ApplyFade(frame) end
     -- FS.FrameHelpers.UpdateCaretFull's normal (curve) path only calls
     -- host:SetAlpha, never host:SetShown(true) -- so a caret hidden directly
     -- by the dead/offline branch above needs an explicit re-show, or it stays
@@ -893,11 +905,14 @@ local function UpdatePowerVisibility(frame)
     -- the cut track/border/glow chrome, so hiding only the fill would
     -- leave an empty bar outline floating in the collapsed panel space.
     -- A power bar height of 0 is "off": the bar hides and the frame shrinks, whatever the unit has.
-    show = show and Style.Number(frame.styleKey, "mpH") > 0
+    local styledPower = FS.FrameStyles and FS.FrameStyles.PowerHeight(frame)
+    if styledPower == nil then styledPower = Style.Number(frame.styleKey, "mpH") end
+    show = show and styledPower > 0
     if frame.power.shell:IsShown() ~= show then
         frame.power.shell:SetShown(show)
     end
     SetPanelHeight(frame, show)
+    if FS.FrameStyles then FS.FrameStyles.PowerShown(frame) end
 end
 
 local function UpdatePowerBar(frame)
@@ -914,7 +929,8 @@ local function UpdatePowerBar(frame)
 
     bar:SetMinMaxValues(0, max)
     bar:SetValue(cur)
-    Style.WriteBarText(bar.text, Style.Get(frame.styleKey, "mpFmt"), unit, "power", cur, max)
+    Style.WriteBarText(bar.text, FS.FrameStyles and FS.FrameStyles.Fmt(frame, "mpFmt") or Style.Get(frame.styleKey, "mpFmt"), unit, "power", cur, max)
+    if FS.FrameStyles then FS.FrameStyles.OnPower(frame) end
 
     -- Dead/offline: mirrors UpdateHealthBar's own caret handling above. A
     -- static caret sitting at the bar's 0% edge (e.g. a warrior's rage,
@@ -1164,6 +1180,7 @@ local function UpdateAll(frame)
     TryStep(frame, "raidMarker", UpdateRaidMarker)
     TryStep(frame, "resting", UpdateResting)
     if FS.FrameExtras then TryStep(frame, "extras", FS.FrameExtras.Update) end
+    if FS.FrameStyles then TryStep(frame, "style", FS.FrameStyles.Update) end
 end
 
 -------------------------------------------------------------------------------
@@ -1205,7 +1222,7 @@ local function PreviewFill(f)
         local bar, reading = part[1], sample[part[2]]
         bar:SetMinMaxValues(0, reading[2])
         bar:SetValue(reading[1])
-        local fmt = Style.Get(key, part[3])
+        local fmt = FS.FrameStyles and FS.FrameStyles.Fmt(f, part[3]) or Style.Get(key, part[3])
         bar.text:SetText(Style.TextFor(fmt, reading[1], reading[2]))
         bar.text:SetShown(fmt ~= "none")
     end
@@ -1224,6 +1241,7 @@ function FS.UnitFrames.NewPreview(parent, key)
         base(f)
         PreviewFill(f)
         if FS.FrameExtras then FS.FrameExtras.Preview(f) end
+        if FS.FrameStyles then FS.FrameStyles.Preview(f) end
     end
     f.Restyle()
     return f

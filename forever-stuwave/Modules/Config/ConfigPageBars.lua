@@ -135,27 +135,46 @@ local function BuffRows()
     return out
 end
 
+local STYLE_NOT_OG = "The picked frame style draws this itself."
+
 Bars.SECTIONS = {
+    { title = "Frame style", frames = UNIT4, tip = "The whole look of the frame. The cut corner frame is today's; the others change how the pieces sit. Player and target are separate frames in every style: move each one in the layout editor.", rows = {
+        { kind = "dd", suffix = "frameStyle", label = "Style", frames = UNIT4, options = Style.FRAME_STYLES, available = "style",
+          tip = "STUwave cut corner is today's frame. Fighting game: portrait box, tapered bars, name plate. Ring: dashes around a round portrait (needs a quick check in game). Arcade readout: block bars and seven segment numbers. Minimal line: a name, a number and a thin line." },
+        { kind = "sw", suffix = "fgTrail", label = "Damage trail", frames = UNIT4, styles = { "fighting" },
+          tip = "An amber strip behind the health fill that drains slowly after a hit." },
+        { kind = "seg", suffix = "arBg", label = "Background", frames = UNIT4, styles = { "arcade" }, options = Style.ARCADE_BACKGROUNDS,
+          tip = "Bezel is the full arcade cabinet frame. Panel only is a dark plate, Glass a see-through one, None shows only the blocks and numbers." },
+        { kind = "sl", suffix = "arBgAlpha", label = "Background opacity", frames = UNIT4, styles = { "arcade" }, min = 0, max = 100, step = 5, unit = "%",
+          sub = true, notWhen = { "arBg", "none" }, nl = "a Background other than None",
+          tip = "Only the plate behind the readout. The lit blocks and the numbers stay at full brightness." },
+        { kind = "sw", suffix = "arShadow", label = "Text shadow", frames = UNIT4, styles = { "arcade" },
+          tip = "A dark edge on the numbers and labels so they read over a busy background." },
+        { kind = "sw", suffix = "mlPower", label = "Power line", frames = UNIT4, styles = { "minimal" },
+          tip = "A thinner line under the health line, coloured by what the unit uses: mana cyan, rage red, energy yellow." },
+        { kind = "sl", suffix = "mlThick", label = "Thickness", frames = UNIT4, styles = { "minimal" }, min = 2, max = 6, step = 1, unit = "px", sub = true,
+          tip = "The health line. The power line is a little thinner." },
+    } },
     { title = "Frame", tip = "The whole frame. Height grows or shrinks the health bar; the data row and power bar keep their size.", rows = {
         { kind = "sl", suffix = "w", label = "Width", min = 60, max = 400, step = 2, unit = "px", combat = true,
           tip = "Every frame has its own width and height." },
-        { kind = "sl", suffix = "fh", label = "Height", step = 1, unit = "px", combat = true, derived = true },
+        { kind = "sl", suffix = "fh", og = true, label = "Height", step = 1, unit = "px", combat = true, derived = true },
         { kind = "sl", suffix = "alpha", label = "Opacity", min = 10, max = 100, step = 5, unit = "%",
           tip = "The whole frame: background, bars and text." },
-        { kind = "sl", suffix = "bgAlpha", label = "Background opacity", min = 0, max = 100, step = 5, unit = "%",
+        { kind = "sl", suffix = "bgAlpha", og = true, label = "Background opacity", min = 0, max = 100, step = 5, unit = "%",
           tip = "Only the dark fill behind the bars. 0 shows the bars and text with nothing behind them." },
-        { kind = "sw", suffix = "glow", label = "Border glow", frames = Except("raid"), tip = "The soft violet glow around the frame." },
-        { kind = "sl", suffix = "glowAmt", label = "Glow strength", frames = Except("raid"), min = 10, max = 100 + 100, step = 10,
+        { kind = "sw", suffix = "glow", og = true, label = "Border glow", frames = Except("raid"), tip = "The soft violet glow around the frame." },
+        { kind = "sl", suffix = "glowAmt", og = true, label = "Glow strength", frames = Except("raid"), min = 10, max = 100 + 100, step = 10,
           unit = "%", sub = true, needs = "glow", nl = "Border glow" },
     } },
     { title = "Health bar", rows = {
-        { kind = "dd", suffix = "hpStyle", label = "Bar style", frames = Except("raid"), looks = true,
+        { kind = "dd", suffix = "hpStyle", og = true, label = "Bar style", frames = Except("raid"), looks = true,
           tip = "The bar looks STUwave already draws elsewhere: cut corner (player and target today), laser rail (party today), flat, LED segments (mana regen and quest timer), slant cells (XP bar), chevron (cast bars) and Blizzard's stock bar." },
         { kind = "seg", suffix = "raidLook", label = "Look", frames = { "raid" }, options = { { "auto", "Auto" }, { "boxes", "Mini boxes" }, { "tiles", "Tiles" } },
           tip = "Auto is today: mini boxes with a health rail at 10 players or fewer, tiles that fill from the bottom in a bigger raid. The Raid layout picker above the preview shows each." },
         { kind = "seg", suffix = "raidFmt", label = "Text", frames = { "raid" }, options = Style.RAID_TEXT_FORMATS,
           tip = "Low only shows the percent in red at 35% health or less, as today." },
-        { kind = "sl", suffix = "hpH", label = "Height", min = 2, max = 60, step = 1, unit = "px", combat = true,
+        { kind = "sl", suffix = "hpH", og = true, label = "Height", min = 2, max = 60, step = 1, unit = "px", combat = true,
           tip = "Changes the frame height with it." },
         { kind = "seg", suffix = "hpFmt", label = "Text", frames = Except("raid"), formats = "text", kind2 = "health",
           tip = "On the party frames a healer can also pick this on the Roles page. A pick made here wins over it." },
@@ -166,8 +185,8 @@ Bars.SECTIONS = {
           tip = "Below 0 moves the text left, above 0 moves it right." },
     } },
     { title = "Power bar", rows = {
-        { kind = "dd", suffix = "mpStyle", label = "Bar style", frames = Except("raid"), looks = true, tip = "Its own pick, so the power bar can differ from the health bar." },
-        { kind = "sl", suffix = "mpH", label = "Height", min = 0, max = 40, step = 1, unit = "px", combat = true,
+        { kind = "dd", suffix = "mpStyle", og = true, label = "Bar style", frames = Except("raid"), looks = true, tip = "Its own pick, so the power bar can differ from the health bar." },
+        { kind = "sl", suffix = "mpH", og = true, label = "Height", min = 0, max = 40, step = 1, unit = "px", combat = true,
           tip = "0 hides the power bar. Changes the frame height with it." },
         { kind = "seg", suffix = "mpFmt", label = "Text", frames = Except("raid"), formats = "text", kind2 = "power" },
         { kind = "sl", suffix = "mpTs", label = "Text size", frames = Except("raid"), lim = { unit4 = { 6, 20, 0.5 }, other = { 5, 20, 0.5 } }, unit = "px", sub = true },
@@ -175,6 +194,22 @@ Bars.SECTIONS = {
           tip = "Where the text sits on the bar. Offset then nudges it left or right." },
         { kind = "sl", suffix = "mpTx", label = "Text offset", frames = Except("raid"), min = -60, max = 60, step = 1, unit = "px", sub = true,
           tip = "Below 0 moves the text left, above 0 moves it right." },
+    } },
+    { title = "Colours", frames = UNIT4, tip = "How the health fill is coloured. STUwave is today's colour.", rows = {
+        { kind = "dd", suffix = "hpColor", label = "Health colour", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.HP_COLORS or { { "default", "STUwave" } },
+          tip = "Class uses the unit's class colour, Reaction is green friendly, yellow neutral and red hostile. Gradient runs from red at empty through yellow to green at full; the game picks the colour, so it needs a quick check in game. A unit with no class or reaction keeps the STUwave colour." },
+    } },
+    { title = "Fade", frames = UNIT4, tip = "Dims the whole frame when it is not needed. Every part dims together.", rows = {
+        { kind = "dd", suffix = "fade", label = "Fade", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.FADES or { { "off", "Off" } },
+          tip = "At full health dims the frame while the unit is unhurt (needs a quick check in game). Out of combat dims it until you fight." },
+        { kind = "sl", suffix = "fadeAmt", label = "Faded opacity", frames = UNIT4, min = 0, max = 100, step = 5, unit = "%", sub = true,
+          notWhen = { "fade", "off" }, nl = "a Fade other than Off", tip = "How much of the frame's opacity is left while it is faded." },
+    } },
+    { title = "Copy style", frames = UNIT4, tip = "Copies the look of another frame onto this one, or puts this frame back to its defaults. Sizes stay as they are.", rows = {
+        { kind = "copy", label = "Copy from", frames = UNIT4,
+          tip = "Pick a frame to give this one its look: style, bars, colours, text and extras. Its width and height are left alone." },
+        { kind = "reset", label = "Reset this frame", frames = UNIT4,
+          tip = "Every setting of this frame goes back to its default." },
     } },
     { title = "Data", rows = {
         { kind = "sw", suffix = "name", label = "Show name", tip = "Off leaves only the bars, for small frames." },
@@ -290,7 +325,9 @@ end
 -------------------------------------------------------------------------------
 
 local function RowShown(row, frame)
-    return row.frames == nil or Is(row.frames, frame)
+    if not (row.frames == nil or Is(row.frames, frame)) then return false end
+    if row.styles and not Is(row.styles, Style.Get(frame, "frameStyle")) then return false end
+    return true
 end
 
 local function SectionShown(sec, frame)
@@ -332,11 +369,16 @@ local function BuildRow(content, row, ctx)
         isChanged = function() return Style.IsStored(frame(), row.derived and "hpH" or suffix) end,
         reset = function() Style.Reset(frame(), row.derived and "hpH" or suffix) end,
     }
-    if row.needs or Bars.WIRED[ctx.firstFrame] ~= nil or ctx.firstFrame ~= frame() then
+    if row.needs or row.og or row.notWhen or Bars.WIRED[ctx.firstFrame] ~= nil or ctx.firstFrame ~= frame() then
         local needsReason = row.needs and ("Requires |cffffffff" .. (row.nl or row.needs) .. "|r to be on.") or nil
         entry.enabled = function()
             if row.suffix and not Bars.IsWired(frame(), row.derived and "hpH" or row.suffix) then entry.reason = NOT_WIRED; return false end
             if row.needs and Style.Get(frame(), row.needs) ~= true then entry.reason = needsReason; return false end
+            if row.og and Is(UNIT4, frame()) and Style.Get(frame(), "frameStyle") ~= "og" then entry.reason = STYLE_NOT_OG; return false end
+            if row.notWhen and Style.Get(frame(), row.notWhen[1]) == row.notWhen[2] then
+                entry.reason = "Requires |cffffffff" .. (row.nl or row.notWhen[1]) .. "|r."
+                return false
+            end
             return true
         end
         entry.reason = needsReason or NOT_WIRED
@@ -363,6 +405,26 @@ local function BuildRow(content, row, ctx)
         entry.reset = function() shared.SetBuff(buff.key, nil) end
         return UI.Toggle(content, entry)
     end
+    if row.kind == "copy" or row.kind == "reset" then
+        local options = FS.FrameOptions
+        local function when() return RowShown(row, frame()) and options ~= nil end
+        if row.kind == "reset" then
+            return UI.Button(content, { label = row.label, tip = row.tip, text = "Reset", warn = true, when = when,
+                confirm = function() return "Put every setting of the " .. (Style.LABELS[frame()] or frame()) .. " frame back to its default?" end,
+                onClick = function() if options then options.ResetFrame(frame()) end end })
+        end
+        return UI.Dropdown(content, { label = row.label, tip = row.tip, when = when,
+            items = function()
+                local out = {}
+                for _, id in ipairs(UNIT4) do
+                    if id ~= frame() then out[#out + 1] = { value = id, text = Style.LABELS[id] or id } end
+                end
+                return out
+            end,
+            text = function() return "Choose a frame" end,
+            get = function() return nil end,
+            set = function(value) if options and value then options.Copy(value, frame()) end return true end })
+    end
     if row.kind == "swatch" then
         return UI.Swatch(content, { label = row.label, sub = row.sub, colors = row.colors, tip = row.tip,
             when = entry.when, enabled = entry.enabled, reason = entry.reason })
@@ -385,8 +447,23 @@ local function BuildRow(content, row, ctx)
         end
         built = UI.Segmented(content, entry)
     elseif row.kind == "dd" then
-        entry.items = function() return Bars.LookItems(frame(), suffix) end
-        entry.text = function(value) return Bars.LookLabel(value) end
+        if row.options then
+            entry.items = function()
+                local out = {}
+                for _, item in ipairs(row.options) do
+                    local styles = FS.FrameStyles
+                    if row.available ~= "style" or not styles or styles.Available(item[1]) then out[#out + 1] = { value = item[1], text = item[2] } end
+                end
+                return out
+            end
+            entry.text = function(value)
+                for _, item in ipairs(row.options) do if item[1] == value then return item[2] end end
+                return tostring(value)
+            end
+        else
+            entry.items = function() return Bars.LookItems(frame(), suffix) end
+            entry.text = function(value) return Bars.LookLabel(value) end
+        end
         built = UI.Dropdown(content, entry)
     end
     if built and row.combat and built.fsEntry then
