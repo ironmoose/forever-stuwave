@@ -432,7 +432,33 @@ def totem_piece_files(shape):
         # the minimap face's mask with no top left nick (generate_mask_minimap_tl.py bakes the Synthwave one): a solid square
         write(path, white(1.0) * (64 * 64), 64, 64)
 
+    def square_tab_end(path):
+        # the cast bar tab's end cap (tab_slant.tga is a 45 degree wedge): a solid block, so the tab has square ends
+        write(path, white(1.0) * (32 * 32), 32, 32)
+
+    import generate_frame_style_bars as gfb
+    import shutil
+    import tempfile
+
+    def taper_free(name):
+        # the Fighting game frame's bars (fg_hp_*, fg_mp_*) are leaning rectangles; with no lean they are plain rectangles
+        def make(path):
+            with tempfile.TemporaryDirectory() as tmp:
+                gfb.make(tmp, "fg_hp", 188, 26, 0, 2, 256, 32)
+                gfb.make(tmp, "fg_mp", 188, 10, 0, 1, 256, 16)
+                shutil.copyfile(os.path.join(tmp, name), path)
+        return make
+
+    taper = {}
+    for base in ("fg_hp", "fg_mp"):
+        for part in ("track", "edge", "fill"):
+            for suffix in ("", "_r"):
+                name = "%s_%s%s.tga" % (base, part, suffix)
+                taper[name] = taper_free(name)
+
     return {
+        **taper,
+        "tab_slant.tga": square_tab_end,
         "mask_minimap_tl.tga": square_mask,
         "totem_piece_fill.tga": layer(gtp.piece_fill), "totem_piece_scan.tga": layer(gtp.piece_scan),
         "totem_piece_glow.tga": layer(gtp.piece_glow), "totem_piece_edge.tga": layer(gtp.piece_edge),

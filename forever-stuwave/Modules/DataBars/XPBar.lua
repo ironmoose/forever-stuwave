@@ -997,7 +997,16 @@ local function ThemeColours()
     local b, e, t = T.COLOR_BORDER, T.COLOR_BAR_BORDER, T.COLOR_BAR_TRACK
     if b then FILL_STOPS[1][1], FILL_STOPS[1][2], FILL_STOPS[1][3] = b[1] * 0.72, b[2] * 0.72, b[3] * 0.72 end
     if e then CELL_EMPTY[1], CELL_EMPTY[2], CELL_EMPTY[3] = e[1] * 0.4, e[2] * 0.4, e[3] * 0.4 end
-    if t then TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3] = t[1], t[2], t[3] end
+    if t then
+        TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3] = t[1], t[2], t[3]
+        TIP_BG[1], TIP_BG[2], TIP_BG[3] = t[1], t[2], t[3]
+    end
+    local m = T.COLOR_MUTED
+    if m then TIP_MUTED[1], TIP_MUTED[2], TIP_MUTED[3] = m[1], m[2], m[3] end
+    if b then
+        SLOT_OUTLINE[1], SLOT_OUTLINE[2], SLOT_OUTLINE[3] = b[1] * 0.7, b[2] * 0.7, b[3] * 0.7
+        SLOT_OUTLINE_MILE[1], SLOT_OUTLINE_MILE[2], SLOT_OUTLINE_MILE[3] = b[1], b[2], b[3]
+    end
 end
 
 local function Build()

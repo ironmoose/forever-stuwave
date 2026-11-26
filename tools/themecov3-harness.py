@@ -185,6 +185,32 @@ def the_data_bar_and_xp_bar_take_the_theme():
 
 
 @check
+def square_shapes_bake_the_tab_ends_and_the_untapered_bars():
+    media = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\"
+    names = ["tab_slant.tga"] + ["%s_%s%s.tga" % (b, p, s) for b in ("fg_hp", "fg_mp") for p in ("track", "edge", "fill") for s in ("", "_r")]
+    for theme, baked in (("synth", False), ("viking", False), ("ice", False), ("shades", False), ("fire", True), ("mini", True)):
+        lua = TT.world(TT.profile('{ ["theme.id"] = "%s" }' % theme))
+        for name in names:
+            got = lua.eval('Theme.Tex("%s%s")' % (media, name))
+            if baked:
+                assert "themes" in got and got.endswith(name), (theme, name, got)
+                assert (ADDON / "Media/Textures/themes" / theme / name).exists(), (theme, name)
+            else:
+                assert got == media.replace("\\\\", "\\") + name, (theme, name, got)
+
+
+@check
+def the_cast_tab_the_fighting_bars_the_aggro_swatch_and_the_xp_tooltip_read_the_theme():
+    assert "Theme.Tex(TAB_SLANT_TEXTURE)" in src(ADDON / "Modules/CastBars/CastBars.lua")
+    assert "Theme.Tex(path)" in src(UF / "FrameStyles.lua")
+    cfg = src(ADDON / "Modules/Config/ConfigPageBars.lua")
+    assert 'T.Bind(AGGRO_PINK, "COLOR_HEALTH")' in cfg and "{ AGGRO_PINK, \"has aggro\" }" in cfg
+    xp = src(ADDON / "Modules/DataBars/XPBar.lua")
+    for needle in ("TIP_BG[1], TIP_BG[2], TIP_BG[3]", "TIP_MUTED[1]", "SLOT_OUTLINE_MILE[1]"):
+        assert needle in xp, needle
+
+
+@check
 def no_em_dash_in_the_changed_files():
     paths = [HERE / "themecov3-harness.py", ADDON / "Modules/ActionBars/Console.lua", ADDON / "Core/FrameHelpers.lua"]
     paths += [ADDON / "Modules/CastBars/CastBars.lua", ADDON / "Modules/DataBars/XPBar.lua", ADDON / "Modules/DataBars/DataBar.lua"] + [UF / n for n in TOKEN_COPIES]

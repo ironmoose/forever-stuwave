@@ -363,7 +363,8 @@ end
 -- parallelogram). The right end is the mirror image of the left: flipped horizontally.
 local function TabCap(tab, layer, sublevel, color, right, top, x)
     local cap = tab:CreateTexture(nil, layer, nil, sublevel)
-    cap:SetTexture(TAB_SLANT_TEXTURE)
+    -- Blade and Minimalist bake a solid block under this name (square tab ends); the other themes keep the wedge
+    cap:SetTexture(Theme.Tex and Theme.Tex(TAB_SLANT_TEXTURE) or TAB_SLANT_TEXTURE)
     cap:SetWidth(TAB_SLANT)
     local side = right and "RIGHT" or "LEFT"
     cap:SetPoint("TOP" .. side, tab, "TOP" .. side, right and -x or x, 0)
