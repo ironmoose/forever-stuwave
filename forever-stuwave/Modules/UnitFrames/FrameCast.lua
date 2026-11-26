@@ -3,7 +3,8 @@
 -- under a frame that has "Cast bar on the frame" on. This file adds how that bar attaches and looks:
 --   Attach   Line (today, under the frame), Name row (the spell name takes over the name row and the frame turns amber while
 --            it casts) or Free (a bigger block above the frame that can be moved in the layout editor)
---   Look     Flat (today), Chevron, LED segments or Slant cells (the tiles the bar looks use elsewhere)
+--   Look     Flat (today), Chevron (the real chevron cast bar engine, Core/ChevronCastBar.lua, while the cast times are
+--            readable; the chevron tile run from the duration object while they are hidden), LED segments or Slant cells
 --   Height   the line's thickness, and the free block's height
 --   Spell icon, Timer, and grey for a cast that cannot be interrupted.
 -- At the defaults this file draws nothing and today's line stays untouched (pixel identical). As soon as any of these is set
@@ -55,7 +56,7 @@ for _, frame in ipairs(Cast.FRAMES) do
         if set then set[suffix] = value end
     end
 end
-for _, frame in ipairs({ "target", "focus" }) do
+for _, frame in ipairs({ "target", "focus", "boss" }) do
     Config.RegisterDefault("ufcast." .. frame .. ".x", 0)
     Config.RegisterDefault("ufcast." .. frame .. ".y", 0)
 end
@@ -131,6 +132,28 @@ local function Build(f)
     return w
 end
 
+-- The chevron engine's run, built on first use over the bar. nil when the engine is missing or refuses to build.
+local function EnsureRun(w)
+    if w.run ~= nil then return w.run or nil end
+    w.run = false
+    local E = FS.ChevronCastBar
+    if E and E.Create then
+        local ok, run = pcall(E.Create, w.root, {
+            points = { { "TOPLEFT", w.bar, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", w.bar, "BOTTOMRIGHT", 0, 0 } }, seedSalt = 11,
+        })
+        if ok and run then
+            w.run = run
+            if run.frame and run.frame.SetFrameLevel then run.frame:SetFrameLevel((w.bar:GetFrameLevel() or 1) + 2) end
+        end
+    end
+    return w.run or nil
+end
+
+local function StopRun(w)
+    if w.run then pcall(w.run.Stop, w.run) end
+    if w.bar then w.bar:SetAlpha(1) end
+end
+
 local function SetLook(w, look)
     if w.look == look then return end
     w.look = look
@@ -169,11 +192,16 @@ local function Seat(f, w, c, key)
     local iconSize = c.attach == "free" and c.height + 4 or 12
     if c.attach == "free" then
         local x, y = Config.Get("ufcast." .. key .. ".x"), Config.Get("ufcast." .. key .. ".y")
-        local moved = (key == "target" or key == "focus") and Cast.FreeSeat(key)
+        local moved = Cast.FreeSeat(key)
         root:SetHeight(math.max(barH, iconSize))
         if moved then
             root:SetWidth(Style.Number(key, "w"))
-            root:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y)
+            -- boss blocks stack down from the handle, one block and a gap apart, in boss order
+            local at = 0
+            if key == "boss" then
+                for i, other in ipairs(FS.boss or {}) do if other == f then at = i - 1 end end
+            end
+            root:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", x, y - at * (math.max(barH, iconSize) + 4))
         else
             root:SetPoint("BOTTOMLEFT", visual, "TOPLEFT", 0, 6)
             root:SetPoint("BOTTOMRIGHT", visual, "TOPRIGHT", 0, 6)
@@ -199,6 +227,13 @@ local function Seat(f, w, c, key)
     end
     w.back:SetAllPoints(bar)
     w.grey:SetAllPoints(bar)
+    if c.look == "chevron" and EnsureRun(w) then
+        local width = Style.Number(key, "w") - (c.attach == "free" and (c.icon and iconSize + 4 or 0) or 12)
+        if w.runW ~= width or w.runH ~= barH then
+            w.runW, w.runH = width, barH
+            pcall(w.run.Layout, w.run, width, barH)
+        end
+    end
     w.icon:SetShown(c.icon)
     w.timer:SetShown(c.timer)
 end
@@ -255,6 +290,7 @@ local function Stop(f, w)
     w.root:Hide()
     w.wash:Hide()
     w.root:SetScript("OnUpdate", nil)
+    StopRun(w)
     if f.name then f.name:SetAlpha(1) end
 end
 
@@ -283,6 +319,7 @@ function Cast.Refresh(f)
     if c.icon and c.attach ~= "name" then pcall(w.icon.SetTexture, w.icon, tex) end
 
     if c.attach == "name" then
+        StopRun(w)
         w.wash:Show()
         f.name:SetAlpha(0)
         w.name:SetTextColor(AMBER[1], AMBER[2], AMBER[3], 1)
@@ -292,7 +329,28 @@ function Cast.Refresh(f)
         -- the fill: the engine runs it from the duration object; plain times are the fallback, and a full bar the last one
         local elapsed, remaining, interp = TimerEnums()
         local filled = false
-        if dur ~= nil and type(w.bar.SetTimerDuration) == "function" and interp ~= nil then
+        -- Chevron look with readable times: the real chevron bar runs the cast and stands in for the fill.
+        local plainTimes = type(startMs) == "number" and type(endMs) == "number" and not IsSecret(startMs)
+            and not IsSecret(endMs) and endMs > startMs
+        local run = c.look == "chevron" and plainTimes and EnsureRun(w) or nil
+        if run then
+            local okRun
+            if run.IsBusy and run:IsBusy() and run.channel == channel and run.UpdateTimes then
+                okRun = pcall(run.UpdateTimes, run, startMs / 1000, endMs / 1000)
+            else
+                okRun = pcall(run.StartCast, run, startMs / 1000, endMs / 1000, channel)
+            end
+            if okRun then
+                w.bar:SetAlpha(0)
+                filled = true
+                w.plain = false
+                w.engineRun = true
+            end
+        end
+        if not filled then StopRun(w); w.engineRun = false end
+        if filled then
+            -- nothing more to fill
+        elseif dur ~= nil and type(w.bar.SetTimerDuration) == "function" and interp ~= nil then
             local direction = channel and remaining or elapsed
             if direction ~= nil then filled = pcall(w.bar.SetTimerDuration, w.bar, dur, interp, direction) end
         end
@@ -371,6 +429,7 @@ function Cast.Preview(f)
     Seat(f, w, c, key)
     w.root:Show()
     w.root:SetScript("OnUpdate", nil)
+    StopRun(w)
     ShowGrey(w, c, false)
     w.plain = false
     w.bar:SetMinMaxValues(0, 1); w.bar:SetValue(0.6)
@@ -457,13 +516,14 @@ function Cast.Start()
     RefreshAll()
 end
 
--- Layout editor: the free block of the target and focus frames moves like any other piece (boss blocks follow their frame).
+-- Layout editor: the free block of the target, focus and boss frames moves like any other piece (one handle for the boss stack).
 local function Provider(key)
     local P = {}
-    local function Widget() local f = FS[key]; return f and f.fsCast end
+    local function Widget() local f = key == "boss" and FS.boss and FS.boss[1] or FS[key]; return f and f.fsCast end
     function P.Ready()
         local w = Widget()
-        return w ~= nil and w.root:IsShown() == true and Cast.Read(key).attach == "free"
+        local c = Cast.Read(key)
+        return w ~= nil and c.on and c.attach == "free"
     end
     function P.Rect()
         local w = Widget()
@@ -499,8 +559,8 @@ local function RegisterPieces()
     local LE = FS.LayoutEdit
     if registered or not (LE and LE.RegisterPiece) then return end
     registered = true
-    for _, key in ipairs({ "target", "focus" }) do
-        LE.RegisterPiece({ id = "ufcast." .. key, label = (key == "target" and "Target" or "Focus") .. " cast bar",
+    for _, key in ipairs({ "target", "focus", "boss" }) do
+        LE.RegisterPiece({ id = "ufcast." .. key, label = (key == "boss" and "Boss" or key == "target" and "Target" or "Focus") .. " cast bar",
             provider = Provider(key), page = "unit", tab = "bars" })
     end
 end
