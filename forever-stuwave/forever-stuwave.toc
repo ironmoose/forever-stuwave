@@ -49,6 +49,10 @@ Modules/UnitFrames/FrameExtras.lua
 Modules/UnitFrames/FrameStyles.lua
 Modules/UnitFrames/FrameOptions.lua
 Modules/UnitFrames/FrameAuras.lua
+Modules/UnitFrames/RaidCells.lua
+Modules/UnitFrames/RaidLayouts.lua
+Modules/UnitFrames/PartyStyles.lua
+Modules/UnitFrames/FrameLink.lua
 Modules/UnitFrames/UnitFrames.lua
 Modules/UnitFrames/FrameCast.lua
 Modules/UnitFrames/FrameAurasEngine.lua
