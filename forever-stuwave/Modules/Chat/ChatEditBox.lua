@@ -47,7 +47,13 @@ end
 -- ground, a green ">" and a blinking green BLOCK caret. The previous pass drew
 -- a bordered slab, which is what the player meant by "doesn't look like the mockup
 -- with the carret".
-local COLOR_PROMPT = { 0.224, 1, 0.078, 1 }   -- --green #39ff14
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- --green #39ff14; a picked theme binds it to the caret health token (rgb in place at the swap)
+local COLOR_PROMPT = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_CARET_HEALTH")
 local CARET_W = 6
 local CARET_H = 11
 local PROMPT_GAP = 6                          -- gap between ">" and the text

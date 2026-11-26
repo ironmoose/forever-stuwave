@@ -56,6 +56,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local function Mix(a, b, k)
     return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k }
 end
@@ -91,7 +100,7 @@ local COL = {
     justice = Hex("#ffd23f"), light = Hex("#fff0c0"), wisdom = Hex("#4da3ff"),
 }
 local K = {
-    amber = Hex("#ffb648"), white = Hex("#f3fbff"), pure = { 1, 1, 1 }, muted = Hex("#9d93c4"), off = Hex("#2c2048"),
+    amber = Hex("#ffb648"), white = Hex("#f3fbff"), pure = { 1, 1, 1 }, muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), off = Hex("#2c2048"),
     out = Hex("#120822"), ground = Hex("#2a1d48"), debris = Hex("#6b5a8a"), embDark = Hex("#5a4416"),
 }
 Seals.COLORS, Seals.SEAL_COLORS = K, COL

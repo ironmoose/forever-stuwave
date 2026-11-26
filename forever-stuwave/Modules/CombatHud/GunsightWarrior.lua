@@ -53,6 +53,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     SPX = 1.25,                        -- image px per sprite px
     SW = 150, SH = 86,                 -- the mockup canvas in sprite px
@@ -90,8 +99,8 @@ local C = {
         demo = { cx = 112, r = 24, tw = 5, th = 7, atlas = "warrior_runes_small", spin = -1 },
     },
     COLORS = {
-        track = Hex("#a855f7"), pink = Hex("#ff8098"), amber = Hex("#ffb648"), violet = Hex("#e09cff"),
-        muted = Hex("#9d93c4"), yellow = Hex("#ffcf3a"), puff = Hex("#ffdce1"), ripple = Hex("#ff5ad0"),
+        track = Bind(Hex("#a855f7"), "COLOR_BORDER"), pink = Hex("#ff8098"), amber = Hex("#ffb648"), violet = Hex("#e09cff"),
+        muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), yellow = Hex("#ffcf3a"), puff = Hex("#ffdce1"), ripple = Hex("#ff5ad0"),
         rippleDark = Hex("#5a148c"),
     },
 }

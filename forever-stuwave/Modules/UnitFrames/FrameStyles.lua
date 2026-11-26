@@ -40,6 +40,13 @@ local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")
 local CYAN = Bind({ 0.133, 0.878, 1, 1 }, "COLOR_POWER")
 local AMBER = { 1, 0.7137, 0.2824, 1 }
 local MUTED = Bind({ 0.616, 0.576, 0.769, 1 }, "COLOR_MUTED")
+-- The track and bar edge of the Fighting frame and the portrait box (#0a0416, #3a2168): the bar track and bar border tokens.
+local TRACK = Bind({ 0.039, 0.016, 0.086 }, "COLOR_BAR_TRACK")
+local BAR_EDGE = Bind({ 0.227, 0.129, 0.408 }, "COLOR_BAR_BORDER")
+local FG_TRACK = Bind({ 0.027, 0.012, 0.055 }, "COLOR_BAR_TRACK")      -- the tint over the baked (white) bar track of the fg style
+local ARCADE_INK = Bind({ 0.02, 0.008, 0.031 }, "COLOR_BAR_TRACK")      -- the arcade plate
+local ARCADE_GLASS = Bind({ 0.094, 0.039, 0.22 }, "COLOR_BAR_TRACK")    -- its glass look (drawn at half alpha)
+local PLATE_BG = Bind({ 0.071, 0.039, 0.122 }, "COLOR_BAR_TRACK")   -- the name plate behind a unit frame's name
 
 Styles.UNIT4 = { player = true, target = true, focus = true, boss = true }
 Styles.LAYOUT = {
@@ -308,9 +315,9 @@ local function BuildMinimal(f, x)
     root:SetAllPoints(f.visual)
     root:SetFrameLevel(f.visual:GetFrameLevel())
     local part = { root = root }
-    part.hpTrack = Solid(f.health.shell, "BACKGROUND", 0.227, 0.129, 0.408, 1)
+    part.hpTrack = Solid(f.health.shell, "BACKGROUND", BAR_EDGE[1], BAR_EDGE[2], BAR_EDGE[3], 1)
     part.hpTrack:SetAllPoints(f.health.shell)
-    part.mpTrack = Solid(f.power.shell, "BACKGROUND", 0.227, 0.129, 0.408, 0.55)
+    part.mpTrack = Solid(f.power.shell, "BACKGROUND", BAR_EDGE[1], BAR_EDGE[2], BAR_EDGE[3], 0.55)
     part.mpTrack:SetAllPoints(f.power.shell)
     x.ml = part
     return part
@@ -372,7 +379,7 @@ local function BuildArcade(f, x)
     local plate = CreateFrame("Frame", nil, root)
     plate:SetAllPoints(root)
     part.plate = plate
-    part.fill = Solid(plate, "BACKGROUND", 0.02, 0.008, 0.031, 1)
+    part.fill = Solid(plate, "BACKGROUND", ARCADE_INK[1], ARCADE_INK[2], ARCADE_INK[3], 1)
     part.fill:SetAllPoints(plate)
     part.bezel = Sides(plate, 4, 0.173, 0.173, 0.227, 1)
     part.glass = Sides(plate, 1, 1, 1, 1, 0.28)
@@ -392,9 +399,9 @@ local function SeatArcade(f, x)
     part.plate:SetShown(bg ~= "none")
     part.plate:SetAlpha(Num(f, "arBgAlpha") / 100)
     if bg == "glass" then
-        part.fill:SetColorTexture(0.094, 0.039, 0.22, 0.5)
+        part.fill:SetColorTexture(ARCADE_GLASS[1], ARCADE_GLASS[2], ARCADE_GLASS[3], 0.5)
     else
-        part.fill:SetColorTexture(0.02, 0.008, 0.031, 1)
+        part.fill:SetColorTexture(ARCADE_INK[1], ARCADE_INK[2], ARCADE_INK[3], 1)
     end
     ShowAll(part.bezel, bg == "bezel")
     ShowAll(part.glass, bg == "glass")
@@ -471,7 +478,7 @@ local function BuildFighting(f, x)
     local box = CreateFrame("Frame", nil, root)
     box:SetSize(L.portrait, L.portrait)
     part.box = box
-    part.boxBg = Solid(box, "BACKGROUND", 0.039, 0.016, 0.086, 1)
+    part.boxBg = Solid(box, "BACKGROUND", TRACK[1], TRACK[2], TRACK[3], 1)
     part.boxBg:SetAllPoints(box)
     part.boxEdge = Sides(box, 3, 1, 1, 1, 1)
     part.face = box:CreateTexture(nil, "ARTWORK")
@@ -482,7 +489,7 @@ local function BuildFighting(f, x)
     local plate = CreateFrame("Frame", nil, root)
     plate:SetFrameLevel(root:GetFrameLevel())
     part.plate = plate
-    part.plateBg = Solid(plate, "BACKGROUND", 0.071, 0.039, 0.122, 0.9)
+    part.plateBg = Solid(plate, "BACKGROUND", PLATE_BG[1], PLATE_BG[2], PLATE_BG[3], 0.9)
     part.plateBg:SetAllPoints(plate)
     part.plateLine = Solid(plate, "BORDER", 1, 1, 1, 1)
     part.plateLine:SetPoint("BOTTOMLEFT", plate, "BOTTOMLEFT", 0, 0)
@@ -558,7 +565,7 @@ local function SeatFighting(f, x)
     SetFill(health, Pick(mirrored, "fg_hp_fill"), false)
     if health.SetReverseFill then health:SetReverseFill(mirrored) end
     part.hpTrack:SetTexture(Pick(mirrored, "fg_hp_track"))
-    part.hpTrack:SetVertexColor(0.027, 0.012, 0.055, 1)
+    part.hpTrack:SetVertexColor(FG_TRACK[1], FG_TRACK[2], FG_TRACK[3], 1)
     part.hpEdge:SetTexture(Pick(mirrored, "fg_hp_edge"))
     part.hpEdge:SetVertexColor(side[1], side[2], side[3], 1)
     Caret(health, false)
@@ -581,9 +588,9 @@ local function SeatFighting(f, x)
         SetFill(power, Pick(mirrored, "fg_mp_fill"), false)
         if power.SetReverseFill then power:SetReverseFill(mirrored) end
         part.mpTrack:SetTexture(Pick(mirrored, "fg_mp_track"))
-        part.mpTrack:SetVertexColor(0.027, 0.012, 0.055, 1)
+        part.mpTrack:SetVertexColor(FG_TRACK[1], FG_TRACK[2], FG_TRACK[3], 1)
         part.mpEdge:SetTexture(Pick(mirrored, "fg_mp_edge"))
-        part.mpEdge:SetVertexColor(0.227, 0.129, 0.408, 1)
+        part.mpEdge:SetVertexColor(BAR_EDGE[1], BAR_EDGE[2], BAR_EDGE[3], 1)
         Caret(power, false)
     end
     part.mpUnder:SetShown(showPower); part.mpOver:SetShown(showPower)

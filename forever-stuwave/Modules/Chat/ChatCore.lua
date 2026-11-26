@@ -68,13 +68,20 @@ Chat.EDITBOX_MARGIN = EDITBOX_MARGIN
 -- Mock's .term shell background (#07031a), distinct from the shared
 -- Theme.COLOR_BG (dark violet) used elsewhere in the addon; kept local here
 -- rather than added to Theme.lua, which is outside this pass's file surface.
-local COLOR_TERM_BG = { 0.027, 0.012, 0.102, 0.85 }
+-- A picked theme binds it to its bar track (rgb in place at the swap, the .85 alpha kept); Synthwave keeps #07031a.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+local COLOR_TERM_BG = Bind({ 0.027, 0.012, 0.102, 0.85 }, "COLOR_BAR_TRACK")
 Chat.COLOR_TERM_BG = COLOR_TERM_BG
 
 -- Mock's .termbar green status dot; a decorative one-off with no other
 -- consumer, so (per Theme.lua's own convention for non-canonical values)
--- kept local instead of promoted to a shared design token.
-local COLOR_TERM_GREEN = { 0.22, 1, 0.08, 1 }
+-- kept local instead of promoted to a shared design token. It is the terminal's neon (the maximise button, the friends tab's
+-- lines, count and glow), the same green as the caret health token, so a picked theme binds it there.
+local COLOR_TERM_GREEN = Bind({ 0.22, 1, 0.08, 1 }, "COLOR_CARET_HEALTH")
 Chat.COLOR_TERM_GREEN = COLOR_TERM_GREEN
 
 -- Existing shipped asset (see UnitFrames.lua's identical local declaration):

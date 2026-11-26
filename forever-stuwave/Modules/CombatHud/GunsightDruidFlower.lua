@@ -111,9 +111,18 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local K = {
     white = { 1, 1, 1 }, pink = Hex("#ff3ea5"), amber = Hex("#ffb020"), teal = Hex("#22d3ee"),
-    pinkText = Hex("#ff5cb8"), tealText = Hex("#4fe0f0"), leaf = Hex("#7dff6a"), muted = Hex("#9d93c4"), spark = Hex("#ffc2ec"),
+    pinkText = Hex("#ff5cb8"), tealText = Hex("#4fe0f0"), leaf = Hex("#7dff6a"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), spark = Hex("#ffc2ec"),
     dim = { C.DIM, C.DIM, C.DIM }, wilt = { C.WILT, C.WILT, C.WILT },
 }
 Flower.COLORS = K

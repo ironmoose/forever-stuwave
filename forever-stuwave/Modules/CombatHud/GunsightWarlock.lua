@@ -49,6 +49,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 -- every tunable number, with its source
 local C = {
     SPX = 1.25,                 -- image px per sprite px (the Paladin module's)
@@ -70,8 +79,8 @@ C.H = C.SH * C.SPX
 Warlock.C = C
 
 local K = {
-    violet = Hex("#a855f7"), amber = Hex("#ffb648"), pink = Hex("#ff2e97"), orange = Hex("#ff6a2e"), bolt = Hex("#c58bff"),
-    white = Hex("#f3fbff"), muted = Hex("#9d93c4"), track = Hex("#2c2048"), gold = Hex("#ffd23f"), pure = { 1, 1, 1 },
+    violet = Bind(Hex("#a855f7"), "COLOR_BORDER"), amber = Hex("#ffb648"), pink = Bind(Hex("#ff2e97"), "COLOR_HEALTH"), orange = Hex("#ff6a2e"), bolt = Hex("#c58bff"),
+    white = Hex("#f3fbff"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), track = Hex("#2c2048"), gold = Hex("#ffd23f"), pure = { 1, 1, 1 },
     fel = Hex("#39ff14"), ember = Hex("#a0201a"), frame = Hex("#08040f"),
 }
 Warlock.COLORS = K

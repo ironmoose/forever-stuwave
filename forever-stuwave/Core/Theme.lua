@@ -626,12 +626,35 @@ function Theme.Bind(tbl, token)
     Theme.bound[#Theme.bound + 1] = { tbl, token }
     return tbl
 end
+-- A colour that is a MIX of tokens (a plate gradient, a dimmed glyph) cannot be bound to one. Its module registers a function
+-- that rewrites its own tables in place from the picked tokens; RebindColors runs it after the bound tables are written, for a
+-- picked theme only. Synthwave never runs RebindColors, so the default keeps the literals the module holds. A function that
+-- throws is reported and skipped, so one bad site cannot stop the swap.
+Theme.rebindHooks = {}
+function Theme.OnRebind(fn)
+    if type(fn) == "function" then Theme.rebindHooks[#Theme.rebindHooks + 1] = fn end
+end
+-- r, g, b of `a` mixed toward `b` by t (0 is a, 1 is b); both are { r, g, b } tables.
+function Theme.MixRgb(a, b, t)
+    return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t
+end
 function Theme.RebindColors()
     for _, entry in ipairs(Theme.bound) do
         local src = Theme[entry[2]]
         if type(src) == "table" then entry[1][1], entry[1][2], entry[1][3] = src[1], src[2], src[3] end
     end
+    for _, fn in ipairs(Theme.rebindHooks) do
+        local ok, err = pcall(fn)
+        if not ok and FS.Layout and FS.Layout.ForwardError then FS.Layout.ForwardError(err) end
+    end
 end
+
+-- The Gunsight panel scrim (the pet and deck fills, the totem piece ground) is a dark violet; a picked theme wants its own dark.
+-- Bound to the bar track, its alpha kept; Synthwave keeps #0d0620.
+Theme.Bind(Theme.COLOR_HUD_SCRIM, "COLOR_BAR_TRACK")
+-- The empty and Common bag slot ring (#5b2d9e, also item quality Common) is a dark violet so the quality rings read apart from it;
+-- a picked theme wants its own dark edge there. The quality colours above Common (Epic included) are item identity and stay.
+Theme.Bind(Theme.COLOR_BAG_RING, "COLOR_BAR_BORDER")
 
 -- A decorative animation group the picked theme does not play (the same flags FxOn answers): Play does nothing, so the region
 -- rests at its static alpha. A group seen with its effect on is returned untouched, which is every Synthwave call. Functional
@@ -649,6 +672,18 @@ function Theme.AddCut2Texture(frame, path, color, layer, sublevel, inset)
     Theme.ApplyNineSlice(texture, Theme.SLICE_CUT_MARGIN)
     if path == Theme.SLICE_CUT2_GLOW_TEXTURE and Theme.MuteGlow then Theme.MuteGlow(texture) end
     return texture
+end
+
+-- The plate of an LED readout well (the mana regen and ammo tabs): `wellTexture` is the baked violet gradient, drawn white for
+-- Synthwave exactly as before. A gradient cannot be re-tinted, so a picked theme draws its own two corner fill (its shape, the
+-- one the rim next to it is cut to) flat in its plate colour instead.
+function Theme.AddWellPlate(frame, wellTexture, layer, sublevel)
+    local id = Theme.themeId
+    if id == nil or id == "synth" then
+        return Theme.AddCut2Texture(frame, wellTexture, { 1, 1, 1, 1 }, layer, sublevel)
+    end
+    local bg = Theme.COLOR_BG
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, { bg[1], bg[2], bg[3], bg[4] or 1 }, layer, sublevel)
 end
 
 -------------------------------------------------------------------------------

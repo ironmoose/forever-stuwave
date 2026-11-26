@@ -24,10 +24,14 @@ if not (Theme and HeldArt and Kit and PanelSkins and PanelSkins.RequireExport(
 local Banner = {}
 FS.InstanceBanner = Banner
 
+local function Bind(t, token)
+    if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
+    return t
+end
 local C = {
     cyan = Theme.COLOR_POWER, amber = Theme.COLOR_AMBER, pink = Theme.COLOR_HEALTH,
     text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
-    plate = { 0.043, 0.024, 0.094 },   -- the minimap body's plate (#0b0618)
+    plate = Bind({ 0.043, 0.024, 0.094 }, "COLOR_BAR_TRACK"),   -- the minimap body's plate (#0b0618), the bar track for a picked theme
 }
 
 -- Physical pixels: the plate stands 2 px inside the stock rect, cut like the body (6), the group size is 12 px mono.

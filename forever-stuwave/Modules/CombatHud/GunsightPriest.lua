@@ -98,6 +98,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     SPX = 1.25,                        -- image px per sprite px
     SW = 150, SH = 86,                 -- the mockup canvas in sprite px
@@ -123,7 +132,7 @@ local C = {
     TEXT_MAX_S = 99,
     ABSORB_EVERY = 0.5,                -- s between absorb re-reads while ticking (the pings are the main path)
     COLORS = {
-        violet = Hex("#c04cff"), violetLabel = Hex("#e09cff"), amber = Hex("#ffb648"), muted = Hex("#9d93c4"),
+        violet = Hex("#c04cff"), violetLabel = Hex("#e09cff"), amber = Hex("#ffb648"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"),
         rimClear = Hex("#5fd4e8"), cdOuter = Hex("#2a5a6a"), runeLine = Hex("#061a2c"), white = Hex("#ffffff"),
         label = Hex("#c8faff"), shard = Hex("#a0f4ff"), aura = Hex("#a0f4ff"), litBody = Hex("#9ff0ff"),
         gold = Hex("#ffd36a"), goldLabel = Hex("#ffe9a8"), seatEdge = Hex("#3a2c5c"), seatBg = Hex("#120a22"),

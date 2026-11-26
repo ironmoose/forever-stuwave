@@ -271,15 +271,30 @@ local HIT_V = 6                          -- hit area grows 6 up and down: 146.15
 local TIP_GAP = 10                       -- design px between key and tooltip
 local RING_FADE_MS = 400                 -- the ring eases out this long after the last animated frame
 
--- The mockup's colour tokens (:root), 0 to 1.
+-- The mockup's colour tokens (:root), 0 to 1. A key's frame and glyph wear these, so each one that is a theme colour is bound
+-- to its token (rgb written in place at the swap, Synthwave keeps these numbers): cyan is the theme's accent (the frame and
+-- halo of every key), violet its line, pink its health, gold its gold, green its caret green. Amber is not a theme colour.
 local function Hex(r, g, b) return { r / 255, g / 255, b / 255 } end
+local function Bind(t, token)
+    if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
+    return t
+end
 local COLORS = {
-    cyan = Hex(0x22, 0xe0, 0xff), gold = Hex(0xff, 0xd2, 0x3f), violet = Hex(0xa8, 0x55, 0xf7),
-    pink = Hex(0xff, 0x2e, 0x97), amber = Hex(0xff, 0xb6, 0x48), green = Hex(0x39, 0xff, 0x14),
+    cyan = Bind(Hex(0x22, 0xe0, 0xff), "COLOR_MENU_TEXT"), gold = Bind(Hex(0xff, 0xd2, 0x3f), "COLOR_GOLD"),
+    violet = Bind(Hex(0xa8, 0x55, 0xf7), "COLOR_BORDER"), pink = Bind(Hex(0xff, 0x2e, 0x97), "COLOR_HEALTH"),
+    amber = Hex(0xff, 0xb6, 0x48), green = Bind(Hex(0x39, 0xff, 0x14), "COLOR_CARET_HEALTH"),
 }
 local WHITE = Hex(0xf3, 0xfb, 0xff)
 local GLYPH_OFF = Hex(0x5a, 0x50, 0x70)
-local MUTED = Hex(0x9d, 0x93, 0xc4)
+local MUTED = Bind(Hex(0x9d, 0x93, 0xc4), "COLOR_MUTED")
+-- The off glyph is the muted text about half way to the plate (#9d93c4 to #1a1025 at .51 is Synthwave's #5a5070); a picked theme
+-- writes the same mix from its own muted and plate colours at the swap.
+if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then
+    Theme.OnRebind(function()
+        local muted, bg = Theme.COLOR_MUTED, Theme.COLOR_BG
+        if muted and bg and Theme.MixRgb then GLYPH_OFF[1], GLYPH_OFF[2], GLYPH_OFF[3] = Theme.MixRgb(muted, bg, 0.51) end
+    end)
+end
 
 -- DECK_DEFS: piece key, name, description, colour, glyph file. Order = key order (index 0 to 7).
 local DEFS = {

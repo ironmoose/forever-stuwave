@@ -77,7 +77,9 @@ local PLATE_NORMAL = { 0.078, 0.039, 0.141, 0.95 }    -- #140a24
 local PLATE_PRESSED = { 0.227, 0.059, 0.165, 0.95 }   -- #3a0f2a
 
 local CYAN = Bind({ 0.133, 0.878, 1.0 }, "COLOR_POWER")     -- #22e0ff
-local VIOLET = { 0.486, 0.227, 0.929 } -- #7C3AED
+-- #7C3AED; every third key wears it as its edge, so a picked theme binds it to its line colour (the plates stay as they are: the
+-- baked key cover is the plate colour, a second plate colour would show as two triangles per key)
+local VIOLET = Bind({ 0.486, 0.227, 0.929 }, "COLOR_BORDER")
 local PINK = Bind({ 1.0, 0.180, 0.592 }, "COLOR_HEALTH")     -- #ff2e97
 local ACCENTS = { CYAN, VIOLET, PINK }
 

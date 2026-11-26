@@ -34,6 +34,9 @@ Cast.LOOKS = { { "flat", "Flat" }, { "chevron", "Chevron" }, { "led", "LED segme
 Cast.NOINT = { { "same", "Same colour" }, { "grey", "Grey" } }
 
 local AMBER = { 1, 0.7137, 0.2824 }
+-- The ground of the cast block (#0a0416 at .85): the bar track token's rgb for a picked theme (bound, written in place at the swap).
+local BACK = (type(FS.Theme) == "table" and type(FS.Theme.bound) == "table" and type(FS.Theme.Bind) == "function")
+    and FS.Theme.Bind({ 0.039, 0.016, 0.086 }, "COLOR_BAR_TRACK") or { 0.039, 0.016, 0.086 }
 local GREY = { 0.62, 0.62, 0.66 }
 local LINE_TODAY = 4
 
@@ -115,7 +118,7 @@ local function Build(f)
     w.bar:SetMinMaxValues(0, 1)
     w.bar:SetValue(0)
     w.back = root:CreateTexture(nil, "BACKGROUND")
-    w.back:SetColorTexture(0.039, 0.016, 0.086, 0.85)
+    w.back:SetColorTexture(BACK[1], BACK[2], BACK[3], 0.85)
     w.icon = root:CreateTexture(nil, "ARTWORK")
     w.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     w.grey = root:CreateTexture(nil, "OVERLAY")

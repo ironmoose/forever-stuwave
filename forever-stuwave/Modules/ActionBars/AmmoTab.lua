@@ -289,7 +289,7 @@ local function Build()
 
     local hero = CreateFrame("Frame", nil, host)
     hero:EnableMouse(false)
-    hero.fsPlate = T.AddCut2Texture(hero, MEDIA .. "led_well.tga", { 1, 1, 1, 1 }, "BACKGROUND", -8)
+    hero.fsPlate = T.AddWellPlate(hero, MEDIA .. "led_well.tga", "BACKGROUND", -8)
     T.SkinCutButton(hero, { borderColor = T.COLOR_BORDER, glowAlpha = 0 })
     Crisp(hero.fsPlate)
     if hero.fsSkin and hero.fsSkin.border and hero.fsSkin.border.ring then Crisp(hero.fsSkin.border.ring) end

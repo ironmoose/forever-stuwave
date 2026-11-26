@@ -78,7 +78,14 @@ local HOTKEY_SIZE_DESIGN = 10
 local HOTKEY_INSET_DESIGN = 1.5     -- the mockup's plate inset from the button's top and right edge
 local PLATE_PAD_X_DESIGN = 2        -- plate padding beside the text (the mockup's is about 1.7)
 local PLATE_PAD_Y_DESIGN = 0.5
-local AB_PLATE = { 0.024, 0.012, 0.071, 0.78 }   -- rgba(6,3,18,.78)
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
+local AB_PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 })   -- rgba(6,3,18,.78)
 
 -------------------------------------------------------------------------------
 -- Cooldown

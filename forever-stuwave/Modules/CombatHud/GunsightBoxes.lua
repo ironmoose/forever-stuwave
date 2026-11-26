@@ -182,14 +182,20 @@ local C = {
 C.TB_GAP = C.TB_PW_Y - C.TB_HP_Y - C.TB_HP_H       -- the one image px between the two rules
 GunsightBoxes.C = C
 
-local BG = { 13 / 255, 6 / 255, 32 / 255, 1 }          -- --bg #0d0620
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+-- --bg #0d0620, the bar track for a picked theme (rgb written in place at the swap)
+local BG = Bind({ 13 / 255, 6 / 255, 32 / 255, 1 }, "COLOR_BAR_TRACK")
 local colors = {
     cyan = (FS.Theme and FS.Theme.COLOR_POWER) or { 0.133, 0.878, 1, 1 },        -- --cyan #22e0ff
     pink = (FS.Theme and FS.Theme.COLOR_HEALTH) or { 1, 0.18, 0.592, 1 },        -- --pink #ff2e97
     steel = (FS.Theme and FS.Theme.COLOR_STEEL) or { 0.5529, 0.5765, 0.651, 1 }, -- --steel #8d93a6
     red = (FS.Theme and FS.Theme.COLOR_RED) or { 1, 0.2314, 0.3059, 1 },         -- --red #ff3b4e (K.red)
     white = { 0xf3 / 255, 0xfb / 255, 1, 1 },                                    -- --white #f3fbff
-    muted = { 0x9d / 255, 0x93 / 255, 0xc4 / 255, 1 },                           -- --muted #9d93c4
+    muted = Bind({ 0x9d / 255, 0x93 / 255, 0xc4 / 255, 1 }, "COLOR_MUTED"),                -- --muted #9d93c4
     bg = BG,
     green = (FS.Theme and FS.Theme.COLOR_HEAL) or { 0.224, 1, 0.078, 1 },        -- TB_HP #39ff14
     gold = (FS.Theme and FS.Theme.COLOR_GOLD) or { 1, 0.8235, 0.2471, 1 },       -- K.gold #ffd23f (energy)

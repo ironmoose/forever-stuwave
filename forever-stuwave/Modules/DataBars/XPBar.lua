@@ -1003,6 +1003,8 @@ local function ThemeColours()
     end
     local m = T.COLOR_MUTED
     if m then TIP_MUTED[1], TIP_MUTED[2], TIP_MUTED[3] = m[1], m[2], m[3] end
+    -- the head's glow is the border colour lightened toward white (Synthwave's is a pale violet)
+    if b then HEAD_GLOW_COLOR[1], HEAD_GLOW_COLOR[2], HEAD_GLOW_COLOR[3] = b[1] + (1 - b[1]) * 0.5, b[2] + (1 - b[2]) * 0.5, b[3] + (1 - b[3]) * 0.5 end
     if b then
         SLOT_OUTLINE[1], SLOT_OUTLINE[2], SLOT_OUTLINE[3] = b[1] * 0.7, b[2] * 0.7, b[3] * 0.7
         SLOT_OUTLINE_MILE[1], SLOT_OUTLINE_MILE[2], SLOT_OUTLINE_MILE[3] = b[1], b[2], b[3]

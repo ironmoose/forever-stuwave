@@ -38,6 +38,18 @@ local FLAT = Theme and Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8"
 local VIOLET = Bind({ 0.659, 0.333, 0.969 }, "COLOR_BORDER")
 local RED = { 1, 0.1, 0.18 }
 local CYAN = Bind({ 0.133, 0.878, 1 }, "COLOR_POWER")
+local TRACK = Bind({ 0.039, 0.016, 0.086 }, "COLOR_BAR_TRACK")   -- the portrait ground (#0a0416)
+-- The tint over the mosaic portrait's desaturated face: a pale violet in Synthwave, the border colour lightened toward white
+-- in a picked theme (set at the swap).
+local MOSAIC_TINT = { 0.85, 0.75, 1, 1 }
+if Theme and type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then
+    Theme.OnRebind(function()
+        local b = Theme.COLOR_BORDER
+        if type(b) == "table" then
+            MOSAIC_TINT[1], MOSAIC_TINT[2], MOSAIC_TINT[3] = b[1] + (1 - b[1]) * 0.55, b[2] + (1 - b[2]) * 0.55, b[3] + (1 - b[3]) * 0.55
+        end
+    end)
+end
 
 Parts.TALL = { w = 100, h = 190 }
 Parts.SLANT_CUT = 14
@@ -265,7 +277,7 @@ local RING = 2
 local function BuildPortrait(f)
     local x = Mine(f)
     local host = CreateFrame("Frame", nil, f.visual)
-    local back = Solid(host, "BACKGROUND", 0.039, 0.016, 0.086, 1)
+    local back = Solid(host, "BACKGROUND", TRACK[1], TRACK[2], TRACK[3], 1)
     back:SetAllPoints(host)
     local face = host:CreateTexture(nil, "ARTWORK")
     face:SetPoint("TOPLEFT", host, "TOPLEFT", RING, -RING); face:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -RING, RING)
@@ -317,7 +329,7 @@ local function SeatPortrait(f)
         local c = RingRGB(f)
         local ringOn = Get(f, "ptRing") ~= "none"
         Tint(pt.ring, c, 1); ShowAll(pt.ring, ringOn)
-        if style == "mosaic" then pt.face:SetVertexColor(0.85, 0.75, 1, 1) else pt.face:SetVertexColor(1, 1, 1, 1) end
+        if style == "mosaic" then pt.face:SetVertexColor(MOSAIC_TINT[1], MOSAIC_TINT[2], MOSAIC_TINT[3], MOSAIC_TINT[4]) else pt.face:SetVertexColor(1, 1, 1, 1) end
     end
     -- the data row gives the slab its room (the bars hang off the row)
     local want = place == "slab" and (Num(f, "ptSize") + 6) or 0

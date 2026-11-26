@@ -51,6 +51,15 @@ local function Hex(h)
     return { tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 }
 end
 
+-- The palette entries that are the mockup's own colour tokens (violet, cyan, pink, muted, the line, the track) are bound to the
+-- theme's tokens: a picked theme writes its rgb in place at the swap, Synthwave keeps the mockup's numbers. Spell and class
+-- identity colours (veil, fel, shards, the zones) are not theme colours and stay.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local function Mix(a, b, k)
     return { a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k }
 end
@@ -73,10 +82,10 @@ local C = {
     STREAK = 12, STREAK_U0 = 18, STREAK_U1 = 78, STREAK_T = 0.45, SMOKE = 16,
     ENERGY_MAX = 100,                  -- the rail's max when UnitPowerMax cannot be read plain
     COLORS = {
-        white = Hex("#f3fbff"), muted = Hex("#9d93c4"), amber = Hex("#ffb648"), gold = Hex("#ffd23f"), pale = Hex("#fff0a8"),
-        pink = Hex("#ff5fae"), hot = Hex("#ff2e97"), cyan = Hex("#22e0ff"), fin = Hex("#ff4dd8"), violet = Hex("#a855f7"),
-        veil = Hex("#a855f7"), stealthLit = Hex("#b79bff"), opener = Hex("#c9a5ff"), line = Hex("#3a2168"), lineOff = Hex("#2a1846"),
-        track = Hex("#0a0416"), off = Hex("#2c2048"), notchDim = Hex("#4b2a86"), black = Hex("#000000"), pure = { 1, 1, 1 },
+        white = Hex("#f3fbff"), muted = Bind(Hex("#9d93c4"), "COLOR_MUTED"), amber = Hex("#ffb648"), gold = Hex("#ffd23f"), pale = Hex("#fff0a8"),
+        pink = Hex("#ff5fae"), hot = Hex("#ff2e97"), cyan = Bind(Hex("#22e0ff"), "COLOR_POWER"), fin = Hex("#ff4dd8"), violet = Bind(Hex("#a855f7"), "COLOR_BORDER"),
+        veil = Hex("#a855f7"), stealthLit = Hex("#b79bff"), opener = Hex("#c9a5ff"), line = Bind(Hex("#3a2168"), "COLOR_BAR_BORDER"), lineOff = Hex("#2a1846"),
+        track = Bind(Hex("#0a0416"), "COLOR_BAR_TRACK"), off = Hex("#2c2048"), notchDim = Hex("#4b2a86"), black = Hex("#000000"), pure = { 1, 1, 1 },
     },
 }
 C.W, C.H = C.SW * C.SPX, C.SH * C.SPX

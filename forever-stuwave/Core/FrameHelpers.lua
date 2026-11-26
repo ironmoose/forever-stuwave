@@ -1723,8 +1723,16 @@ function Helpers.SeatCutIcon(button)
     icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -inset, inset)
 end
 
+-- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
+-- place at the swap, the alpha kept), Synthwave keeps the numbers.
+local function Ground(t)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    return t
+end
+
 -- Dark label plate colour, the action button keybind plate's (rgba(6,3,18,.78)).
-local LABEL_PLATE = { 0.024, 0.012, 0.071, 0.78 }
+local LABEL_PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 })
 
 -- One dark plate behind `fontString`, on the button so it draws above the icon (ARTWORK) and the
 -- border ring (OVERLAY 1) and below the text (OVERLAY 4). Hidden until Helpers.SetAuraLabel gives
@@ -2665,7 +2673,7 @@ end
 -- place of a square box, in the plate colour (rgba(6,3,18,.78)). Masks do not clip on this client, so the shape is
 -- the baked cut fill, nine-sliced. A client that cannot nine-slice keeps the flat plate.
 function Helpers.CutHotkeyPlate(plate)
-    local c = { 0.024, 0.012, 0.071, 0.78 }
+    local c = LABEL_PLATE   -- the same plate colour, bound to the theme
     local Theme = FS.Theme
     plate:SetTexture(Theme.Tex and Theme.Tex("Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_fill_c3.tga")
         or "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_fill_c3.tga")
