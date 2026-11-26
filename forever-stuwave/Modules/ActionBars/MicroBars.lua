@@ -37,6 +37,7 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 if not FS.PanelSkins.RequireExport(FS.Layout, "MicroBars.lua disabled: FS.Layout missing") then return end
 
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
@@ -75,9 +76,9 @@ local EYE_LEVEL = OV_LEVEL + 80
 local PLATE_NORMAL = { 0.078, 0.039, 0.141, 0.95 }    -- #140a24
 local PLATE_PRESSED = { 0.227, 0.059, 0.165, 0.95 }   -- #3a0f2a
 
-local CYAN = { 0.133, 0.878, 1.0 }     -- #22e0ff
+local CYAN = Bind({ 0.133, 0.878, 1.0 }, "COLOR_POWER")     -- #22e0ff
 local VIOLET = { 0.486, 0.227, 0.929 } -- #7C3AED
-local PINK = { 1.0, 0.180, 0.592 }     -- #ff2e97
+local PINK = Bind({ 1.0, 0.180, 0.592 }, "COLOR_HEALTH")     -- #ff2e97
 local ACCENTS = { CYAN, VIOLET, PINK }
 
 -- The glyph is full colour, so these multiply it (vertex colour) instead of tinting a white mask: idle is a touch calm
@@ -788,6 +789,7 @@ local function PopulateKey(key, button, spec)
 
     key.hoverGlow = fx:CreateTexture(nil, "BACKGROUND", nil, 0)
     key.hoverGlow:SetTexture(TEX_GLOW)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(key.hoverGlow) end
     key.hoverGlow:SetBlendMode("ADD")
 
     key.edge = fx:CreateTexture(nil, "ARTWORK", nil, 0)
@@ -820,6 +822,7 @@ local function PopulateKey(key, button, spec)
 
     key.flashGlow = flashHost:CreateTexture(nil, "BACKGROUND", nil, 0)
     key.flashGlow:SetTexture(TEX_GLOW)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(key.flashGlow) end
     key.flashGlow:SetBlendMode("ADD")
     Tint(key.flashGlow, PINK, 0.8)
 
@@ -1479,6 +1482,7 @@ local function PlateQueueEye(eye)
         fade:SetToAlpha(0.45)
         fade:SetDuration(1.1)
         fade:SetSmoothing("IN_OUT")
+        if T.MuteAnim then T.MuteAnim(breathe, "anim") end
         breathe:Play()
         eye.fsEyePlate.breathe = breathe
     end

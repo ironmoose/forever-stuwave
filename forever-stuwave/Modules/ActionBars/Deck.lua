@@ -44,6 +44,7 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 FS.Deck = FS.Deck or {}
 local Deck = FS.Deck
 
@@ -127,7 +128,7 @@ local TEX_DIVIDER = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\deck_d
 
 local CYAN = FS.Theme.COLOR_POWER -- #22e0ff; Theme.lua loads before Deck.lua
 local VIOLET = { 0.486, 0.227, 0.929, 1 } -- #7C3AED
-local PINK = { 1, 0.180, 0.592, 1 }       -- #ff2e97
+local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")       -- #ff2e97
 
 -- The border is the data bar's: a flat COLOR_POWER edge at alpha 0.8 (DataBar.lua
 -- builds its two rails with SetColorTexture at the same alpha). Requested as: "the

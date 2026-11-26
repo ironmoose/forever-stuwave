@@ -55,6 +55,7 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 local Gunsight = FS.Gunsight
 if type(Gunsight) ~= "table" then return end -- Gunsight.lua loads first; without it there is no root
 
@@ -110,7 +111,7 @@ local DASH_PITCH = C.DASH + C.DASH_GAP
 local NAME = "ForeverSTUwaveGunsightFrame_"
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 
-local FALLBACK_VIOLET = { 0.659, 0.333, 0.969, 1 }
+local FALLBACK_VIOLET = Bind({ 0.659, 0.333, 0.969, 1 }, "COLOR_BORDER")
 local FALLBACK_AMBER = { 1, 0.7137, 0.2824, 1 }
 local WHITE = { 1, 1, 1, 1 }
 local PLATE = { 0.051, 0.0235, 0.1255, 0.77 }       -- rgba(13,6,32,.9) under A(.85)

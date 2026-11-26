@@ -783,6 +783,7 @@ function Helpers.CreateCaret(bar, color)
     pulse:SetToAlpha(0.5)
     pulse:SetDuration(0.75)
     pulse:SetSmoothing("IN_OUT")
+    if Theme.MuteAnim then Theme.MuteAnim(ag, "caret") end
     ag:Play()
     caret.anim = ag
 

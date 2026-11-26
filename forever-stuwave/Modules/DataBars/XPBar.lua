@@ -25,12 +25,13 @@
 
 local _, FS = ...
 
+local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 local FLAT_TEXTURE = FS.Theme.FLAT_TEXTURE
 local COLOR_POWER = FS.Theme.COLOR_POWER
 
 -- Mockup values, converted to 0-1.
 local TRACK_FILL  = { 0.024, 0.012, 0.071, 0.90 } -- rgba(6,3,18,.9)
-local RAIL_COLOR  = { 0.133, 0.878, 1, 0.8 }      -- matches the data bar's rails
+local RAIL_COLOR  = Bind({ 0.133, 0.878, 1, 0.8 }, "COLOR_POWER")      -- matches the data bar's rails
 local CELL_EMPTY  = { 0.086, 0.055, 0.157, 1 }    -- unlit cell
 -- The ramp across the bar. It used to run #7c3aed -> #a855f7, which is two
 -- shades of the same violet -- that is why the player called it plain purple: the
@@ -47,7 +48,7 @@ local FILL_STOPS = {
 }
 -- Rested cells run ahead of the lit ones in cyan, so "how much bonus is banked"
 -- is readable at a glance without a second bar or a wash over the fill.
-local RESTED_COLOR = { 0.133, 0.878, 1, 0.55 }
+local RESTED_COLOR = Bind({ 0.133, 0.878, 1, 0.55 }, "COLOR_POWER")
 
 local BAR_HEIGHT = 12
 
@@ -256,7 +257,7 @@ local HEAD_COLOR = { 1, 0.92, 1, 1 }
 local HEAD_GLOW_COLOR = { 0.85, 0.55, 1 }
 local HEAD_GLOW_SIZE = 34
 local HEAD_GLOW_ALPHA = 0.75
-local TICK_COLOR = { 0.133, 0.878, 1, 0.35 }
+local TICK_COLOR = Bind({ 0.133, 0.878, 1, 0.35 }, "COLOR_POWER")
 local TICKS_AT = { 0.25, 0.50, 0.75 }
 
 local bar
@@ -702,6 +703,7 @@ local function EnsureCellExtras()
     if v.chase and not bar.chase then
         bar.chase = bar:CreateTexture(nil, "OVERLAY", nil, 1)
         bar.chase:SetTexture(GLOW_ROUND_TEXTURE)
+        if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(bar.chase) end
         bar.chase:SetBlendMode("ADD")
         bar.chaseAnim = bar.chase:CreateAnimationGroup()
         bar.chaseMove = bar.chaseAnim:CreateAnimation("Translation")
@@ -1040,6 +1042,7 @@ local function Build()
     -- it spills over the pip itself and past the rails into the data bar below.
     local headGlow = bar:CreateTexture(nil, "OVERLAY")
     headGlow:SetTexture(GLOW_ROUND_TEXTURE)
+    if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(headGlow) end
     headGlow:SetBlendMode("ADD")
     headGlow:SetVertexColor(HEAD_GLOW_COLOR[1], HEAD_GLOW_COLOR[2], HEAD_GLOW_COLOR[3],
                             HEAD_GLOW_ALPHA)
@@ -1056,6 +1059,7 @@ local function Build()
         up:SetFromAlpha(0.35); up:SetToAlpha(1); up:SetDuration(0.9); up:SetOrder(1)
         local down = pulse:CreateAnimation("Alpha")
         down:SetFromAlpha(1); down:SetToAlpha(0.35); down:SetDuration(0.9); down:SetOrder(2)
+        if FS.Theme and FS.Theme.MuteAnim then FS.Theme.MuteAnim(pulse, "anim") end
         bar.pulse = pulse
     end
 

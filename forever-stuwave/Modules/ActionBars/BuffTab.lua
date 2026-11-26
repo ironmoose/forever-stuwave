@@ -651,6 +651,7 @@ local function StyleButton(button, size, scale)
         local chip = {}
         chip.glow = face:CreateTexture(nil, "BACKGROUND", nil, 0)
         chip.glow:SetTexture(glowPath)
+        if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(chip.glow) end
         T.ApplyNineSlice(chip.glow, (T.SLICE_CUT2_GLOW_PAD or 4) + c)
         chip.glow:SetBlendMode("ADD")
         chip.fill = face:CreateTexture(nil, "BACKGROUND", nil, 1)
