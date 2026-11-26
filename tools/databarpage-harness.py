@@ -1378,7 +1378,7 @@ def check_the_bands_measures_are_the_ones_dataBar_lua_keeps() -> list[str]:
         found = {
             "rail": re.search(r"rail:SetColorTexture\(COLOR_POWER\[1\], COLOR_POWER\[2\], COLOR_POWER\[3\], ([\d.]+)\)", bar),
             "divider": re.search(r"divider:SetColorTexture\(COLOR_POWER\[1\], COLOR_POWER\[2\], COLOR_POWER\[3\], ([\d.]+)\)", bar),
-            "meter edge": re.search(r"METER_TRACK_BORDER = \{ COLOR_POWER\[1\], COLOR_POWER\[2\], COLOR_POWER\[3\], ([\d.]+) \}", bar),
+            "meter edge": re.search(r"METER_TRACK_BORDER = (?:Bind\()?\{ COLOR_POWER\[1\], COLOR_POWER\[2\], COLOR_POWER\[3\], ([\d.]+) \}", bar),
         }
         for name, want in (("rail", rail), ("divider", divider), ("meter edge", edge)):
             got = found[name]

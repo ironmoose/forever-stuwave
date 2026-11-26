@@ -1066,9 +1066,9 @@ local METER_WIDTH = 64
 local METER_HEIGHT = 9
 local METER_RADIUS = 5
 local METER_TRACK_FILL = { 0.024, 0.012, 0.071, 0.90 }
-local METER_TRACK_BORDER = { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.40 }
+local METER_TRACK_BORDER = Bind({ COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.40 }, "COLOR_POWER")
 local METER_FILL_LEFT = { 0.133, 1, 0.463, 1 }   -- --green
-local METER_FILL_RIGHT = { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }
+local METER_FILL_RIGHT = Bind({ COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }, "COLOR_POWER")
 -- The fill is a pill: Theme.AddPillCaps end caps of METER_FILL_RADIUS sit
 -- outside a StatusBar inset by the border plus that radius on each side.
 local METER_INSET = 1
@@ -1467,6 +1467,8 @@ local function CreateSegment(bar, def)
         track:SetPoint("LEFT", labelText, "RIGHT", LABEL_GAP, 0)
         local cut = FS.Theme.CHROME_CORNERS == "cut" and FS.Theme.AddCutPillCaps ~= nil
         local chamfer = cut and FS.Theme.CutSize(METER_HEIGHT) or 0
+        local themeTrack = FS.Theme.themeId ~= nil and FS.Theme.themeId ~= "synth" and FS.Theme.COLOR_BAR_TRACK
+        if themeTrack then METER_TRACK_FILL[1], METER_TRACK_FILL[2], METER_TRACK_FILL[3] = themeTrack[1], themeTrack[2], themeTrack[3] end
         AddRoundedFill(track, METER_TRACK_FILL, cut and chamfer or METER_RADIUS)
         AddGradientBorder(track, METER_TRACK_BORDER, 1, cut and chamfer or METER_RADIUS)
 
@@ -1475,6 +1477,8 @@ local function CreateSegment(bar, def)
         fill:SetPoint("TOPLEFT", track, "TOPLEFT", fillInset, -METER_INSET)
         fill:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", -fillInset, METER_INSET)
         fill:SetStatusBarTexture(FS.Theme.FLAT_TEXTURE)
+        -- The theme's own fill (planks, shards...) under the green to cyan ramp, which stays the colour (nothing under Synthwave).
+        if FS.FrameHelpers and FS.FrameHelpers.ThemeFill then FS.FrameHelpers.ThemeFill(fill) end
         fill:SetMinMaxValues(0, 1)
         fill:SetValue(0)
 

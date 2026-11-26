@@ -171,9 +171,23 @@ def unit_frame_and_cast_bar_glows_and_the_threat_pulse_use_the_gates():
 
 
 @check
+def the_data_bar_and_xp_bar_take_the_theme():
+    xp = src(ADDON / "Modules/DataBars/XPBar.lua")
+    assert 'Bind({ 0.659, 0.333, 0.969 }, "COLOR_BORDER")' in xp and 'Bind({ 1.000, 0.180, 0.592 }, "COLOR_HEALTH")' in xp
+    m = re.search(r"local function Build\(\)\n    if bar then return bar end\n    ThemeColours\(\)", xp)
+    assert m, "Build reads the theme colours"
+    assert 'T.themeId == "synth"' in xp, "Synthwave keeps its numbers"
+    assert "themed ~= FLAT_TEXTURE" in xp
+    db = src(ADDON / "Modules/DataBars/DataBar.lua")
+    assert 'Bind({ COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.40 }, "COLOR_POWER")' in db
+    assert 'Bind({ COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }, "COLOR_POWER")' in db
+    assert "FS.FrameHelpers.ThemeFill(fill)" in db
+
+
+@check
 def no_em_dash_in_the_changed_files():
     paths = [HERE / "themecov3-harness.py", ADDON / "Modules/ActionBars/Console.lua", ADDON / "Core/FrameHelpers.lua"]
-    paths += [ADDON / "Modules/CastBars/CastBars.lua"] + [UF / n for n in TOKEN_COPIES]
+    paths += [ADDON / "Modules/CastBars/CastBars.lua", ADDON / "Modules/DataBars/XPBar.lua", ADDON / "Modules/DataBars/DataBar.lua"] + [UF / n for n in TOKEN_COPIES]
     for path in paths:
         assert chr(0x2014) not in src(path), path.name
 
