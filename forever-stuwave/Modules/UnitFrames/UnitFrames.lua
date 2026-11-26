@@ -468,6 +468,7 @@ local function ApplyStyle(f)
     if not key then return end
     if FS.FrameStyles then f.mirrored = FS.FrameStyles.Mirrored(f) end
     f.visual:SetAlpha(Style.Number(key, "alpha") / 100)
+    if FS.FrameOptions then FS.FrameOptions.ApplyFade(f) end
     f.fillHost:SetAlpha(Style.Number(key, "bgAlpha") / 100)
     f.glowHost:SetAlpha(0.38 * Style.Number(key, "glowAmt") / 100)
     f.glowHost:SetShown(Style.Get(key, "glow") == true)
@@ -808,6 +809,7 @@ local function UpdateHealthBar(frame)
     SetBarDesaturated(bar, false)
     if bar.cornerMask and (bar.fsLook == nil or bar.fsLook == "cut") then bar.cornerMask:Show() end
     bar:SetStatusBarColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], COLOR_HEALTH[4] or 1)
+    if FS.FrameOptions then FS.FrameOptions.OnHealth(frame) end
     frame.name:SetAlpha(1)
     bar.shell:SetAlpha(1)
     frame.power.shell:SetAlpha(1)
@@ -827,6 +829,7 @@ local function UpdateHealthBar(frame)
     UpdateHealOverlay(frame, max)
     UpdateAbsorbOverlay(frame, max)
     if FS.FrameStyles then FS.FrameStyles.OnHealth(frame, cur, max) end
+    if FS.FrameOptions and Style.Get(frame.styleKey, "fade") == "full" then FS.FrameOptions.ApplyFade(frame) end
     -- FS.FrameHelpers.UpdateCaretFull's normal (curve) path only calls
     -- host:SetAlpha, never host:SetShown(true) -- so a caret hidden directly
     -- by the dead/offline branch above needs an explicit re-show, or it stays
