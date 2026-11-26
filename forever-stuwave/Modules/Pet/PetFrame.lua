@@ -136,6 +136,7 @@ local block            -- the status block's parts as one table, what SeatBlockG
 local happyDot, happyDotOn
 local lowBase, lowRed = {}, {}   -- extra frames on the low-HP curve (vertical bars, portrait edge), see ApplyLowAlpha
 local ApplySavedPosition, ApplyLockState, SetRailPulse, UpdatePortrait   -- defined further down
+local NewChip, SetChipEdgeColor, SetChipPulse, UpdatePolishA   -- the chip pieces (below) and the Polish A refresh
 local chip                      -- the portrait chip (built the first time a layout asks for one)
 local customSeated = false      -- the container is seated by a layout (PetLayout.IsCustom), not by Layout.lua / the dock
 local anchored = false          -- hung under the player frame by the Pill layout: drag is off while true
@@ -199,7 +200,17 @@ local function Plan(docked, gone)
     -- drawn from PetLayout.Compute. Without PetLayout (a bare harness) every reader answers today's panel.
     local PL = FS.PetLayout
     local lay = PL and PL.Read()
+    local PP = FS.PetPolish
+    local pol = PP and PP.Read()
     if lay and PL.IsCustom(lay) then
+        if pol then
+            -- Polish B: a height the player did not set reads as the polished one (stored heights, and every preset's, win).
+            local lay2 = {}
+            for k, v in pairs(lay) do lay2[k] = v end
+            lay2.hpH, lay2.mpH = PP.Rails(pol.b, lay.hpH, lay.mpH, Style and Style.IsStored("pet", "hpH"),
+                Style and Style.IsStored("pet", "mpH"), false)
+            lay = lay2
+        end
         local g = PL.Compute(lay, not gone)
         local st = g.status or g.vbars
         local plan = { w = st.w, hp = g.hp, mp = g.mp, block = st.h, top = st.h, custom = g, layout = lay,
@@ -211,6 +222,10 @@ local function Plan(docked, gone)
         w = Bounded("w", STATUS_WIDTH, 60, 400)
         hp = Bounded("hpH", RAIL_CORE_HEIGHT, 2, 60)
         mp = Bounded("mpH", RAIL_CORE_HEIGHT, 0, 40)
+    end
+    if pol then
+        hp, mp = PP.Rails(pol.b, hp, mp, (not docked) and Style and Style.IsStored("pet", "hpH"),
+            (not docked) and Style and Style.IsStored("pet", "mpH"), docked)
     end
     if lay and not lay.mana then mp = 0 end   -- Pieces > Mana bar
     local plan = { w = w, hp = hp, mp = mp }
@@ -283,6 +298,18 @@ local function NewBlock(parent, scale)
     if b.nameText.SetNonSpaceWrap then b.nameText:SetNonSpaceWrap(false) end
     if b.nameText.SetMaxLines then b.nameText:SetMaxLines(1) end
     b.nameText:SetJustifyV("MIDDLE")
+
+    -- Polish A: the family and the stance in the level's place ("IMP AGG"); hidden until SeatNameRow wants them.
+    b.typeStance = b.nameRow:CreateFontString(nil, "OVERLAY")
+    b.typeStance:SetJustifyH("RIGHT")
+    b.typeStance:SetJustifyV("MIDDLE")
+    ApplyMono(b.typeStance, 7.5 * scale, COLOR_MUTED)
+    b.typeFam = b.nameRow:CreateFontString(nil, "OVERLAY")
+    b.typeFam:SetJustifyH("RIGHT")
+    b.typeFam:SetJustifyV("MIDDLE")
+    ApplyMono(b.typeFam, 7.5 * scale, COLOR_MUTED)
+    b.typeStance:Hide()
+    b.typeFam:Hide()
 
     -- The happiness dot (Hunter tab), between the name and the level; hidden until a hunter pet answers.
     b.dot = b.nameRow:CreateTexture(nil, "OVERLAY")
@@ -385,6 +412,31 @@ end
 -- put the name on a tall health bar, or stand the bars up; today's plan has none of that and seats exactly as before.
 local function SeatBlockGeometry(b, plan, scale)
     local g = plan.custom
+    -- Polish A's chip: beside the rails, the rails and name row start after it. Never on vertical bars, nor where the
+    -- layout draws its own portrait chip (that one is polished instead, see UpdatePolishA).
+    local PP = FS.PetPolish
+    local pol = PP and PP.Read() or nil
+    b.pol, b.plan = pol, plan
+    local inset = 0
+    local want = pol ~= nil and PP.ChipFits(pol.a, plan.block, plan.w, g, FS.PetLayout and FS.PetLayout.Match(),
+        g ~= nil and g.vbars ~= nil)
+    if want then
+        if not b.pchip then
+            b.pchip = NewChip(b.slot, scale, nil)
+            if b.live then
+                lowBase[#lowBase + 1] = b.pchip.edge
+                lowRed[#lowRed + 1] = b.pchip.redEdge
+            end
+        end
+        b.pchip:ClearAllPoints()
+        b.pchip:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+        b.pchip:SetSize(plan.block * scale, plan.block * scale)
+        b.pchip:Show()
+        inset = plan.block + PP.CHIP_GAP
+    elseif b.pchip then
+        b.pchip:Hide()
+    end
+    b.inset = inset
     if g and g.vbars then
         if b.live and InCombatLockdown() and not b.v then return end   -- built at the next out of combat seat
         SeatVerticalBlock(b, plan, scale)
@@ -411,7 +463,7 @@ local function SeatBlockGeometry(b, plan, scale)
     if inside then
         -- the name sits on the health bar: the row is laid over it, above the rail's own layers
         b.healthBar.shell:ClearAllPoints()
-        b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+        b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", inset * scale, 0)
         b.healthBar.shell:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
         b.nameRow:SetPoint("TOPLEFT", b.healthBar.shell, "TOPLEFT", 0, 0)
         b.nameRow:SetPoint("BOTTOMRIGHT", b.healthBar.shell, "BOTTOMRIGHT", 0, 0)
@@ -422,13 +474,13 @@ local function SeatBlockGeometry(b, plan, scale)
             b.rowRaised = false
             b.nameRow:SetFrameLevel(b.slot:GetFrameLevel() + 1)
         end
-        b.nameRow:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+        b.nameRow:SetPoint("TOPLEFT", b.slot, "TOPLEFT", inset * scale, 0)
         b.nameRow:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
         b.nameRow:SetHeight((noRow and 1 or NAME_ROW_HEIGHT) * scale)
         b.healthBar.shell:ClearAllPoints()
         if noRow then
             -- no name and no level: the rails start at the top of the block
-            b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", 0, 0)
+            b.healthBar.shell:SetPoint("TOPLEFT", b.slot, "TOPLEFT", inset * scale, 0)
             b.healthBar.shell:SetPoint("TOPRIGHT", b.slot, "TOPRIGHT", 0, 0)
         else
             b.healthBar.shell:SetPoint("TOPLEFT", b.nameRow, "BOTTOMLEFT", 0, -nameGap)
@@ -464,7 +516,8 @@ end
 -- (or on the end when the level is off), and the name runs from its pad to the nearest of them.
 local function SeatNameRow(b, scale)
     local nameOn = Setting("name", true) ~= false
-    local levelOn = Setting("level", true) ~= false and not b.inside and not b.vertical
+    local typeOn = b.pol ~= nil and b.pol.a.type and not b.inside and not b.vertical
+    local levelOn = Setting("level", true) ~= false and not b.inside and not b.vertical and not typeOn
     local nameX = Bounded("nameX", 0, -60, 60)
     local levelX = Bounded("levelX", 0, -60, 60)
     local gap = NAME_LEVEL_GAP * scale
@@ -473,7 +526,17 @@ local function SeatNameRow(b, scale)
     b.levelText:ClearAllPoints()
     b.levelText:SetPoint("RIGHT", b.nameRow, "RIGHT", levelX * scale, 0)
 
+    b.typeStance:SetShown(typeOn)
+    b.typeFam:SetShown(typeOn)
     local edge, edgePoint, edgeX = b.nameRow, "RIGHT", 0
+    if typeOn then
+        -- the stance on the row's right end, the family just left of it
+        b.typeStance:ClearAllPoints()
+        b.typeStance:SetPoint("RIGHT", b.nameRow, "RIGHT", levelX * scale, 0)
+        b.typeFam:ClearAllPoints()
+        b.typeFam:SetPoint("RIGHT", b.typeStance, "LEFT", -scale * 3, 0)
+        edge, edgePoint, edgeX = b.typeFam, "LEFT", -gap
+    end
     if levelOn then edge, edgePoint, edgeX = b.levelText, "LEFT", -gap end
     b.dot:ClearAllPoints()
     b.dot:SetPoint("RIGHT", edge, edgePoint, edgeX, 0)
@@ -489,6 +552,118 @@ local function SeatNameRow(b, scale)
             name:SetShown(nameOn)
         end
     end
+end
+
+-- Polish B: the health bar's own readout. The number left and big ("19 / 63" with the max dimmed), the percent right and a
+-- gold tick at the low health line. The three FontStrings live with the rail's value text (above bloom and spark), one set
+-- per rail because the red twin crosses over the normal rail at low health. The number and the percent go through
+-- SetFormattedText and the engine percent path only; the tick is a fixed fraction of the rail's width, never of the value.
+local function EnsureVitals(bar, scale)
+    local v = bar.polishVitals
+    if v then return v end
+    local host = bar.text and bar.text:GetParent() or bar.shell
+    v = {}
+    v.num = host:CreateFontString(nil, "OVERLAY", nil, 7)
+    v.max = host:CreateFontString(nil, "OVERLAY", nil, 7)
+    v.pct = host:CreateFontString(nil, "OVERLAY", nil, 7)
+    v.num:SetJustifyH("LEFT")
+    v.max:SetJustifyH("LEFT")
+    v.pct:SetJustifyH("RIGHT")
+    bar.polishVitals = v
+    return v
+end
+
+local function PlaceTick(host)
+    local tex = host.tick
+    if not tex then return end
+    local w = host:GetWidth()
+    if type(w) ~= "number" then return end
+    local scale = host.tickScale or 1
+    tex:ClearAllPoints()
+    local x = math.floor(FS.PetPolish.TICK_FRACTION * w / scale + 0.5) * scale
+    tex:SetPoint("TOPLEFT", host, "TOPLEFT", x, 0)
+    tex:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", x, 0)
+    tex:SetWidth(scale)
+end
+
+local function SeatPolishText(b, scale)
+    local PP = FS.PetPolish
+    local pol = b.pol
+    if not (PP and pol and b.healthBar) then return end
+    local pb = pol.b
+    local plan = b.plan or {}
+    local height = plan.hp or RAIL_CORE_HEIGHT
+    local fmtStored = Style and Style.IsStored("pet", "hpFmt")
+    local mpStored = Style and Style.IsStored("pet", "mpFmt")
+    local horizontal = not b.vertical
+    local tall = horizontal and height >= PP.NUMBER_MIN_H and not fmtStored
+    b.vitalsNum = tall and pb.number == true
+    b.vitalsPct = tall and pb.percent == true
+    b.thinText = pb.thinMana == true and not mpStored and (plan.mp or 0) > 0 and (plan.mp or 0) < PP.NUMBER_MIN_H
+    for _, bar in ipairs({ b.healthBar, b.redHealthBar or false }) do
+        if bar then
+            local v = EnsureVitals(bar, scale)
+            ApplyFontGeneric(v.num, FONT_MONO, PP.NUMBER_FONT * scale, nil, "OUTLINE")
+            ApplyFontGeneric(v.max, FONT_MONO, PP.NUMBER_FONT * scale, COLOR_MUTED, "OUTLINE")
+            ApplyFontGeneric(v.pct, FONT_MONO, PP.PERCENT_FONT * scale, nil, "OUTLINE")
+            v.num:ClearAllPoints()
+            v.num:SetPoint("LEFT", bar, "LEFT", 3 * scale, 0)
+            v.max:ClearAllPoints()
+            v.max:SetPoint("LEFT", v.num, "RIGHT", 0, 0)
+            v.pct:ClearAllPoints()
+            v.pct:SetPoint("RIGHT", bar, "RIGHT", -3 * scale, 0)
+            v.num:SetShown(b.vitalsNum)
+            v.max:SetShown(b.vitalsNum)
+            v.pct:SetShown(b.vitalsPct)
+            if bar.text and (b.vitalsNum or b.vitalsPct) then bar.text:Hide() end
+        end
+    end
+    -- the tick
+    local tickOn = pb.tick == true and horizontal and not b.inside
+    if tickOn and not b.tickHost then
+        local host = CreateFrame("Frame", nil, b.slot)
+        host:SetFrameLevel(b.healthBar.shell:GetFrameLevel() + 8)
+        local gold = FS.Theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
+        host.tick = host:CreateTexture(nil, "OVERLAY")
+        host.tick:SetColorTexture(gold[1], gold[2], gold[3], 1)
+        host:SetScript("OnSizeChanged", PlaceTick)
+        b.tickHost = host
+    end
+    if b.tickHost then
+        local host = b.tickHost
+        host.tickScale = scale
+        host:ClearAllPoints()
+        host:SetPoint("TOPLEFT", b.healthBar.shell, "TOPLEFT", 0, PP.TICK_OVERHANG * scale)
+        host:SetPoint("BOTTOMRIGHT", b.healthBar.shell, "BOTTOMRIGHT", 0, -PP.TICK_OVERHANG * scale)
+        host:SetShown(tickOn)
+        PlaceTick(host)
+    end
+end
+
+-- The value readout of a rail under Polish B. True when it wrote the rail (the caller then skips the centred text).
+local function WritePolishValues(bar, kind, cur, max)
+    local b = block
+    if not b then return false end
+    if kind == "power" then
+        if b.thinText then bar.text:Hide() return true end
+        return false
+    end
+    if not (b.vitalsNum or b.vitalsPct) then return false end
+    local v = bar.polishVitals
+    if not v then return false end
+    if bar.text then bar.text:Hide() end
+    if b.vitalsNum then
+        v.num:SetFormattedText("%d", cur)
+        v.max:SetFormattedText(" / %d", max)
+    end
+    if b.vitalsPct then
+        if Style and Style.PercentAvailable("health") then
+            pcall(Style.WriteBarText, v.pct, "percent", "pet", "health", cur, max)
+        else
+            v.pct:Hide()
+        end
+    end
+    return true
 end
 
 -- Fonts, value text seats, the name row and the bar looks: everything about the block that does not move a frame
@@ -517,6 +692,7 @@ local function SeatBlockText(b, scale)
         if b.redHealthBar then Style.ApplyLook("pet", b.redHealthBar, "hpStyle") end
         Style.ApplyLook("pet", b.powerBar, "mpStyle")
     end
+    SeatPolishText(b, scale)
 end
 
 -------------------------------------------------------------------------------
@@ -526,7 +702,7 @@ end
 -- The portrait chip (Pieces > Portrait; the Pill layout): the pet's face in a square plate with a one unit edge in the
 -- health colour, and its red twin on the low-HP curve. Built the first time a layout asks for one, never in combat.
 local CHIP_FILL = { 0.07, 0.03, 0.12, 1 }
-local function NewChip(parent, scale, level)
+function NewChip(parent, scale, level)
     local c = CreateFrame("Frame", nil, parent)
     if level then c:SetFrameLevel(level) end
     local bg = c:CreateTexture(nil, "BACKGROUND")
@@ -540,12 +716,18 @@ local function NewChip(parent, scale, level)
         local e = CreateFrame("Frame", nil, c)
         e:SetAllPoints(c)
         e:SetFrameLevel(c:GetFrameLevel() + 2)
+        -- The lines live on a child so a pulse (Alpha animation) multiplies with the host's curve driven alpha.
+        local pf = CreateFrame("Frame", nil, e)
+        pf:SetAllPoints(e)
+        e.pulseFrame = pf
+        e.lines = {}
         local function Line(a, bpt, w, h)
-            local t = e:CreateTexture(nil, "OVERLAY")
+            local t = pf:CreateTexture(nil, "OVERLAY")
             t:SetColorTexture(color[1], color[2], color[3], 1)
-            t:SetPoint(a, e, a, 0, 0)
-            t:SetPoint(bpt, e, bpt, 0, 0)
+            t:SetPoint(a, pf, a, 0, 0)
+            t:SetPoint(bpt, pf, bpt, 0, 0)
             if w then t:SetHeight(w * scale) else t:SetWidth(h * scale) end
+            e.lines[#e.lines + 1] = t
         end
         Line("TOPLEFT", "TOPRIGHT", 1)
         Line("BOTTOMLEFT", "BOTTOMRIGHT", 1)
@@ -556,15 +738,94 @@ local function NewChip(parent, scale, level)
     c.edge = Edge(COLOR_HEALTH)
     c.redEdge = Edge(COLOR_RED)
     c.redEdge:SetAlpha(0)
+    -- Polish A: the level badge (a gold edged plate on the chip's corner) and the stance coloured edge.
+    local PP = FS.PetPolish
+    local badge = CreateFrame("Frame", nil, c)
+    badge:SetFrameLevel(c:GetFrameLevel() + 4)
+    local bgold = FS.Theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
+    local bfill = badge:CreateTexture(nil, "BACKGROUND")
+    bfill:SetColorTexture(0.027, 0.012, 0.055, 1)
+    bfill:SetAllPoints(badge)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+        { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
+        local t = badge:CreateTexture(nil, "BORDER")
+        t:SetColorTexture(bgold[1], bgold[2], bgold[3], 1)
+        t:SetPoint(e[1], badge, e[1], 0, 0)
+        t:SetPoint(e[2], badge, e[2], 0, 0)
+        if e[3] then t:SetHeight(scale) else t:SetWidth(scale) end
+    end
+    badge.text = badge:CreateFontString(nil, "OVERLAY")
+    ApplyMono(badge.text, ((PP and PP.BADGE_FONT) or 8) * scale, bgold)
+    badge.text:SetPoint("CENTER", badge, "CENTER", 0, 0)
+    badge:SetHeight(((PP and PP.BADGE_H) or 10) * scale)
+    badge:SetWidth(((PP and PP.BADGE_MIN_W) or 11) * scale)
+    badge:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", scale, -scale)
+    badge:Hide()
+    c.badge = badge
     return c
 end
 
--- Draws the pet's own face on the live chip. SetPortraitTexture is engine drawn (no secret value passes through Lua);
--- feature detected and pcall'd, and the chip keeps its plate when the client has no such call.
+-- Recolours the chip's normal edge (the stance colour under Polish A, else the health colour).
+function SetChipEdgeColor(c, color)
+    if not (c and c.edge and c.edge.lines) then return end
+    for _, t in ipairs(c.edge.lines) do t:SetColorTexture(color[1], color[2], color[3], 1) end
+end
+
+-- The chip's low health pulse (Polish A): an Alpha animation on the red edge's child, so it multiplies with the curve.
+function SetChipPulse(c, on)
+    if not (c and c.redEdge and c.redEdge.pulseFrame) then return end
+    local pf = c.redEdge.pulseFrame
+    if on and not c.pulseGroup then
+        local group = pf:CreateAnimationGroup()
+        group:SetLooping("BOUNCE")
+        local a = group:CreateAnimation("Alpha")
+        a:SetFromAlpha(LOW_PULSE_TOP)
+        a:SetToAlpha(LOW_PULSE_FLOOR)
+        a:SetDuration(LOW_PULSE_LEG)
+        a:SetSmoothing("IN_OUT")
+        c.pulseGroup = group
+    end
+    local group = c.pulseGroup
+    if not group then return end
+    if on then
+        if not group:IsPlaying() then pcall(group.Play, group) end
+    else
+        pcall(group.Stop, group)
+        pf:SetAlpha(1)
+    end
+end
+
+
+-- Draws the pet's own face on the live chips (the layout's portrait chip and Polish A's). SetPortraitTexture is engine
+-- drawn (no secret value passes through Lua); feature detected and pcall'd. Where the client has no such call, or the pet
+-- is not there to draw, the chip wears a creature-family glyph (PetPolish.GlyphFor) instead.
+local function PaintFace(c)
+    if not (c and c:IsShown() and c.face) then return end
+    local drawn = false
+    if type(SetPortraitTexture) == "function" and UnitExists("pet") then
+        c.face:SetTexCoord(0.12, 0.88, 0.12, 0.88)
+        drawn = pcall(SetPortraitTexture, c.face, "pet")
+    end
+    local PP = FS.PetPolish
+    if not drawn and PP and c == (block and block.pchip) then
+        local family
+        if type(UnitCreatureFamily) == "function" then
+            local ok, f = pcall(UnitCreatureFamily, "pet")
+            if ok and type(f) == "string" and not FS.IsSecret(f) then family = f end
+        end
+        local class
+        if type(UnitClass) == "function" then
+            local ok, _, token = pcall(UnitClass, "player")
+            if ok and type(token) == "string" and not FS.IsSecret(token) then class = token end
+        end
+        c.face:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        c.face:SetTexture(PP.GlyphFor(family, class))
+    end
+end
+
 function UpdatePortrait()
-    if not (chip and chip:IsShown() and chip.face) then return end
-    if type(SetPortraitTexture) ~= "function" or not UnitExists("pet") then return end
-    pcall(SetPortraitTexture, chip.face, "pet")
+    PaintFace(chip)
+    PaintFace(block and block.pchip)
 end
 FS.PetFrame.UpdatePortrait = UpdatePortrait
 
@@ -674,6 +935,7 @@ local function ApplySlotGeometry(scale)
             chip:SetSize(g.chip.size * scale, g.chip.size * scale)
             chip:Show()
             UpdatePortrait()
+            UpdatePolishA()
         elseif chip then
             chip:Hide()
         end
@@ -1138,6 +1400,7 @@ local valueTextBroken = false
 -- forms, which engine read. FrameStyle writes the text through SetFormattedText only.
 local function WriteValueText(bar, kind, cur, max)
     if valueTextBroken or not bar.text then return end
+    if WritePolishValues(bar, kind, cur, max) then return end
     local ok
     if Style then
         local fmt = Setting(kind == "health" and "hpFmt" or "mpFmt", "number")
@@ -1488,7 +1751,71 @@ local function UpdateStatusLevel()
         return
     end
     levelText:SetText((lvl and lvl > 0) and ("LV " .. tostring(lvl)) or "LV ??")
+    if UpdatePolishA then UpdatePolishA() end
 end
+
+-- Polish A, live: the stance (read from the pet's slots 8 to 10), the family and stance text on the name row, the chips'
+-- stance coloured edge and level badge, and the low health pulse on the chips. An unreadable (secret) slot keeps the last
+-- stance. Reads are pcall'd; nothing here compares a secret.
+local lastStance
+local function ReadStance(PP)
+    if type(GetPetActionInfo) ~= "function" or not UnitExists("pet") then return nil, false end
+    local unreadable = false
+    local found = PP.StanceFrom(function(slot)
+        local ok, _, _, _, active = pcall(GetPetActionInfo, slot)
+        if not ok or FS.IsSecret(active) then unreadable = true return nil end
+        return active == true or active == 1
+    end)
+    return found, unreadable
+end
+
+local function PolishChip(c, pol, stance, level)
+    if not (c and c:IsShown()) then return end
+    local PP = FS.PetPolish
+    local scale = FS.Layout.Scale()
+    local size = (c:GetWidth() or 0) / scale
+    local color = COLOR_HEALTH
+    if pol.a.edge and stance then color = FS.Theme[stance.token] or COLOR_HEALTH end
+    SetChipEdgeColor(c, color)
+    SetChipPulse(c, pol.a.pulse == true)
+    local badge = c.badge
+    if badge then
+        local show = pol.a.badge and size >= PP.BADGE_MIN_CHIP and level ~= nil
+        badge:SetShown(show == true)
+        if show then
+            badge.text:SetText(tostring(level))
+            badge:SetWidth(math.max(PP.BADGE_MIN_W, #tostring(level) * 5 + 4) * scale)
+        end
+    end
+end
+
+function UpdatePolishA()
+    local PP = FS.PetPolish
+    local b = block
+    if not (PP and b) then return end
+    local pol = b.pol or PP.Read()
+    local stance, unreadable = ReadStance(PP)
+    if unreadable and not stance then stance = lastStance else lastStance = stance end
+    if b.typeFam then
+        local fam = ""
+        if UnitExists("pet") and type(UnitCreatureFamily) == "function" then
+            local ok, f = pcall(UnitCreatureFamily, "pet")
+            if ok and f ~= nil then
+                if FS.IsSecret(f) then fam = f elseif type(f) == "string" then fam = f:upper() end
+            end
+        end
+        b.typeFam:SetText(fam)
+        b.typeStance:SetText(stance and stance.text or "")
+        local c = stance and FS.Theme[stance.token] or COLOR_MUTED
+        b.typeStance:SetTextColor(c[1], c[2], c[3], 1)
+    end
+    local level
+    local lvl = UnitExists("pet") and UnitLevel("pet") or nil
+    if lvl ~= nil and not FS.IsSecret(lvl) and type(lvl) == "number" and lvl > 0 then level = lvl end
+    PolishChip(b.pchip, pol, stance, level)
+    PolishChip(chip, pol, stance, level)
+end
+FS.PetFrame.UpdatePolishA = function() return UpdatePolishA() end
 
 -- The happiness dot (Hunter tab, pet.happy): green happy, yellow content, red unhappy. GetPetHappiness is feature
 -- detected and pcall'd, and only a plain 1 to 3 answer draws (a demon has no happiness, so it answers nothing);
@@ -1517,6 +1844,7 @@ if FS.Config then FS.Config.OnChange("pet.happy", UpdateHappiness) end
 
 local function RefreshStatus()
     UpdatePortrait()
+    UpdatePolishA()
     UpdateHappiness()
     UpdateStatusHealth()
     UpdateStatusPower()
@@ -1557,6 +1885,7 @@ function FS.PetFrame.ApplyStyle()
         if FS.PetDock and FS.PetDock.Refresh then FS.PetDock.Refresh(true) end
     end
     UpdatePortrait()
+    UpdatePolishA()
     UpdatePetLowHealth()
 end
 FS.PetFrame.ReseatStyle = function()
@@ -1740,7 +2069,7 @@ function FS.PetFrame.NewStylePreview(parent)
     local frame = CreateFrame("Frame", nil, parent)
     local panel = CreateFrame("Frame", nil, frame)
     panel:SetAllPoints(frame)
-    local parts = { panel = panel, buttons = {} }
+    local parts = { panel = panel, buttons = {}, pips = {}, lines = {} }
     -- The chrome is PetDock.lua's (it loads after this file, so it is read now); without it the preview has no panel art.
     local dock = FS.PetDock
     if dock and dock.NewPreviewChrome then
@@ -1837,6 +2166,27 @@ function FS.PetFrame.NewStylePreview(parent)
         end
         Fill(b.healthBar, sample.hp, "hpFmt", "health")
         Fill(b.powerBar, sample.mp, "mpFmt", "power")
+        -- Polish A and B on the still frame: the family and stance, the chips, the health number and percent.
+        if b.pol then
+            local PP = FS.PetPolish
+            b.typeFam:SetText(hunter and "WOLF" or "IMP")
+            local stance = PP.STANCES[3]
+            b.typeStance:SetText(stance.text)
+            local sc = FS.Theme[stance.token]
+            b.typeStance:SetTextColor(sc[1], sc[2], sc[3], 1)
+            local glyph = hunter and PP.CLASS_ICONS.HUNTER or PP.FAMILY_ICONS.Imp
+            if b.pchip then b.pchip.face:SetTexCoord(0.08, 0.92, 0.08, 0.92); b.pchip.face:SetTexture(glyph) end
+            PolishChip(b.pchip, b.pol, stance, sample.level)
+            PolishChip(parts.chip, b.pol, stance, sample.level)
+            local v = b.healthBar.polishVitals
+            if v and (b.vitalsNum or b.vitalsPct) then
+                b.healthBar.text:Hide()
+                v.num:SetText(tostring(sample.hp[1]))
+                v.max:SetText(" / " .. sample.hp[2])
+                v.pct:SetText(("%d%%"):format(math.floor(sample.hp[1] / sample.hp[2] * 100 + 0.5)))
+            end
+            if b.thinText then b.powerBar.text:Hide() end
+        end
         local tint = POWER_COLORS[sample.power] or COLOR_POWER
         FS.FrameHelpers.SetLaserRailColor(b.powerBar, tint[1], tint[2], tint[3])
         if b.v then
@@ -1865,8 +2215,11 @@ function FS.PetFrame.NewStylePreview(parent)
         end
 
         local rowTop = INSET_TOP + plan.top + ROW_GAP_TOP
+        local prow = (not g) and b.pol and FS.PetPolish.Row(b.pol.d) or nil
+        if prow and prow.size == 30 and prow.gap == 4 and #prow.lines == 0 then prow = nil end
         for i, button in ipairs(parts.buttons) do
             button:ClearAllPoints()
+            if not g and not prow then button:SetSize(BAR_HEIGHT, BAR_HEIGHT); button:Show() end
             if g then
                 local grid = g.grid
                 button:SetShown(grid ~= nil)
@@ -1876,9 +2229,43 @@ function FS.PetFrame.NewStylePreview(parent)
                     button:SetPoint("TOPLEFT", panel, "TOPLEFT", grid.x + col * (grid.btn + grid.gap),
                         -(grid.y + row * (grid.btn + grid.gap)))
                 end
+            elseif prow then
+                -- Polish D: 28 px buttons in groups, empty slots (the live bar's 5 to 7) collapsed to pips
+                local empty = b.pol.d.pips and i >= 5 and i <= 7
+                button:SetSize(prow.size, prow.size)
+                button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + prow.xs[i], -(rowTop + prow.y))
+                button:SetShown(not empty)
+                if not parts.pips[i] then parts.pips[i] = panel:CreateTexture(nil, "ARTWORK") end
+                local pip = parts.pips[i]
+                local c = FS.Theme.COLOR_BORDER
+                pip:SetColorTexture(c[1], c[2], c[3], 0.6)
+                pip:ClearAllPoints()
+                pip:SetPoint("CENTER", panel, "TOPLEFT", INSET_SIDE + prow.xs[i] + prow.size / 2, -(rowTop + prow.y + prow.size / 2))
+                pip:SetSize(FS.PetPolish.PIP, FS.PetPolish.PIP)
+                pip:SetShown(empty == true)
             else
                 button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + (i - 1) * (BAR_HEIGHT + GAP), -rowTop)
             end
+        end
+        if not g then
+            for k = 1, math.max(#parts.lines, prow and #prow.lines or 0) do
+                local tex = parts.lines[k]
+                if not tex then
+                    tex = panel:CreateTexture(nil, "ARTWORK")
+                    local c = FS.Theme.COLOR_BORDER
+                    tex:SetColorTexture(c[1], c[2], c[3], 1)
+                    parts.lines[k] = tex
+                end
+                if prow and prow.lines[k] then
+                    tex:ClearAllPoints()
+                    tex:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + prow.lines[k], -(rowTop + prow.y + 3))
+                    tex:SetSize(1, prow.size - 6)
+                    tex:Show()
+                else
+                    tex:Hide()
+                end
+            end
+            if not prow then for _, pip in pairs(parts.pips) do pip:Hide() end end
         end
     end
     return { frame = frame, Restyle = Restyle, parts = parts }
@@ -1954,6 +2341,10 @@ local function Build()
             for _, key in ipairs(PL.OwnKeys()) do
                 if key:sub(1, 5) ~= "bars." then keys[#keys + 1] = key end   -- bars.pet.* come through Style.OnChange
             end
+        end
+        local PP = FS.PetPolish
+        if PP then
+            for _, key in ipairs(PP.OwnKeys()) do keys[#keys + 1] = key end
         end
         for _, key in ipairs(keys) do
             FS.Config.OnChange(key, function() FS.PetFrame.ApplyStyle() end)

@@ -54,6 +54,51 @@ local TIPS = {
         .. "room. Leave the gap keeps the width as it is.",
     happy = "A dot on the name row: green happy, yellow content, red unhappy. An unhappy pet does less damage.",
 }
+-- The Polish rows (PetPolish.lua). Each piece has a master switch and a row per part; the part rows grey with the master.
+local POLISH = {
+    { id = "a", title = "Polish: portrait and type cue", label = "Portrait and type cue",
+        tip = "A chip with the pet's face, its level on a gold badge, and the family and stance in the level's place on the name row. "
+            .. "Off puts the name row back as it was. A layout with its own portrait gets the badge, edge and pulse on that one.",
+        parts = {
+            { "chip", "Portrait chip", "The pet's face beside the bars (a creature glyph where the face cannot be drawn). Layouts other than Today keep their own pieces." },
+            { "badge", "Level badge", "The level on a small gold plate on the chip's corner. Chips under 22 px carry none." },
+            { "edge", "Stance edge", "The chip's edge takes the stance colour: pink aggressive, cyan defensive, grey passive." },
+            { "pulse", "Low health pulse", "The chip's edge goes red and pulses when the pet is low on health." },
+            { "type", "Family and stance text", "The family and stance (IMP AGG) on the name row in place of LV n." },
+        } },
+    { id = "b", title = "Polish: better health read", label = "Better health read",
+        tip = "Health first, mana second. Off puts the rails back at 7 px with the centred numbers. A height you set under Health bar "
+            .. "or Power bar below, and a format you pick there, always win over these.",
+        parts = {
+            { "rails", "Taller health bar", "The health bar 9 px high. On the Console the mana bar gives the room, so this needs Thin mana bar there." },
+            { "thinMana", "Thin mana bar", "The mana (or focus) bar 5 px high with no number." },
+            { "number", "Health number", "The health number on the left, bigger, with the maximum dimmed." },
+            { "percent", "Health percent", "The health percent on the right of the bar." },
+            { "tick", "Low health tick", "A gold tick on the health bar at the low health line (35%)." },
+        } },
+    { id = "c", title = "Polish: cast plate", label = "Cast plate rework",
+        tip = "The spell name up front, the time big on the right and a thin fill line along the bottom. Between casts the plate "
+            .. "names the spell the pet casts next, with AUTO in green when autocast is on. Off puts the plate back as it was.",
+        parts = {
+            { "name", "Spell name up front", "The name at the left above the chevrons (the chevrons run a little lower and smaller), and the next spell between casts." },
+            { "time", "Big time", "Only the elapsed time, large, on the right." },
+            { "line", "Fill line", "A 2 px line along the bottom edge that fills as the cast runs." },
+        } },
+    { id = "d", title = "Polish: button row", label = "Button row",
+        tip = "Buttons that show their state. Off puts the row back to ten 30 px buttons with plain rings, as before. "
+            .. "Size and grouping only apply to the one row of ten; a layout's own grid keeps its size.",
+        parts = {
+            { "size", "28 px buttons", "Slightly smaller buttons (30 px when off)." },
+            { "groups", "Groups", "Commands, spells and stances, with a hairline between." },
+            { "pips", "Empty slot pips", "An empty slot collapses to one dim dot." },
+            { "march", "Marching autocast ring", "The autocast ring's dashes march round. Still when the theme has no motion." },
+            { "sweep", "Cooldown sweep and number", "A clockwise sweep and the seconds left on a spell's button." },
+            { "stance", "Stance underline", "A pink line under the active stance." },
+            { "mana", "MANA label", "A spell the pet cannot pay for dims and says MANA." },
+            { "key", "Short key text", "The key text cut down to its last character." },
+        } },
+}
+
 -- The first line of the ? tip while the row is greyed.
 local DOCK_REASON = "The pet bar sits beside the Console, which sets its size. Without the Console it floats and this applies."
 
@@ -120,6 +165,10 @@ end
 
 -- Pointing at one of these switches turns it on in the preview for the moment (ConfigPageBars hover, Style.hover).
 local HOVER_KEYS = { "pet.mana", "pet.buttons", "pet.portrait" }
+for _, piece in ipairs(POLISH) do
+    HOVER_KEYS[#HOVER_KEYS + 1] = "pet.polish." .. piece.id
+    for _, part in ipairs(piece.parts) do HOVER_KEYS[#HOVER_KEYS + 1] = "pet.polish." .. piece.id .. "." .. part[1] end
+end
 if Bars then
     Bars.HOVER = Bars.HOVER or {}
     for _, key in ipairs(HOVER_KEYS) do Bars.HOVER[key] = true end
@@ -216,6 +265,16 @@ CW.RegisterCategory({
                     UI.Toggle(body, { label = "Spell icon", key = "pet.castIcon", sub = true, needs = "pet.cast", nl = "Cast bar" })
                     UI.Toggle(body, { label = "Spell name", key = "pet.castName", sub = true, needs = "pet.cast", nl = "Cast bar" })
                     UI.Toggle(body, { label = "Timer", key = "pet.castTimer", sub = true, needs = "pet.cast", nl = "Cast bar" })
+
+                    for _, piece in ipairs(POLISH) do
+                        local master = "pet.polish." .. piece.id
+                        UI.Section(body, { title = piece.title, tip = piece.tip })
+                        UI.Toggle(body, { label = piece.label, key = master, tip = piece.tip })
+                        for _, part in ipairs(piece.parts) do
+                            UI.Toggle(body, { label = part[2], key = master .. "." .. part[1], sub = true, needs = master,
+                                nl = piece.label, tip = part[3] })
+                        end
+                    end
                 end,
             })
             LockWhileDocked()

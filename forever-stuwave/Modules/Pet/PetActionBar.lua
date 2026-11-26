@@ -44,6 +44,15 @@ local COLOR_HEALTH = FS.Theme.COLOR_HEALTH
 -- new hex invented for this file.
 local COLOR_AUTOCAST = FS.Theme.COLOR_CARET_HEALTH
 
+-- Polish D (PetPolish.lua): the effective switches of the Button row. Read again at every update pass, build and config
+-- change; every switch reads off without PetPolish (a bare harness), which is today's row.
+local pd = {}
+local function ReadD()
+    local PP = FS.PetPolish
+    pd = PP and PP.Read().d or {}
+    return pd
+end
+
 -- Not exported from Theme.lua as a canonical token (glow_round.tga is a
 -- module-local literal path repeated per consuming file throughout this
 -- addon -- ChatCore.lua/DataBar.lua/Minimap.lua/XPBar.lua/UnitFrames.lua all
@@ -86,6 +95,26 @@ local warnedNoCooldownApi = false
 local function UpdateCooldown(button)
     local cooldown = button.cooldown
     if not cooldown then return end
+
+    -- Polish D: a clockwise sweep and the number from the spell's duration object (12.0: the numbers are secret and
+    -- SetCooldown refuses them, the object carries no readable value). The global cooldown is left out so the number
+    -- only counts a real cooldown. Slots with no plain spell id (commands, stances) take the path below.
+    local C = _G.C_Spell
+    if pd.sweep and type(C) == "table" and type(C.GetSpellCooldownDuration) == "function"
+        and type(cooldown.SetCooldownFromDurationObject) == "function" then
+        local id = button.spellID
+        if type(id) == "number" and not IsSecret(id) then
+            local ok, object = pcall(C.GetSpellCooldownDuration, id, true)
+            if ok and object ~= nil then
+                FS.FrameHelpers.ClearCooldownFill(button)
+                if cooldown.SetDrawSwipe then pcall(cooldown.SetDrawSwipe, cooldown, true) end
+                if pcall(cooldown.SetCooldownFromDurationObject, cooldown, object) then
+                    cooldown:Show()
+                    return
+                end
+            end
+        end
+    end
 
     if HAS_LEGACY_PET_COOLDOWN then
         -- The GCD as the swipe, a longer cooldown as the violet fill; a secret value hides both.
@@ -270,6 +299,55 @@ end
 
 -- Puts `button`'s ring into its steady state with no animation: lit, faint (allowed but off) or
 -- absent.
+-- Polish D: the marching dashes. While a ring is lit its sixteen arcs take turns: every other arc full, the rest faint,
+-- the pattern stepping on every MARCH_STEP seconds. One driver frame ticks every marching ring and only while one exists;
+-- Theme.FxOn("march") (the theme's march switch, off in Minimalist) and reduced motion keep today's steady lit ring.
+local marching, marchDriver, marchRunning = {}, nil, false
+local marchPhase, marchClock = 0, 0
+local function MarchAllowed()
+    if not pd.march or ReducedMotion() then return false end
+    local theme = FS.Theme
+    return not (theme.FxOn and not theme.FxOn("march"))
+end
+local function PaintMarch(ring)
+    for i = 1, RING_N do
+        local a = ((i + marchPhase) % 2 == 0) and 1 or RING_UNLIT_ALPHA
+        ring.arcs[i]:SetVertexColor(COLOR_AUTOCAST[1], COLOR_AUTOCAST[2], COLOR_AUTOCAST[3], a)
+    end
+end
+local function MarchTick(_, elapsed)
+    marchClock = marchClock + elapsed
+    if marchClock < (FS.PetPolish and FS.PetPolish.MARCH_STEP or 0.5) then return end
+    marchClock = 0
+    marchPhase = marchPhase + 1
+    local any = false
+    for ring in pairs(marching) do
+        if ring.phase == "on" and ring.shown and MarchAllowed() then
+            PaintMarch(ring)
+            any = true
+        else
+            marching[ring] = nil
+        end
+    end
+    if not any then
+        marchRunning = false
+        marchDriver:SetScript("OnUpdate", nil)
+    end
+end
+local function UpdateMarch(ring)
+    if ring.phase == "on" and ring.allowed and ring.shown and MarchAllowed() then
+        marching[ring] = true
+        PaintMarch(ring)
+        if not marchRunning then
+            marchRunning = true
+            marchDriver = marchDriver or CreateFrame("Frame")
+            marchDriver:SetScript("OnUpdate", MarchTick)
+        end
+    else
+        marching[ring] = nil
+    end
+end
+
 local function SnapRing(ring, allowed, on)
     ring.allowed = allowed
     ring.phase = on and "on" or "off"
@@ -277,6 +355,7 @@ local function SnapRing(ring, allowed, on)
     ResetSegs(ring, on and -1e9 or false)
     local Fx = ring.pal and GetFx()
     if Fx then PaintRing(ring, Fx, GetTime() * 1000) else PaintFlat(ring) end
+    UpdateMarch(ring)
 end
 
 local function TickRings()
@@ -290,7 +369,10 @@ local function TickRings()
     end
     local now = GetTime() * 1000
     for ring in pairs(activeRings) do
-        if not PaintRing(ring, Fx, now) then activeRings[ring] = nil end
+        if not PaintRing(ring, Fx, now) then
+            activeRings[ring] = nil
+            UpdateMarch(ring)
+        end
     end
     if next(activeRings) == nil then
         driverRunning = false
@@ -491,6 +573,7 @@ local function UpdateHotkey(button)
         end
         text = bare
     end
+    if pd.key and FS.PetPolish then text = FS.PetPolish.KeyDigit(text) end   -- Polish D: the key text cut to a digit
     local drawn = size >= KEY_NONE_BELOW and 1 or 0
     hotkey:SetAlpha(drawn)
     if button.fsHotkeyPlate then button.fsHotkeyPlate:SetAlpha(drawn) end
@@ -525,6 +608,37 @@ local function SyncChecked(button)
         button:SetChecked(active)
     elseif button.fsLastActive ~= nil then
         button:SetChecked(button.fsLastActive)
+    end
+end
+
+FS.PetActionBar = FS.PetActionBar or {}
+local pips, decor = {}, nil        -- Polish D: the empty slot pips and the group hairlines (a plain frame beside the buttons)
+local hairlines = {}
+
+function FS.PetActionBar.SetEmpty(button, empty)
+    button.fsEmpty = empty == true
+    local pip = pips[button.index]
+    local collapse = pd.pips == true and empty == true
+    button:SetAlpha(collapse and 0 or 1)
+    if pip then pip:SetShown(collapse) end
+end
+
+-- Polish D, MANA: a spell the pet cannot pay for dims its icon and prints MANA on it. C_Spell.IsSpellUsable answers
+-- (usable, insufficientPower); a secret or missing answer changes nothing.
+function FS.PetActionBar.UpdateUsable(button)
+    local label, icon = button.fsManaLabel, button.icon
+    local lack = false
+    if pd.mana then
+        local id = button.spellID
+        local fn = (type(C_Spell) == "table" and C_Spell.IsSpellUsable) or _G.IsUsableSpell
+        if type(fn) == "function" and type(id) == "number" and not IsSecret(id) then
+            local ok, _, power = pcall(fn, id)
+            if ok and not IsSecret(power) then lack = power == true or power == 1 end
+        end
+    end
+    if label then label:SetShown(lack) end
+    if icon and icon.SetVertexColor then
+        if lack then icon:SetVertexColor(0.45, 0.5, 0.65, 1) else icon:SetVertexColor(1, 1, 1, 1) end
     end
 end
 
@@ -579,6 +693,24 @@ local function UpdateButton(button)
 
     button.fsName = name
     button.spellID = spellID
+    -- Polish D: an empty slot collapses to a pip, the active stance wears an underline, a spell the pet cannot pay for
+    -- says MANA. Alphas and shown flags on our own regions, so all of it is legal in combat.
+    local empty = not IsSecret(name) and not IsSecret(texture) and name == nil and texture == nil
+    FS.PetActionBar.SetEmpty(button, empty)
+    if button.fsStanceLine then
+        local show = false
+        local PP = FS.PetPolish
+        if pd.stance and PP and PP.STANCE_BY_SLOT[button.index] then
+            if not IsSecret(isActive) then
+                show = isActive and true or false
+                button.fsStanceOn = show
+            else
+                show = button.fsStanceOn == true
+            end
+        end
+        button.fsStanceLine:SetShown(show)
+    end
+    FS.PetActionBar.UpdateUsable(button)
     UpdateAutoCast(button, name, autoCastAllowed, autoCastEnabled)
     UpdateAttackFlash(button)
     UpdateCooldown(button)
@@ -587,6 +719,7 @@ end
 local allButtons = {}
 
 local function UpdateAll()
+    ReadD()
     for _, button in ipairs(allButtons) do
         pcall(UpdateButton, button)
     end
@@ -703,7 +836,7 @@ local function SeatHotkey(button)
     if not hotkey then return end
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
     local padX, padY = PLATE_PAD_X_DESIGN * scale, PLATE_PAD_Y_DESIGN * scale
-    local small = ButtonDesignSize() < KEY_SMALL_BELOW
+    local small = ButtonDesignSize() < KEY_SMALL_BELOW or pd.key == true
     if small then padX, padY = 1 * scale, 0 end
     if FS.Theme.ApplyMono then
         FS.Theme.ApplyMono(hotkey, (small and KEY_SMALL_SIZE_DESIGN or HOTKEY_SIZE_DESIGN) * scale, FS.Theme.COLOR_TEXT_WHITE)
@@ -718,6 +851,26 @@ local function SeatHotkey(button)
         plate:ClearAllPoints()
         plate:SetPoint("TOPLEFT", hotkey, "TOPLEFT", -padX, padY)
         plate:SetPoint("BOTTOMRIGHT", hotkey, "BOTTOMRIGHT", padX, -padY)
+    end
+end
+
+local MANA_LABEL_DESIGN = 6
+
+function FS.PetActionBar.SeatPolishArt(button)
+    local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
+    local line = button.fsStanceLine
+    if line then
+        line:ClearAllPoints()
+        line:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 3 * scale, scale)
+        line:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3 * scale, scale)
+        line:SetHeight(2 * scale)
+    end
+    local label = button.fsManaLabel
+    if label then
+        if FS.Theme.ApplyMono then FS.Theme.ApplyMono(label, MANA_LABEL_DESIGN * scale, COLOR_POWER) end
+        label:ClearAllPoints()
+        label:SetPoint("BOTTOM", button, "BOTTOM", 0, 3 * scale)
+        label:SetText("MANA")
     end
 end
 
@@ -804,6 +957,18 @@ local function StyleButton(button)
     button.HotKey:SetDrawLayer("OVERLAY", 4)
     SeatHotkey(button)
 
+    -- Polish D art: the stance underline (health colour) and the MANA label, both hidden until their state says so.
+    if not button.fsStanceLine then
+        local line = textHost:CreateTexture(nil, "OVERLAY", nil, 5)
+        line:SetColorTexture(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], 1)
+        line:Hide()
+        button.fsStanceLine = line
+        local label = textHost:CreateFontString(nil, "OVERLAY", nil, 6)
+        label:Hide()
+        button.fsManaLabel = label
+    end
+    FS.PetActionBar.SeatPolishArt(button)
+
     -- Mouseover: a white ADD-blend overlay sized to the button, alpha 0 by
     -- default -- the icon "brighten" is the additive wash itself, not a
     -- SetVertexColor multiply on the icon (which would fight the range-dim
@@ -877,8 +1042,13 @@ local built = false
 -- A pet bar layout's arrangement (FS.PetActionBar.Layout, PetLayout.lua): columns, button size and gap in design px. nil is
 -- today's: ten buttons in one row, 30 with 4 between.
 local function ResizeButtons(barSlot)
+    ReadD()
     local scale = (FS.Layout and FS.Layout.Scale and FS.Layout.Scale()) or 1
-    local size = (arrangement and arrangement.size or BTN_SIZE_DESIGN) * scale
+    local PP = FS.PetPolish
+    -- Polish D on today's row: 28 px buttons, grouped, centred in the 30 high slot. A layout's own grid keeps its size.
+    local row = (not arrangement) and PP and PP.Row(pd) or nil
+    if row and row.size == 30 and row.gap == 4 and #row.lines == 0 then row = nil end
+    local size = (row and row.size or arrangement and arrangement.size or BTN_SIZE_DESIGN) * scale
     local gap = (arrangement and arrangement.gap or BTN_GAP_DESIGN) * scale
 
     local previous
@@ -887,19 +1057,48 @@ local function ResizeButtons(barSlot)
         if button.fsAutoCastRing then SeatRing(button, button.fsAutoCastRing) end
         SeatHotkey(button)
         UpdateHotkey(button)
+        FS.PetActionBar.SeatPolishArt(button)
         if button.cooldown then StyleCountdown(button.cooldown) end
         button:ClearAllPoints()
-        if arrangement and arrangement.cols and arrangement.cols > 0 then
-            -- rows of `cols`, the first from the slot's top left
+        if row then
+            button:SetPoint("TOPLEFT", barSlot, "TOPLEFT", row.xs[index] * scale, -row.y * scale)
+        elseif arrangement and arrangement.cols and arrangement.cols > 0 then
             local col = (index - 1) % arrangement.cols
-            local row = math.floor((index - 1) / arrangement.cols)
-            button:SetPoint("TOPLEFT", barSlot, "TOPLEFT", col * (size + gap), -row * (size + gap))
+            local r = math.floor((index - 1) / arrangement.cols)
+            button:SetPoint("TOPLEFT", barSlot, "TOPLEFT", col * (size + gap), -r * (size + gap))
         elseif previous then
             button:SetPoint("LEFT", previous, "RIGHT", gap, 0)
         else
             button:SetPoint("LEFT", barSlot, "LEFT", 0, 0)
         end
         previous = button
+    end
+
+    -- the empty slot pips (centred on their button) and the group hairlines
+    if decor then
+        local c = FS.Theme.COLOR_BORDER
+        for index, pip in pairs(pips) do
+            pip:ClearAllPoints()
+            pip:SetPoint("CENTER", buttons[index] or barSlot, "CENTER", 0, 0)
+            pip:SetSize((PP and PP.PIP or 6) * scale, (PP and PP.PIP or 6) * scale)
+        end
+        local lines = row and row.lines or {}
+        for k = 1, math.max(#lines, #hairlines) do
+            local tex = hairlines[k]
+            if not tex then
+                tex = decor:CreateTexture(nil, "ARTWORK")
+                tex:SetColorTexture(c[1], c[2], c[3], 1)
+                hairlines[k] = tex
+            end
+            if lines[k] then
+                tex:ClearAllPoints()
+                tex:SetPoint("TOPLEFT", barSlot, "TOPLEFT", lines[k] * scale, -(row.y + 3) * scale)
+                tex:SetSize(scale, (row.size - 6) * scale)
+                tex:Show()
+            else
+                tex:Hide()
+            end
+        end
     end
 end
 
@@ -951,6 +1150,17 @@ local function RequestResize(barSlot)
 end
 
 local function BuildButtons(barSlot)
+    decor = CreateFrame("Frame", nil, barSlot)
+    decor:SetAllPoints(barSlot)
+    decor:EnableMouse(false)
+    local dim = FS.Theme.COLOR_BORDER
+    for i = 1, NUM_SLOTS do
+        local pip = decor:CreateTexture(nil, "ARTWORK")
+        pip:SetColorTexture(dim[1], dim[2], dim[3], 0.6)
+        pip:Hide()
+        pips[i] = pip
+    end
+    ReadD()
     for i = 1, NUM_SLOTS do
         local button = BuildButton(barSlot, i)
         StyleButton(button)
@@ -1009,6 +1219,11 @@ end
 local events = CreateFrame("Frame")
 
 local function OnEvent(_, event, unit)
+    if event == "UNIT_POWER_UPDATE" then
+        if unit ~= "pet" or not pd.mana then return end
+        for _, button in ipairs(allButtons) do pcall(FS.PetActionBar.UpdateUsable, button) end
+        return
+    end
     -- UNIT_PET is a plain RegisterEvent (it fires on the pet's OWNER token,
     -- "player", not "pet" -- same reason UnitFrames.lua/PetFrame.lua both
     -- register it the identical way), so without this guard it would re-run
@@ -1048,6 +1263,11 @@ local function RegisterEvents()
             "|cffff4488Forever STUwave|r: failed to register " .. ev
                 .. " for pet action bar (" .. tostring(err) .. ")")
     end)
+    -- Polish D's MANA label follows the pet's power; that event only refreshes the usable look, not every button.
+    FS.FrameHelpers.SafeRegisterUnitEvent(events, "UNIT_POWER_UPDATE", "pet", function(ev, err)
+        FS.LogDegradeOnce("petactionbar_power",
+            "|cffff4488Forever STUwave|r: failed to register " .. ev .. " for the pet bar MANA label (" .. tostring(err) .. ")")
+    end)
     events:SetScript("OnEvent", OnEvent)
 end
 
@@ -1066,6 +1286,22 @@ local function Apply()
     RegisterEvents()
     EnsureButtons()
     UpdateAll()
+    -- The Polish D switches: size and grouping reseat the buttons (out of combat only, like every resize), the rest is
+    -- a refresh of our own regions and a repaint of the autocast rings.
+    if FS.Config and FS.PetPolish then
+        for _, key in ipairs(FS.PetPolish.OwnKeys()) do
+            FS.Config.OnChange(key, function()
+                ReadD()
+                local barSlot = FS.PetFrame and FS.PetFrame.barSlot
+                if built and barSlot then RequestResize(barSlot) end
+                for _, button in ipairs(allButtons) do
+                    local ring = button.fsAutoCastRing
+                    if ring then SnapRing(ring, ring.allowed, ring.phase == "on") end
+                end
+                UpdateAll()
+            end)
+        end
+    end
 end
 
 -- Mirrors PetFrame.lua's own Init(): a construction-time failure degrades

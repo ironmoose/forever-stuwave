@@ -311,6 +311,11 @@ local iconHover        -- the hover-only frame over the icon box: the casting sp
 local plate, outline, iconEdges
 local ghosts, ghostOn
 local nameText
+local fillLine, fillTrack            -- Polish C's 2 px fill line along the bottom (an engine timed StatusBar)
+local pc = { name = false, time = false, line = false }   -- Polish C's effective switches, read by ReadPolish
+local COLOR_MUTED = FS.Theme.COLOR_MUTED
+local ShowIdleHint
+local PP_OFF = { CAST_LINE_H = 2 }   -- stands in for PetPolish in a bare harness (every switch is off then)
 
 -- What is on screen: "run" (the engine), "strip" (the secret-timing fallback) or nil
 -- (idle: the row of unlit chevrons). `channeling` is the current cast's kind.
@@ -447,15 +452,47 @@ end
 -- The spell name goes to the FontString untouched: it may be a secret value, so it is never
 -- measured, compared or truth-tested here (the FontString has a fixed width instead).
 local function ShowName(name)
-    if nameText then nameText:SetText(name) end
+    if nameText then
+        if nameText.SetTextColor then nameText:SetTextColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1) end
+        nameText:SetText(name)
+    end
 end
 
 local function HideName()
     if nameText then nameText:SetText("") end
+    ShowIdleHint()
 end
 
 local function CurrentScale()
     return (FS.Layout and FS.Layout.Scale) and FS.Layout.Scale() or 1
+end
+
+-- Polish C (PetPolish.lua): the effective switches. Without PetPolish (a bare harness) all are off = today's plate.
+local function ReadPolish()
+    local PP = FS.PetPolish
+    local c = PP and PP.Read().c
+    pc.name = c and c.name == true or false
+    pc.time = c and c.time == true or false
+    pc.line = c and c.line == true or false
+end
+
+-- Polish C idle row: the spell the pet casts next ("FIREBOLT", with AUTO in green when autocast is on), written where the
+-- spell name goes. Only a plain name is used (it is upper cased); nothing at all when there is no such spell.
+function ShowIdleHint()
+    if not (pc.name and nameText) then return end
+    local text = ""
+    if type(GetPetActionInfo) == "function" and UnitExists("pet") then
+        for slot = 4, 7 do
+            local ok, name, _, _, _, allowed, enabled = pcall(GetPetActionInfo, slot)
+            if ok and not IsSecret(allowed) and allowed and type(name) == "string" and not IsSecret(name) then
+                text = name:upper()
+                if not IsSecret(enabled) and enabled then text = text .. " |cff39ff14AUTO|r" end
+                break
+            end
+        end
+    end
+    if nameText.SetTextColor then nameText:SetTextColor(COLOR_MUTED[1], COLOR_MUTED[2], COLOR_MUTED[3], 1) end
+    nameText:SetText(text)
 end
 
 -- (Re)seats everything from the design numbers: the bar across the slot, the icon, the text column,
@@ -481,29 +518,61 @@ local function ApplyGeometry()
     -- The text column: the name over the timer, right aligned. The name is a fixed NAME_MAX_W wide and
     -- the timer NAME_MAX_W + RUN_GAP (the run ends RUN_GAP before the column, so the timer may use the
     -- gap). Neither wraps, so a longer name or timer readout is cut by the engine's own truncation.
+    ReadPolish()
+    local PP = FS.PetPolish or PP_OFF
+    local colW = pc.time and PP.CAST_TIME_W or NAME_MAX_W
     nameText:ClearAllPoints()
-    nameText:SetPoint("RIGHT", barFrame, "TOPRIGHT", -RIGHT_PAD * scale, -NAME_Y * scale)
-    nameText:SetWidth(NAME_MAX_W * scale)
-    ApplyMono(nameText, NAME_FONT_SIZE * scale, COLOR_POWER)
+    if pc.name then
+        -- Polish C: the name up front, above the run
+        nameText:SetPoint("LEFT", barFrame, "TOPLEFT", PP.CAST_NAME_X * scale, -(PP.CAST_NAME_Y + PP.CAST_NAME_FONT / 2) * scale)
+        nameText:SetWidth((CAST_SLOT_W - PP.CAST_NAME_X - PP.CAST_TIME_W - RIGHT_PAD - RUN_GAP) * scale)
+        nameText:SetJustifyH("LEFT")
+        ApplyMono(nameText, PP.CAST_NAME_FONT * scale, COLOR_POWER)
+    else
+        nameText:SetPoint("RIGHT", barFrame, "TOPRIGHT", -RIGHT_PAD * scale, -NAME_Y * scale)
+        nameText:SetWidth(NAME_MAX_W * scale)
+        nameText:SetJustifyH("RIGHT")
+        ApplyMono(nameText, NAME_FONT_SIZE * scale, COLOR_POWER)
+    end
     -- Both timer FontStrings take the same box; the small one is only ever visible on a long cast.
+    local timerY = TIMER_Y
+    if pc.time and pc.name then timerY = PP.CAST_NAME_Y + PP.CAST_TIME_FONT / 2 + 1 end
     for _, fs in ipairs({ timerText, timerSmall }) do
         fs:ClearAllPoints()
-        fs:SetPoint("RIGHT", barFrame, "TOPRIGHT", -RIGHT_PAD * scale, -TIMER_Y * scale)
-        fs:SetWidth((NAME_MAX_W + RUN_GAP) * scale)
+        fs:SetPoint("RIGHT", barFrame, "TOPRIGHT", -RIGHT_PAD * scale, -timerY * scale)
+        fs:SetWidth((pc.time and PP.CAST_TIME_W or (NAME_MAX_W + RUN_GAP)) * scale)
     end
-    ApplyMono(timerText, (timerSmallFont and TIMER_SMALL_FONT_SIZE or TIMER_FONT_SIZE) * scale)
-    ApplyMono(timerSmall, TIMER_SMALL_FONT_SIZE * scale)
+    if pc.time then
+        ApplyMono(timerText, PP.CAST_TIME_FONT * scale)
+        ApplyMono(timerSmall, PP.CAST_TIME_FONT * scale)
+    else
+        ApplyMono(timerText, (timerSmallFont and TIMER_SMALL_FONT_SIZE or TIMER_FONT_SIZE) * scale)
+        ApplyMono(timerSmall, TIMER_SMALL_FONT_SIZE * scale)
+    end
 
     -- The run: the largest whole number of chevrons that fits the track between its left edge and
     -- the text column (a pure function of constants), 14 high, centred in the bar. FitWithin is nil
     -- when not even one fits; the smallest fit (one chevron) stands in.
-    local runHeight = RUN_HEIGHT * scale
-    local track = (CAST_SLOT_W - RUN_X - NAME_MAX_W - RIGHT_PAD - RUN_GAP) * scale
+    local runH, runY = RUN_HEIGHT, RUN_Y
+    if pc.name then runH, runY = PP.CAST_RUN_H, PP.CAST_RUN_Y end
+    local runHeight = runH * scale
+    local track = (CAST_SLOT_W - RUN_X - colW - RIGHT_PAD - RUN_GAP) * scale
     local runWidth = run:FitWithin(track, runHeight) or run:FitWidth(1, runHeight) or track
     runColumn:ClearAllPoints()
-    runColumn:SetPoint("TOPLEFT", barFrame, "TOPLEFT", RUN_X * scale, -RUN_Y * scale)
+    runColumn:SetPoint("TOPLEFT", barFrame, "TOPLEFT", RUN_X * scale, -runY * scale)
     runColumn:SetSize(runWidth, runHeight)
     run:Layout(runWidth, runHeight)
+
+    -- Polish C's fill line: 2 px along the bottom edge, inside the plate's outline.
+    if fillLine then
+        local h = PP.CAST_LINE_H * scale
+        for _, f in ipairs({ fillLine, fillTrack }) do
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOMLEFT", barFrame, "BOTTOMLEFT", scale, scale)
+            f:SetPoint("BOTTOMRIGHT", barFrame, "BOTTOMRIGHT", -scale, scale)
+            f:SetHeight(h)
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -603,9 +672,11 @@ end
 
 -- The plain path's font switch. A no-op unless the state changes.
 local function SetTimerFontSmall(on)
+    if pc.time then on = false end   -- the elapsed time alone is four characters: it never shrinks
     if timerSmallFont == on then return end
     timerSmallFont = on
-    ApplyMono(timerText, (on and TIMER_SMALL_FONT_SIZE or TIMER_FONT_SIZE) * CurrentScale())
+    local baseSize = pc.time and FS.PetPolish.CAST_TIME_FONT or TIMER_FONT_SIZE
+    ApplyMono(timerText, (on and TIMER_SMALL_FONT_SIZE or baseSize) * CurrentScale())
 end
 
 -- False when either setter refused (the values may be engine results, never read here).
@@ -670,6 +741,12 @@ local function WriteTimerText()
     else
         first = activeDuration:GetElapsedDuration()
     end
+    if pc.time then
+        -- Polish C: just the elapsed (or remaining) time, big. No total, so no small layer.
+        timerText:SetFormattedText("%.1f", first)
+        LeaveTimerFade()
+        return
+    end
     local total = activeDuration:GetTotalDuration()
     timerText:SetFormattedText(TIMER_FORMAT, first, total)
     if IsSecret(first) then
@@ -707,6 +784,8 @@ end
 
 local function ClearTimer()
     activeDuration = nil
+    if fillLine then fillLine:Hide() end
+    if fillTrack then fillTrack:Hide() end
     if timerTicker then timerTicker:Hide() end
     if timerText then timerText:SetText("") end
     if timerSmall then timerSmall:SetText("") end
@@ -727,6 +806,14 @@ local function StartTimer(duration, isChannel)
             timerElapsed = 0
             UpdateTimerText()
             if not timerBroken then timerTicker:Show() end
+            -- Polish C's fill line: the engine times it from the same duration object (no value read here).
+            if pc.line and fillLine and type(fillLine.SetTimerDuration) == "function" then
+                fillLine:SetMinMaxValues(0, 1)
+                if pcall(fillLine.SetTimerDuration, fillLine, duration) then
+                    fillTrack:Show()
+                    fillLine:Show()
+                end
+            end
         end
     end
 end
@@ -991,6 +1078,10 @@ local function SamePetMidVerdict()
 end
 
 local function HandleEvent(event, unit, castID, interruptedBy)
+    if event == "PET_BAR_UPDATE" then
+        if mode == nil then ShowIdleHint() end
+        return
+    end
     if event == "UNIT_PET" then
         -- Fires for every unit's pet; only the owner's swap/dismiss/resummon resets
         -- ours, or a stale reveal from the OLD pet's last cast could carry into the
@@ -1042,6 +1133,8 @@ local function RegisterEvents()
     -- PetFrame.lua's own handling of this event (see its header). Plain
     -- RegisterEvent, not RegisterUnitEvent, for the same reason.
     pcall(events.RegisterEvent, events, "UNIT_PET")
+    -- Polish C's idle hint follows the pet's bar (autocast toggled, a spell learned).
+    pcall(events.RegisterEvent, events, "PET_BAR_UPDATE")
 
     -- Resets a cast stranded by a loading screen (see HandleEvent). Plain RegisterEvent:
     -- it is not a unit event.
@@ -1109,7 +1202,7 @@ function PetCastBar.NewPreview(parent)
     parts.plate = AddCut2Texture(frame, FS.Theme.SLICE_CUT2_FILL_TEXTURE,
         { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 1 }, "BACKGROUND", 0)
     parts.outline = AddCut2Texture(frame, FS.Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_BORDER, "BORDER")
-    for k = 1, PREVIEW_CHEVRONS do
+    local function MakeChevron(k)
         local function Chevron(texture)
             local tex = frame:CreateTexture(nil, "ARTWORK")
             tex:SetTexture(texture)
@@ -1120,6 +1213,7 @@ function PetCastBar.NewPreview(parent)
         parts.chevrons[k] = { fill = Chevron(FS.Theme.CAST_CHEVRON_FILL_TEXTURE),
             ghost = Chevron(FS.Theme.CAST_CHEVRON_OUTLINE_TEXTURE) }
     end
+    for k = 1, PREVIEW_CHEVRONS do MakeChevron(k) end
     parts.icon = frame:CreateTexture(nil, "ARTWORK")
     parts.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     parts.icon:SetTexture(PreviewIcon())
@@ -1147,22 +1241,68 @@ function PetCastBar.NewPreview(parent)
     parts.timer:SetPoint("RIGHT", frame, "TOPRIGHT", -RIGHT_PAD, -TIMER_Y)
     parts.timer:SetWidth(NAME_MAX_W + RUN_GAP)
     parts.timer:SetText("1.2/2.0")
+    parts.lineTrack = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+    parts.lineTrack:SetColorTexture(COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 1)
+    parts.line = frame:CreateTexture(nil, "ARTWORK", nil, 4)
+    parts.line:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
 
     local function Restyle(state)
         local casting = type(state) == "table" and state.casting == true
+        ReadPolish()
+        local PP = FS.PetPolish or PP_OFF
+        local runH, runY = PREVIEW_CHEVRON_SIZE, RUN_Y
+        local colW = pc.time and PP.CAST_TIME_W or NAME_MAX_W
+        if pc.name then runH, runY = PP.CAST_RUN_H, PP.CAST_RUN_Y end
+        local pitch = PREVIEW_PITCH * runH / PREVIEW_CHEVRON_SIZE
+        local fit = math.max(1, math.floor((CAST_SLOT_W - RUN_X - colW - RIGHT_PAD - RUN_GAP) / pitch))
+        if not pc.name and not pc.time then fit = 11 end
+        parts.name:ClearAllPoints()
+        parts.timer:ClearAllPoints()
+        if pc.name then
+            parts.name:SetPoint("LEFT", frame, "TOPLEFT", PP.CAST_NAME_X, -(PP.CAST_NAME_Y + PP.CAST_NAME_FONT / 2))
+            parts.name:SetJustifyH("LEFT")
+            parts.name:SetWidth(CAST_SLOT_W - PP.CAST_NAME_X - PP.CAST_TIME_W - RIGHT_PAD - RUN_GAP)
+            parts.name:SetText(casting and "Firebolt" or "FIREBOLT |cff39ff14AUTO|r")
+        else
+            parts.name:SetPoint("RIGHT", frame, "TOPRIGHT", -RIGHT_PAD, -NAME_Y)
+            parts.name:SetJustifyH("RIGHT")
+            parts.name:SetWidth(NAME_MAX_W)
+            parts.name:SetText("Firebolt")
+        end
+        local timerY = (pc.time and pc.name) and (PP.CAST_NAME_Y + PP.CAST_TIME_FONT / 2 + 1) or TIMER_Y
+        parts.timer:SetPoint("RIGHT", frame, "TOPRIGHT", -RIGHT_PAD, -timerY)
+        parts.timer:SetWidth(pc.time and PP.CAST_TIME_W or (NAME_MAX_W + RUN_GAP))
+        ApplyMono(parts.timer, pc.time and PP.CAST_TIME_FONT or TIMER_FONT_SIZE)
+        parts.timer:SetText(pc.time and "1.2" or "1.2/2.0")
+        parts.lineTrack:ClearAllPoints()
+        parts.line:ClearAllPoints()
+        parts.lineTrack:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+        parts.lineTrack:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+        parts.lineTrack:SetHeight(PP.CAST_LINE_H)
+        parts.line:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+        parts.line:SetSize(math.floor((CAST_SLOT_W - 2) * 0.6), PP.CAST_LINE_H)
+        parts.lineTrack:SetShown(casting and pc.line)
+        parts.line:SetShown(casting and pc.line)
         parts.plate:SetAlpha(casting and PLATE_CAST_ALPHA or PLATE_IDLE_ALPHA)
         parts.outline:SetAlpha(casting and OUTLINE_CAST_ALPHA or OUTLINE_IDLE_ALPHA)
+        for k = #parts.chevrons + 1, fit do MakeChevron(k) end   -- a narrower run on the polished plate holds more
         for k, c in ipairs(parts.chevrons) do
+            for _, tex in ipairs({ c.fill, c.ghost }) do
+                tex:ClearAllPoints()
+                tex:SetSize(runH, runH)
+                tex:SetPoint("TOPLEFT", frame, "TOPLEFT", RUN_X + (k - 1) * pitch, -runY)
+            end
             c.fill:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], k <= PREVIEW_LIT and 1 or PREVIEW_UNLIT_ALPHA)
-            c.fill:SetShown(casting)
+            c.fill:SetShown(casting and k <= fit)
             c.ghost:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], GHOST_ALPHA)
-            c.ghost:SetShown(not casting)
+            c.ghost:SetShown(not casting and k <= fit)
         end
         local icon = casting and state.icon ~= false
         parts.icon:SetShown(icon)
         for _, edge in ipairs(parts.edges) do edge:SetShown(icon) end
-        parts.name:SetShown(casting and state.name ~= false)
-        parts.timer:SetShown(casting and state.timer ~= false)
+        local nameOn = type(state) == "table" and state.name ~= false
+        parts.name:SetShown((casting or pc.name) and nameOn)
+        parts.timer:SetShown(casting and type(state) == "table" and state.timer ~= false)
     end
     Restyle(nil)
     return { frame = frame, Restyle = Restyle, parts = parts }
@@ -1286,12 +1426,41 @@ local function Build()
     stripBar:SetValue(0)
     stripBar:Hide()
 
+    -- Polish C's fill line (an engine timed StatusBar above a dim track), hidden until a cast starts it.
+    do
+        local lvl = barFrame:GetFrameLevel() + 3
+        local t = FS.Theme.COLOR_BAR_TRACK
+        local track = CreateFrame("Frame", nil, barFrame)
+        track:SetFrameLevel(lvl)
+        local tex = track:CreateTexture(nil, "BACKGROUND")
+        tex:SetColorTexture(t[1], t[2], t[3], 1)
+        tex:SetAllPoints(track)
+        track:Hide()
+        fillTrack = track
+        fillLine = CreateFrame("StatusBar", nil, barFrame)
+        fillLine:SetFrameLevel(lvl + 1)
+        fillLine:SetStatusBarTexture(FS.Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8")
+        fillLine:SetStatusBarColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
+        fillLine:SetMinMaxValues(0, 1)
+        fillLine:SetValue(0)
+        fillLine:Hide()
+    end
+
     ghosts, ghostOn = {}, false
     run.onLayout = OnRunLayout
     ApplyGeometry()
     GoIdle()
     for _, key in ipairs({ "pet.cast", "pet.castShow", "pet.castIcon", "pet.castName", "pet.castTimer" }) do
         if FS.Config then FS.Config.OnChange(key, function() ApplyCastStyle(mode ~= nil) end) end
+    end
+    -- Polish C switches: reseat the plate (plain frames, legal in combat) and redraw the idle hint.
+    if FS.Config and FS.PetPolish then
+        for _, key in ipairs(FS.PetPolish.OwnKeys()) do
+            FS.Config.OnChange(key, function()
+                pcall(ApplyGeometry)
+                if mode == nil then HideName() end
+            end)
+        end
     end
 
     -- FS.Layout.OnRescale may not exist on this client -- feature-detected
