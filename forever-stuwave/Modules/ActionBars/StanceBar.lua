@@ -784,6 +784,16 @@ local function Build()
         return
     end
 
+    -- "Show stance bar" off (Action bars page, the hub off table): the stance bar's own seat is not drawn. A Warrior's
+    -- stances on the class shoulder are a class tab and are not touched.
+    local layout = FS.BarLayout
+    if layout and layout.StanceShown and not layout.StanceShown() and not ownsShoulder then
+        for i = 1, #buttons do buttons[i]:Hide() end
+        container:Hide()
+        HideBlizzardStanceBar()
+        return
+    end
+
     -- On the shoulder: the container sits on the Console and each stance in its fixed slot. Otherwise the stance
     -- bar's own seat, the buttons in a row.
     local size = SeatOnShoulder()
@@ -933,6 +943,7 @@ local function Apply()
         for _, button in ipairs(allButtons) do UpdateHotkey(button) end
     end)
     RegisterEvents()
+    if FS.Config and FS.Config.OnChange then FS.Config.OnChange("actionbars.stance.show", RequestBuild) end
 end
 
 -- Deferred to PLAYER_LOGIN with an InCombatLockdown fallback to

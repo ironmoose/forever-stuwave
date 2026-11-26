@@ -322,14 +322,36 @@ end
 -- THEN. Returns (anchored, deferred): anchored as Deck.Apply returns it, deferred true
 -- when combat held the whole call back (anchored is then nil).
 local pendingApply = false
+
+-- "Show micro menu and bags" (Action bars page): the chassis is protected (the bag buttons are secure), so it is shown or
+-- hidden out of combat only, and the answer waits for PLAYER_REGEN_ENABLED like every other seat here.
+local function ApplyShown()
+    if not chassis then return end
+    local layout = FS.BarLayout
+    local want = not (layout and layout.MicroShown and not layout.MicroShown())
+    if chassis:IsShown() ~= want then chassis:SetShown(want) end
+end
+
 local function ApplyOrDefer()
     if InCombatLockdown() then
         pendingApply = true
         return nil, true
     end
     pendingApply = false
+    ApplyShown()
     return Deck.Apply(), false
 end
+
+function Deck.ApplyShown()
+    if InCombatLockdown() then
+        pendingApply = true
+        return false
+    end
+    ApplyShown()
+    return true
+end
+
+if FS.Config and FS.Config.OnChange then FS.Config.OnChange("actionbars.micro.show", function() Deck.ApplyShown() end) end
 
 if FS.Layout.OnRescale then
     FS.Layout.OnRescale(ApplyOrDefer)

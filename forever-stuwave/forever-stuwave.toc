@@ -53,6 +53,8 @@ Modules/Auras/Buffs.lua
 Modules/Skins/Professions.lua
 Modules/ActionBars/ActionBars.lua
 Modules/ActionBars/Console.lua
+Modules/ActionBars/BarLayout.lua
+Modules/ActionBars/BarFade.lua
 Modules/ActionBars/StanceBar.lua
 Modules/Pet/PetFrame.lua
 Modules/Pet/PetDock.lua
@@ -201,6 +203,7 @@ Modules/Config/ConfigPageRaid.lua
 Modules/Config/ConfigPagePet.lua
 Modules/Config/ConfigPagePlates.lua
 Modules/Config/ConfigPageScreen.lua
+Modules/Config/ConfigPageActionBars.lua
 Modules/Config/ConfigPageAddonTabs.lua
 Modules/Config/ConfigPageClassModules.lua
 Modules/Config/ConfigPageGunsight.lua
@@ -220,3 +223,4 @@ Modules/Config/ConfigShare.lua
 Modules/Config/ConfigModules.lua
 Modules/Config/MenuButton.lua
 Core/LayoutEdit.lua
+Modules/ActionBars/BarEdit.lua
