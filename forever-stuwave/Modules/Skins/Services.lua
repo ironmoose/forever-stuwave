@@ -485,7 +485,10 @@ local function PaintRankFill(bar)
     fill:SetPoint("BOTTOMLEFT", rec.ref, "BOTTOMLEFT", u, u)
     local width = (span - 2 * u) * ratio
     fill:SetWidth(math.max(width, 0.01))
-    fill:SetShown(width >= u)
+    -- a recognised profession draws its living scene (ProfessionBar.lua) in place of the flat cyan fill
+    local PB = FS.ProfessionBar
+    local scene = PB and rec.text and PB.Paint(rec, ratio)
+    fill:SetShown(not scene and width >= u)
 end
 
 local function SkinRankBar(page)
@@ -499,12 +502,31 @@ local function SkinRankBar(page)
     local fill = bar:CreateTexture(nil, "ARTWORK", nil, 3)
     fill:SetColorTexture(C.cyan[1], C.cyan[2], C.cyan[3], 0.6)
     Kit.Snap(fill)
-    S.rankFill = { bar = bar, ref = ref, fill = fill }
+    local rec = { bar = bar, ref = ref, fill = fill }
+    S.rankFill = rec
+    local rank = Region(bar, "Rank")
+    Mono(rank and rank.Text, bar, 12, C.text)
+    -- the living scene (ProfessionBar.lua): the ring edge it recolours for a maxed bar and a moment, and a way to repaint it
+    local PB = FS.ProfessionBar
+    if PB and type(rank) == "table" and rank.Text then
+        rec.rank, rec.text = rank, rank.Text
+        rec.repaint = function() PaintRankFill(bar) end
+        rec.setEdge = function(key)
+            local edge = key == "flash" and { 1, 1, 1, 1 } or key == "max" and C.amber or C.violet
+            Char.PaintBox(S.rankBar, C.ink, 1, edge, 1, 1)
+        end
+        -- the "+1" that floats over the bar when a skill goes up
+        rec.newLabel = function()
+            local fs = bar:CreateFontString(nil, "OVERLAY", nil, 7)
+            if type(fs) ~= "table" then return nil end
+            Mono(fs, bar, 10, C.pink)
+            return fs
+        end
+        PB.Register(rec)
+    end
     Kit.HookFunc(bar.Mask, "SetWidth", function() PaintRankFill(bar) end)
     Kit.HookScript(bar, "OnShow", function() PaintRankFill(bar) end)
     PaintRankFill(bar)
-    local rank = Region(bar, "Rank")
-    Mono(rank and rank.Text, bar, 12, C.text)
 end
 
 -- The two panes under the skill bar. The stock frame of each (a nine slice the stock code shows again on every recipe) is held at

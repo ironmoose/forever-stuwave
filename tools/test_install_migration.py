@@ -27,7 +27,7 @@ LOAD_ORDER = (
     "CastBars.lua", "Buffs.lua", "Professions.lua", "ActionBars.lua", "Console.lua", "BarLayout.lua", "BarFade.lua", "StanceBar.lua", "PetFrame.lua",
     "PetDock.lua", "PetActionBar.lua", "PetCastBar.lua", "Minimap.lua", "InstanceBanner.lua", "StockButton.lua", "QuestTimer.lua", "Panels.lua",
     "Mail.lua", "Character.lua", "Reputation.lua", "Currency.lua", "Inspect.lua", "Talents.lua", "TalentBgArt.lua", "TalentBackdrops.lua",
-    "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "Services.lua", "GroupKit.lua",
+    "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "ProfessionBarArt.lua", "ProfessionBar.lua", "Services.lua", "GroupKit.lua",
     "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
     "Tooltip.lua", "TooltipAnchor.lua", "Popups.lua", "Menus.lua", "Settings.lua", "System.lua", "Bags.lua", "Loot.lua",
     "LootRolls.lua", "GroupPopups.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
