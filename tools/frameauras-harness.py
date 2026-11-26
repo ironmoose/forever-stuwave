@@ -425,10 +425,91 @@ function T.attach_places_the_bar()
     eq(FS.target.name.alpha, 1); eq(w.wash.shown, false)
     -- the free block moves in the layout editor
     S.Set("target", "castAttach", "free")
-    local piece
-    FS.LayoutEdit = { RegisterPiece = function(def) piece = def end }
+    local pieces = {}
+    FS.LayoutEdit = { RegisterPiece = function(def) pieces[def.id] = def end }
     C.RegisterPieces()
-    yes(piece and piece.id == "ufcast.target" or piece and piece.id == "ufcast.focus", "registered as a piece")
+    yes(pieces["ufcast.target"] and pieces["ufcast.focus"] and pieces["ufcast.boss"], "registered as pieces")
+end
+
+function T.boss_free_blocks_stack_from_one_handle()
+    local S = boot()
+    local C = FS.FrameCast
+    S.Set("boss", "cast", true); S.Set("boss", "castAttach", "free")
+    FS.Config.Set("ufcast.boss.x", -300); FS.Config.Set("ufcast.boss.y", -200)
+    local pieces = {}
+    FS.LayoutEdit = { RegisterPiece = function(def) pieces[def.id] = def end }
+    C.RegisterPieces()
+    local piece = pieces["ufcast.boss"]
+    yes(piece, "boss piece")
+    yes(piece.provider.Ready(), "ready without an active cast")
+    eq(pieces["ufcast.target"].provider.Ready(), false, "target is not free")
+    UnitChannelInfo = function() return nil end
+    UnitCastingInfo = function() return "Bolt", "Bolt", 1, 0, 1500, false, "g", false end
+    __exists.boss1 = true; __exists.boss2 = true
+    C.Refresh(FS.boss[1]); C.Refresh(FS.boss[2])
+    local one, two = FS.boss[1].fsCast, FS.boss[2].fsCast
+    local a, b = pointOf(one.root, "TOPRIGHT"), pointOf(two.root, "TOPRIGHT")
+    yes(a and b and b.y < a.y, "the second boss block sits below the first")
+    eq(a.x, b.x, "same column")
+end
+
+function T.chevron_look_runs_the_real_cast_bar_engine_with_plain_times()
+    local S = boot()
+    local C = FS.FrameCast
+    local log = {}
+    FS.ChevronCastBar = { Create = function(parent, opts)
+        local run = { frame = CreateFrame("Frame", nil, parent), channel = false }
+        local busy = false
+        function run:Layout(w, h) log[#log + 1] = "layout" end
+        function run:StartCast(s, e, ch) busy = true; self.channel = ch; log[#log + 1] = "start:" .. s .. ":" .. e end
+        function run:UpdateTimes(s, e) log[#log + 1] = "update" end
+        function run:IsBusy() return busy end
+        function run:Stop() busy = false; log[#log + 1] = "stop" end
+        return run
+    end }
+    S.Set("target", "cast", true); S.Set("target", "castLook", "chevron")
+    __exists.target = true
+    UnitChannelInfo = function() return nil end
+    UnitCastingInfo = function() return "Bolt", "Bolt", 1, 99000, 101500, false, "g", false end
+    C.Refresh(FS.target)
+    local w = FS.target.fsCast
+    eq(w.bar.alpha, 0, "the tile fill gives way to the engine")
+    yes(log[#log] == "start:99:101.5", "started with plain seconds, got " .. tostring(log[#log]))
+    C.Refresh(FS.target)
+    eq(log[#log], "update", "a running cast only updates its times")
+    -- secret times take the tile fill and a duration object instead
+    UnitCastingInfo = function() return "Bolt", "Bolt", 1, __SECRET, __SECRET, false, "g", false end
+    UnitCastingDuration = function() return { } end
+    C.Refresh(FS.target)
+    eq(log[#log], "stop"); eq(w.bar.alpha, 1)
+    UnitCastingInfo = function() return nil end
+    C.Refresh(FS.target)
+    eq(w.root.shown, false)
+end
+
+function T.the_style_preview_draws_sample_blocks_and_follows_settings_and_hover()
+    local S = boot()
+    local f = FS.UnitFrames.NewPreview(CreateFrame("Frame"), "target")
+    local p = f.fsAuraPreview
+    yes(p, "blocks built on the target preview")
+    eq(p.cont.debuff.shown, true); eq(shown(p.btn.debuff), 4); eq(shown(p.btn.buff), 6)
+    eq(pointOf(p.cont.debuff, "TOPLEFT").relPoint, "BOTTOMLEFT")
+    -- a setting moves it
+    S.Set("target", "dbPlace", "right"); S.Set("target", "dbSize", 30)
+    f.Restyle()
+    eq(pointOf(p.cont.debuff, "TOPLEFT").relPoint, "TOPRIGHT"); eq(p.btn.debuff[1].w, 30)
+    -- the hovered switch shows at once without being stored
+    S.Set("target", "bfShow", false)
+    f.Restyle()
+    eq(p.cont.buff.shown, false)
+    S.override = { frame = "target", suffix = "bfShow", value = true }
+    f.Restyle()
+    S.override = nil
+    eq(p.cont.buff.shown, true, "the override turns the sample on")
+    yes(not S.Get("target", "bfShow"), "nothing stored")
+    -- a frame with no aura blocks by default draws none
+    local g = FS.UnitFrames.NewPreview(CreateFrame("Frame"), "player")
+    eq(g.fsAuraPreview.cont.debuff.shown, false)
 end
 
 function T.rows_sit_before_aggro_and_travel_with_copy_style()

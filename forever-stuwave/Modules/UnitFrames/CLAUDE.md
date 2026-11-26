@@ -8,6 +8,7 @@ Unit, party and raid frames. Settings for how a frame looks are one shape, `bars
 - `FrameStyles.lua` -- the whole frame styles (og, fighting, ring, arcade, minimal) for player, target, focus and boss: re-seats the OG frame after `ApplyStyle`, builds nothing while the style is og, and `Restore` puts the OG frame back. Health and power reach the pieces only through StatusBar fills and engine curves. Harness `tools/framestyles-harness.py`
 - `FrameOptions.lua` -- option groups on top of a style: health colour (class, reaction, engine gradient), fade (full health curve, out of combat), copy style and reset frame
 - `UnitFrames.lua` -- player, target, focus and boss frames, and the plain-frame preview the Style tab draws
+- `FrameAuras.lua` (defaults, geometry, Style tab sample blocks), `FrameAurasEngine.lua` (in combat AuraContainers per block, handed over by alpha on regen), `../Auras/TargetAuras.lua` (out of combat icons for player, target, focus, boss), `FrameCast.lua` (custom cast bar: look incl. the real chevron engine on plain times, free block with a layout piece per frame, boss blocks stack from one handle), `../Config/ConfigPageFrameAuras.lua` (the Auras and Cast bar sections, added through `Bars.AddSection`). At the defaults they draw exactly what they did before. Harness `tools/frameauras-harness.py`
 - `PartyFrames.lua`, `RaidFrames.lua` -- the group frames (PartyFrames is at the 200 file-local limit: add no new file-level locals)
 
 ## Patterns

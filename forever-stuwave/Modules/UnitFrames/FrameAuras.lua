@@ -171,3 +171,92 @@ function FA.Units(key)
     if f then return { { unit = f.unit, frame = f } } end
     return {}
 end
+
+-------------------------------------------------------------------------------
+-- Style tab preview: sample blocks on the preview frame
+-------------------------------------------------------------------------------
+-- The preview frame has no unit, so it draws stand-in icons through the same geometry the real blocks use (anchors, slot
+-- points, icons per line). It reads through FA.Read, so every setting and the hovered switch (Style.override) shows.
+
+local SAMPLE_ICONS = {
+    "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Nature_Lightning",
+    "Interface\\Icons\\Spell_Holy_PowerWordShield", "Interface\\Icons\\Spell_Nature_Rejuvenation",
+    "Interface\\Icons\\Spell_Fire_FlameBolt", "Interface\\Icons\\Spell_Frost_FrostBolt02",
+}
+local OWN = { 1, 0.302, 0.847 }
+local TYPE_TINTS = { { 0.2, 0.6, 1 }, { 0.6, 0, 1 }, { 0, 0.6, 0 }, { 0.6, 0.4, 0 } }
+
+local function SampleButton(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetAllPoints(b)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.text = b:CreateFontString(nil, "OVERLAY")
+    if FS.Theme and FS.Theme.ApplyMono then FS.Theme.ApplyMono(b.text, 8) end
+    b.text:SetPoint("BOTTOM", b, "BOTTOM", 0, 1)
+    return b
+end
+
+function FA.Preview(f)
+    local key = f and f.styleKey
+    if not key or not f.visual then return end
+    local known = false
+    for _, k in ipairs(FA.FRAMES) do if k == key then known = true end end
+    if not known then return end
+    local p = f.fsAuraPreview
+    if not p then
+        p = { cont = {}, btn = { debuff = {}, buff = {} } }
+        for _, cat in ipairs(FA.CATS) do p.cont[cat] = CreateFrame("Frame", nil, f.visual) end
+        f.fsAuraPreview = p
+    end
+    local gap, last = FA.TODAY.GAP, {}
+    for _, cat in ipairs(FA.CATS) do
+        local c, container = FA.Read(key, cat), p.cont[cat]
+        if c.show then
+            local perLine = FA.PerLine(key, cat)
+            local n = math.min(cat == "debuff" and 4 or 6, FA.MaxCount(key, cat))
+            container:ClearAllPoints()
+            local ref = last[c.place] or f.visual
+            for _, a in ipairs(FA.Anchors(c.place)) do container:SetPoint(a[1], ref, a[2], a[3], a[4]) end
+            local w, h = FA.Extent(c.place, n, c.size, gap, perLine)
+            if FA.Sideways(c.place) then container:SetSize(w, h) else container:SetHeight(h) end
+            container:Show()
+            last[c.place] = container
+            for i = 1, math.max(n, #p.btn[cat]) do
+                local b = p.btn[cat][i]
+                if i > n then
+                    if b then b:Hide() end
+                else
+                    if not b then b = SampleButton(container); p.btn[cat][i] = b end
+                    b:SetSize(c.size, c.size)
+                    local point, x, y = FA.SlotPoint(c.place, i - 1, c.size, gap, perLine)
+                    b:ClearAllPoints()
+                    b:SetPoint(point, container, point, x, y)
+                    b.icon:SetTexture(SAMPLE_ICONS[(i - 1) % #SAMPLE_ICONS + 1])
+                    local col = { 0.1, 0.1, 0.1 }
+                    if cat == "debuff" then
+                        if c.mine and i % 2 == 0 then col = OWN end
+                        if c.byType then col = TYPE_TINTS[(i - 1) % 4 + 1] end
+                    end
+                    b.edge:SetColorTexture(col[1], col[2], col[3], 1)
+                    b.text:SetText(c.timer == "number" and (i * 4 .. "s") or "")
+                    b:Show()
+                end
+            end
+        else
+            container:Hide()
+        end
+    end
+end
+
+local extras = FS.FrameExtras
+if extras and extras.Preview then
+    local previous = extras.Preview
+    extras.Preview = function(f, ...)
+        previous(f, ...)
+        pcall(FA.Preview, f)
+    end
+end
