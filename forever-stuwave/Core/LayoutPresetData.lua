@@ -58,11 +58,11 @@ FS.LayoutPresetData = {
     {
         key = "healer", label = "Healer", ship = true,
         tip = "For healing. The raid grid sits under your character, bar 1 runs along the bottom and the other bars are one "
-            .. "button wide columns on the screen edges that show on mouseover. Short chat, no quick keys, no class tabs, "
-            .. "and the mana regen box on its own.",
+            .. "button wide columns on the screen edges that show on mouseover. Short chat and no quick keys. Your class tabs "
+            .. "float as framed strips just above bar 1; turn any of them off on the Class tabs page.",
         bars = "side", hub = false,
         pieces = { keys = "hidden" },
-        tabs = { hide = "all", keep = { "fivesecond" } },
+        tabs = { detach = "all", look = "framed" },
         settings = { ["chat.h"] = 225 },
         -- Side columns as built sit on the chat (left) and the tracker (right); stood 48 lower they clear both. The right
         -- column pair keeps the 6 px between columns and the 24 px edge margin of BarLayout.
@@ -71,30 +71,31 @@ FS.LayoutPresetData = {
             [3] = { right = 2490, top = 506 },
             [4] = { left = 24, top = 506 },
         },
-        seats = {
+        -- GUESS: the tabs in one row 13 px above bar 1 (its top at screen y 1328), from its left edge (x 994).
+        seats = TabSeats({
             chat = CHAT_SHORT,
             raid5 = RAID_UNDER_CHARACTER, raid10 = RAID_UNDER_CHARACTER, raid15 = RAID_UNDER_CHARACTER,
             raid20 = RAID_UNDER_CHARACTER, raid25 = RAID_UNDER_CHARACTER, raid40 = RAID_UNDER_CHARACTER,
-            classtab_fivesecond = { x = 1580, y = 47 },     -- GUESS: the regen box right of bar 1
-        },
+        }, { x = 994, y = 125 }, { x = 1359.5, y = 125 }, { x = 1468.5, y = 125 }),
     },
     {
         key = "compact", label = "Compact", ship = true,
         tip = "Everything low. One borderless row of bar 1, bars 2 and 3 fading in on mouseover or in combat, a short chat, "
-            .. "and no quick keys or class tabs.",
+            .. "and no quick keys. Your class tabs float as framed strips above the bars; turn any of them off on the Class tabs page.",
         bars = "low", hub = false,
         pieces = { keys = "hidden" },
-        tabs = { hide = "all" },
+        tabs = { detach = "all", look = "framed" },
         settings = { ["chat.h"] = 225 },
-        seats = { chat = CHAT_SHORT },
+        -- GUESS: one row 8 px above the third bar (its top at screen y 1220), starting at the bars' left edge (x 970).
+        seats = TabSeats({ chat = CHAT_SHORT }, { x = 970, y = 228 }, { x = 1335.5, y = 228 }, { x = 1444.5, y = 228 }),
     },
     {
         key = "wings", label = "Wings", ship = true,
         tip = "Two plated blocks of bar buttons either side of your character, set low enough to clear the Gunsight rails. "
-            .. "Your class tab is a mini strip above the left block. Short chat, no quick keys, no mana regen box.",
+            .. "Your class tabs float as mini strips above the blocks; turn any of them off on the Class tabs page. Short chat, no quick keys.",
         bars = "split", hub = false,
         pieces = { keys = "hidden" },
-        tabs = { look = "mini", hide = { "shamanbuff", "warriorclap", "mageconjure", "fivesecond" } },
+        tabs = { detach = "all", look = "mini" },
         settings = { ["chat.h"] = 225 },
         -- Split as built stands bar 1 on the left rail; both blocks dragged to screen y 1030 stand under it (the rails end at 978).
         -- The right block at x 1406 is the mirror of the left (GUESS).
@@ -106,17 +107,19 @@ FS.LayoutPresetData = {
             chat = CHAT_SHORT,
             -- the stance bar (x 1120 to 1440, y 1128 to 1166) would sit under the left block's right end; stood just below it
             stance = { cx = 1280, top = 1172 },     -- GUESS
-        }, { x = 763, y = 422 }, { x = 1018, y = 422 }),     -- GUESS: the mini strip above the left block, the ammo tab beside it
+        }, { x = 763, y = 422 }, { x = 1018, y = 422 }, { x = 1701, y = 418 }),     -- GUESS: the mini strips above the left
+        -- block, the regen box above the right block's right end (clear of the Gunsight right rail)
     },
     {
         key = "classic", label = "Classic", ship = true,
         tip = "A familiar stacked arrangement: two rows of flat buttons always on, a third on mouseover or in combat, and "
-            .. "nothing floating on them. No quick keys, class tabs or mana regen box, and a slightly shorter chat.",
+            .. "no plate. No quick keys, a slightly shorter chat, and your class tabs as plain buttons above the bars; turn any of "
+            .. "them off on the Class tabs page.",
         bars = "minimal", hub = false,
         pieces = { keys = "hidden" },
-        tabs = { hide = "all" },
+        tabs = { detach = "all", look = "buttons" },
         settings = { ["chat.h"] = 289 },
-        seats = { chat = CHAT_MEDIUM },
+        seats = TabSeats({ chat = CHAT_MEDIUM }, { x = 1018, y = 225 }, { x = 1374, y = 225 }, { x = 1471, y = 225 }),     -- GUESS
     },
     {
         key = "floating", label = "Floating tabs", ship = true,

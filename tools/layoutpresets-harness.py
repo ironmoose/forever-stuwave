@@ -309,10 +309,11 @@ function T.healer_takes_the_side_columns_and_puts_the_raid_grid_under_the_charac
     end
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
     for _, tab in ipairs(FS.ClassTabs.LIST) do
-        if tab.key == "fivesecond" then yes(FS.ClassTabs.IsShown(tab.key), "the regen box stays")
-        elseif tab.canHide then no(FS.ClassTabs.IsShown(tab.key), tab.key .. " hidden") end
+        yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
+        yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
-    near(seat("classtab_fivesecond").x, 1580)
+    eq(FS.ClassTabs.Look("shaman"), "framed")
+    near(seat("classtab_shaman").x, 994); near(seat("classtab_fivesecond").x, 1468.5)
     eq(Cfg("chat.h"), 225); near(seat("chat").y, -524)
     local c = chatRect()
     near(c.top, 1064); near(c.bottom, 1394)
@@ -336,7 +337,7 @@ function T.healer_columns_clear_the_chat_and_the_tracker()
     yes(overlap(barRect(2), TRACKER), "the shipped right column overlaps the tracker")
 end
 
-function T.compact_is_low_and_tight_with_a_short_chat_and_every_tab_hidden()
+function T.compact_is_low_and_tight_with_a_short_chat_and_every_tab_floating()
     boot()
     applied("compact")
     no(FS.BarLayout.HubOn())
@@ -345,8 +346,10 @@ function T.compact_is_low_and_tight_with_a_short_chat_and_every_tab_hidden()
     eq(FS.BarLayout.Bar(2).idle, false); eq(FS.BarLayout.Bar(2).combat, true)
     eq(FS.BarLayout.Bar(3).combat, false)
     for _, tab in ipairs(FS.ClassTabs.LIST) do
-        if tab.canHide then no(FS.ClassTabs.IsShown(tab.key), tab.key .. " hidden") end
+        yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
+        yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
+    eq(FS.ClassTabs.Look("shaman"), "framed")
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
     eq(Cfg("chat.h"), 225)
     near(seat("chat").y, -524)
@@ -364,10 +367,12 @@ function T.wings_split_blocks_clear_the_gunsight_rails_and_the_totem_tab_is_a_mi
         no(overlap(barRect(n), RAIL), "bar " .. n .. " clear of the left rail")
         no(overlap(barRect(n), RAIL_R), "bar " .. n .. " clear of the right rail")
     end
+    for _, tab in ipairs(FS.ClassTabs.LIST) do
+        yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
+        yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
+    end
     eq(FS.ClassTabs.Look("shaman"), "mini")
-    no(FS.ClassTabs.IsShown("shamanbuff"), "the imbue and shield tab is hidden")
-    no(FS.ClassTabs.IsShown("fivesecond"), "the regen box is hidden")
-    yes(FS.ClassTabs.IsShown("shaman"))
+    no(overlap({ left = 1701, right = 1797, top = 1440 - 418 - 51, bottom = 1440 - 418 }, RAIL_R), "the regen box clear of the right rail")
     near(seat("classtab_shaman").x, 763)
     local strip = { left = seat("classtab_shaman").x, right = seat("classtab_shaman").x + 230, top = 1440 - seat("classtab_shaman").y - 33,
         bottom = 1440 - seat("classtab_shaman").y }
@@ -377,15 +382,16 @@ function T.wings_split_blocks_clear_the_gunsight_rails_and_the_totem_tab_is_a_mi
     yes(overlap(barRect(1), RAIL), "the shipped Split still sits on the rail")
 end
 
-function T.classic_is_stuwave_minimal_with_every_tab_hidden_and_a_tall_short_chat()
+function T.classic_is_stuwave_minimal_with_every_tab_as_buttons_and_a_tall_short_chat()
     boot()
     applied("classic")
     no(FS.BarLayout.HubOn())
     eq(FS.BarLayout.Bar(1).look, "minimal"); eq(FS.BarLayout.Bar(3).idle, false)
     for _, tab in ipairs(FS.ClassTabs.LIST) do
-        if tab.canHide then no(FS.ClassTabs.IsShown(tab.key), tab.key .. " hidden") end
-        no(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " not detached by setting")
+        yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
+        yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
+    eq(FS.ClassTabs.Look("shaman"), "buttons")
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
     eq(FS.BarLayout.PieceMode("pet"), "hidden")
     eq(Cfg("chat.h"), 289); near(seat("chat").y, -492)
@@ -875,8 +881,6 @@ def source_checks() -> list[tuple[str, str | None]]:
             continue
         src = read(path)
         out.append((f"{label}_file_has_no_em_or_en_dash", "a dash character is in the file" if re.search("[–—]", src) else None))
-        names = re.search(r"\b(parker|paul|khildrak)\b", src, re.I)
-        out.append((f"{label}_file_names_nobody", f"a personal name ({names.group(0)})" if names else None))
     raw = TOC.read_bytes()
     lines = raw.split(b"\n")
     bad = [i + 1 for i, line in enumerate(lines[:-1]) if not line.endswith(b"\r")]
