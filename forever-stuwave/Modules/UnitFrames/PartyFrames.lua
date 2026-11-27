@@ -1047,8 +1047,8 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     -- fill, ring and the corner erase scale together (AddRoundedFill's unit-sized cut triangles only
     -- sit under the ring at one texel-to-pixel ratio, and this panel is scaled by Layout.Scale()).
     -- Round, or no slicing: the flat rects and triangles.
-    if not (FS.Theme.AddCutSliceFill and FS.Theme.AddCutSliceFill(box, PET_FILL, PET_CHAMFER)) then
-        AddRoundedFill(box, PET_FILL, PET_CHAMFER)
+    if not (FS.Theme.AddCutSliceFill and FS.Theme.AddCutSliceFill(box, PET_FILL, PET_CHAMFER, "party")) then
+        AddRoundedFill(box, PET_FILL, PET_CHAMFER, "party")
     end
     f.box = box
 
@@ -1310,9 +1310,9 @@ local function BuildRowBox(f, visual)
     local fx = FS.FrameExtras
     if fx and fx.NewFill then
         -- the fill can change opacity (Background opacity): same recipe, kept per opacity
-        f.boxFill = fx.NewFill(box, function(panel, color) AddRoundedFill(panel, color, BOX_CHAMFER) end, BOX_FILL)
+        f.boxFill = fx.NewFill(box, function(panel, color) AddRoundedFill(panel, color, BOX_CHAMFER, "party") end, BOX_FILL)
     else
-        AddRoundedFill(box, BOX_FILL, BOX_CHAMFER)
+        AddRoundedFill(box, BOX_FILL, BOX_CHAMFER, "party")
     end
     local edge = CreateFrame("Frame", nil, visual)
     seat(edge)

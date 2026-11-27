@@ -1228,6 +1228,7 @@ local function StyleButton(button, size)
     -- band at every slice boundary. Tinted white here to pass it through.
     button.fsBg = FS.Theme.AddCut2Texture(
         button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
+    if FS.Theme.BgTag then FS.Theme.BgTag("bars", button.fsBg) end
 
     -- ActionButtonTemplate brings Blizzard's gold frame along. These are OUR
     -- buttons, so blanking it is not the taint case the old overlay worried
@@ -1451,7 +1452,7 @@ local function BuildBar(spec, geo, parent)
     header.fsChrome = chrome
 
     if AddRoundedFill then
-        AddRoundedFill(chrome, spec.paged and MAIN_FILL or BAR_FILL, BAR_RADIUS)
+        AddRoundedFill(chrome, spec.paged and MAIN_FILL or BAR_FILL, BAR_RADIUS, "bars")
     end
     if AddGradientBorder then
         AddGradientBorder(chrome, spec.paged and COLOR_HEALTH or BAR_BORDER, 1, BAR_RADIUS)
@@ -1729,7 +1730,9 @@ local function LookButton(button, look)
     local flat = look == "minimal"
     -- cut: everything. minimal: the thin ring and fill stay, the glow goes. borderless: ring, fill and glow all go.
     local a = bare and 0 or 1
-    if button.fsBg then button.fsBg:SetAlpha(a) end
+    if button.fsBg then
+        if FS.Theme.BgSet then FS.Theme.BgSet("bars", button.fsBg, a) else button.fsBg:SetAlpha(a) end
+    end
     local skin = button.fsSkin
     if skin and skin.glow then skin.glow:SetAlpha((bare or flat) and 0 or 1) end
     if skin and skin.border and skin.border.ring then skin.border.ring:SetAlpha(a) end
@@ -1742,10 +1745,28 @@ local function LookButton(button, look)
     end
 end
 
--- Empty slots: alpha only. `all` shows every slot (something is on the cursor, or the layout editor is open).
+-- Empty slot opacity (Backgrounds page, "Empty slots"): a button with no action draws at this percent, frame and fill both
+-- (the whole button's alpha), on every bar. 30 by default; 100 is the old solid look.
+ActionBars.EMPTY = { key = "actionbars.emptyOpacity", default = 30, min = 0, max = 100, step = 5 }
+Config.RegisterDefault(ActionBars.EMPTY.key, ActionBars.EMPTY.default)
+Config.OnChange(ActionBars.EMPTY.key, function() ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true) end)
+
+-- The saved percent as an alpha: a number held to min..max, anything else the default.
+function ActionBars.EmptyAlpha()
+    local e = ActionBars.EMPTY
+    local v = Config.Get(e.key)
+    if type(v) ~= "number" or v ~= v then v = e.default end
+    if v < e.min then v = e.min elseif v > e.max then v = e.max end
+    return v / 100
+end
+
+-- Empty slots: alpha only (nothing is shown, hidden or moved, so this runs in combat too). `all` shows every slot solid
+-- (something is on the cursor, or the layout editor is open). A slot with an action is solid; an empty one draws at the
+-- Empty slot opacity, or at 0 where its bar hides empty slots.
 function ActionBars.ApplyEmpty(all)
     local layout = FS.BarLayout
     if not all and type(GetCursorInfo) == "function" and GetCursorInfo() ~= nil then all = true end
+    local empty = ActionBars.EmptyAlpha()
     for _, header in ipairs(headers) do
         local hide = false
         if freeApplied and not all and layout then
@@ -1753,7 +1774,7 @@ function ActionBars.ApplyEmpty(all)
         end
         for _, button in ipairs(header.buttons or {}) do
             local a = 1
-            if hide and button.action and not HasAction(button.action) then a = 0 end
+            if not all and button.action and not HasAction(button.action) then a = hide and 0 or empty end
             if button.fsEmptyAlpha ~= a then
                 button.fsEmptyAlpha = a
                 button:SetAlpha(a)
@@ -1826,7 +1847,7 @@ local function RestoreHubBars(geo)
     end
     freeApplied = false
     ActionBars.seats = nil
-    ActionBars.ApplyEmpty(true)
+    ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
 end
 
 local function SeatAll(geo)
@@ -1993,6 +2014,7 @@ local function BuildStack()
     end
 
     SeatAll(geo)
+    ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
     return stack
 end
 
@@ -2049,6 +2071,7 @@ local function OnEvent(_, event, arg1)
         -- Blizzard first writes the page attribute here; Apply ran at PLAYER_LOGIN.
         RequestPage()
         UpdateAll()
+        ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true)
     elseif event == "CURRENT_SPELL_CAST_CHANGED"
         or event == "START_AUTOREPEAT_SPELL"
         or event == "STOP_AUTOREPEAT_SPELL"

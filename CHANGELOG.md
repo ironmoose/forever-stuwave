@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New
+- Backgrounds page (/fsconfig, Look group): one Background opacity for every dark fill behind the HUD, 0 to 100%. 100% is the look you have now. Only fills change; borders, glows, icons, text, bars and the floor grid stay solid. Give any of nine parts its own value (Console, Action bars, Chat, Unit frames, Party and raid, Pet, Data bar and XP bar, Bags and panels, Quest tracker), or let it follow the global one. A frame's own Background opacity (Unit frames, Party, Raid, Pet, Chat, Quest tracker) still counts and multiplies with it. The settings window and the layout editor always stay solid.
+- Empty slot opacity (Backgrounds page, Empty slots): an action button with nothing on it now draws at 30% by default, frame and fill both, on every bar. It rises to solid while you drag something and while the layout editor is open, follows a drag on or off at once, works in combat, and a bar set to Hide empty slots still draws nothing there. Set it to 100% for the old solid look.
+
 ## 1.0.0-beta.6 (2026-11-25)
 
 A rebuilt /fsconfig with search, tabs and a power button for every module, a page for nearly every frame, six new class tabs, and a better layout editor.

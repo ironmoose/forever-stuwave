@@ -381,6 +381,8 @@ local function BuildArcade(f, x)
     part.plate = plate
     part.fill = Solid(plate, "BACKGROUND", ARCADE_INK[1], ARCADE_INK[2], ARCADE_INK[3], 1)
     part.fill:SetAllPoints(plate)
+    -- the flat fill only: the bezel and glass share the plate's own Background opacity, the global setting reaches the fill
+    if Theme.BgTag then Theme.BgTag("unit", part.fill) end
     part.bezel = Sides(plate, 4, 0.173, 0.173, 0.227, 1)
     part.glass = Sides(plate, 1, 1, 1, 1, 0.28)
     part.hpLabel = Label(root, 10, MUTED); part.hpLabel:SetText("HP")

@@ -223,6 +223,7 @@ local function BuildArt(frame)
     if Theme and Theme.AddCut2Texture and Theme.SLICE_CUT2_FILL_TEXTURE then
         local r, g, b = PlateFill()
         art.plate = Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, { r, g, b, 1 }, "BACKGROUND", -6)
+        if Theme.BgTag then Theme.BgTag("console", art.plate) end
         art.outline = Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, { vr, vg, vb, C.LINE_ALPHA }, "BORDER", 1)
         art.glow = Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_GLOW_TEXTURE, { vr, vg, vb, C.GLOW_ALPHA }, "BACKGROUND", -7,
             -(Theme.SLICE_CUT2_GLOW_PAD or C.GLOW_PAD))
@@ -231,6 +232,7 @@ local function BuildArt(frame)
         art.plate = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
         art.plate:SetAllPoints(frame)
         art.plate:SetColorTexture(C.FILL[1], C.FILL[2], C.FILL[3], 1)
+        if Theme and Theme.BgTag then Theme.BgTag("console", art.plate) end
     end
     -- the mini strip's one thin line and its soft copy
     art.line = frame:CreateTexture(nil, "BORDER", nil, 1)

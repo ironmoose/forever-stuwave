@@ -265,7 +265,11 @@ local function SeatCorners(f)
     x.cornersOn = true
     f.fillHost:Hide(); f.borderHost:Hide()
     for id, a in pairs(x.alt) do a.fill:SetShown(id == want); a.border:SetShown(id == want) end
-    alt.fill:SetAlpha(Num(f, "bgAlpha") / 100)
+    if Theme.BgSet then
+        Theme.BgSet("unit", alt.fill, Num(f, "bgAlpha") / 100)
+    else
+        alt.fill:SetAlpha(Num(f, "bgAlpha") / 100)
+    end
 end
 
 -------------------------------------------------------------------------------

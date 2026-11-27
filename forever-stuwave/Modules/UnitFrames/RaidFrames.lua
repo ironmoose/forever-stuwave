@@ -237,8 +237,8 @@ local function BuildEdges(parts, frame, level)
 end
 
 local function BuildFill(frame, color)
-    if not (Theme.AddCutSliceFill and Theme.AddCutSliceFill(frame, color, CHAMFER)) then
-        Theme.AddRoundedFill(frame, color, CHAMFER)
+    if not (Theme.AddCutSliceFill and Theme.AddCutSliceFill(frame, color, CHAMFER, "party")) then
+        Theme.AddRoundedFill(frame, color, CHAMFER, "party")
     end
 end
 

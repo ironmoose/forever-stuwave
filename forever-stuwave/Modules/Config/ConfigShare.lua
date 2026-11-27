@@ -358,7 +358,7 @@ local function Build()
     panel:SetSize(S.SHARE_W, S.SHARE_H)
     panel:SetPoint("CENTER", overlay, "CENTER", 0, 0)
     panel:EnableMouse(true)
-    Theme.SkinPanel(panel, { strip = false })
+    Theme.SkinPanel(panel, { strip = false, bg = false })
     ui.overlay, ui.panel = overlay, panel
 
     ui.title = I.Label(panel, "", S.TEXT, C.pink)

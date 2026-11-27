@@ -414,7 +414,8 @@ local function BuildChassis()
     -- Gunsight panel scrim, the same as the pet panel; the outline is
     -- COLOR_POWER at BORDER_ALPHA, the data bar's edge, with no glow texture.
     Try("fill", function()
-        FS.Theme.AddCut2Texture(chassis, FS.Theme.SLICE_CUT2_FILL_TEXTURE, FS.Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
+        local fill = FS.Theme.AddCut2Texture(chassis, FS.Theme.SLICE_CUT2_FILL_TEXTURE, FS.Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
+        if FS.Theme.BgTag then FS.Theme.BgTag("console", fill) end
     end)
 
     Try("border", function()

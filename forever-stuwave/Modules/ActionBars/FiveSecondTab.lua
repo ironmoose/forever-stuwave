@@ -1263,6 +1263,7 @@ local function BuildFace()
         -- plate is drawn white and never tinted; the idle dimming is the zone's alpha. A picked theme gets its own flat plate
         -- (Theme.AddWellPlate)
         hero.fsPlate = T.AddWellPlate(hero, MEDIA .. "led_well.tga", "BACKGROUND", -8)
+        if T.BgTag then T.BgTag("console", hero.fsPlate) end
         T.SkinCutButton(hero, { borderColor = T.COLOR_BORDER, glowAlpha = FT.CHROME.idleGlow })
         -- the plate and the ring are nine-slices with a one texel stroke, so they are snapped like every other piece of the face
         -- (the shared skin leaves them to the client's default); the frame they fill is placed on whole pixels by LayoutFace

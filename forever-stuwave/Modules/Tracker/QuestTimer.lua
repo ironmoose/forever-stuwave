@@ -331,7 +331,7 @@ local function Build()
     end
     f:SetHeight(1)
     f:Hide()
-    f.fill, f.glow, f.border = T.AddPanelChrome(f, { fillColor = T.COLOR_BG, accent = T.COLOR_POWER })
+    f.fill, f.glow, f.border = T.AddPanelChrome(f, { fillColor = T.COLOR_BG, accent = T.COLOR_POWER, bg = "tracker" })
     f.rows = {}
     f:EnableMouse(true)
     f:SetScript("OnEnter", function(self)

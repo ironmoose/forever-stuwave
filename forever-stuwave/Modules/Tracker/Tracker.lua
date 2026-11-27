@@ -568,7 +568,7 @@ local function BuildContainerChrome()
     backdrop:SetFrameLevel(frame:GetFrameLevel())
 
     -- The same cut panel chrome every other STUwave panel wears.
-    local fill, glow, border = Theme.AddPanelChrome(backdrop, { fillColor = Theme.COLOR_BG, accent = COLOR_POWER })
+    local fill, glow, border = Theme.AddPanelChrome(backdrop, { fillColor = Theme.COLOR_BG, accent = COLOR_POWER, bg = "tracker" })
     chrome.fill, chrome.glow, chrome.border = fill, glow, border
 
     local inset = Theme.PanelBandInset()
@@ -1306,7 +1306,7 @@ local function SkinQuestTimer()
     local timer = QuestTimerFrame
     if not (timer and timer.GetRegions) then return end
     if not timer.fsQuestTimerSkin then
-        Theme.SkinPanel(timer, { fillColor = Theme.COLOR_BG, borderColor = COLOR_POWER, title = "timers" })
+        Theme.SkinPanel(timer, { fillColor = Theme.COLOR_BG, borderColor = COLOR_POWER, title = "timers", bg = "tracker" })
         -- Blizzard's "Quest Timers" label; the band carries the title now
         for _, region in ipairs({ timer:GetRegions() }) do
             if region ~= timer.fsPanelTitle and region.GetObjectType and region:GetObjectType() == "FontString" then

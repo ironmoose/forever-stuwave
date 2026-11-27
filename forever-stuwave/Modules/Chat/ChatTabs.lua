@@ -235,6 +235,12 @@ local function CreateTabPill(parent)
 
     pill.capLeft = Cap("LEFT", false)
     pill.capRight = Cap("RIGHT", true)
+    -- the plate is the chat part of the Background opacity setting (Core/Backgrounds.lua); the lit edges and text are not
+    if FS.Theme and FS.Theme.BgTag then
+        FS.Theme.BgTag("chat", pill.wash)
+        FS.Theme.BgTag("chat", pill.capLeft)
+        FS.Theme.BgTag("chat", pill.capRight)
+    end
 
     -- CRT texture over the body, so a dark plate is not a grey box.
     local scan = pill:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -518,6 +524,10 @@ function Chat.BuildSocialTab()
     cap:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
     cap:SetTexCoord(1, 0, 1, 0)
     cap:SetVertexColor(Chat.COLOR_TERM_BG[1], Chat.COLOR_TERM_BG[2], Chat.COLOR_TERM_BG[3], 0.95)
+    if FS.Theme and FS.Theme.BgTag then
+        FS.Theme.BgTag("chat", mid)
+        FS.Theme.BgTag("chat", cap)
+    end
 
     local scan = tab:CreateTexture(nil, "BACKGROUND", nil, 1)
     scan:SetTexture(Chat.SCANLINE_TEXTURE, "REPEAT", "REPEAT")

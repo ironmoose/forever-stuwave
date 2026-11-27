@@ -270,7 +270,7 @@ local function EnsureDialog()
     panel:SetSize(S.DLG_W, S.DLG_H)
     panel:SetPoint("CENTER", overlay, "CENTER", 0, 0)
     panel:EnableMouse(true)
-    Theme.SkinPanel(panel, { strip = false, accent = C.pink, fillColor = { C.track[1], C.track[2], C.track[3], 1 }, glowAlpha = 0.35 })
+    Theme.SkinPanel(panel, { strip = false, accent = C.pink, fillColor = { C.track[1], C.track[2], C.track[3], 1 }, glowAlpha = 0.35, bg = false })
 
     local title = Label(panel, "RESET PAGE", S.TEXT, C.pink)
     title:SetPoint("TOP", panel, "TOP", 0, -S.PAD)

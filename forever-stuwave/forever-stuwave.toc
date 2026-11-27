@@ -14,6 +14,7 @@ Core/Layout.lua
 Core/Config.lua
 Core/ThemeChromeData.lua
 Core/ThemeTokens.lua
+Core/Backgrounds.lua
 Core/ProfileCodec.lua
 Core/ModuleSwitch.lua
 Core/Role.lua
@@ -232,6 +233,7 @@ Modules/Config/ConfigPageDataBar.lua
 Modules/Config/ConfigPageSkins.lua
 Modules/Config/ConfigPageRoles.lua
 Modules/Config/ConfigPageTheme.lua
+Modules/Config/ConfigPageBackgrounds.lua
 Modules/Config/ConfigPageProfiles.lua
 Modules/Config/ConfigPageHelp.lua
 Modules/Config/ConfigSearch.lua
