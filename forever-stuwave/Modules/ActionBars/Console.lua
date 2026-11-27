@@ -177,7 +177,7 @@ local function ThemePlate()
     local own = Theme.consoleFill
     if own then
         FILL_TOP[1], FILL_TOP[2], FILL_TOP[3] = own.top[1], own.top[2], own.top[3]
-        FILL_BOT[1], FILL_BOT[2], FILL_BOT[3] = own.bot[1], own.bot[2], own.bot[3]
+        FILL_BOT[1], FILL_BOT[2], FILL_BOT[3] = own.bottom[1], own.bottom[2], own.bottom[3]
     end
 end
 if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then Theme.OnRebind(ThemePlate) end

@@ -1152,7 +1152,7 @@ def render_preview(name: str) -> Path | None:
     d = ImageDraw.Draw(canvas)
     plate_c, line_c, edge_c = token(lua, "COLOR_BG"), token(lua, "COLOR_BORDER"), token(lua, "COLOR_BAR_BORDER")
     fill_top = lua.eval("Theme.consoleFill and {Theme.consoleFill.top[1], Theme.consoleFill.top[2], Theme.consoleFill.top[3]}")
-    fill_bot = lua.eval("Theme.consoleFill and {Theme.consoleFill.bot[1], Theme.consoleFill.bot[2], Theme.consoleFill.bot[3]}")
+    fill_bot = lua.eval("Theme.consoleFill and {Theme.consoleFill.bottom[1], Theme.consoleFill.bottom[2], Theme.consoleFill.bottom[3]}")
     if fill_top:
         ftop, fbot = tuple(fill_top.values()), tuple(fill_bot.values())
     else:

@@ -500,7 +500,7 @@ def the_console_plate_is_rewritten_from_the_theme_and_synthwave_keeps_its_number
         # plates) names both stops; the rest take the recipe
         if lua.eval("Theme.consoleFill ~= nil"):
             want = tuple(lua.eval("Theme.consoleFill.top[%d]" % i) for i in (1, 2, 3))
-            want_bot = tuple(lua.eval("Theme.consoleFill.bot[%d]" % i) for i in (1, 2, 3))
+            want_bot = tuple(lua.eval("Theme.consoleFill.bottom[%d]" % i) for i in (1, 2, 3))
         else:
             want, want_bot = mix(bg, line, 0.16), trk[:3]
         assert same((top[1], top[2], top[3]), want), (theme, "top", (top[1], top[2], top[3]), want)

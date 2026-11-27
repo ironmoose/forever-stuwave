@@ -118,7 +118,7 @@ local THEMES = {
         hex = { plate = { "#0f0e0d", 0.94 }, line = "#a07a44", track = "#0c0b0a", edge = "#6e5330", acc = "#caa06a",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
             mut = "#a89678", cast = "#c9a24a" },
-        console = { top = "#0f0e0d", bot = "#0f0e0d" },
+        console = { top = "#0f0e0d", bottom = "#0f0e0d" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
@@ -128,7 +128,7 @@ local THEMES = {
         hex = { plate = { "#1d1e22", 0.94 }, line = "#8d9199", track = "#0c0b0a", edge = "#6b6f78", acc = "#c9ccd2",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
             mut = "#9aa0aa", cast = "#c9a24a" },
-        console = { top = "#1d1e22", bot = "#1d1e22" },
+        console = { top = "#1d1e22", bottom = "#1d1e22" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
@@ -138,17 +138,17 @@ local THEMES = {
         hex = { plate = { "#181226", 0.84 }, line = "#8a6bb5", track = "#0b0816", edge = "#2f2850", acc = "#62aebd",
             hp = "#c26a92", mp = "#5aa3b3", caretH = "#86b880", caretP = "#b87aa8", tgt = "#7a6cc0", gold = "#c4ae6e",
             mut = "#8b84a6", cast = "#62aebd" },
-        console = { top = "#261e3e", bot = "#0d0a18" },
+        console = { top = "#261e3e", bottom = "#0d0a18" },
         fx = { glowSize = 2, glowColor = { 0.541, 0.420, 0.710, 0.18 }, glowScale = 0.33, textGlow = true, scanAlpha = 0.08,
             caret = true, march = true, glint = true, blink = true, caretT = 1.2, marchT = 0.9 },
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "laser" },
     },
     ice = {
-        name = "Ice", short = "Crisp pixel frost on deep navy: dotted rails, icicles, ice crystals and falling snow.",
+        name = "Ice", short = "Crisp 1 px frost on deep navy: dotted rails, icicles, ice crystals and falling snow.",
         hex = { plate = { "#06122a", 0.88 }, line = "#9ff0ff", track = "#050d1b", edge = "#2a5a8a", acc = "#c8faff",
             hp = "#9ff0ff", mp = "#4d7dff", caretH = "#ffffff", caretP = "#d9e8ff", tgt = "#7fa8ff", gold = "#e6f7ff",
             mut = "#8fb0cc", cast = "#c8faff" },
-        console = { top = "#0a1a38", bot = "#040a18" },
+        console = { top = "#0a1a38", bottom = "#040a18" },
         fx = { glowSize = 5, glowColor = { 0.624, 0.941, 1, 0.45 }, textGlow = true, scanAlpha = 0, snow = true,
             shine = true, march = true, marchT = 2.2 },
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 1 }, cast = "diamond", fill = "shards" },
@@ -158,7 +158,7 @@ local THEMES = {
         hex = { plate = { "#1c0a06", 0.90 }, line = "#ff6a1f", track = "#120503", edge = "#6b2410", acc = "#ffb648",
             hp = "#ff3d1f", mp = "#ffd23f", caretH = "#fff1b0", caretP = "#fff1b0", tgt = "#ffd23f", gold = "#ffd23f",
             mut = "#c09070", cast = "#ff8a2a" },
-        console = { top = "#1c0c08", bot = "#0c0403" },
+        console = { top = "#1c0c08", bottom = "#0c0403" },
         fx = { glowSize = 6, glowColor = { 1, 0.416, 0.122, 0.5 }, textGlow = true, scanAlpha = 0, ember = true, flick = true,
             march = true, caretT = 0.5, marchT = 0.55 },
         look = { shape = { kind = "blade", p = 8, b = 3, k = 5, bw = 1 }, cast = "flame", fill = "heat",
@@ -169,7 +169,7 @@ local THEMES = {
         hex = { plate = { "#1a1b26", 1 }, line = "#565f89", track = "#16161e", edge = "#292e42", acc = "#7dcfff",
             hp = "#f7768e", mp = "#7aa2f7", caretH = "#9ece6a", caretP = "#bb9af7", tgt = "#9d7cd8", gold = "#e0af68",
             mut = "#737aa2", cast = "#7aa2f7" },
-        console = { top = "#1a1b26", bot = "#1a1b26" },
+        console = { top = "#1a1b26", bottom = "#1a1b26" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, minimal = true },
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "solid", fill = "solid",
             squareShape = { kind = "none", p = 0, b = 0, k = 0, bw = 1 } },
@@ -327,7 +327,7 @@ function Tokens.Resolve(id, base, custom, toggles)
     look.squareShape = nil
     local consoleFill
     if id ~= "custom" and id ~= "synth" and source.console then
-        consoleFill = { top = Rgb(source.console.top), bot = Rgb(source.console.bot) }
+        consoleFill = { top = Rgb(source.console.top), bottom = Rgb(source.console.bottom) }
     end
     return { tokens = tokens, fx = fx, look = look, id = id, base = base, chrome = square and "minisq" or sourceId,
         materials = sourceId, consoleFill = consoleFill }
