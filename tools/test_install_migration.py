@@ -18,7 +18,7 @@ RUNTIME = REPO / "forever-stuwave"
 INSTALLER = REPO / "tools" / "deploy-forever-stuwave.sh"
 # Frozen from the pre-reorganization manifest: dependency order must survive moves.
 LOAD_ORDER = (
-    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ThemeChromeData.lua", "ThemeTokens.lua", "Backgrounds.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
+    "ErrorLog.lua", "Nameplates.lua", "Theme.lua", "Layout.lua", "Config.lua", "ThemeChromeData.lua", "ThemeTokens.lua", "ThemeMaterials.lua", "Backgrounds.lua", "ProfileCodec.lua", "ModuleSwitch.lua",
     "Role.lua", "FrameHelpers.lua", "IconStyleData.lua", "IconStyle.lua", "SpellArt.lua", "ChevronCastBar.lua", "HeldArt.lua",
     "ButtonSkins.lua", "ScrollBarSkins.lua", "ControlKit.lua", "CheckSkins.lua", "SliderSkins.lua", "FieldSkins.lua",
     "DropdownSkins.lua", "ItemSlotSkins.lua", "TabSkins.lua", "InsetSkins.lua", "PanelSkins.lua", "Tracker.lua", "TrackerSeat.lua",
