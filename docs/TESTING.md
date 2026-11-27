@@ -356,6 +356,23 @@ The micro menu and the class tabs use the game's own icons, restyled while the g
 8. Move Empty slot opacity to 0% and to 100%: the empty buttons vanish and then match the filled ones. In combat the buttons stay clickable and nothing flickers or hides when the page changes (shapeshift, stealth, a vehicle bar): the empty look follows the new page's actions.
 9. A bar set to Hide empty slots (Action bars page) still draws nothing for its empty slots whatever this slider says, and a bar with the Borderless look shows no plate behind its buttons at any value.
 
+## Layouts: /fsconfig, Look, Layouts
+
+Not checked in the game yet. Every seat below was chosen on a mockup, so look at each one and move what is off in the layout editor.
+
+1. Open the page, next to Backgrounds. Six layouts are listed: STUwave, Healer, Compact, Wings, Classic, Floating tabs. Hover the `?` of each: one plain line, no dashes. The page does not say Reload UI anywhere except to say none is needed.
+2. STUwave on a fresh profile: click Apply and confirm. Nothing on screen moves (the Console, bars, tabs, chat and every frame stay as they were).
+3. Healer: Apply and confirm. The raid grid sits under your character (Gunsight middle), bar 1 along the bottom, the other bars are one button wide columns on the screen edges (mouseover), the chat is shorter, there are no quick keys and no class tabs, and the mana regen box stands on its own right of bar 1. The columns clear the chat on the left and the quest tracker on the right. Join a raid (or use the raid sample in the layout editor) and check the grid.
+4. Compact: one low borderless row, bars 2 and 3 fade in on mouseover or in combat, short chat, no class tabs.
+5. Wings: two plated blocks either side of your character, below the Gunsight rails (no block on a rail), the class tab as a mini strip above the left block, short chat, no mana regen box. Shift into a stance (warrior) or check the stance bar: it clears the left block.
+6. Classic: flat stacked rows, no class tabs, slightly shorter chat.
+7. Floating tabs: no Console plate, flat rows, each class tab floats framed above the bars (totem tab, imbue and shield tab, mana regen box 16 units apart). Drag each in the layout editor.
+8. Apply a second layout over the first: nothing of the first is left behind (a tab that was hidden is back, the chat height is the new one). A frame you moved by hand that no layout names stays where you put it.
+9. Apply in combat: the page says "<name> applies when combat ends." and nothing changes until combat ends; then the layout lands by itself, with one chat line, and the note reads as before. Applying a second layout while one waits replaces the waiting one.
+10. Reload UI and relog: the layout stays. Move a piece in the layout editor afterwards: it stays moved. Party, boss and pet frames are never switched off by a layout; they are only reseated.
+11. Share: EXPORT with Layout chosen carries frame places only; import it on another profile and the frames land at the same places but the bars and class tabs do not follow (choose All for those). The Open layout editor button opens the editor.
+12. Apply STUwave after any other layout: the Console, bars, class tabs and chat return to the look from before the page existed.
+
 ## Layout editor: /fsedit
 
 Out of combat only. Close Blizzard Edit Mode first.

@@ -35,7 +35,7 @@ LOAD_ORDER = (
     "Diagnostics.lua", "HudSpells.lua", "HudProfiles.lua", "HudLogic.lua", "Gunsight.lua", "GunsightAreas.lua", "TargetDebuffs.lua",
     "ShamanTotems.lua", "GunsightDots.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
     "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",
-    "ClassShoulder.lua", "ClassTabs.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
+    "ClassShoulder.lua", "ClassTabs.lua", "LayoutPresetData.lua", "LayoutPresets.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
     "DemonTab.lua", "TotemPiece.lua", "TotemBar.lua", "TotemPresets.lua", "TotemDial.lua", "ShamanBuffs.lua", "BuffTab.lua",
     "FiveSecondTab.lua", "ThunderClapTab.lua", "AmmoTab.lua", "CombatHud.lua", "GunsightClass.lua", "GunsightShamanShocks.lua",
     "GunsightShaman.lua", "GunsightShamanDrop.lua", "WarriorShouts.lua", "WarriorWindows.lua", "WarriorPowerUpArt.lua",
@@ -48,7 +48,7 @@ LOAD_ORDER = (
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageFrameAuras.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
     "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageActionBars.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
     "ConfigPageGunsight.lua", "ConfigPageChat.lua", "ConfigPageMinimap.lua", "ConfigPageTracker.lua", "ConfigPageDataBar.lua",
-    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
+    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageLayouts.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
     "ConfigFooter.lua", "ConfigFlash.lua", "ConfigTargets.lua", "ConfigShare.lua", "ConfigModules.lua",
     "MenuButton.lua", "LayoutEdit.lua", "BarEdit.lua",
 )
