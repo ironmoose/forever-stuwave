@@ -419,11 +419,14 @@ def _stone_field(p, cell, seed):
     hid = np.zeros(p.shape)
     ou = np.zeros(p.shape)
     ov = np.zeros(p.shape)
+    seed_v = np.zeros(p.shape)
+    seed_u = np.zeros(p.shape)
     for du in (-1, 0, 1):
         for dvv in (-1, 0, 1):
             nu, nv = iu + du, iv + dvv
             j = jit[nu % 64, nv % 64]
-            ddu, ddv = cu - (nu + j[..., 0]), cv - (nv + j[..., 1])
+            su, sv = nu + j[..., 0], nv + j[..., 1]
+            ddu, ddv = cu - su, cv - sv
             d = np.sqrt(ddu * ddu + ddv * ddv)
             near = d < d1
             d2 = np.where(near, d1, np.minimum(d2, d))
@@ -431,7 +434,19 @@ def _stone_field(p, cell, seed):
             hid = np.where(near, rnd[nu % 64, nv % 64], hid)
             ou = np.where(near, ddu, ou)
             ov = np.where(near, ddv, ov)
-    return hid, ou, ov, (d2 - d1) * cell / p.px, d1 * cell / p.px
+            seed_v = np.where(near, sv, seed_v)
+            seed_u = np.where(near, su, seed_u)
+    # Undo the perspective shear across the stone: a shape laid flat on the plane leans hard out to the sides of the screen,
+    # so each stone takes the screen's own horizontal and the width scale at its centre's depth instead. Stones then shrink
+    # with distance and squash with the tilt, but stand upright everywhere along the row.
+    sin = np.sin(np.radians(ROTATE_X_DEG))
+    dd = PERSPECTIVE_OVER_HEIGHT * p.h
+    scale_px = dd / np.maximum(dd - p.dv * sin, 1e-6)
+    scale_seed = dd / np.maximum(dd - seed_v * cell * sin, 1e-6)
+    mid = 0.5 * p.w / cell                                       # the screen centre column, in cell units
+    ou = (cu - mid) * scale_px / scale_seed - (seed_u - mid)       # screen x offset from the stone, at the stone's own scale
+    centre = np.sqrt(ou * ou + ov * ov)
+    return hid, ou, ov, (d2 - d1) * cell / p.px, centre * cell / p.px
 
 
 def _rune_on_stones(p, hid, ou, ov, cell, width, share):
@@ -481,9 +496,9 @@ def floor_viking_runes(look):
     hid, ou, ov, edge, centre = _stone_field(p, STONE_CELL, 5)
     rock_h = hid / ROCK_SHARE                                      # [0, 1) on cells that hold a rock
     has = (hid < ROCK_SHARE) & p.on
-    radius = STONE_CELL * (0.2 + 0.22 * ((rock_h * 7.31) % 1.0))   # rocks vary in size
+    radius = STONE_CELL * (0.2 + 0.16 * ((rock_h * 7.31) % 1.0))   # rocks vary in size
     lumpy = radius * (1 + 0.18 * np.sin(np.arctan2(ov, ou) * 3 + rock_h * 40))   # and are not round
-    shape = np.minimum(lumpy - centre, edge - 3.0)
+    shape = lumpy - centre
     stone = np.where(has, np.clip(shape / 1.5, 0, 1), 0.0)
     tone = 0.7 + 0.6 * ((rock_h * 3.7) % 1.0)
     base = _rgb("#34343a")
