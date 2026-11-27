@@ -157,8 +157,10 @@ def a_bound_colour_follows_the_token_and_keeps_its_alpha():
 
 @check
 def the_cut_pill_caps_follow_the_shape():
-    for theme, shaped in (("synth", False), ("viking", True), ("mini", True), ("fire", True)):
-        lua = pick(theme)
+    # Minimalist is cut like Synthwave by default; its square corners option is the one with no cut at all
+    for theme, square, shaped in (("synth", False, False), ("viking", False, True), ("mini", False, False),
+                                  ("mini", True, True), ("fire", False, True)):
+        lua = pick(theme, square=True) if square else pick(theme)
         n = lua.eval(
             """
             (function()
@@ -169,17 +171,17 @@ def the_cut_pill_caps_follow_the_shape():
             end)()
             """
         )
-        assert n == (10 if shaped else 4), (theme, n)
+        assert n == (10 if shaped else 4), (theme, square, n)
 
 
 @check
 def the_nameplate_wedge_needs_a_bottom_right_cut():
     lua = pick("synth")
     assert lua.eval('Theme.AddGatedCutCorner(CreateFrame("Frame"), CreateFrame("Frame"), { 0, 0, 0, 1 }, 6) ~= nil')
-    for theme, built in (("mini", False), ("fire", False), ("viking", True)):
-        lua = pick(theme)
+    for theme, square, built in (("mini", True, False), ("mini", False, True), ("fire", False, False), ("viking", False, True)):
+        lua = pick(theme, square=True) if square else pick(theme)
         got = lua.eval('Theme.AddGatedCutCorner(CreateFrame("Frame"), CreateFrame("Frame"), { 0, 0, 0, 1 }, 6) ~= nil')
-        assert got == built, (theme, got)
+        assert got == built, (theme, square, got)
 
 
 @check
@@ -204,13 +206,15 @@ def a_file_loaded_before_theme_queues_its_colours_and_the_swap_reaches_them():
 def square_top_left_themes_bake_the_totem_piece_and_the_minimap_mask():
     media = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
     names = ["totem_piece_fill.tga", "totem_piece_scan.tga", "totem_piece_glow.tga", "totem_piece_edge.tga", "mask_minimap_tl.tga"]
-    for theme, baked in (("synth", False), ("viking", False), ("ice", False), ("fire", True), ("mini", True)):
-        lua = pick(theme)
+    # square corners are Minimalist's option: the cut Minimalist keeps Synthwave's pieces, "minisq" bakes its own
+    for theme, folder, baked in (("synth", None, False), ("viking", None, False), ("ice", None, False), ("fire", "fire", True),
+                                 ("mini", None, False), ("minisq", "minisq", True)):
+        lua = pick("mini", square=True) if theme == "minisq" else pick(theme)
         for name in names:
             got = lua.eval('Theme.Tex("%s%s")' % (media.replace("\\", "\\\\"), name))
             if baked:
                 assert "themes" in got and got.endswith(name), (theme, name, got)
-                assert (ADDON / "Media/Textures/themes" / theme / name).exists(), (theme, name)
+                assert (ADDON / "Media/Textures/themes" / folder / name).exists(), (theme, name)
             else:
                 assert got == media + name, (theme, name, got)
 

@@ -175,7 +175,12 @@ def runestone_is_vikings_chrome_in_its_own_folder():
         return sorted(lua.eval(
             f'(function() local o = {{}} for k in pairs(__FS.ThemeChrome.{theme}.files) do o[#o + 1] = k end return o end)()'
         ).values())
-    assert listing("runestone") == listing("viking")
+
+    def chrome(theme):
+        # the materials (m_*) are each colourway's own: the stone speckle is Runestone's alone
+        return [f for f in listing(theme) if not f.startswith("m_")]
+    assert chrome("runestone") == chrome("viking")
+    assert set(listing("viking")) < set(listing("runestone")) and "m_speckle.tga" in listing("runestone")
     for field in ("shape", "cast", "barFill"):
         assert lua.eval(f"__FS.ThemeChrome.runestone.{field}") == lua.eval(f"__FS.ThemeChrome.viking.{field}"), field
     assert lua.eval("__FS.ThemeChrome.runestone.dir") == "runestone"

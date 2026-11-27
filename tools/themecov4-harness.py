@@ -33,7 +33,7 @@ spec.loader.exec_module(TT)
 from lupa.luajit21 import LuaError  # noqa: E402
 
 ADDON = HERE.parent / "forever-stuwave"
-THEMES = ["synth", "viking", "shades", "ice", "fire", "mini"]
+THEMES = ["synth", "viking", "runestone", "shades", "ice", "fire", "mini"]
 PICKED = THEMES[1:]
 TRACK, EDGE, LINE = "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", "COLOR_BORDER"
 EPS = 1e-12
@@ -496,10 +496,16 @@ def the_console_plate_is_rewritten_from_the_theme_and_synthwave_keeps_its_number
         lua = snippet_world(theme, chunk)
         bg, line, trk = token(lua, "COLOR_BG"), token(lua, LINE), token(lua, TRACK)
         top, bot = lua.eval("CONSOLE.top"), lua.eval("CONSOLE.bot")
-        want = mix(bg, line, 0.16)
+        # a theme with a fill of its own (Theme.consoleFill: Shades, Ice, Fire and the flat Viking, Runestone and Minimalist
+        # plates) names both stops; the rest take the recipe
+        if lua.eval("Theme.consoleFill ~= nil"):
+            want = tuple(lua.eval("Theme.consoleFill.top[%d]" % i) for i in (1, 2, 3))
+            want_bot = tuple(lua.eval("Theme.consoleFill.bot[%d]" % i) for i in (1, 2, 3))
+        else:
+            want, want_bot = mix(bg, line, 0.16), trk[:3]
         assert same((top[1], top[2], top[3]), want), (theme, "top", (top[1], top[2], top[3]), want)
         assert abs(top[4] - (bg[3] if bg[3] is not None else 1)) < EPS, (theme, "top alpha")
-        assert same((bot[1], bot[2], bot[3]), trk[:3]), (theme, "bottom")
+        assert same((bot[1], bot[2], bot[3]), want_bot), (theme, "bottom")
         assert abs(bot[4] - min(1, (bg[3] if bg[3] is not None else 1) + 0.08)) < EPS, (theme, "bottom alpha")
         assert lua.eval("rawequal(CONSOLE.exported, CONSOLE.top)"), "the exported table is the one rewritten in place"
 

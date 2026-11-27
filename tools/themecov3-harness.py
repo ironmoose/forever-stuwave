@@ -188,13 +188,17 @@ def the_data_bar_and_xp_bar_take_the_theme():
 def square_shapes_bake_the_tab_ends_and_the_untapered_bars():
     media = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\"
     names = ["tab_slant.tga"] + ["%s_%s%s.tga" % (b, p, s) for b in ("fg_hp", "fg_mp") for p in ("track", "edge", "fill") for s in ("", "_r")]
-    for theme, baked in (("synth", False), ("viking", False), ("ice", False), ("shades", False), ("fire", True), ("mini", True)):
-        lua = TT.world(TT.profile('{ ["theme.id"] = "%s" }' % theme))
+    # the cut Minimalist keeps Synthwave's tab ends and bars; its square corners option ("minisq") bakes the square ones
+    for theme, folder, baked in (("synth", None, False), ("viking", None, False), ("runestone", None, False),
+                                 ("ice", None, False), ("shades", None, False), ("fire", "fire", True),
+                                 ("mini", None, False), ("minisq", "minisq", True)):
+        settings = '{ ["theme.id"] = "mini", ["theme.square"] = true }' if theme == "minisq" else '{ ["theme.id"] = "%s" }' % theme
+        lua = TT.world(TT.profile(settings))
         for name in names:
             got = lua.eval('Theme.Tex("%s%s")' % (media, name))
             if baked:
                 assert "themes" in got and got.endswith(name), (theme, name, got)
-                assert (ADDON / "Media/Textures/themes" / theme / name).exists(), (theme, name)
+                assert (ADDON / "Media/Textures/themes" / folder / name).exists(), (theme, name)
             else:
                 assert got == media.replace("\\\\", "\\") + name, (theme, name, got)
 
