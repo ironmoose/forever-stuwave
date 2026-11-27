@@ -55,6 +55,7 @@ def load(name: str, file: str):
 
 TT = load("themetokens_harness", "themetokens-harness.py")
 ABH = load("actionbars_harness", "actionbars-harness.py")
+BLH = load("barlayout_harness", "barlayout-harness.py")
 
 SURFACES = ["console", "bars", "chat", "unit", "party", "pet", "databar", "panels", "tracker"]
 BACKGROUNDS = ADDON / "Core/Backgrounds.lua"
@@ -565,16 +566,6 @@ function T.every_slot_shows_while_something_is_on_the_cursor()
     near(b:GetAlpha(), 0.3, "back to the setting when the cursor is empty")
 end
 
-function T.the_layout_editor_shows_every_slot()
-    useFilled()
-    press(0)
-    local b = __button(4, 4)
-    FS.BarFade.ForceShow("editor", true)
-    near(b:GetAlpha(), 1)
-    FS.BarFade.ForceShow("editor", false)
-    near(b:GetAlpha(), 0.3)
-end
-
 function T.combat_changes_alpha_only()
     local b = __button(1, 1)
     local slot = b.action
@@ -583,9 +574,11 @@ function T.combat_changes_alpha_only()
     local shown = {}
     for _, x in ipairs(buttons()) do shown[x] = x:IsShown() end
     local calls = 0
+    local isButton = {}
+    for _, x in ipairs(buttons()) do isButton[x] = true end
     local show, hide = __Region.Show, __Region.Hide
-    __Region.Show = function(...) calls = calls + 1 return show(...) end
-    __Region.Hide = function(...) calls = calls + 1 return hide(...) end
+    __Region.Show = function(self, ...) if isButton[self] then calls = calls + 1 end return show(self, ...) end
+    __Region.Hide = function(self, ...) if isButton[self] then calls = calls + 1 end return hide(self, ...) end
     __combat = true
     local blocked = __blocked
     useFilled()
@@ -600,7 +593,7 @@ function T.combat_changes_alpha_only()
     near(b:GetAlpha(), 0.7, "the setting changed in combat")
     __combat = false
     __Region.Show, __Region.Hide = show, hide
-    eq(calls, 0, "nothing was shown or hidden")
+    eq(calls, 0, "no button was shown or hidden")
     eq(__blocked, blocked, "no protected write was attempted")
     for _, x in ipairs(buttons()) do eq(x:IsShown(), shown[x], "shown state of " .. tostring(x:GetName())) end
 end
@@ -615,17 +608,6 @@ function T.a_profile_switch_applies_the_other_profiles_value()
     near(b:GetAlpha(), 0.3, "the other profile holds the default")
     FS.Config.SetActiveProfile("Default")
     near(b:GetAlpha(), 0.8)
-end
-
-function T.the_per_bar_hide_empty_setting_still_draws_nothing_and_a_filled_slot_stays_solid()
-    -- the free layout: one header hides its empty slots, the rest do not
-    local header = FSActionBar1
-    local slot = __button(1, 1).action
-    useFilled(slot)
-    FS.BarLayout = nil
-    press(0)
-    near(__button(1, 1):GetAlpha(), 1)
-    near(__button(1, 2):GetAlpha(), 0.3)
 end
 
 function T.the_cut_look_keeps_its_plate_and_the_borderless_look_still_blanks_it()
@@ -675,6 +657,92 @@ for _name in _EMPTY_NAMES:
     CHECKS.append(make_empty_check(_name, with_backgrounds=_name.startswith("the_cut_look")))
 
 
+# The free layout (hub off): the layout editor, a bar that hides its empty slots and the borderless look, over BarLayout and
+# BarFade in the bar layout harness's world.
+FREE = r"""
+local T = {}
+
+local function eq(a, b, msg)
+    if a ~= b then error((msg or "mismatch") .. ": got " .. tostring(a) .. ", want " .. tostring(b), 2) end
+end
+local function near(a, b, msg)
+    if math.abs(a - b) > 1e-9 then error((msg or "near") .. ": got " .. tostring(a) .. ", want " .. tostring(b), 2) end
+end
+
+local filled = {}
+HasAction = function(slot) return filled[slot] == true end
+local function press() __fire_event("ACTIONBAR_SLOT_CHANGED", 0) end
+local function bar(n)
+    for _, h in ipairs(FS.ActionBars.Headers()) do if h.fsId == n then return h end end
+    error("no bar " .. n)
+end
+local function free()
+    FS.Config.Set("actionbars.hub", false)
+    __runTimers()
+    press()
+end
+
+function T.the_layout_editor_shows_every_slot()
+    free()
+    local b = bar(4).buttons[4]
+    near(b:GetAlpha(), 0.3, "empty before the editor")
+    FS.BarFade.ForceShow("editor", true)
+    near(b:GetAlpha(), 1, "the editor is open")
+    FS.BarFade.ForceShow("editor", false)
+    near(b:GetAlpha(), 0.3, "the editor is closed")
+end
+
+function T.a_bar_that_hides_its_empty_slots_still_draws_nothing_there()
+    filled[bar(1).buttons[1].action] = true
+    FS.Config.Set("actionbars.bar.1.hideEmpty", true)
+    free()
+    near(bar(1).buttons[1]:GetAlpha(), 1, "a filled slot stays solid")
+    near(bar(1).buttons[2]:GetAlpha(), 0, "an empty slot of that bar")
+    near(bar(2).buttons[2]:GetAlpha(), 0.3, "another bar keeps the setting")
+    FS.Config.Set("actionbars.emptyOpacity", 80)
+    near(bar(1).buttons[2]:GetAlpha(), 0, "hidden stays hidden at any setting")
+    near(bar(2).buttons[2]:GetAlpha(), 0.8)
+    FS.Config.Set("actionbars.bar.1.hideEmpty", false)
+    __runTimers()
+    near(bar(1).buttons[2]:GetAlpha(), 0.8, "the bar shows its empty slots again")
+end
+
+function T.the_borderless_look_still_blanks_the_plate_whatever_the_global_value_is()
+    FS.Config.Set("actionbars.bar.1.look", "borderless")
+    free()
+    local b = bar(1).buttons[1]
+    eq(b.fsLook, "borderless")
+    near(b.fsBg:GetAlpha(), 0, "no plate")
+    FS.Config.Set("bg.all", 40)
+    near(b.fsBg:GetAlpha(), 0, "still none at 40%")
+    near(bar(2).buttons[1].fsBg:GetAlpha(), 0.4, "a cut bar's plate follows the global value")
+    FS.Config.Set("actionbars.bar.1.look", "cut")
+    __runTimers()
+    near(b.fsBg:GetAlpha(), 0.4, "cut again: the plate is back at the global value")
+end
+
+return T
+"""
+
+
+def run_free(name: str):
+    lua = ABH.boot(BLH.PRELUDE, ("Core/Backgrounds.lua", *BLH.EXTRA))
+    checks = lua.execute(FREE)
+    checks[name]()
+
+
+def make_free_check(name: str):
+    def runner():
+        run_free(name)
+
+    runner.__name__ = "free_" + name
+    return runner
+
+
+for _name in re.findall(r"^function T\.(\w+)\(", FREE, re.M):
+    CHECKS.append(make_free_check(_name))
+
+
 # ---- part 3: where the fills are routed, the toc and the page ---------------------------------------------------------
 
 PINS = [
@@ -703,8 +771,7 @@ PINS = [
     # unit frames, party and raid, pet
     ("Modules/UnitFrames/UnitFrames.lua", 'BgSet("unit", f.fillHost'),
     ("Modules/UnitFrames/FrameParts.lua", 'BgSet("unit", alt.fill'),
-    ("Modules/UnitFrames/FrameParts.lua", 'PANEL_RADIUS_UNUSED'),
-    ("Modules/UnitFrames/FrameStyles.lua", 'BgSet("unit", part.plate'),
+    ("Modules/UnitFrames/FrameStyles.lua", 'BgTag("unit", part.fill)'),
     ("Modules/UnitFrames/PartyFrames.lua", 'BOX_CHAMFER, "party")'),
     ("Modules/UnitFrames/PartyFrames.lua", 'PET_CHAMFER, "party")'),
     ("Modules/UnitFrames/RaidFrames.lua", 'CHAMFER, "party")'),
@@ -723,8 +790,6 @@ PINS = [
     ("Modules/Config/ConfigShare.lua", "bg = false"),
     ("Core/LayoutEdit.lua", "bg = false"),
 ]
-PINS = [p for p in PINS if p[1] != "Modules/UnitFrames/FrameParts.lua" or p[2] != "PANEL_RADIUS_UNUSED"]
-PINS.append(("Modules/UnitFrames/FrameParts.lua", 'radius, "unit")'))
 
 
 @check

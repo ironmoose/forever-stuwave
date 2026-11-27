@@ -301,6 +301,7 @@ function Chat.SkinChatFrame(frame, index)
             borderThickness = 1,
             glowSize = 6,
             glowAlpha = 0.3,
+            bg = "chat",
         })
         frame.fsBackdropFill = FillOf(chrome)
 
@@ -309,7 +310,7 @@ function Chat.SkinChatFrame(frame, index)
         -- SkinPanel slice above (Theme.SLICE_MARGIN: 6 cut, 5 round), so the wash doesn't poke
         -- past its TOP-LEFT / BOTTOM-RIGHT cut corners.
         if AddRoundedFill then
-            AddRoundedFill(backdrop, { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.04 }, FS.Theme.SLICE_MARGIN)
+            AddRoundedFill(backdrop, { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.04 }, FS.Theme.SLICE_MARGIN, "chat")
         end
     end
 

@@ -667,6 +667,12 @@ function PetDock.NewShoulder(parent, W, H, opts)
         art:SetSize(W, H)
         art:SetScale(FS.Layout.Scale())
         BuildDockFill(art, W, H, shoulder.fill, chassis)
+        -- the Background opacity part this fill follows: the Console's (a class shoulder wears the chassis tint) or the pet's
+        if Theme.BgTag then
+            for _, tex in ipairs(shoulder.fill) do
+                Theme.BgTag(opts and opts.bgSurface or (chassis and "console" or "pet"), tex)
+            end
+        end
 
         -- The normal edge (violet, the mockup's `col`), one frame so the inverse curve can fade it.
         local normal = NewLayer(art, level)
@@ -771,6 +777,7 @@ local function BuildFloat()
     -- BACKGROUND, behind every slot. COLOR_HUD_SCRIM is the Gunsight panel fill.
     parts.float.fill = Theme.AddCut2Texture(root, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM,
         "BACKGROUND", nil, 0)
+    if Theme.BgTag then Theme.BgTag("pet", parts.float.fill) end
 
     -- The red twin: PetFrame's own default recipe (ring plus glow on the panel rect).
     local host = NewLayer(root, level + 1)
@@ -879,9 +886,11 @@ end
 -- nine-sliced textures BuildFloat draws (the COLOR_POWER outline, the scrim fill at inset 0), and the action button plate,
 -- on frames the caller owns. The caller retints the fill for Background opacity.
 function PetDock.NewPreviewChrome(panel)
+    local fill = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
+    if Theme.BgTag then Theme.BgTag("pet", fill) end
     return {
         outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_POWER, "BORDER"),
-        fill = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0),
+        fill = fill,
     }
 end
 

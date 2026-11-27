@@ -477,7 +477,12 @@ local function ApplyStyle(f)
     if FS.FrameStyles then f.mirrored = FS.FrameStyles.Mirrored(f) end
     f.visual:SetAlpha(Style.Number(key, "alpha") / 100)
     if FS.FrameOptions then FS.FrameOptions.ApplyFade(f) end
-    f.fillHost:SetAlpha(Style.Number(key, "bgAlpha") / 100)
+    -- the frame's own Background opacity, times the Unit frames part of the global setting (Core/Backgrounds.lua)
+    if FS.Theme.BgSet then
+        FS.Theme.BgSet("unit", f.fillHost, Style.Number(key, "bgAlpha") / 100)
+    else
+        f.fillHost:SetAlpha(Style.Number(key, "bgAlpha") / 100)
+    end
     f.glowHost:SetAlpha(0.38 * Style.Number(key, "glowAmt") / 100)
     f.glowHost:SetShown(Style.Get(key, "glow") == true)
     SeatDataRow(f)

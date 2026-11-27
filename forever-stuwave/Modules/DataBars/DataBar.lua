@@ -1861,6 +1861,7 @@ local function Init()
     local fill = bar:CreateTexture(nil, "BACKGROUND")
     fill:SetAllPoints(bar)
     fill:SetColorTexture(COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], COLOR_BG[4] or 1)
+    if FS.Theme.BgTag then FS.Theme.BgTag("databar", fill) end
 
     for _, edge in ipairs({
         { "TOPLEFT", "TOPRIGHT", "h" },

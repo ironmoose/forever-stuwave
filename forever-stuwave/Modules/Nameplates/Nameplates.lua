@@ -393,6 +393,7 @@ local function ApplyBackdrop(root)
     local _, glow, border = FS.Theme.AddPanelChrome(root, {
         accent = FS.Theme.COLOR_BORDER,
         glowAlpha = GLOW_ALPHA_DEFAULT,
+        bg = "plates",   -- follows the global Background opacity only (Core/Backgrounds.lua): the plate has no page row of its own
     })
     root.fsGlow = glow
     root.fsBorder = border

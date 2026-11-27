@@ -203,6 +203,7 @@ function Chat.BuildTermBar()
     wash:SetAllPoints(bar)
     wash:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TERM_BAR_WASH)
     bar.wash = wash
+    if FS.Theme and FS.Theme.BgTag then FS.Theme.BgTag("chat", wash) end
 
     -- Closes the band at the bottom, the way the tab strip is already closed
     -- by its own 22% rule. Brighter than that one on purpose: the mock puts 30%
