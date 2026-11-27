@@ -886,12 +886,10 @@ end
 -- nine-sliced textures BuildFloat draws (the COLOR_POWER outline, the scrim fill at inset 0), and the action button plate,
 -- on frames the caller owns. The caller retints the fill for Background opacity.
 function PetDock.NewPreviewChrome(panel)
+    local outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_POWER, "BORDER")
     local fill = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
     if Theme.BgTag then Theme.BgTag("pet", fill) end
-    return {
-        outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_POWER, "BORDER"),
-        fill = fill,
-    }
+    return { outline = outline, fill = fill }
 end
 
 function PetDock.NewPreviewPlate(button)

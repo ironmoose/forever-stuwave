@@ -826,7 +826,7 @@ def the_toc_loads_the_helper_after_config_and_before_every_module_and_the_page_a
 @check
 def the_page_has_the_global_row_a_pair_of_rows_per_part_and_the_empty_slot_row():
     text = read(PAGE)
-    for needle in ("Backgrounds.GLOBAL_KEY", "BG.SURFACES", "OwnKey", "ValueKey", "actionbars.emptyOpacity", 'group = "LOOK"',
+    for needle in ("B.GLOBAL_KEY", "B.SURFACES", "OwnKey", "ValueKey", "ActionBars.EMPTY", 'group = "LOOK"',
                    "needs = ", "tip = "):
         assert needle in text, needle
     assert chr(0x2014) not in text and chr(0x2013) not in text

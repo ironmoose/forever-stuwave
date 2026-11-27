@@ -344,6 +344,18 @@ The micro menu and the class tabs use the game's own icons, restyled while the g
    too, on the Paladin seal and aura keys, the stance keys and the pet bar. Report with `/fsbug` if a key
    stays violet, never turns violet, or every key turns violet after each cast.
 
+## Backgrounds and empty slots: /fsconfig, Look, Backgrounds
+
+1. Open the page. All backgrounds reads 100%. With nothing touched, every plate looks exactly as it did before: the Console, the bars, chat, unit frames, the tracker, the bags.
+2. Set All backgrounds to 50%. The dark fills go see-through everywhere at once (Console plate and tabs, the plate behind each bar and button, chat body and tabs, unit, party and raid frames, pet, data bar and XP bar, bag windows, tooltips and menus, nameplates). Borders, the glow, icons, text and the health, power and cast bars keep their full strength. Set it to 0%: the fills are gone and only the lines and text remain, still readable. Back to 100% restores the look.
+3. This window and the layout editor stay solid at every value, so you can still read them at 0%.
+4. Each part: open Each part, turn a part's own value on and set it to 20%. Only that part follows it; the rest follow All backgrounds. Turn its switch off and it follows All backgrounds again. Check it live, with the settings window open.
+5. A frame's own Background opacity (Frames pages, Chat, Quest tracker) still works and multiplies with this page: a frame at 80% under All backgrounds 50% draws at 40%. Check one unit frame and the chat window.
+6. Reload UI and relog: the values stay, and a profile switch brings the other profile's values with it.
+7. Empty slots: with Empty slot opacity at its default 30%, every action button with no action draws faint (frame and fill together) and every filled button stays solid, on all bars. Drag a spell off a button: it fades to the empty look at once. Drag one onto an empty button: it turns solid at once. While a spell is on the cursor every slot shows solid; drop it or put it back and the empty ones fade again. Open the layout editor: every slot shows solid; close it and they fade.
+8. Move Empty slot opacity to 0% and to 100%: the empty buttons vanish and then match the filled ones. In combat the buttons stay clickable and nothing flickers or hides when the page changes (shapeshift, stealth, a vehicle bar): the empty look follows the new page's actions.
+9. A bar set to Hide empty slots (Action bars page) still draws nothing for its empty slots whatever this slider says, and a bar with the Borderless look shows no plate behind its buttons at any value.
+
 ## Layout editor: /fsedit
 
 Out of combat only. Close Blizzard Edit Mode first.
