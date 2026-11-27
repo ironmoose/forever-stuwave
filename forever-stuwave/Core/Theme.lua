@@ -1401,13 +1401,20 @@ local CORNER_TEXCOORDS = {
 -- square BOTTOM-LEFT corner to the cut) plus a fill_cut_c{c} triangle at each cut corner,
 -- five regions that tile without overlap so the translucent fill keeps one alpha. rad 0
 -- stays on the plain path below in either mode.
-function Theme.AddRoundedFill(panel, color, rad)
+-- `surface` (optional) names the Backgrounds part the fill belongs to (Core/Backgrounds.lua): every piece is tagged for it, so
+-- that part's Background opacity reaches the fill. Left out, nothing is tagged and the fill is drawn exactly as before.
+function Theme.AddRoundedFill(panel, color, rad, surface)
     local r, g, b, a = color[1], color[2], color[3], color[4] or 1
+    local function fillTexture()
+        local t = panel:CreateTexture(nil, "BACKGROUND")
+        if surface and Theme.BgTag then Theme.BgTag(surface, t) end
+        return t
+    end
 
     if Theme.CHROME_CORNERS == "cut" and rad > 0 and Theme.IsShaped and Theme.IsShaped() then
         local cuts = Theme.ShapeCuts(Theme.SnapCut(rad))
         local function rect()
-            local t = panel:CreateTexture(nil, "BACKGROUND")
+            local t = fillTexture()
             t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
             t:SetColorTexture(r, g, b, a)
             return t
@@ -1434,7 +1441,7 @@ function Theme.AddRoundedFill(panel, color, rad)
         for _, corner in ipairs(Theme.CORNER_NAMES) do
             local k = cuts[corner]
             if k > 0 then
-                local t = panel:CreateTexture(nil, "BACKGROUND")
+                local t = fillTexture()
                 t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
                 t:SetTexture(Theme.FILL_CUT_TEXTURES[k])
                 t:SetVertexColor(r, g, b, a)
@@ -1456,7 +1463,7 @@ function Theme.AddRoundedFill(panel, color, rad)
     if Theme.CHROME_CORNERS == "cut" and rad > 0 then
         local c = Theme.SnapCut(rad)
         local function cutRect()
-            local t = panel:CreateTexture(nil, "BACKGROUND")
+            local t = fillTexture()
             t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
             t:SetColorTexture(r, g, b, a)
             return t
@@ -1477,7 +1484,7 @@ function Theme.AddRoundedFill(panel, color, rad)
         bottom:SetHeight(c)
 
         for _, corner in ipairs({ "TOPLEFT", "BOTTOMRIGHT" }) do
-            local t = panel:CreateTexture(nil, "BACKGROUND")
+            local t = fillTexture()
             t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
             t:SetTexture(Theme.FILL_CUT_TEXTURES[c])
             t:SetVertexColor(r, g, b, a)
@@ -1489,7 +1496,7 @@ function Theme.AddRoundedFill(panel, color, rad)
     end
 
     local function rect()
-        local t = panel:CreateTexture(nil, "BACKGROUND")
+        local t = fillTexture()
         t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
         t:SetColorTexture(r, g, b, a)
         return t
@@ -1520,7 +1527,7 @@ function Theme.AddRoundedFill(panel, color, rad)
     right:SetWidth(rad)
 
     for _, c in ipairs(CORNER_TEXCOORDS) do
-        local t = panel:CreateTexture(nil, "BACKGROUND")
+        local t = fillTexture()
         t:SetDrawLayer("BACKGROUND", FILL_SUBLEVEL)
         t:SetTexture(Theme.FILL_CORNER_TEXTURE)
         t:SetVertexColor(r, g, b, a)
@@ -1540,7 +1547,8 @@ end
 -- same. Returns the texture, or nil under "round", for a radius of 0 or when the client cannot
 -- slice a texture (the stretched file would draw as one blob; the unsliced texture is hidden), so
 -- the caller keeps AddRoundedFill.
-function Theme.AddCutSliceFill(panel, color, radius)
+-- `surface` (optional) tags the fill for that Backgrounds part, as in AddRoundedFill.
+function Theme.AddCutSliceFill(panel, color, radius, surface)
     if Theme.CHROME_CORNERS ~= "cut" or not radius or radius <= 0 then return nil end
     local c = Theme.SnapCut(radius)
     local file = c == 6 and Theme.SLICE_CUT2_FILL_TEXTURE
@@ -1555,6 +1563,7 @@ function Theme.AddCutSliceFill(panel, color, radius)
     t:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
     t:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
     t:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+    if surface and Theme.BgTag then Theme.BgTag(surface, t) end
     return t
 end
 
@@ -2308,8 +2317,9 @@ end
 -- function never names a corner. Returns fill, glow, border so a caller can retint them.
 --
 -- opts (all optional): fillColor (default COLOR_BG, alpha default 0.92), accent (glow and
--- border colour, default COLOR_BORDER), glowAlpha (default 0.30), kind ("chat", "unit" or the default panel: the size
--- class of the picked theme's materials, Core/ThemeMaterials.lua).
+-- border colour, default COLOR_BORDER), glowAlpha (default 0.30), bg (the Backgrounds part the fill belongs to, see
+-- Core/Backgrounds.lua: default "panels"; false keeps the fill out of the opacity setting, for a window that must stay readable),
+-- kind ("chat", "unit" or the default panel: the size class of the picked theme's materials, Core/ThemeMaterials.lua).
 function Theme.AddPanelChrome(frame, opts)
     opts = opts or {}
     local fillColor = opts.fillColor or Theme.COLOR_BG
@@ -2320,6 +2330,9 @@ function Theme.AddPanelChrome(frame, opts)
     local fill = Theme.AddSliceTexture(frame, Theme.SLICE_FILL_TEXTURE,
         { fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 0.92 },
         "BACKGROUND", -2)
+    local part = opts.bg
+    if part == nil then part = "panels" end
+    if part and Theme.BgTag then Theme.BgTag(part, fill) end
 
     local glow = Theme.AddSliceTexture(frame, Theme.SLICE_GLOW_TEXTURE,
         { accent[1], accent[2], accent[3], glowAlpha },
@@ -2332,7 +2345,7 @@ function Theme.AddPanelChrome(frame, opts)
         { accent[1], accent[2], accent[3], 1 }, "BORDER", 0)
 
     -- the picked theme's materials over the plate (Core/ThemeMaterials.lua; nothing for Synthwave)
-    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(frame, opts.kind) end
+    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(frame, opts.kind, part) end
 
     return fill, glow, border
 end
@@ -2352,6 +2365,7 @@ end
 --   bandHeight title band height in units (default Theme.PANEL_HEADER_H; the Game Menu's is taller, to fill
 --              the padding Blizzard keeps for its header)
 --   radius / fillColor / borderColor / glowSize / glowAlpha as before
+--   bg         the Backgrounds part the fill belongs to (default "panels"; false = stays opaque), see AddPanelChrome
 --
 -- Returns the list of chrome regions created, as before.
 -- Inset of a panel's title band, rule and scanline from the frame edge: ceil(c / 2) under
@@ -2376,7 +2390,7 @@ function Theme.SkinPanel(frame, opts)
     local before = select("#", frame:GetRegions())
 
     Theme.AddPanelChrome(frame, {
-        fillColor = opts.fillColor, accent = accent, glowAlpha = opts.glowAlpha, kind = opts.kind })
+        fillColor = opts.fillColor, accent = accent, glowAlpha = opts.glowAlpha, bg = opts.bg, kind = opts.kind })
 
     -- Scanline, band and rule sit ceil(c / 2) inside the edge so their TOP-LEFT and
     -- BOTTOM-RIGHT corners land on the chamfer line instead of poking past the cut

@@ -326,7 +326,7 @@ local function SkinTracker()
     -- The same cut panel chrome as the STUwave tracker panel: fill, additive glow, 1px border, header band and rule.
     local accent = Theme.COLOR_POWER
     local inset = Theme.PanelBandInset()
-    local fill, glow, border = Theme.AddPanelChrome(frame, { fillColor = Theme.COLOR_BG, accent = accent })
+    local fill, glow, border = Theme.AddPanelChrome(frame, { fillColor = Theme.COLOR_BG, accent = accent, bg = "tracker" })
 
     local band = frame:CreateTexture(nil, "ARTWORK")
     band:SetColorTexture(accent[1], accent[2], accent[3], BAND_ALPHA)

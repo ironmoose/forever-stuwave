@@ -1042,6 +1042,7 @@ local function Build()
     local ground = bar:CreateTexture(nil, "BACKGROUND")
     ground:SetAllPoints(bar)
     ground:SetColorTexture(TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3], TRACK_FILL[4])
+    if FS.Theme.BgTag then FS.Theme.BgTag("databar", ground) end
 
     -- TOP rail only. The data bar already draws a rail along its own top edge,
     -- and that line now serves as the divider between the two halves -- drawing

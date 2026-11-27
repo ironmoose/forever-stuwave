@@ -20,6 +20,10 @@
 -- The hooks: Theme.AddPanelChrome calls M.Plate for every skinned plate (the chat passes its kind through SkinPanel, the unit
 -- frame calls it once) and Console.lua calls M.SeatConsole at the end of each seating. Numbers are design px under the
 -- Console's `art` frame and UI units on a plate.
+--
+-- Background opacity (Core/Backgrounds.lua): the pieces that are part of a plate's FILL (the charred tile, the heat, the cracks,
+-- the mist, the stone speckle) are tagged for the plate's own part, so a plate set to 0 percent loses them with its fill. The
+-- rails, brackets, icicles, runes, glints and particles are borders and decoration and are never tagged.
 
 local _, FS = ...
 
@@ -61,6 +65,13 @@ M.File = File
 
 local function On(name)
     return Theme.FxOn and Theme.FxOn(name) == true
+end
+
+-- A piece of the fill: it follows the Background opacity of `part` (nil or false: not tagged). Looked up at call time, as the
+-- harness worlds that load Theme.lua alone have no Backgrounds.lua.
+local function Fill(part, t)
+    if part and Theme.BgTag then Theme.BgTag(part, t) end
+    return t
 end
 
 local function Rgb(token, fallback)
@@ -219,13 +230,13 @@ local function Bracket(host, sx, sy, line, hi)
     return body, lit
 end
 
-local function IronPlate(frame, kind)
+local function IronPlate(frame, kind, part)
     local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
     local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }
     local edge = { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }
     local speckle = File("m_speckle")
     if speckle then
-        local t = Tex(frame, "BACKGROUND", 0)
+        local t = Fill(part, Tex(frame, "BACKGROUND", 0))
         Tile(t, speckle, true, true)
         Anchor2(t, frame, 1, 1, 1, 1)
     end
@@ -242,18 +253,18 @@ local function IronPlate(frame, kind)
     end
 end
 
-local function FirePlate(frame, kind)
+local function FirePlate(frame, kind, part)
     local class = CLASS[kind] or CLASS.panel
     local c = Theme.SLICE_MARGIN or 6
     local char = File("m_char")
     if char then
-        local t = Tex(frame, "BACKGROUND", 0)
+        local t = Fill(part, Tex(frame, "BACKGROUND", 0))
         Tile(t, char, true, true)
         Anchor2(t, frame, 1, 1, 1, 1)
     end
     local heat = File("m_heat")
     if heat then
-        local t = Tex(frame, "BACKGROUND", 1)
+        local t = Fill(part, Tex(frame, "BACKGROUND", 1))
         t:SetTexture(heat)
         t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
         t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
@@ -261,7 +272,7 @@ local function FirePlate(frame, kind)
     end
     local cracks = File(class.cracks)
     if cracks then
-        local t = Tex(frame, "BACKGROUND", 2)
+        local t = Fill(part, Tex(frame, "BACKGROUND", 2))
         Tile(t, cracks, true, false)
         t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
         t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
@@ -286,7 +297,7 @@ local function FirePlate(frame, kind)
     return pool
 end
 
-local function IcePlate(frame, kind)
+local function IcePlate(frame, kind, part)
     local class = CLASS[kind] or CLASS.panel
     local rail = File("m_rail")
     if rail then
@@ -308,7 +319,7 @@ local function IcePlate(frame, kind)
     end
     local mist = File("m_mist")
     if mist then
-        local t = Tex(frame, "BACKGROUND", 1)
+        local t = Fill(part, Tex(frame, "BACKGROUND", 1))
         Tile(t, mist, true, false, "NEAREST")
         t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 3, 2)
         t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
@@ -340,12 +351,15 @@ end
 local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate }
 
 -- Draws the picked theme's materials on a plate (a frame with the panel chrome on it). kind: "chat", "unit" or "panel".
--- Built once per frame; Synthwave, Shades and Minimalist have none.
-function M.Plate(frame, kind)
+-- `part` is the Backgrounds part the plate's fill belongs to (false: its fill ignores the setting, so do the pieces of it); nil
+-- takes the plate's kind. Built once per frame; Synthwave, Shades and Minimalist have none.
+local KIND_PART = { chat = "chat", unit = "unit" }
+function M.Plate(frame, kind, part)
     local build = PLATES[Theme.materialsId or ""]
     if not build or not frame or frame.fsMaterials or not frame.CreateTexture then return end
     frame.fsMaterials = true
-    local ok, err = pcall(build, frame, kind or "panel")
+    if part == nil then part = KIND_PART[kind] or "panels" end
+    local ok, err = pcall(build, frame, kind or "panel", part)
     if not ok and FS.LogDegradeOnce then
         FS.LogDegradeOnce("thememat_plate", "|cffff4488Forever STUwave|r: theme materials: " .. tostring(err))
     end
@@ -359,11 +373,16 @@ end
 local state = { pieces = {}, pools = {}, groups = {} }
 M.state = state
 
+-- The Console's pieces that are its fill (they follow the Console part of the Background opacity setting).
+local FILL_PIECES = { char = true, charTab = true, heat = true, heatSide = true, cracks = true, mist = true, speckleBody = true,
+    speckleTab = true }
+
 local function Piece(art, key, layer, sub)
     local p = state.pieces[key]
     if not p then
         p = Tex(art, layer, sub)
         state.pieces[key] = p
+        if FILL_PIECES[key] then Fill("console", p) end
     end
     return p
 end

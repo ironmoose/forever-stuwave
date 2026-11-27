@@ -1332,7 +1332,7 @@ end
 
 local function BuildChrome(frame)
     -- the title strip ("stuwave://config" and its rule) is the panel's own header band, STRIP_H tall
-    Theme.SkinPanel(frame, { strip = false, title = "config", bandHeight = S.STRIP_H })
+    Theme.SkinPanel(frame, { strip = false, title = "config", bandHeight = S.STRIP_H, bg = false })
 
     -- the head: brand, version and the breadcrumb
     local title = frame:CreateFontString(nil, "OVERLAY")

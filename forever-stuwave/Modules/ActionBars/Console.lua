@@ -421,6 +421,12 @@ local function Build(g)
     parts.fillBR = Textured("BACKGROUND", -7, TEX.fill, 1, 1, 1, 1)
     parts.tabWedge = Textured("BACKGROUND", -7, (Theme.Tex and Theme.Tex(TEX.slant) or TEX.slant), FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
     parts.tabFill = Solid("BACKGROUND", -7, FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
+    -- the Console part of the Background opacity setting (Core/Backgrounds.lua): the fill pieces only, never the outline or halo
+    if Theme.BgTag then
+        for _, k in ipairs({ "fillTop", "fillMid", "fillBottom", "fillTL", "fillBR", "tabWedge", "tabFill" }) do
+            Theme.BgTag("console", parts[k])
+        end
+    end
 
     -- outline (BORDER): plain texel lines, two corner blocks, the foot rail
     for _, k in ipairs({ "lineTop", "lineTop2", "gapLine", "lineLeft", "lineBottom", "lineRight", "lineTabTop" }) do

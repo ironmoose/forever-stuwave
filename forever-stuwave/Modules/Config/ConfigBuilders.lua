@@ -1058,7 +1058,7 @@ local function EnsureMenu()
     local frame = CreateFrame("Frame", "ForeverSTUwaveConfigMenu", catcher)
     frame:SetFrameLevel(catcher:GetFrameLevel() + 2)
     frame:EnableMouse(true)
-    Theme.SkinPanel(frame, { strip = false, scanline = false })
+    Theme.SkinPanel(frame, { strip = false, scanline = false, bg = false })
     menuState.catcher, menuState.frame, menuState.items = catcher, frame, {}
     return menuState
 end
@@ -1452,7 +1452,7 @@ local function EnsureDialog()
     panel:SetSize(S.DLG_W, S.DLG_H)
     panel:SetPoint("CENTER", overlay, "CENTER", 0, 0)
     panel:EnableMouse(true)
-    Theme.SkinPanel(panel, { strip = false })
+    Theme.SkinPanel(panel, { strip = false, bg = false })
     d.message = Label(panel, "", S.TEXT, C.text)
     d.message:SetWidth(S.DLG_W - 2 * S.PAD - 8)
     d.message:SetJustifyH("CENTER")

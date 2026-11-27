@@ -1199,7 +1199,7 @@ local function NewPositionPanel()
     panel:SetSize(360, PANEL_H)
     panel:SetClampedToScreen(true)
     panel:EnableMouse(true)
-    if FS.Theme and FS.Theme.SkinPanel then FS.Theme.SkinPanel(panel, { strip = false, scanline = false, accent = c.pink }) end
+    if FS.Theme and FS.Theme.SkinPanel then FS.Theme.SkinPanel(panel, { strip = false, scanline = false, accent = c.pink, bg = false }) end
     panel.xLabel = NewText(panel, "X", 12, c.muted)
     panel.yLabel = NewText(panel, "Y", 12, c.muted)
     panel.xBox = NewValueBox(panel, function() return panel.yBox end)
@@ -1459,7 +1459,7 @@ local function EnsureMenu()
     local frame = CreateFrame("Frame", nil, catcher)
     frame:SetFrameLevel(60)
     frame:EnableMouse(true)
-    if FS.Theme and FS.Theme.SkinPanel then FS.Theme.SkinPanel(frame, { strip = false, scanline = false, accent = c.cyan }) end
+    if FS.Theme and FS.Theme.SkinPanel then FS.Theme.SkinPanel(frame, { strip = false, scanline = false, accent = c.cyan, bg = false }) end
 
     local inner = SPEC.MENU_W - 2
     local headerTop = 1 + SPEC.MENU_PAD
@@ -1887,7 +1887,7 @@ local function NewDonePanel()
     panel:SetSize(400, preview and PANEL_H + SIZE_ROW or PANEL_H)
     panel:SetPoint("TOP", UIParent, "TOP", 0, -24)
     panel:EnableMouse(true)
-    if Theme and Theme.SkinPanel then Theme.SkinPanel(panel, { strip = false, scanline = false }) end
+    if Theme and Theme.SkinPanel then Theme.SkinPanel(panel, { strip = false, scanline = false, bg = false }) end
 
     panel.title = NewText(panel, "EDIT MODE", 11, c.text)
     panel.stepLabel = NewText(panel, "grid", 12, c.muted)
