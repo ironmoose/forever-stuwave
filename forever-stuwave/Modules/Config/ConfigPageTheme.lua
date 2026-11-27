@@ -1,6 +1,6 @@
 -- Forever STUwave: Config page, Theme
 -- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: the seven themes, what the pick keeps lit
--- (glow, scanlines, animation). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
+-- (glow, scanlines, animation, and the switches of each theme's own materials: embers, snow, rune glow, square corners). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
 -- theme you start from. A pick applies at the next Reload UI (the footer counts it and names it); it never changes the
 -- window you are looking at. Every row is built from the shared builders; the words are the mockup's
 -- (mockups/ui-themes-2026-11-25.html).
@@ -29,6 +29,28 @@ local function PickOptions()
     for _, id in ipairs(Tokens.ORDER) do options[#options + 1] = { value = id, text = Tokens.THEMES[id].name } end
     options[#options + 1] = { value = "custom", text = Tokens.THEMES.custom.name }
     return options
+end
+
+-- The theme whose materials are worn: the pick, or the one "Your colors" started from.
+local function SourceTheme()
+    local id = Tokens.Picked()
+    if id == "custom" then
+        local _, base = Tokens.CustomColors()
+        return base
+    end
+    return id
+end
+
+-- The row is shown only for the themes named (the switches of one theme's own particles and motion).
+local function ForThemes(...)
+    local ids = { ... }
+    return function()
+        local source = SourceTheme()
+        for _, id in ipairs(ids) do
+            if id == source then return true end
+        end
+        return false
+    end
 end
 
 local function BaseItems()
@@ -256,14 +278,38 @@ local function BuildPick(content)
     })
     UI.Toggle(content, {
         label = "Animations", key = Tokens.KEYS.anim,
-        tip = "Off freezes the theme's own motion: caret pulse, cast bar march, embers, sparkle, rune glow. Cast progress still fills. Minimalist keeps none of these whatever this says.",
+        tip = "Off freezes the theme's own motion: caret pulse, cast bar march, embers, flicker, snow, glint sweep, rune glow. Cast progress still fills. Minimalist keeps none of these whatever this says.",
+    })
+    UI.Toggle(content, {
+        label = "Embers", key = Tokens.KEYS.ember, when = ForThemes("fire"),
+        tip = "The sparks that rise off the console tab. Off keeps the cracks, the heat and the rim.",
+    })
+    UI.Toggle(content, {
+        label = "Flicker", key = Tokens.KEYS.flick, when = ForThemes("fire"),
+        tip = "The rim glow that wavers like a flame. Off holds it steady.",
+    })
+    UI.Toggle(content, {
+        label = "Snow", key = Tokens.KEYS.snow, when = ForThemes("ice"),
+        tip = "The flakes that drift down over the console and the panels. Off leaves the frost and the icicles.",
+    })
+    UI.Toggle(content, {
+        label = "Glint sweep", key = Tokens.KEYS.shine, when = ForThemes("ice"),
+        tip = "The bright streak that crosses the ice every few seconds. Off leaves the ice still.",
+    })
+    UI.Toggle(content, {
+        label = "Rune glow", key = Tokens.KEYS.rune, when = ForThemes("viking", "runestone"),
+        tip = "The slow glow that passes along the carved runes. Off leaves them carved and still.",
+    })
+    UI.Toggle(content, {
+        label = "Square corners", key = Tokens.KEYS.square, when = ForThemes("mini"),
+        tip = "Square frame corners in place of the cut ones. It applies at the next Reload UI.",
     })
 end
 
 local function BuildColors(content)
     UI.Section(content, {
         title = "Your own colors",
-        tip = "Touching any swatch makes a seventh theme, Your colors, on the shapes of the theme you started from. Panel fill, bar track and edges come from these five, so a set cannot come out unreadable by accident.",
+        tip = "Touching any swatch makes an eighth theme, Your colors, on the shapes of the theme you started from. Panel fill, bar track and edges come from these five, so a set cannot come out unreadable by accident.",
         meta = function()
             local _, base = Tokens.CustomColors()
             return "based on " .. Tokens.THEMES[base].name
