@@ -149,6 +149,8 @@ Modules/CombatHud/GunsightMyBuffs.lua
 Modules/ActionBars/ConsoleKeys.lua
 Modules/ActionBars/ClassShoulder.lua
 Modules/ActionBars/ClassTabs.lua
+Core/LayoutPresetData.lua
+Core/LayoutPresets.lua
 Modules/ActionBars/SealBar.lua
 Modules/ActionBars/ShapeshiftTab.lua
 Modules/ActionBars/CallPetTab.lua
@@ -234,6 +236,7 @@ Modules/Config/ConfigPageSkins.lua
 Modules/Config/ConfigPageRoles.lua
 Modules/Config/ConfigPageTheme.lua
 Modules/Config/ConfigPageBackgrounds.lua
+Modules/Config/ConfigPageLayouts.lua
 Modules/Config/ConfigPageProfiles.lua
 Modules/Config/ConfigPageHelp.lua
 Modules/Config/ConfigSearch.lua
