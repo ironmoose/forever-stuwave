@@ -60,11 +60,39 @@ inverse map and the 3x supersample readable and fast. Output matches the other
 generators: 18-byte header, image type 2, descriptor 0x28 (top-left origin,
 8 alpha bits), BGRA top-to-bottom, no footer.
 
-    python generate_grid.py
+The floor of each theme
+-----------------------
+The other themes draw their own floor on the SAME plane: the same transform, the same
+2048x256 canvas, the same horizon row, so the Console's geometry never moves with the
+theme. Only the surface changes (FLOORS below, one function per picture):
+
+  Viking       charcoal stone with glowing runes, gold runes (Hearth, the iron and
+               gold colourway; folder themes/viking/)
+  Runestone    the same floor with red runes (Viking's other colourway; its own
+               folder themes/runestone/, the same chrome as Viking)
+  Shades       Synthwave's grid with the volume down
+  Ice          a frozen lake: cracks and a sheen
+  Fire         lava: glowing cracks over heat
+  Minimalist   one hairline on the horizon and no floor
+
+Synthwave is the code above, untouched, and stays byte for byte what it was
+(tools/themefloors-harness.py pins its SHA-256). A static texture carries the glow and
+the sheen; nothing here animates.
+
+    python generate_grid.py                  # Media/Textures/grid.tga (Synthwave)
+    python generate_grid.py --theme ice      # Media/Textures/themes/ice/grid.tga
+    python generate_grid.py --theme all      # every themed floor
+
+tools/assets/generate_theme_chrome.py bakes the themed floors itself and lists them in
+Core/ThemeChromeData.lua, which is what makes Theme.Tex answer them; run that generator
+after adding a floor here.
 """
 
+import argparse
+import functools
 import os
 import struct
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -241,15 +269,280 @@ def write_tga(path, bgra):
         "<BBBHHBHHHHBB",
         0, 0, 2, 0, 0, 0, 0, 0, OUT_W, OUT_H, 32, 0x28,
     )
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "wb") as fh:
         fh.write(header)
         fh.write(bgra.tobytes())
 
 
-def main():
-    path = os.path.join(os.environ.get("FS_ASSET_OUTPUT_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "forever-stuwave", "Media", "Textures")), "grid.tga")
-    write_tga(path, build_rgba())
-    print(f"wrote {path} ({OUT_W}x{OUT_H}, {os.path.getsize(path)} bytes)")
+# --- the other themes' floors -----------------------------------------------
+# Everything above is Synthwave and is not touched. Below, each floor is built on the same plane (_plane_coords with the same
+# constants) and composited with the same premultiplied "over" the Synthwave floor uses, so a themed floor looks, in WoW's
+# blend, exactly as it did in the approved preview: the colour channels hold colour * coverage and the alpha holds coverage.
+
+def _rgb(hex_color):
+    h = hex_color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+@functools.lru_cache(maxsize=1)
+def _plane():
+    """The floor's coordinates on the supersampled raster, built once per process (each array is about 38 MB)."""
+    w, rows = OUT_W * SUPERSAMPLE, OUT_H * SUPERSAMPLE
+    ys, xs = np.mgrid[0:rows, 0:w]
+    sx = xs + 0.5
+    h = DISPLAY_H * SUPERSAMPLE
+    sy = (ys + 0.5) * (h / rows)
+    u, dv, on = _plane_coords(sx, sy, w, h)
+    px = w / CSS_CANVAS_W        # supersample pixels per CSS pixel (the mockup's units for every width below)
+    horizon_y = HORIZON_FRAC * h
+    return SimpleNamespace(
+        shape=sx.shape, sx=sx, sy=sy, w=w, h=h, u=u, dv=dv, on=on, px=px, horizon_y=horizon_y,
+        below=sy >= horizon_y,
+        t=np.clip((sy - horizon_y) / max(h - horizon_y, 1.0), 0, 1),    # 0 at the horizon, 1 at the bottom edge
+        fade=np.clip(dv / (60 * px), 0, 1),                              # lines and cracks fade in from the horizon
+    )
+
+
+class _Canvas:
+    """A premultiplied RGB + coverage raster on the floor plane, drawn back to front."""
+
+    def __init__(self):
+        self.p = _plane()
+        self.rgb = np.zeros(self.p.shape + (3,))
+        self.a = np.zeros(self.p.shape)
+
+    def over(self, cov, color):
+        cov = np.clip(cov, 0, 1)
+        for ch in range(3):
+            self.rgb[..., ch] = self.rgb[..., ch] * (1 - cov) + color[ch] * cov
+        self.a = self.a * (1 - cov) + cov
+
+    def wash(self, top, bot, opacity, glow=None, glow_a=0.0):
+        """The ground below the horizon: a vertical gradient with an optional soft radial glow under the vanishing point."""
+        p = self.p
+        g = np.zeros(p.shape + (3,))
+        for ch in range(3):
+            g[..., ch] = top[ch] + (bot[ch] - top[ch]) * p.t
+        if glow:
+            rx = (p.sx - 0.5 * p.w) / (1.2 * p.w * 0.5)
+            ry = p.sy / (1.4 * p.h)
+            ga = np.clip(1 - np.sqrt(rx * rx + ry * ry) / 0.6, 0, 1) * glow_a
+            for ch in range(3):
+                g[..., ch] = g[..., ch] * (1 - ga) + glow[ch] * ga
+        a = np.where(p.below, opacity, 0.0)
+        self.rgb = g * a[..., None]
+        self.a = a
+
+    def horizon(self, color, core, inner=12, outer=28, ki=0.85, ko=0.5, core_px=1.0):
+        """The horizon bar: two gaussian blooms (widths in CSS px) and a hard core `core_px` CSS px each side of the line."""
+        p = self.p
+        d = np.abs(p.sy - p.horizon_y)
+        blooms = [(outer, ko), (inner, ki)] if ki or ko else []     # outer first, so the inner one sits on top of it
+        for width, strength in blooms:
+            bloom = np.exp(-((d / (width * p.px)) ** 2)) * strength
+            for ch in range(3):
+                self.rgb[..., ch] = self.rgb[..., ch] * (1 - bloom) + color[ch] * bloom
+            self.a = np.maximum(self.a, bloom)
+        c = np.clip(core_px * p.px + 0.5 - d, 0, 1)
+        for ch in range(3):
+            self.rgb[..., ch] = self.rgb[..., ch] * (1 - c) + core[ch] * c
+        self.a = np.maximum(self.a, c)
+
+    def bgra(self):
+        """The downsampled texture as the BGRA rows write_tga expects (the same tail as build_rgba)."""
+        rgb = self.rgb.reshape(OUT_H, SUPERSAMPLE, OUT_W, SUPERSAMPLE, 3).mean(axis=(1, 3))
+        alpha = self.a.reshape(OUT_H, SUPERSAMPLE, OUT_W, SUPERSAMPLE).mean(axis=(1, 3))
+        out = np.zeros((OUT_H, OUT_W, 4), dtype=np.uint8)
+        out[..., 0] = np.clip(rgb[..., 2], 0, 255)  # B
+        out[..., 1] = np.clip(rgb[..., 1], 0, 255)  # G
+        out[..., 2] = np.clip(rgb[..., 0], 0, 255)  # R
+        out[..., 3] = np.clip(alpha * 255.0, 0, 255)
+        return out
+
+
+def _lines(p, coord, period, width, alpha):
+    """Repeating lines in plane space; period and width in CSS px."""
+    return np.where(p.on, _line_mask(coord, period * p.px, width * p.px) * alpha, 0.0)
+
+
+def _voronoi_edges(p, cell, width, seed, shift=0.0):
+    """Cracks: the distance to the nearest border of a jittered cell field on the floor, as a [0, 1] coverage for a line
+    `width` CSS px wide, plus the distance itself (plane units). `shift` slides the field sideways, in CSS px, so a second
+    field over the same plane does not line up with the first."""
+    cell *= p.px
+    rng = np.random.default_rng(seed)
+    jit = rng.random((64, 64, 2))
+    cu, cv = (p.u + shift * p.px) / cell, p.dv / cell
+    iu, iv = np.floor(cu).astype(int), np.floor(cv).astype(int)
+    d1 = np.full(p.shape, 1e9)
+    d2 = np.full(p.shape, 1e9)
+    for du in (-1, 0, 1):
+        for dvv in (-1, 0, 1):
+            nu, nv = iu + du, iv + dvv
+            j = jit[nu % 64, nv % 64]
+            pu, pv = nu + j[..., 0], nv + j[..., 1]
+            d = np.sqrt((cu - pu) ** 2 + (cv - pv) ** 2)
+            d2 = np.where(d < d1, d1, np.minimum(d2, d))
+            d1 = np.minimum(d1, d)
+    edge = (d2 - d1) * cell
+    return np.where(p.on, np.clip(width * p.px * 0.5 + 0.5 - edge, 0, 1), 0.0), edge
+
+
+# Elder Futhark shapes as strokes in a 0..1 cell (x right, y down): a staff plus its branches.
+RUNES = [
+    [((0.35, 0.05), (0.35, 0.95)), ((0.35, 0.05), (0.7, 0.25)), ((0.35, 0.35), (0.7, 0.55))],          # fehu
+    [((0.3, 0.95), (0.3, 0.05)), ((0.3, 0.05), (0.7, 0.3)), ((0.7, 0.3), (0.7, 0.95))],                 # uruz
+    [((0.4, 0.05), (0.4, 0.95)), ((0.4, 0.3), (0.7, 0.5)), ((0.7, 0.5), (0.4, 0.7))],                   # thurisaz
+    [((0.5, 0.05), (0.5, 0.95)), ((0.5, 0.3), (0.25, 0.1)), ((0.5, 0.3), (0.75, 0.1))],                 # algiz
+    [((0.5, 0.05), (0.5, 0.95)), ((0.5, 0.05), (0.25, 0.3)), ((0.5, 0.05), (0.75, 0.3))],               # tiwaz
+    [((0.25, 0.05), (0.75, 0.95)), ((0.75, 0.05), (0.25, 0.95))],                                       # gebo
+    [((0.3, 0.05), (0.3, 0.95)), ((0.7, 0.05), (0.7, 0.95)), ((0.3, 0.35), (0.7, 0.6))],                # hagalaz
+    [((0.5, 0.05), (0.5, 0.95)), ((0.3, 0.35), (0.7, 0.65))],                                           # naudiz
+    [((0.5, 0.05), (0.2, 0.5)), ((0.2, 0.5), (0.5, 0.95)), ((0.5, 0.95), (0.8, 0.5)), ((0.8, 0.5), (0.5, 0.05))],  # ingwaz
+    [((0.3, 0.05), (0.3, 0.95)), ((0.3, 0.05), (0.7, 0.3)), ((0.7, 0.3), (0.3, 0.5)), ((0.3, 0.5), (0.7, 0.75)), ((0.7, 0.75), (0.3, 0.95))],  # berkano
+]
+
+
+def _rune_field(p, cell_u, cell_v, width):
+    """Coverage and a soft glow of rune glyphs set in rows on the floor plane (cell sizes and stroke width in CSS px)."""
+    cu, cv = p.u / (cell_u * p.px), p.dv / (cell_v * p.px)
+    iu, iv = np.floor(cu).astype(int), np.floor(cv).astype(int)
+    lu, lv = cu - iu, cv - iv
+    # the glyph sits in the middle 60% of its cell; every other row is skipped for breathing room
+    gx, gy = (lu - 0.2) / 0.6, (lv - 0.15) / 0.7
+    inside = (gx >= -0.1) & (gx <= 1.1) & (gy >= -0.1) & (gy <= 1.1) & (iv % 2 == 0) & p.on
+    pick = (iu * 7 + iv * 13 + (iu * iv) % 5) % len(RUNES)
+    d = np.full(p.shape, 9e9)
+    for k, strokes in enumerate(RUNES):
+        at = np.nonzero(inside & (pick == k))
+        if not at[0].size:
+            continue
+        gxk, gyk = gx[at], gy[at]
+        dk = np.full(gxk.shape, 9.0)
+        for (x0, y0), (x1, y1) in strokes:
+            dx, dy = x1 - x0, y1 - y0
+            t = np.clip(((gxk - x0) * dx + (gyk - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+            dk = np.minimum(dk, np.hypot((gxk - (x0 + t * dx)) * 0.6 * cell_u, (gyk - (y0 + t * dy)) * 0.7 * cell_v))
+        d[at] = dk
+    core = np.clip((width * 0.5 - d) / 0.6 + 0.5, 0, 1)
+    glow = np.exp(-(d / (width * 2.2)) ** 2)
+    return core, glow
+
+
+# Viking: charcoal stone, faint joints, rows of runes that glow. Runestone is red; Hearth, the iron and gold colourway, has the same
+# floor with the runes and the horizon in gold (the palette's #d9b45a), the stone's own glow warmed to match.
+RUNES_RED = dict(under="#3a1012", glow="#b3262e", core="#ff6a5a", horizon="#b3262e", horizon_core="#ffb0a0")
+RUNES_GOLD = dict(under="#3a2a0e", glow="#d9b45a", core="#f3dc9a", horizon="#d9b45a", horizon_core="#f3dc9a")
+
+
+def floor_viking_runes(look):
+    c = _Canvas()
+    p = c.p
+    c.wash(_rgb("#121214"), _rgb("#1f1f23"), 0.8, glow=_rgb(look["under"]), glow_a=0.25)
+    joints, _ = _voronoi_edges(p, 90, 2.0, 5)
+    c.over(joints * p.fade * 0.6, _rgb("#08080a"))
+    core, glow = _rune_field(p, 70, 46, 3.2)
+    c.over(glow * p.fade * 0.55, _rgb(look["glow"]))
+    c.over(core * p.fade, _rgb(look["core"]))
+    c.horizon(_rgb(look["horizon"]), core=_rgb(look["horizon_core"]), inner=10, outer=26, ki=0.6, ko=0.35)
+    return c.bgra()
+
+
+def floor_shades_quiet():
+    """Synthwave's grid with the volume down: the same cyan rails and pink rows, desaturated and dim, a soft violet wash."""
+    c = _Canvas()
+    p = c.p
+    c.wash(_rgb("#0c0818"), _rgb("#1e1430"), 0.55, glow=_rgb("#6a4a9a"), glow_a=0.2)
+    c.over(_lines(p, p.dv, 40, 2, 0.55) * p.fade, _rgb("#9a5a80"))
+    c.over(_lines(p, p.u, 46, 2, 0.6) * p.fade, _rgb("#5a9fb0"))
+    c.horizon(_rgb("#5a9fb0"), core=_rgb("#c8d8e0"), inner=10, outer=24, ki=0.5, ko=0.25)
+    return c.bgra()
+
+
+def floor_ice_lake():
+    """A frozen lake: a pale radial glow, a slow diagonal sheen, fine hairline cracks under bold ones."""
+    c = _Canvas()
+    p = c.p
+    c.wash(_rgb("#0a1628"), _rgb("#1d3f66"), 0.7, glow=_rgb("#9fdcff"), glow_a=0.22)
+    cracks, _ = _voronoi_edges(p, 140, 2.2, 7)
+    fine, _ = _voronoi_edges(p, 46, 1.0, 11, shift=900)
+    sheen = np.where(p.on, np.clip(1 - np.abs(np.mod(p.u - p.dv * 1.8, 520 * p.px) - 260 * p.px) / (40 * p.px), 0, 1) * 0.12, 0)
+    c.over(sheen * p.fade, _rgb("#e6f7ff"))
+    c.over(fine * p.fade * 0.35, _rgb("#9fdcff"))
+    c.over(cracks * p.fade * 0.9, _rgb("#e6f7ff"))
+    c.horizon(_rgb("#bfeaff"), core=(255, 255, 255), inner=14, outer=34, ki=0.8, ko=0.45)
+    return c.bgra()
+
+
+def floor_fire_lava():
+    """Lava: a red glow under dark rock, bright cracks with a heat halo, a hot horizon."""
+    c = _Canvas()
+    p = c.p
+    c.wash(_rgb("#120503"), _rgb("#2a0904"), 0.8, glow=_rgb("#ff3d1f"), glow_a=0.25)
+    cracks, edge = _voronoi_edges(p, 90, 3.0, 3)
+    heat = np.where(p.on, np.exp(-(edge / (7 * p.px)) ** 2) * 0.4, 0)
+    c.over(heat * p.fade, _rgb("#ff3d1f"))
+    c.over(cracks * p.fade, _rgb("#ffb648"))
+    c.horizon(_rgb("#ff6a1f"), core=_rgb("#fff1b0"), inner=14, outer=34, ki=0.85, ko=0.55)
+    return c.bgra()
+
+
+# Minimalist's hairline is the Tokyo Night line colour (#3b4261). Minimalist's own palette is moving to Tokyo Night in another
+# change; when that lands this should read the palette's line token instead of the hex.
+MINI_LINE = "#3b4261"
+
+
+def floor_mini_line():
+    """One hairline on the horizon and nothing else: no wash, no floor, no bloom."""
+    c = _Canvas()
+    c.horizon((0, 0, 0), core=_rgb(MINI_LINE), ki=0, ko=0, core_px=0.6)
+    return c.bgra()
+
+
+# { theme folder: { file name: build() -> BGRA rows } }. The folder is Media/Textures/themes/<theme>/, the file name is the one
+# Theme.Tex finds (Synthwave's "grid.tga", so a theme with its own simply takes its place). generate_theme_chrome.py reads this to
+# bake the files and to list them in Core/ThemeChromeData.lua.
+FLOORS = {
+    "viking": {"grid.tga": lambda: floor_viking_runes(RUNES_GOLD)},        # Hearth
+    "runestone": {"grid.tga": lambda: floor_viking_runes(RUNES_RED)},      # Runestone
+    "shades": {"grid.tga": floor_shades_quiet},
+    "ice": {"grid.tga": floor_ice_lake},
+    "fire": {"grid.tga": floor_fire_lava},
+    "mini": {"grid.tga": floor_mini_line},
+}
+
+
+def output_root():
+    return os.environ.get(
+        "FS_ASSET_OUTPUT_DIR",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "forever-stuwave", "Media", "Textures"),
+    )
+
+
+def bake_floor(theme, name, path):
+    """Builds FLOORS[theme][name] and writes it as a TGA at `path`."""
+    write_tga(path, FLOORS[theme][name]())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Bakes the perspective floor behind the action bars.")
+    parser.add_argument(
+        "--theme", default="synth", choices=["synth", "all", *FLOORS],
+        help="synth (the default) is Media/Textures/grid.tga; a theme writes Media/Textures/themes/<theme>/; all is every theme",
+    )
+    args = parser.parse_args(argv)
+    root = output_root()
+    if args.theme == "synth":
+        path = os.path.join(root, "grid.tga")
+        write_tga(path, build_rgba())
+        print(f"wrote {path} ({OUT_W}x{OUT_H}, {os.path.getsize(path)} bytes)")
+        return
+    for theme in (FLOORS if args.theme == "all" else [args.theme]):
+        for name in FLOORS[theme]:
+            path = os.path.join(root, "themes", theme, name)
+            bake_floor(theme, name, path)
+            print(f"wrote {path} ({OUT_W}x{OUT_H}, {os.path.getsize(path)} bytes)")
 
 
 if __name__ == "__main__":
