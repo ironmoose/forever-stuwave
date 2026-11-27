@@ -66,7 +66,7 @@ The other themes draw their own floor on the SAME plane: the same transform, the
 2048x256 canvas, the same horizon row, so the Console's geometry never moves with the
 theme. Only the surface changes (FLOORS below, one function per picture):
 
-  Viking       charcoal stone with glowing runes, gold runes (Hearth, the iron and
+  Viking       loose stones on dark ground, glowing gold runes on some (Hearth, the iron and
                gold colourway; folder themes/viking/)
   Runestone    the same floor with red runes (Viking's other colourway; its own
                folder themes/runestone/, the same chrome as Viking)
@@ -404,46 +404,101 @@ RUNES = [
 ]
 
 
-def _rune_field(p, cell_u, cell_v, width):
-    """Coverage and a soft glow of rune glyphs set in rows on the floor plane (cell sizes and stroke width in CSS px)."""
-    cu, cv = p.u / (cell_u * p.px), p.dv / (cell_v * p.px)
+def _stone_field(p, cell, seed):
+    """Scattered stones on the floor plane: a jittered cell field where every cell is one stone. Returns, per pixel, the
+    nearest stone's hash in [0, 1), the pixel's offset from that stone's centre (cell units, plane space), the distance
+    to the cell's border and the distance to the stone's centre (both CSS px)."""
+    cell *= p.px
+    rng = np.random.default_rng(seed)
+    jit = 0.15 + 0.7 * rng.random((64, 64, 2))
+    rnd = rng.random((64, 64))
+    cu, cv = p.u / cell, p.dv / cell
     iu, iv = np.floor(cu).astype(int), np.floor(cv).astype(int)
-    lu, lv = cu - iu, cv - iv
-    # the glyph sits in the middle 60% of its cell; every other row is skipped for breathing room
-    gx, gy = (lu - 0.2) / 0.6, (lv - 0.15) / 0.7
-    inside = (gx >= -0.1) & (gx <= 1.1) & (gy >= -0.1) & (gy <= 1.1) & (iv % 2 == 0) & p.on
-    pick = (iu * 7 + iv * 13 + (iu * iv) % 5) % len(RUNES)
+    d1 = np.full(p.shape, 1e9)
+    d2 = np.full(p.shape, 1e9)
+    hid = np.zeros(p.shape)
+    ou = np.zeros(p.shape)
+    ov = np.zeros(p.shape)
+    for du in (-1, 0, 1):
+        for dvv in (-1, 0, 1):
+            nu, nv = iu + du, iv + dvv
+            j = jit[nu % 64, nv % 64]
+            ddu, ddv = cu - (nu + j[..., 0]), cv - (nv + j[..., 1])
+            d = np.sqrt(ddu * ddu + ddv * ddv)
+            near = d < d1
+            d2 = np.where(near, d1, np.minimum(d2, d))
+            d1 = np.where(near, d, d1)
+            hid = np.where(near, rnd[nu % 64, nv % 64], hid)
+            ou = np.where(near, ddu, ou)
+            ov = np.where(near, ddv, ov)
+    return hid, ou, ov, (d2 - d1) * cell / p.px, d1 * cell / p.px
+
+
+def _rune_on_stones(p, hid, ou, ov, cell, width, share):
+    """One rune carved into roughly `share` of the stones, centred on the stone, a random glyph at a random tilt and size.
+    Returns the stroke coverage and a soft glow (width in CSS px)."""
+    carved = (hid < share) & p.on
+    k = np.floor((hid / max(share, 1e-6)) * 997).astype(int)
+    pick = k % len(RUNES)
+    tilt = ((k * 37) % 100 / 100.0 - 0.5) * 0.9                 # about +-25 degrees
+    size = 0.26 + ((k * 53) % 100) / 100.0 * 0.1                 # glyph height in cell units
+    ca, sa = np.cos(tilt), np.sin(tilt)
+    ru, rv = ou * ca - ov * sa, ou * sa + ov * ca
+    gx, gy = ru / (size * 0.62) + 0.5, rv / size + 0.5
+    inside = carved & (gx >= -0.8) & (gx <= 1.8) & (gy >= -0.8) & (gy <= 1.8)
     d = np.full(p.shape, 9e9)
-    for k, strokes in enumerate(RUNES):
-        at = np.nonzero(inside & (pick == k))
+    scale = cell                                                    # cell units to CSS px
+    for g, strokes in enumerate(RUNES):
+        at = np.nonzero(inside & (pick == g))
         if not at[0].size:
             continue
-        gxk, gyk = gx[at], gy[at]
+        gxk, gyk, sk = gx[at], gy[at], size[at]
         dk = np.full(gxk.shape, 9.0)
         for (x0, y0), (x1, y1) in strokes:
             dx, dy = x1 - x0, y1 - y0
             t = np.clip(((gxk - x0) * dx + (gyk - y0) * dy) / (dx * dx + dy * dy), 0, 1)
-            dk = np.minimum(dk, np.hypot((gxk - (x0 + t * dx)) * 0.6 * cell_u, (gyk - (y0 + t * dy)) * 0.7 * cell_v))
+            dk = np.minimum(dk, np.hypot((gxk - (x0 + t * dx)) * 0.62, gyk - (y0 + t * dy)) * sk * scale)
         d[at] = dk
     core = np.clip((width * 0.5 - d) / 0.6 + 0.5, 0, 1)
-    glow = np.exp(-(d / (width * 2.2)) ** 2)
+    glow = np.exp(-(d / (width * 2.4)) ** 2)
     return core, glow
 
 
-# Viking: charcoal stone, faint joints, rows of runes that glow. Runestone is red; Hearth, the iron and gold colourway, has the same
-# floor with the runes and the horizon in gold (the palette's #d9b45a), the stone's own glow warmed to match.
+# Viking: dark ground with loose rocks of uneven size, shape and tone scattered over it; a rune glows on some of them, each at
+# its own tilt. Runestone is red; Hearth, the iron and gold colourway, has the same floor with the runes and the horizon in
+# gold (the palette's #d9b45a), the ground's own glow warmed to match.
 RUNES_RED = dict(under="#3a1012", glow="#b3262e", core="#ff6a5a", horizon="#b3262e", horizon_core="#ffb0a0")
 RUNES_GOLD = dict(under="#3a2a0e", glow="#d9b45a", core="#f3dc9a", horizon="#d9b45a", horizon_core="#f3dc9a")
+STONE_CELL = 78           # CSS px between rock centres on the plane
+ROCK_SHARE = 0.55         # share of cells that hold a rock
+RUNE_SHARE = 0.5          # share of rocks that carry a rune
 
 
 def floor_viking_runes(look):
     c = _Canvas()
     p = c.p
-    c.wash(_rgb("#121214"), _rgb("#1f1f23"), 0.8, glow=_rgb(look["under"]), glow_a=0.25)
-    joints, _ = _voronoi_edges(p, 90, 2.0, 5)
-    c.over(joints * p.fade * 0.6, _rgb("#08080a"))
-    core, glow = _rune_field(p, 70, 46, 3.2)
-    c.over(glow * p.fade * 0.55, _rgb(look["glow"]))
+    c.wash(_rgb("#0b0b0d"), _rgb("#141417"), 0.8, glow=_rgb(look["under"]), glow_a=0.25)
+    hid, ou, ov, edge, centre = _stone_field(p, STONE_CELL, 5)
+    rock_h = hid / ROCK_SHARE                                      # [0, 1) on cells that hold a rock
+    has = (hid < ROCK_SHARE) & p.on
+    radius = STONE_CELL * (0.2 + 0.22 * ((rock_h * 7.31) % 1.0))   # rocks vary in size
+    lumpy = radius * (1 + 0.18 * np.sin(np.arctan2(ov, ou) * 3 + rock_h * 40))   # and are not round
+    shape = np.minimum(lumpy - centre, edge - 3.0)
+    stone = np.where(has, np.clip(shape / 1.5, 0, 1), 0.0)
+    tone = 0.7 + 0.6 * ((rock_h * 3.7) % 1.0)
+    base = _rgb("#34343a")
+    cov = stone * p.fade
+    for ch in range(3):
+        c.rgb[..., ch] = c.rgb[..., ch] * (1 - cov) + base[ch] * tone * cov
+    c.a = c.a * (1 - cov) + cov
+    rim = np.where(has, np.exp(-((shape - 2.0) / 1.6) ** 2) * (ov < 0), 0.0)     # a lit far edge on each rock
+    c.over(rim * p.fade * 0.3, _rgb("#55555e"))
+    shade = np.where(has, np.exp(-((shape - 2.0) / 1.6) ** 2) * (ov > 0), 0.0)   # a dark near edge
+    c.over(shade * p.fade * 0.4, _rgb("#050506"))
+    core, glow = _rune_on_stones(p, np.where(has, rock_h, 1.0), ou, ov, STONE_CELL, 2.6, RUNE_SHARE)
+    core = core * np.clip(shape / 3.0, 0, 1)
+    glow = glow * np.clip((shape + 8.0) / 8.0, 0, 1)               # the glow stays on and just around its rock
+    c.over(glow * p.fade * 0.5, _rgb(look["glow"]))
     c.over(core * p.fade, _rgb(look["core"]))
     c.horizon(_rgb(look["horizon"]), core=_rgb(look["horizon_core"]), inner=10, outer=26, ki=0.6, ko=0.35)
     return c.bgra()
