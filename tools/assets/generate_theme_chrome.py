@@ -6,7 +6,8 @@ chrome shape, bar fill and cast bar look call for, under the SAME file names the
 swap a path for the themed one (Theme.Tex) and every nine-slice caller keeps its margins:
 
     shape     Shades      cut      (same cut as Synthwave: only the button face is re-baked for its grey)
-              Viking      stair    all four corners stepped, the step box is the chamfer c (u = c // 2, d = 2u)
+              Viking      stair    all four corners stepped, the step box is the chamfer c (u = c // 2, d = 2u); Hearth is the
+                                   folder viking and Runestone, its red colourway, the folder runestone (the same set twice)
               Ice         crystal  every corner cut, unequal: TL and BR c, TR and BL c / 2
               Fire        blade    top right and bottom left cut (the mirror of the Synthwave cut)
               Minimalist  none     square, 1 px flat edge
@@ -18,11 +19,15 @@ swap a path for the themed one (Theme.Tex) and every nine-slice caller keeps its
         canvases as the chevron set (64 / 128 / 32x16, drawn pointing right, white with the shape in alpha)
     bar_fill.tga   the bar fill (planks, shards, heat ramp, soft ramp); grey, tinted by the bar colour. Tiled when the
         manifest says so (a StatusBar fill the engine crops, never counted in Lua: health and power are secret numbers)
+    grid.tga   the perspective floor behind the action bars: its own 2048x256 picture per theme (Viking gold runes, Runestone
+        red runes), under Synthwave's file name, so ActionBars.lua asks Theme.Tex for grid.tga and gets the theme's. The
+        pictures are drawn by generate_grid.py (FLOORS); this script bakes them and lists them in the manifest
 
 The pieces a bar corner is built from (fill_cut, anti_cut, border_cut, glow_corner_cut) are not baked: they are tied to the
 top left / bottom right cut in Theme.lua's code and stay the Synthwave cut (see themes.md, phase 2 leftovers).
 
-Pure stdlib, like every generator here. Output: 18 byte header, image type 2, descriptor 0x28, BGRA top to bottom.
+Pure stdlib, like every generator here (a real run also imports generate_grid.py for the floors, which needs numpy; the asset
+test's sandbox run does not). Output: 18 byte header, image type 2, descriptor 0x28, BGRA top to bottom.
 
     python generate_theme_chrome.py
 """
@@ -46,10 +51,16 @@ STROKE = 1.0
 SS = 5
 CUTS = (2, 3, 4, 6)
 
+# Viking's chrome: Hearth (folder viking, the iron and gold colourway) and Runestone (folder runestone, the red one) are two
+# theme entries over the same stair shape, plank cast bar and plank fill, each with its own folder so Theme.Tex finds its own
+# floor (generate_grid.py FLOORS). Runestone's button gradient is Hearth's until its palette says otherwise.
+VIKING = {"shape": "stair", "grad": ((0x2a, 0x1c, 0x12), (0x1a, 0x11, 0x0b)), "cast": "plank", "fill": "planks"}
+
 # theme: shape kind, button gradient (top, bottom), cast look, bar fill.
 THEMES = {
     "shades": {"shape": "cut", "grad": ((0x23, 0x20, 0x29), (0x17, 0x15, 0x1c)), "cast": None, "fill": "soft", "only_button": True},
-    "viking": {"shape": "stair", "grad": ((0x2a, 0x1c, 0x12), (0x1a, 0x11, 0x0b)), "cast": "plank", "fill": "planks"},
+    "viking": dict(VIKING),
+    "runestone": dict(VIKING),
     "ice": {"shape": "crystal", "grad": ((0x12, 0x31, 0x5a), (0x0a, 0x1a, 0x33)), "cast": "diamond", "fill": "shards"},
     "fire": {"shape": "blade", "grad": ((0x3a, 0x13, 0x08), (0x1c, 0x0a, 0x06)), "cast": "flame", "fill": "heat"},
     "mini": {"shape": "none", "grad": ((0x16, 0x16, 0x1a), (0x10, 0x10, 0x13)), "cast": "solid", "fill": None},
@@ -465,6 +476,22 @@ def totem_piece_files(shape):
     }
 
 
+# ---- the floor behind the action bars -----------------------------------------------------------------------------------
+
+def floor_files(theme):
+    """{ file name: make(path) } for the floor pictures generate_grid.py draws for `theme` (none for a theme without one).
+    The asset test runs a lone copy of this script in a sandbox with no sibling generator and a fixed expected file set, so
+    the floors are baked (and covered by their own test) only in a real run."""
+    if SANDBOX:
+        return {}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import generate_grid as gg
+
+    def baker(name):
+        return lambda path: gg.bake_floor(theme, name, path)
+    return {name: baker(name) for name in gg.FLOORS.get(theme, {})}
+
+
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
 def main():
@@ -484,6 +511,9 @@ def main():
             files.append(name)
         for name, make in totem_piece_files(spec["shape"]).items():
             os.makedirs(os.path.dirname(at(name)), exist_ok=True)
+            make(at(name))
+            files.append(name)
+        for name, make in floor_files(theme).items():
             make(at(name))
             files.append(name)
         if spec["cast"]:

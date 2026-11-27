@@ -435,18 +435,20 @@ def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
     cast = {"cast_chevron_fill": (64, 64), "cast_chevron_outline": (64, 64), "cast_chevron_glow": (128, 128),
             "cast_chevron_burst": (128, 128), "cast_chevron_strip": (32, 16)}
     out: dict[str, tuple[int, int]] = {}
-    for theme in ("viking", "ice", "fire", "mini"):
+    # runestone is Viking's second colourway: the same stair chrome under its own folder (its own red rune floor)
+    for theme in ("viking", "runestone", "ice", "fire", "mini"):
         out.update({f"{theme}__{name}": (32, 32) for name in slices})
         out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
     out.update({f"shades__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
-    for c in (2, 3, 4, 6):
-        for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
-            out[f"viking__{kind}_c{c}"] = (16, 16)
-        out[f"viking__border_cut_c{c}_t1"] = (16, 16)
-    out["viking__border_cut_c6_t2"] = (16, 16)
-    out["viking__glow_corner_cut"] = (32, 32)
-    out.update({"viking__bar_fill": (8, 16), "ice__bar_fill": (16, 16), "fire__bar_fill": (64, 16),
-                "shades__bar_fill": (64, 16)})
+    for stair in ("viking", "runestone"):
+        for c in (2, 3, 4, 6):
+            for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
+                out[f"{stair}__{kind}_c{c}"] = (16, 16)
+            out[f"{stair}__border_cut_c{c}_t1"] = (16, 16)
+        out[f"{stair}__border_cut_c6_t2"] = (16, 16)
+        out[f"{stair}__glow_corner_cut"] = (32, 32)
+        out[f"{stair}__bar_fill"] = (8, 16)
+    out.update({"ice__bar_fill": (16, 16), "fire__bar_fill": (64, 16), "shades__bar_fill": (64, 16)})
     return out
 
 
@@ -3348,3 +3350,70 @@ def test_tab_diag_is_the_selected_tabs_1_px_pink_diagonal_alone(control_tab_outp
 def test_committed_control_tab_textures_match_the_generator(control_tab_outputs: Path) -> None:
     for out in control_tab_outputs.glob("*.tga"):
         assert out.read_bytes() == (MEDIA_DIR / out.name).read_bytes(), out.name
+
+
+# ---------------------------------------------------------------------------
+# generate_grid.py --theme: the per theme floors behind the action bars
+#
+# The default run (no argument) is Synthwave's grid.tga and is covered above by test_generator_writes_valid_tga plus the
+# byte for byte pin in tools/themefloors-harness.py. `--theme all` bakes the other themes' floors under themes/<dir>/ of the
+# output folder: these are the same files committed under Media/Textures/themes/, so a change to the generator that is not
+# re-baked fails here.
+# ---------------------------------------------------------------------------
+
+FLOOR_GENERATOR = GENERATOR_DIR / "generate_grid.py"
+# Independent oracle (not read from the generator): which floor files each themed folder holds.
+FLOOR_FILES = {
+    "viking": ("grid.tga",),        # Hearth, the iron and gold colourway: gold runes
+    "runestone": ("grid.tga",),     # the red colourway: red runes
+    "shades": ("grid.tga",),
+    "ice": ("grid.tga",),
+    "fire": ("grid.tga",),
+    "mini": ("grid.tga",),
+}
+
+
+@pytest.fixture(scope="module")
+def floor_outputs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    pytest.importorskip("numpy")
+    out = tmp_path_factory.mktemp("theme_floors")
+    shutil.copyfile(FLOOR_GENERATOR, out / FLOOR_GENERATOR.name)
+    result = subprocess.run(
+        [sys.executable, FLOOR_GENERATOR.name, "--theme", "all"], cwd=out, capture_output=True, text=True, timeout=600,
+        env={**os.environ, "FS_ASSET_OUTPUT_DIR": str(out)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return out
+
+
+def test_theme_floors_write_exactly_the_expected_files(floor_outputs: Path) -> None:
+    written = {p.relative_to(floor_outputs).as_posix() for p in (floor_outputs / "themes").rglob("*.tga")}
+    want = {f"themes/{theme}/{name}" for theme, names in FLOOR_FILES.items() for name in names}
+    assert written == want
+    assert not (floor_outputs / "grid.tga").exists(), "--theme all leaves Synthwave's grid.tga alone"
+
+
+def test_theme_floors_are_power_of_two_32_bit_top_left_tgas(floor_outputs: Path) -> None:
+    for path in (floor_outputs / "themes").rglob("*.tga"):
+        data = path.read_bytes()
+        assert data[2] == 2 and data[16] == 32 and data[17] == 0x28, path.name
+        width, height = struct.unpack_from("<HH", data, 12)
+        assert (width, height) == (2048, 256), (path, width, height)
+        assert _is_power_of_two(width) and _is_power_of_two(height)
+        assert len(data) == TGA_HEADER_SIZE + width * height * 4
+
+
+def test_committed_theme_floors_match_the_generator(floor_outputs: Path) -> None:
+    for path in (floor_outputs / "themes").rglob("*.tga"):
+        rel = path.relative_to(floor_outputs)
+        assert path.read_bytes() == (MEDIA_DIR / rel).read_bytes(), rel.as_posix()
+
+
+def test_theme_argument_refuses_a_name_it_does_not_know(tmp_path: Path) -> None:
+    pytest.importorskip("numpy")
+    result = subprocess.run(
+        [sys.executable, str(FLOOR_GENERATOR), "--theme", "nonsense"], cwd=tmp_path, capture_output=True, text=True,
+        timeout=120, env={**os.environ, "FS_ASSET_OUTPUT_DIR": str(tmp_path)},
+    )
+    assert result.returncode != 0
+    assert not list(tmp_path.rglob("*.tga"))
