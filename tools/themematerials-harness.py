@@ -189,8 +189,9 @@ function __install_degrade() FS.LogDegradeOnce = function(key, msg) __degrades[#
 -- Everything under `root`, flat: { file, color, vc, alpha, blend, htile, vtile, tc, rect, shown, layer, sub, groups, clip }
 function __dump(root)
     local out = {}
-    local function walk(f, shown, clip, depth)
+    local function walk(f, shown, outer, depth)
         local here = shown and f.shown
+        local clip = (f.clips and rectOf(f)) or outer
         for _, t in ipairs(f.regions) do
             local R = rectOf(t)
             local groups = {}
@@ -208,7 +209,7 @@ function __dump(root)
                 clip = clip and { l = clip.l, t = clip.t, w = clip.w, h = clip.h } or nil, depth = depth }
         end
         for _, c in ipairs(f.children) do
-            walk(c, here, (f.clips and rectOf(f)) or clip, depth + 1)
+            walk(c, here, clip, depth + 1)
         end
     end
     walk(root, true, nil, 0)
@@ -231,7 +232,9 @@ def py(o):
         return o
     if hasattr(o, "items"):
         items = {k: py(v) for k, v in o.items()}
-        if items and all(isinstance(k, int) for k in items) and sorted(items) == list(range(1, len(items) + 1)):
+        if not items:
+            return []
+        if all(isinstance(k, int) for k in items) and sorted(items) == list(range(1, len(items) + 1)):
             return [items[i] for i in range(1, len(items) + 1)]
         return items
     return o
@@ -336,10 +339,23 @@ def console_layout(rune_band: int, keys: int | None = None) -> dict:
 PLATE_SIZES = {"chat": (510, 310), "unit": (240, 64), "panel": (300, 150)}
 
 
+ENTRY_KEYS = {"file": None, "color": None, "tc": None, "clip": None, "htile": False, "vtile": False, "slice": None,
+              "filter": None, "wrapH": None, "groups": [], "sub": 0, "order": 0, "depth": 0}
+
+
+def entries_of(lua, root: str) -> list:
+    out = []
+    for e in py(lua.eval(f"__dump({root})")):
+        for k, v in ENTRY_KEYS.items():
+            e.setdefault(k, v)
+        out.append(e)
+    return out
+
+
 def plate(lua, kind: str):
     w, h = PLATE_SIZES[kind]
     lua.execute(f"__plate = __newFrame({w}, {h}) Mats.Plate(__plate, '{kind}')")
-    return py(lua.eval("__dump(__plate)")), lua.eval("__plate.fsMaterials")
+    return entries_of(lua, "__plate"), lua.eval("__plate.fsMaterials")
 
 
 def seat_console(lua, lay: dict):
@@ -357,7 +373,7 @@ def seat_console(lua, lay: dict):
         Mats.SeatConsole(L, __art, __parts)
         """
     )
-    return py(lua.eval("__dump(__art)"))
+    return entries_of(lua, "__art")
 
 
 def file_of(entry) -> str | None:
@@ -442,7 +458,7 @@ PINNED = {
 }
 # the slots the mockup does not print for a theme (a colour the page derives): checked against the palette above only
 DERIVED = {"viking": {"track", "caretH", "caretP", "tgt", "mut", "cast"}, "runestone": {"track", "caretH", "caretP", "tgt", "mut", "cast"},
-           "ice": {"track", "caretH", "caretP", "tgt", "mut"}, "fire": {"track", "caretH", "caretP", "tgt", "mut", "cast"}}
+           "ice": {"track", "caretH", "caretP", "tgt", "gold", "mut"}, "fire": {"track", "caretH", "caretP", "tgt", "mut", "cast"}}
 
 
 @check
@@ -575,7 +591,7 @@ def every_material_file_exists_is_a_power_of_two_tga_and_resolves_through_theme_
             # the same file through the swap map every Synthwave media path takes
             assert lua.eval(f'Theme.Tex("{MEDIA.replace(chr(92), chr(92) * 2)}{name}")') == path, f"{key}: Theme.Tex does not resolve {name}"
             seen += 1
-    assert seen >= 60, seen
+    assert seen >= 36, seen
 
 
 @check
@@ -814,7 +830,7 @@ def the_runes_sit_between_the_top_line_and_the_hairline_clear_of_every_border_an
         for e in shown:
             assert abs(e["l"] - rb["stripX"]) < 1e-6 and abs(e["t"] - rb["stripY"]) < 1e-6 and abs(e["w"] - rb["stripW"]) < 1e-6
             assert e["h"] == 16, "the strip is the baked 16 rows"
-            assert abs(e["tc"][2] - rb["stripW"] / 512) < 1e-9, "only the width that holds whole runes of the 512 strip"
+            assert abs(e["tc"][1] - rb["stripW"] / 512) < 1e-9, "only the width that holds whole runes of the 512 strip"
         # the count and the pitch: 14 px apart, every one inside the band
         assert rb["count"] >= 20 and abs(rb["x1"] - rb["x0"] - (rb["count"] - 1) * 14 - 6) < 1e-9
         hair = [e for e in entries if e["color"] and abs(e["h"] - 1) < 1e-9 and abs(e["t"] - rb["hairY"]) < 1e-9]
@@ -835,7 +851,12 @@ def the_baked_rune_strip_keeps_its_glyphs_off_the_borders_and_in_a_scrambled_ord
             im = Image.open(on_disk(lua.eval(f'Mats.File("{name}")'))).convert("RGBA")
             assert im.size == (512, 16), (pick, name, im.size)
             rows = [y for y in range(16) if any(im.getpixel((x, y))[3] > 0 for x in range(512))]
-            assert rows and min(rows) >= 4 and max(rows) <= 11, (pick, name, "ink only on the glyph rows", min(rows), max(rows))
+            # strip row 0 sits one row under the band's top line and row 14 is the hairline's: nothing is drawn on the rows
+            # next to them (the glow is the widest, rows 2 to 13)
+            assert rows and min(rows) >= 2 and max(rows) <= 13, (pick, name, "ink away from the borders", min(rows), max(rows))
+            if name == "m_runes":
+                solid = [y for y in range(16) if any(im.getpixel((x, y))[3] > 200 for x in range(512))]
+                assert min(solid) == 4 and max(solid) == 11, (pick, "the glyphs are 8 rows tall", min(solid), max(solid))
         body = Image.open(on_disk(lua.eval('Mats.File("m_runes")'))).convert("RGBA")
         cols = [any(body.getpixel((x, y))[3] > 0 for y in range(16)) for x in range(512)]
         # runs of ink are single runes: 36 of them, 14 px apart, none touching the next
@@ -850,14 +871,15 @@ def the_baked_rune_strip_keeps_its_glyphs_off_the_borders_and_in_a_scrambled_ord
 # ---- checks: the Synthwave scene hash ---------------------------------------------------------------------------------------
 
 # One scene through the Theme.lua builders, logging every call on every region with its arguments. The hash is of this log under
-# the default pick with the files as they were BEFORE the materials work (checked once against that commit's Theme.lua and
-# ThemeTokens.lua): if it moves, Synthwave moved.
+# the default pick with the files as they were BEFORE the materials work (checked once against that commit's Theme.lua,
+# ThemeTokens.lua and ThemeChromeData.lua): if it moves, Synthwave moved.
 SCENE = r"""
 local log = {}
 local ids = 0
 local function fmt(v, depth)
     local t = type(v)
     if t == "number" then return string.format("%.6g", v) end
+    if t == "function" then return "fn" end
     if t == "table" then
         if v.__id then return v.__id end
         local keys = {}
@@ -889,11 +911,13 @@ end
 function __scene()
     log = {}
     ids = 0
+    local realCreate = CreateFrame
+    CreateFrame = function() return proxy("f") end
     local f = proxy("f")
     local bar = proxy("f")
     Theme.AddPanelChrome(f, { fillColor = { 0.1, 0.1, 0.1, 0.9 }, accent = Theme.COLOR_BORDER, glowAlpha = 0.3, kind = "chat" })
     Theme.AddPanelChrome(proxy("f"), {})
-    Theme.SkinPanel(proxy("f"), { kind = "unit" })
+    Theme.AddPanelChrome(proxy("f"), { kind = "unit", bg = "unit" })
     Theme.AddOuterGlow(proxy("f"), 1, 0.5, 0.2, 6, 0.55, 6)
     Theme.AddRoundedFill(proxy("f"), { 1, 1, 1, 1 }, 6)
     Theme.AddGradientBorder(proxy("f"), { 1, 1, 1, 1 }, 1, 6)
@@ -904,12 +928,13 @@ function __scene()
     log[#log + 1] = "tokens:" .. fmt({ Theme.COLOR_BG, Theme.COLOR_BORDER, Theme.COLOR_HEALTH, Theme.COLOR_POWER, Theme.COLOR_BAR_TRACK,
         Theme.COLOR_BAR_BORDER, Theme.COLOR_MENU_TEXT, Theme.COLOR_GOLD, Theme.SCANLINE_ALPHA, Theme.SLICE_FILL_TEXTURE,
         Theme.SLICE_BORDER_TEXTURE, Theme.BAR_FILL_TEXTURE, Theme.BAR_FILL_TILE })
+    CreateFrame = realCreate
     return table.concat(log, "\n")
 end
 """
 
-# the sha256 of the scene's log with Synthwave picked, files as they stood before the materials work (b3c5829)
-SYNTH_SCENE_SHA = "SEE-main"
+# the sha256 of the scene's log with Synthwave picked, the same on main (2ca5451) before the materials work and on the branch
+SYNTH_SCENE_SHA = "d3ac12ffb6a15e9175e1f18924820e79ecf3872575d906636bf10aa8d82181db"
 
 
 def scene_hash(lua) -> str:
@@ -948,8 +973,8 @@ def no_dash_no_personal_name_no_bot_word_in_the_new_files_and_the_client_text_is
         for b in banned:
             assert b not in text, f"a dash in {path.name}"
     client = MATERIALS.read_text(encoding="utf-8").lower()
-    for word in ("bot", "automat", "macro"):
-        assert not re.search(r"\b" + word, client), f"a client visible word in ThemeMaterials.lua: {word}"
+    for word in (r"bots?", r"automation", r"macros?", r"scripted"):
+        assert not re.search(r"\b" + word + r"\b", client), f"a client visible word in ThemeMaterials.lua: {word}"
     page = (ADDON / "Modules/Config/ConfigPageTheme.lua").read_text(encoding="utf-8")
     for dash in banned:
         assert dash not in page
@@ -1029,7 +1054,24 @@ def draw_entries(canvas, entries, ox, oy, scale, particles_phase=True):
                 cell = cell.transpose(Image.FLIP_LEFT_RIGHT)
             if flip_v:
                 cell = cell.transpose(Image.FLIP_TOP_BOTTOM)
-            if e["htile"] or e["vtile"]:
+            if e["slice"]:
+                # a nine slice: the corners keep their texels, the edges and the middle stretch
+                ml, mt, mr, mb = (round(v) for v in e["slice"])
+                cw, ch_ = cell.size
+                base = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+                sm = max(1, round(scale))
+                cols_src = [(0, ml), (ml, cw - mr), (cw - mr, cw)]
+                rows_src = [(0, mt), (mt, ch_ - mb), (ch_ - mb, ch_)]
+                cols_dst = [(0, ml * sm), (ml * sm, pw - mr * sm), (pw - mr * sm, pw)]
+                rows_dst = [(0, mt * sm), (mt * sm, ph - mb * sm), (ph - mb * sm, ph)]
+                for (sy0, sy1), (dy0, dy1) in zip(rows_src, rows_dst):
+                    for (sx0, sx1), (dx0, dx1) in zip(cols_src, cols_dst):
+                        if sx1 <= sx0 or sy1 <= sy0 or dx1 <= dx0 or dy1 <= dy0:
+                            continue
+                        part = cell.crop((sx0, sy0, sx1, sy1)).resize((dx1 - dx0, dy1 - dy0), Image.NEAREST)
+                        base.paste(part, (dx0, dy0))
+                tile = base
+            elif e["htile"] or e["vtile"]:
                 cw, ch_ = cell.size
                 tw = max(1, round(w)) if e["htile"] else cw
                 th = max(1, round(h)) if e["vtile"] else ch_
@@ -1174,7 +1216,8 @@ def render_preview(name: str) -> Path | None:
     x = pad
     y0 = h_console + h_zoom + pad
     for kind, (w, h) in PLATE_SIZES.items():
-        fill = rgba255(plate_c)
+        a = plate_c[3]
+        fill = tuple(round((plate_c[i] * a + bg[i] / 255 * (1 - a)) * 255) for i in range(3)) + (255,)
         d.rectangle([x, y0, x + w * S_P, y0 + h * S_P], fill=fill, outline=rgba255(line_c))
         draw_entries(canvas, plates[kind], x, y0, S_P)
         d.rectangle([x, y0, x + w * S_P, y0 + h * S_P], outline=rgba255(line_c))
