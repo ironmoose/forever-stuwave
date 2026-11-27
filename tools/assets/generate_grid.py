@@ -404,49 +404,59 @@ RUNES = [
 ]
 
 
+ROCK_SQUASH = 0.6         # a rock's height over its width on screen: seen from a low angle, but never a flat pancake
+
+
 def _stone_field(p, cell, seed):
-    """Scattered stones on the floor plane: a jittered cell field where every cell is one stone. Returns, per pixel, the
-    nearest stone's hash in [0, 1), the pixel's offset from that stone's centre (cell units, plane space), the distance
-    to the cell's border and the distance to the stone's centre (both CSS px)."""
-    cell *= p.px
+    """Scattered stones on the floor: each cell of a jittered field on the plane holds one stone, placed by the perspective
+    but DRAWN in screen space, so it keeps one shape everywhere (only its size follows the depth). Laid flat on the plane a
+    stone shears out to the sides and smears into a wide pancake near the bottom edge. Returns, per pixel, the nearest stone's
+    hash in [0, 1) (1.0 where no stone is near), the offset from its centre in cell units at its own scale (x, and y over
+    ROCK_SQUASH), None for the old border distance, and the distance to the centre in CSS px."""
+    theta = np.radians(ROTATE_X_DEG)
+    c, s = np.cos(theta), np.sin(theta)
+    a = HORIZON_FRAC * p.h
+    dd = PERSPECTIVE_OVER_HEIGHT * p.h
+    cell_px = cell * p.px
     rng = np.random.default_rng(seed)
     jit = 0.15 + 0.7 * rng.random((64, 64, 2))
     rnd = rng.random((64, 64))
-    cu, cv = p.u / cell, p.dv / cell
-    iu, iv = np.floor(cu).astype(int), np.floor(cv).astype(int)
-    d1 = np.full(p.shape, 1e9)
-    d2 = np.full(p.shape, 1e9)
-    hid = np.zeros(p.shape)
+    hid = np.ones(p.shape)
     ou = np.zeros(p.shape)
     ov = np.zeros(p.shape)
-    seed_v = np.zeros(p.shape)
-    seed_u = np.zeros(p.shape)
-    for du in (-1, 0, 1):
-        for dvv in (-1, 0, 1):
-            nu, nv = iu + du, iv + dvv
+    best = np.full(p.shape, 9e9)
+    rows, cols = p.shape
+    nu0, nu1 = int(np.floor(PLANE_LEFT * p.w / cell_px)) - 1, int(np.ceil(PLANE_RIGHT * p.w / cell_px)) + 1
+    for nv in range(0, int(np.ceil(PLANE_BOTTOM * p.h / cell_px)) + 1):
+        for nu in range(nu0, nu1):
+            if rnd[nu % 64, nv % 64] >= ROCK_SHARE:
+                continue
             j = jit[nu % 64, nv % 64]
-            su, sv = nu + j[..., 0], nv + j[..., 1]
-            ddu, ddv = cu - su, cv - sv
-            d = np.sqrt(ddu * ddu + ddv * ddv)
-            near = d < d1
-            d2 = np.where(near, d1, np.minimum(d2, d))
-            d1 = np.where(near, d, d1)
-            hid = np.where(near, rnd[nu % 64, nv % 64], hid)
-            ou = np.where(near, ddu, ou)
-            ov = np.where(near, ddv, ov)
-            seed_v = np.where(near, sv, seed_v)
-            seed_u = np.where(near, su, seed_u)
-    # Undo the perspective shear across the stone: a shape laid flat on the plane leans hard out to the sides of the screen,
-    # so each stone takes the screen's own horizontal and the width scale at its centre's depth instead. Stones then shrink
-    # with distance and squash with the tilt, but stand upright everywhere along the row.
-    sin = np.sin(np.radians(ROTATE_X_DEG))
-    dd = PERSPECTIVE_OVER_HEIGHT * p.h
-    scale_px = dd / np.maximum(dd - p.dv * sin, 1e-6)
-    scale_seed = dd / np.maximum(dd - seed_v * cell * sin, 1e-6)
-    mid = 0.5 * p.w / cell                                       # the screen centre column, in cell units
-    ou = (cu - mid) * scale_px / scale_seed - (seed_u - mid)       # screen x offset from the stone, at the stone's own scale
-    centre = np.sqrt(ou * ou + ov * ov)
-    return hid, ou, ov, (d2 - d1) * cell / p.px, centre * cell / p.px
+            su, sv = (nu + j[0]) * cell_px, (nv + j[1]) * cell_px
+            if dd - sv * s <= 1e-6:
+                continue
+            k = dd / (dd - sv * s)
+            cx = 0.5 * p.w + (su - 0.5 * p.w) * k
+            cy = dd * (a + sv * c) / (dd - sv * s)
+            if cy <= a:
+                continue
+            unit = cell_px * k                                       # one cell at this stone's depth, in raster px
+            reach = 0.8 * unit                                        # the rock, its glow and its shadow fit in this
+            x0, x1 = max(int(cx - reach), 0), min(int(cx + reach) + 1, cols)
+            per_row = rows / p.h                                      # raster rows per display px (the texture is taller)
+            y0 = max(int((cy - reach * ROCK_SQUASH) * per_row), 0)
+            y1 = min(int((cy + reach * ROCK_SQUASH) * per_row) + 1, rows)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            bx = (p.sx[y0:y1, x0:x1] - cx) / unit
+            by = (p.sy[y0:y1, x0:x1] - cy) / (unit * ROCK_SQUASH)
+            dist = np.sqrt(bx * bx + by * by)
+            win = dist < best[y0:y1, x0:x1]
+            best[y0:y1, x0:x1] = np.where(win, dist, best[y0:y1, x0:x1])
+            hid[y0:y1, x0:x1] = np.where(win, rnd[nu % 64, nv % 64], hid[y0:y1, x0:x1])
+            ou[y0:y1, x0:x1] = np.where(win, bx, ou[y0:y1, x0:x1])
+            ov[y0:y1, x0:x1] = np.where(win, by, ov[y0:y1, x0:x1])
+    return hid, ou, ov, None, np.minimum(best, 99.0) * cell
 
 
 def _rune_on_stones(p, hid, ou, ov, cell, width, share):
@@ -495,7 +505,7 @@ def floor_viking_runes(look):
     c.wash(_rgb("#0b0b0d"), _rgb("#141417"), 0.8, glow=_rgb(look["under"]), glow_a=0.25)
     hid, ou, ov, edge, centre = _stone_field(p, STONE_CELL, 5)
     rock_h = hid / ROCK_SHARE                                      # [0, 1) on cells that hold a rock
-    has = (hid < ROCK_SHARE) & p.on
+    has = (hid < ROCK_SHARE) & p.below
     radius = STONE_CELL * (0.2 + 0.16 * ((rock_h * 7.31) % 1.0))   # rocks vary in size
     lumpy = radius * (1 + 0.18 * np.sin(np.arctan2(ov, ou) * 3 + rock_h * 40))   # and are not round
     shape = lumpy - centre
