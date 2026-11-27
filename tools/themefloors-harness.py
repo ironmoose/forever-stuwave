@@ -55,7 +55,7 @@ SYNTH_SHA256 = "66237dfc97afe7a45631bf26b1f95a2a5716612f205bea2eee3bbd6a5507064c
 HEADER = 18
 W, H = 2048, 256
 # The Tokyo Night line colour Minimalist's hairline wears while the palette lane has not put a token on main.
-MINI_LINE = (0x3b, 0x42, 0x61)
+MINI_LINE = (0x56, 0x5f, 0x89)
 
 CHECKS: list = []
 

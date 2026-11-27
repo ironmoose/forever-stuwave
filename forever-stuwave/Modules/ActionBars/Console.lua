@@ -173,6 +173,12 @@ local function ThemePlate()
     FILL_TOP[4] = bg[4] or 1
     FILL_BOT[1], FILL_BOT[2], FILL_BOT[3] = track[1], track[2], track[3]
     FILL_BOT[4] = math.min(1, (bg[4] or 1) + 0.08)
+    -- a theme with a fill of its own (the Shades violet, the Ice navy, the flat Viking stone) names the two stops itself
+    local own = Theme.consoleFill
+    if own then
+        FILL_TOP[1], FILL_TOP[2], FILL_TOP[3] = own.top[1], own.top[2], own.top[3]
+        FILL_BOT[1], FILL_BOT[2], FILL_BOT[3] = own.bot[1], own.bot[2], own.bot[3]
+    end
 end
 if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then Theme.OnRebind(ThemePlate) end
 
@@ -221,6 +227,8 @@ function Console.Compute(g, s, n)
     local count = n and ClampCount(n) or keyCount
     L.hasTab = count > 0
     L.th = L.hasTab and C.TH or 0
+    -- a theme's rune band: a tier the tab grows by above its top line, for the runes (Core/ThemeMaterials.lua); 0 for the rest
+    L.band = L.hasTab and Theme.look and tonumber(Theme.look.runeBand) or 0
     L.tx = L.hasTab and (L.w - (TabBox(count) - C.FOOT)) or (L.w - LINE)
     L.haloEnd = L.hasTab and (L.tx - FOOT_PAD) or (L.w - L.cut)
     -- the pet dock gap, clamped to the span the top line can be drawn on (the TL cut to the foot, or to the
@@ -280,7 +288,8 @@ end
 local tabListeners = {}
 local tellTab = 0   -- the height the listeners were last told (or started with)
 function Console.TabHeight()
-    return (drawn and Console.layout and Console.layout.th) or 0
+    local L = drawn and Console.layout
+    return L and (L.th + L.band) or 0
 end
 
 -- fn(height) runs after the Console changes the height TabHeight() reports, with the new height (not for
@@ -419,7 +428,7 @@ local function Build(g)
     end
     parts.cornerTL = Textured("BORDER", 0, TEX.outline, VR, VG, VB, OUTLINE_ALPHA)
     parts.cornerBR = Textured("BORDER", 0, TEX.outline, VR, VG, VB, OUTLINE_ALPHA)
-    parts.foot = Textured("BORDER", 1, TEX.foot, VR, VG, VB, 1)
+    parts.foot = Textured("BORDER", 1, (Theme.Tex and Theme.Tex(TEX.foot) or TEX.foot), VR, VG, VB, 1)
 
     -- inside (ARTWORK): row hairlines, tick ruler, spine, pips
     for r = 1, 2 do parts.dividers[r] = Solid("ARTWORK", 0, VR, VG, VB, 0.18) end
@@ -530,8 +539,9 @@ local function SeatFill(L)
     parts.fillBR:SetVertexColor(br[1], br[2], br[3], br[4])
     -- the shoulder: a 45 degree wedge over the foot, then a plain rect to the right edge
     if L.hasTab then
-        Place(parts.tabWedge, tx, -th, th, th)
-        Place(parts.tabFill, tx + th, -th, W - tx - th, th)
+        local top = th + L.band   -- the band grows the shoulder on up along the same 45 degrees
+        Place(parts.tabWedge, tx, -top, top, top)
+        Place(parts.tabFill, tx + top, -top, W - tx - top, top)
         parts.tabWedge:Show()
         parts.tabFill:Show()
     else
@@ -566,7 +576,7 @@ local function SeatOutline(L)
         parts.foot:Hide()
         parts.lineTabTop:Hide()
     end
-    Place(parts.lineRight, W - LINE, -th, LINE, (H - cut) + th)   -- th is 0 with no tab: from the top edge down
+    Place(parts.lineRight, W - LINE, -(th + L.band), LINE, (H - cut) + th + L.band)   -- th is 0 with no tab: from the top edge down
 end
 
 local function SeatInside(L)
@@ -612,7 +622,7 @@ local function SeatInside(L)
     -- a screw in each square corner: the shoulder's top right (the chassis top right with no tab) and the
     -- chassis bottom left
     local slashLen, slashLean = math.sqrt(4.2 * 4.2 + 2.4 * 2.4), math.atan2(2.4, 4.2)
-    local spots = { { W - 7.5, -L.th + 7.5 }, { 7.5, H - 7.5 } }
+    local spots = { { W - 7.5, -(L.th + L.band) + 7.5 }, { 7.5, H - 7.5 } }
     for i, spot in ipairs(spots) do
         PlaceCentre(parts.screws[i].disc, spot[1], spot[2], 2 * C.SR + 2, 2 * C.SR + 2)
         PlaceCentre(parts.screws[i].slash, spot[1], spot[2], slashLen, LINE)
@@ -638,6 +648,12 @@ local function Seat(g)
     SeatOutline(L)
     SeatInside(L)
     ApplyPatchAlpha()
+    -- a picked theme's materials (Core/ThemeMaterials.lua) draw over this seating: the rune band, the rails, the glints
+    local mats = FS.ThemeMaterials
+    if mats and mats.SeatConsole then
+        local ok, err = pcall(mats.SeatConsole, L, art, parts)
+        if not ok then Degrade("materials", err) end
+    end
 
     -- the tab: a UI unit frame over the shoulder, the key lane's parent (hidden, and no key area, with no tab)
     local tab = Console.tab

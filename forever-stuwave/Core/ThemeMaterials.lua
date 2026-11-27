@@ -1,0 +1,712 @@
+-- Forever STUwave: ThemeMaterials
+--
+-- What a picked theme's plates are MADE of, drawn over the shape and colours Theme.lua and ThemeTokens.lua already give them
+-- (mockups/theme-materials-2026-11-26.html, the PICKED sections):
+--
+--   Fire       a charred tile, heat rising from the foot of every plate, ember cracks, blade corner glints, a flickering
+--              rim and embers drifting off the tops
+--   Ice        1 px pixel art on navy: dotted rails, a dithered frost band at the foot, icicles under the bottom edges,
+--              Fingers of Frost crystal clusters, the Hagalaz mark on the console tab, a glint sweep and falling snow
+--   Viking     (Hearth iron) a thin double frame line, small corner brackets and, on the console tab, a RUNE BAND: the tab
+--   Runestone  grows a tier above its top line and the runes sit carved in it above a hairline (Runestone: stone speckle,
+--              red runes glowing softly)
+--
+-- Everything is a baked piece (Media/Textures/themes/<dir>/m_*.tga, tools/assets/generate_theme_materials.py): tiling fills,
+-- nine-slice frames, small sprites, flat vertex tints and alpha fades. Particles are pooled textures with an animation group
+-- each (engine side, nothing runs per frame); there are no masks and no blur. Every particle and animation has a switch
+-- (Theme.fx.ember / snow / flick / shine / rune, the master Animations switch above them) and is never built when it is off.
+-- Synthwave has no materials: every entry point answers at once, so the default look draws nothing extra.
+--
+-- The hooks: Theme.AddPanelChrome calls M.Plate for every skinned plate (the chat passes its kind through SkinPanel, the unit
+-- frame calls it once) and Console.lua calls M.SeatConsole at the end of each seating. Numbers are design px under the
+-- Console's `art` frame and UI units on a plate.
+
+local _, FS = ...
+
+local Theme = FS.Theme or {}
+local M = {}
+FS.ThemeMaterials = M
+
+local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+local FROST_GLINT = MEDIA .. "mage_frost_glint.tga"   -- the Mage's own glint sprite, reused for the Ice sweep
+local FROST_CLUSTER = MEDIA .. "mage_fingers.tga"     -- Fingers of Frost: the lit cluster is the top left 32 x 32 cell
+local HALO = { "haloTL", "haloTop", "haloTop2", "gapHalo", "haloTabTop", "haloTR", "haloRight", "haloBR", "haloBottom", "haloBL", "haloLeft" }
+
+-------------------------------------------------------------------------------
+-- The pieces
+-------------------------------------------------------------------------------
+
+-- A small deterministic generator (the same recipe the mockup uses), so a plate's cracks and flakes land the same every login
+-- and the global math.random is left alone.
+local function Rng(seed)
+    local state = seed % 4294967296
+    return function()
+        state = (state * 1664525 + 1013904223) % 4294967296
+        return state / 4294967296
+    end
+end
+
+-- The picked theme's chrome entry: the files its folder holds (Core/ThemeChromeData.lua).
+local function Spec()
+    local key = Theme.chromeKey or Theme.materialsId
+    return FS.ThemeChrome and key and FS.ThemeChrome[key]
+end
+
+-- The path of material `name` (no extension) in the picked theme's folder, nil when the theme did not bake it.
+local function File(name)
+    local spec = Spec()
+    if spec and spec.files[name .. ".tga"] then return MEDIA .. "themes\\" .. spec.dir .. "\\" .. name .. ".tga" end
+end
+M.File = File
+
+local function On(name)
+    return Theme.FxOn and Theme.FxOn(name) == true
+end
+
+local function Rgb(token, fallback)
+    local c = Theme[token] or fallback
+    return c[1], c[2], c[3]
+end
+
+-- Every material of a plate or the console is one of these, drawn through the same few calls.
+local function Tex(host, layer, sub)
+    local t = host:CreateTexture(nil, layer, nil, sub)
+    if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+    return t
+end
+
+-- A tiling fill: horizontal and/or vertical repeats of a texture at its native size.
+local function Tile(t, path, horiz, vert, filter)
+    t:SetTexture(path, horiz and "REPEAT" or "CLAMP", vert and "REPEAT" or "CLAMP", filter)
+    if horiz then t:SetHorizTile(true) end
+    if vert then t:SetVertTile(true) end
+end
+
+local function Anchor2(t, host, x0, y0, x1, y1, fromBottom)
+    -- TOPLEFT at (x0, -y0) and BOTTOMRIGHT at (-x1, y1) of the host (or BOTTOM based when fromBottom)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", host, "TOPLEFT", x0, -y0)
+    t:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -x1, y1)
+end
+
+-- A looping animation group on a region; `steps` is a list of { fromAlpha, toAlpha, seconds }.
+local function AlphaLoop(region, steps)
+    if not region.CreateAnimationGroup then return nil end
+    local group = region:CreateAnimationGroup()
+    group:SetLooping("REPEAT")
+    for order, s in ipairs(steps) do
+        local a = group:CreateAnimation("Alpha")
+        a:SetFromAlpha(s[1])
+        a:SetToAlpha(s[2])
+        a:SetDuration(s[3])
+        a:SetOrder(order)
+    end
+    group:Play()
+    return group
+end
+
+-- A drifting particle: it rises (or falls) `dy` and drifts `dx` over `dur` seconds while its alpha comes up in the first
+-- 15 % and goes out over the rest, then loops. `delay` spreads the pool out so nothing starts in step.
+local function Drift(region, dx, dy, dur, delay)
+    if not region.CreateAnimationGroup then return nil end
+    local group = region:CreateAnimationGroup()
+    group:SetLooping("REPEAT")
+    local parts = { { 0.15, 0, 1 }, { 0.85, 1, 0 } }
+    for order, p in ipairs(parts) do
+        local move = group:CreateAnimation("Translation")
+        move:SetOffset(dx * p[1], dy * p[1])
+        move:SetDuration(dur * p[1])
+        move:SetOrder(order)
+        local fade = group:CreateAnimation("Alpha")
+        fade:SetFromAlpha(p[2])
+        fade:SetToAlpha(p[3])
+        fade:SetDuration(dur * p[1])
+        fade:SetOrder(order)
+        if order == 1 and delay > 0 then
+            move:SetStartDelay(delay)
+            fade:SetStartDelay(delay)
+        end
+    end
+    group:Play()
+    return group
+end
+
+-- A pool of `def.count` particles over a span of `host` (x0..x1 at y, all in the host's own units). Each picks its sprite
+-- cell, size, start, drift and time from a seeded generator. def: file, cells { { u0, u1, v0, v1, size } }, color {r,g,b},
+-- count, x0, x1, y, rise {min, max}, drift, time {min, max}, dir (-1 up the screen, 1 down), seed.
+local function Emit(host, def)
+    local rng = Rng(def.seed)
+    local pool = {}
+    for i = 1, def.count do
+        local t = Tex(host, def.layer or "OVERLAY", 6)
+        t:SetTexture(def.file, "CLAMP", "CLAMP", "NEAREST")
+        local cell = def.cells[1 + math.floor(rng() * #def.cells)]
+        t:SetTexCoord(cell[1], cell[2], cell[3], cell[4])
+        t:SetSize(cell[5], cell[5])
+        t:SetBlendMode(def.blend or "ADD")
+        t:SetVertexColor(def.color[1], def.color[2], def.color[3], 1)
+        t:SetAlpha(0)
+        local x = def.x0 + rng() * (def.x1 - def.x0)
+        t:SetPoint("CENTER", host, "TOPLEFT", x, -def.y)
+        local dur = def.time[1] + rng() * (def.time[2] - def.time[1])
+        local rise = def.rise[1] + rng() * (def.rise[2] - def.rise[1])
+        local drift = (rng() - 0.5) * def.drift
+        local group = Drift(t, drift, -def.dir * rise, dur, rng() * dur)
+        pool[i] = { tex = t, group = group, fx = rng() }
+    end
+    return pool
+end
+
+-- Moves a pool to a new span (the console re-seats): the same particles, new start points.
+local function Respan(host, pool, def)
+    local rng = Rng(def.seed + 977)
+    for _, p in ipairs(pool) do
+        p.tex:ClearAllPoints()
+        p.tex:SetPoint("CENTER", host, "TOPLEFT", def.x0 + rng() * (def.x1 - def.x0), -def.y)
+    end
+end
+
+-- The embers (Fire): 2 and 3 px cores with an orange glow, rising 50 to 70 px with a 26 px drift over 3.4 to 6.4 s.
+local EMBER = {
+    cells = { { 0, 0.5, 0, 1, 16 }, { 0.5, 1, 0, 1, 16 } },
+    color = { 1, 1, 1 }, rise = { 50, 70 }, drift = 26, time = { 3.4, 6.4 }, dir = -1, blend = "ADD",
+}
+-- The snow (Ice): 1 px plus and 5 px star sprites falling 50 to 70 px with a 26 px drift over 3.4 to 6.4 s.
+local SNOW = {
+    cells = { { 0, 0.5, 0, 1, 8 }, { 0.5, 1, 0, 1, 8 } },
+    color = { 1, 1, 1 }, rise = { 50, 70 }, drift = 26, time = { 3.4, 6.4 }, dir = 1, blend = "BLEND",
+}
+
+local function Copy(t, over)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    for k, v in pairs(over or {}) do out[k] = v end
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- Plates (every skinned panel, the chat, the unit frame)
+-------------------------------------------------------------------------------
+
+-- The size class of a plate: how tall its cracks and heat are, how many particles it carries and how wide it is taken to be
+-- for them (a frame that anchors itself reports no width yet when it is built).
+local CLASS = {
+    chat = { w = 510, heat = 120, cracks = "m_cracks_m", crackH = 64, embers = 14, snow = 12, icicle = "m_icicle_m", icicleH = 32 },
+    unit = { w = 240, heat = 36, cracks = "m_cracks_s", crackH = 32, embers = 8, snow = 8, icicle = "m_icicle_s", icicleH = 16 },
+    panel = { w = 300, heat = 80, cracks = "m_cracks_m", crackH = 64, embers = 6, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
+}
+M.CLASS = CLASS
+
+local function CornerTexCoord(t, sx, sy)
+    t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
+end
+
+-- A corner bracket (and its 1 px highlight) at the plate corner (sx, sy are +1 on the left and top, -1 on the right and bottom).
+local function Bracket(host, sx, sy, line, hi)
+    local point = (sy > 0 and "TOP" or "BOTTOM") .. (sx > 0 and "LEFT" or "RIGHT")
+    local body = Tex(host, "ARTWORK", 3)
+    body:SetTexture(File("m_bracket"), "CLAMP", "CLAMP", "NEAREST")
+    body:SetSize(16, 16)
+    body:SetPoint(point, host, point, 0, 0)
+    CornerTexCoord(body, sx, sy)
+    body:SetVertexColor(line[1], line[2], line[3], 1)
+    local lit = Tex(host, "ARTWORK", 4)
+    lit:SetTexture(File("m_bracket_hi"), "CLAMP", "CLAMP", "NEAREST")
+    lit:SetSize(16, 16)
+    lit:SetPoint(point, host, point, 0, 0)
+    CornerTexCoord(lit, sx, sy)
+    lit:SetVertexColor(hi[1], hi[2], hi[3], 1)
+    return body, lit
+end
+
+local function IronPlate(frame, kind)
+    local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
+    local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }
+    local edge = { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }
+    local speckle = File("m_speckle")
+    if speckle then
+        local t = Tex(frame, "BACKGROUND", 0)
+        Tile(t, speckle, true, true)
+        Anchor2(t, frame, 1, 1, 1, 1)
+    end
+    local inner = File("m_frame2")
+    if inner then
+        local t = Tex(frame, "ARTWORK", 2)
+        t:SetTexture(inner, "CLAMP", "CLAMP", "NEAREST")
+        if Theme.ApplyNineSlice then Theme.ApplyNineSlice(t, 9) end
+        Anchor2(t, frame, 0, 0, 0, 0)
+        t:SetVertexColor(edge[1], edge[2], edge[3], 0.9)
+    end
+    if File("m_bracket") then
+        for _, c in ipairs({ { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } }) do Bracket(frame, c[1], c[2], line, hi) end
+    end
+end
+
+local function FirePlate(frame, kind)
+    local class = CLASS[kind] or CLASS.panel
+    local c = Theme.SLICE_MARGIN or 6
+    local char = File("m_char")
+    if char then
+        local t = Tex(frame, "BACKGROUND", 0)
+        Tile(t, char, true, true)
+        Anchor2(t, frame, 1, 1, 1, 1)
+    end
+    local heat = File("m_heat")
+    if heat then
+        local t = Tex(frame, "BACKGROUND", 1)
+        t:SetTexture(heat)
+        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
+        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
+        t:SetHeight(class.heat)
+    end
+    local cracks = File(class.cracks)
+    if cracks then
+        local t = Tex(frame, "BACKGROUND", 2)
+        Tile(t, cracks, true, false)
+        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
+        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
+        t:SetHeight(class.crackH)
+    end
+    local glint = File("m_glint")
+    if glint then
+        -- the blade corners: the top right and bottom left are the cut ones
+        for _, corner in ipairs({ { "TOPRIGHT", -c / 2, -c / 2 }, { "BOTTOMLEFT", c / 2, c / 2 } }) do
+            local t = Tex(frame, "ARTWORK", 5)
+            t:SetTexture(glint)
+            t:SetBlendMode("ADD")
+            t:SetSize(16, 16)
+            t:SetPoint("CENTER", frame, corner[1], corner[2], corner[3])
+        end
+    end
+    local pool
+    if On("ember") and File("m_ember") then
+        pool = Emit(frame, Copy(EMBER, { file = File("m_ember"), count = class.embers, x0 = 8, x1 = class.w - 8, y = 2,
+            seed = 11 + class.w, color = { 1, 1, 1 } }))
+    end
+    return pool
+end
+
+local function IcePlate(frame, kind)
+    local class = CLASS[kind] or CLASS.panel
+    local rail = File("m_rail")
+    if rail then
+        local cr, cg, cb = Rgb("COLOR_BORDER", { 1, 1, 1 })
+        local bottom = Tex(frame, "ARTWORK", 2)
+        Tile(bottom, rail, true, false, "NEAREST")
+        bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 3)
+        bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 3)
+        bottom:SetHeight(1)
+        bottom:SetVertexColor(cr, cg, cb, 1)
+        if kind == "chat" then
+            local head = Tex(frame, "ARTWORK", 2)
+            Tile(head, rail, true, false, "NEAREST")
+            head:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -40)
+            head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -40)
+            head:SetHeight(1)
+            head:SetVertexColor(cr, cg, cb, 1)
+        end
+    end
+    local mist = File("m_mist")
+    if mist then
+        local t = Tex(frame, "BACKGROUND", 1)
+        Tile(t, mist, true, false, "NEAREST")
+        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 3, 2)
+        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
+        t:SetHeight(16)
+    end
+    local icicle = File(class.icicle)
+    if icicle then
+        local t = Tex(frame, "ARTWORK", 1)
+        Tile(t, icicle, true, false, "NEAREST")
+        t:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 4, 1)
+        t:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -4, 1)
+        t:SetHeight(class.icicleH)
+    end
+    if kind == "chat" then
+        local c = Tex(frame, "ARTWORK", 4)
+        c:SetTexture(FROST_CLUSTER, "CLAMP", "CLAMP", "NEAREST")
+        c:SetTexCoord(0, 0.5, 0, 0.5)
+        c:SetSize(32, 32)
+        c:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -34, -10)
+    end
+    local pool
+    if On("snow") and File("m_snow") then
+        pool = Emit(frame, Copy(SNOW, { file = File("m_snow"), count = class.snow, x0 = 8, x1 = class.w - 8, y = 4,
+            seed = 23 + class.w, color = { 0.78, 0.98, 1 } }))
+    end
+    return pool
+end
+
+local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate }
+
+-- Draws the picked theme's materials on a plate (a frame with the panel chrome on it). kind: "chat", "unit" or "panel".
+-- Built once per frame; Synthwave, Shades and Minimalist have none.
+function M.Plate(frame, kind)
+    local build = PLATES[Theme.materialsId or ""]
+    if not build or not frame or frame.fsMaterials or not frame.CreateTexture then return end
+    frame.fsMaterials = true
+    local ok, err = pcall(build, frame, kind or "panel")
+    if not ok and FS.LogDegradeOnce then
+        FS.LogDegradeOnce("thememat_plate", "|cffff4488Forever STUwave|r: theme materials: " .. tostring(err))
+    end
+end
+
+-------------------------------------------------------------------------------
+-- The Console
+-------------------------------------------------------------------------------
+
+-- The per console state: its pieces by name (made once, laid out again at every seating).
+local state = { pieces = {}, pools = {}, groups = {} }
+M.state = state
+
+local function Piece(art, key, layer, sub)
+    local p = state.pieces[key]
+    if not p then
+        p = Tex(art, layer, sub)
+        state.pieces[key] = p
+    end
+    return p
+end
+
+-- Seats a piece at x, y (design px under `art`, y down) and shows it.
+local function PutOn(art, t, x, y, w, h)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", art, "TOPLEFT", x, -y)
+    t:SetSize(w, h)
+    t:Show()
+end
+
+-- The rune colours: the body (with its alpha) and the glow hue.
+local RUNES = {
+    viking = { body = { 0.847, 0.698, 0.353, 0.56 }, glow = { 1, 0.812, 0.353 } },
+    runestone = { body = { 0.824, 0.227, 0.259, 1 }, glow = { 1, 0.290, 0.322 } },
+}
+M.RUNES = RUNES
+M.RUNE_X = 10      -- design px from the diagonal's top end to the first rune
+M.RUNE_END = 24    -- design px from the right edge to the last rune
+M.BAND_ROWS = { hairline = 15, strip = 1 }
+
+-- Where the rune band's pieces sit, from the layout alone (the harness checks them against the key lane and the borders).
+function M.RuneBand(L)
+    local band = L.band or 0
+    if band <= 0 or not L.hasTab then return nil end
+    local top = L.th + band
+    local x0 = L.tx + top + M.RUNE_X
+    local x1 = L.w - M.RUNE_END
+    local count = math.floor((x1 - x0 - 6) / 14) + 1
+    if count < 1 then return nil end
+    local width = 2 + (count - 1) * 14 + 8
+    return {
+        x0 = x0, x1 = x0 + (count - 1) * 14 + 6, count = count, stripX = x0 - 2, stripW = width,
+        stripY = -top + M.BAND_ROWS.strip, glyphTop = -top + M.BAND_ROWS.strip + 4, glyphBottom = -top + M.BAND_ROWS.strip + 12,
+        hairY = -top + M.BAND_ROWS.hairline, hairX0 = L.tx + top + 6, hairX1 = L.w - 8,
+    }
+end
+
+local function ShowBand(art, L, tintBody, tintGlow, glowOn)
+    local rb = M.RuneBand(L)
+    if not rb then return end
+    local cut = Piece(art, "runesCut", "ARTWORK", 1)
+    cut:SetTexture(File("m_runes_cut"), "CLAMP", "CLAMP", "NEAREST")
+    cut:SetTexCoord(0, rb.stripW / 512, 0, 1)
+    cut:SetVertexColor(1, 1, 1, 1)
+    PutOn(art, cut, rb.stripX, rb.stripY, rb.stripW, 16)
+    local body = Piece(art, "runes", "ARTWORK", 2)
+    body:SetTexture(File("m_runes"), "CLAMP", "CLAMP", "NEAREST")
+    body:SetTexCoord(0, rb.stripW / 512, 0, 1)
+    body:SetVertexColor(tintBody[1], tintBody[2], tintBody[3], tintBody[4])
+    PutOn(art, body, rb.stripX, rb.stripY, rb.stripW, 16)
+    -- the hairline under the runes
+    local hair = Piece(art, "hair", "ARTWORK", 1)
+    local er, eg, eb = Rgb("COLOR_BAR_BORDER", { 1, 1, 1 })
+    hair:SetColorTexture(er, eg, eb, 0.9)
+    PutOn(art, hair, rb.hairX0, rb.hairY, rb.hairX1 - rb.hairX0, 1)
+    -- the soft glow, three phases of every third rune
+    local names = { "m_runes_glow_a", "m_runes_glow_b", "m_runes_glow_c" }
+    -- a cycle of 3.4 s: up .25 -> 1 over 1.7 s, down again; each phase starts a third of a cycle later
+    local PHASES = {
+        { { 0.25, 1, 1.7 }, { 1, 0.25, 1.7 } },
+        { { 0.75, 1, 0.57 }, { 1, 0.25, 1.7 }, { 0.25, 0.75, 1.13 } },
+        { { 0.75, 0.25, 1.13 }, { 0.25, 1, 1.7 }, { 1, 0.75, 0.57 } },
+    }
+    for i, name in ipairs(names) do
+        local key = "glow" .. i
+        local g = state.pieces[key]
+        if not glowOn then
+            if g then g:Hide() end
+        else
+            g = Piece(art, key, "ARTWORK", 3)
+            g:SetTexture(File(name), "CLAMP", "CLAMP", "NEAREST")
+            g:SetBlendMode("ADD")
+            g:SetTexCoord(0, rb.stripW / 512, 0, 1)
+            g:SetVertexColor(tintGlow[1], tintGlow[2], tintGlow[3], 1)
+            PutOn(art, g, rb.stripX, rb.stripY, rb.stripW, 16)
+            if not state.groups[key] then state.groups[key] = AlphaLoop(g, PHASES[i]) end
+        end
+    end
+end
+
+-- The 45 degree rail of the tab (the baked foot carries its own halo, which a theme with no glow or a taller tab cannot use).
+local function SeatRail(art, parts, L, top)
+    local diag = File("m_diag")
+    if not diag then return false end
+    if parts.foot then parts.foot:Hide() end
+    local rail = Piece(art, "rail", "BORDER", 1)
+    rail:SetTexture(diag, "CLAMP", "CLAMP", "NEAREST")
+    local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
+    rail:SetVertexColor(r, g, b, (FS.Console and FS.Console.OUTLINE_ALPHA) or 0.72)
+    rail:SetTexCoord(0, top / 64, 1 - top / 64, 1)
+    PutOn(art, rail, L.tx, -top, top, top)
+    if parts.lineTabTop then
+        parts.lineTabTop:ClearAllPoints()
+        parts.lineTabTop:SetPoint("TOPLEFT", art, "TOPLEFT", L.tx + top, -top)
+        parts.lineTabTop:SetSize((L.w - 1) - (L.tx + top), 1)
+        parts.lineTabTop:Show()
+    end
+    return true
+end
+
+-- A 1 px line or a 45 degree piece of the Viking inner frame, in the edge colour.
+local function InnerLine(art, key, x, y, w, h, diag)
+    local t = Piece(art, key, "ARTWORK", 0)
+    local er, eg, eb = Rgb("COLOR_BAR_BORDER", { 1, 1, 1 })
+    if diag then
+        t:SetTexture(diag, "CLAMP", "CLAMP", "NEAREST")
+        t:SetTexCoord(0, w / 64, 1 - h / 64, 1)
+        t:SetVertexColor(er, eg, eb, 0.9)
+    else
+        t:SetColorTexture(er, eg, eb, 0.9)
+    end
+    PutOn(art, t, x, y, w, h)
+end
+
+local function IronConsole(art, parts, L, top, id)
+    local W, H, cut, tx = L.w, L.h, L.cut, L.tx
+    local lr, lg, lb = Rgb("COLOR_BORDER", { 1, 1, 1 })
+    local ar, ag, ab = Rgb("COLOR_MENU_TEXT", { 1, 1, 1 })
+    local diag = File("m_diag")
+    -- no rivets: the screws give way to the corner brackets
+    for _, s in ipairs(parts.screws or {}) do
+        s.disc:Hide()
+        s.slash:Hide()
+    end
+    -- the double frame line, 3 px inside the outline (clear of the silkscreen and the corners the brackets own)
+    InnerLine(art, "inTop", 48, 3, tx + 3 - 48, 1)
+    InnerLine(art, "inLeft", 3, cut + 3, 1, H - 14 - (cut + 3))
+    InnerLine(art, "inBottom", 72, H - 4, W - cut - 3 - 72, 1)
+    InnerLine(art, "inRight", W - 4, -top + 14, 1, (H - cut - 3) - (-top + 14))
+    InnerLine(art, "inTabTop", tx + top + 3, -top + 3, W - 14 - (tx + top + 3), 1)
+    if diag then
+        InnerLine(art, "inCutTL", 3, 3, cut, cut, diag)
+        InnerLine(art, "inCutBR", W - cut - 3, H - cut - 3, cut, cut, diag)
+        InnerLine(art, "inTab", tx + 3, -top + 3, top, top, diag)
+    end
+    -- brackets: the tab's top right and the bottom left (the screws' corners)
+    if File("m_bracket") then
+        local spots = { { "brTR", W - 16, -top, -1, 1 }, { "brBL", 0, H - 16, 1, -1 } }
+        for _, s in ipairs(spots) do
+            local body = Piece(art, s[1], "ARTWORK", 3)
+            body:SetTexture(File("m_bracket"), "CLAMP", "CLAMP", "NEAREST")
+            CornerTexCoord(body, s[4], s[5])
+            body:SetVertexColor(lr, lg, lb, 1)
+            PutOn(art, body, s[2], s[3], 16, 16)
+            local lit = Piece(art, s[1] .. "Hi", "ARTWORK", 4)
+            lit:SetTexture(File("m_bracket_hi"), "CLAMP", "CLAMP", "NEAREST")
+            CornerTexCoord(lit, s[4], s[5])
+            lit:SetVertexColor(ar, ag, ab, 1)
+            PutOn(art, lit, s[2], s[3], 16, 16)
+        end
+    end
+    -- Runestone's stone speckle over the plate
+    local speckle = File("m_speckle")
+    if speckle then
+        local body = Piece(art, "speckleBody", "BACKGROUND", -6)
+        Tile(body, speckle, true, true)
+        PutOn(art, body, 0, cut, W, H - 2 * cut)
+        local tab = Piece(art, "speckleTab", "BACKGROUND", -6)
+        Tile(tab, speckle, true, true)
+        PutOn(art, tab, tx + top, -top, W - tx - top, top)
+    end
+    -- the rune band
+    if L.band and L.band > 0 then
+        local colors = RUNES[id]
+        if colors then ShowBand(art, L, colors.body, colors.glow, On("rune")) end
+    end
+end
+
+local function FireConsole(art, parts, L, top)
+    local W, H, cut, tx = L.w, L.h, L.cut, L.tx
+    local char = File("m_char")
+    if char then
+        local body = Piece(art, "char", "BACKGROUND", -6)
+        Tile(body, char, true, true)
+        PutOn(art, body, 0, cut, W, H - 2 * cut)
+        local tab = Piece(art, "charTab", "BACKGROUND", -6)
+        Tile(tab, char, true, true)
+        PutOn(art, tab, tx + top, -top, W - tx - top, top)
+    end
+    local heat = File("m_heat")
+    if heat then
+        local y0 = math.floor(H * 0.38)
+        local full = Piece(art, "heat", "BACKGROUND", -5)
+        full:SetTexture(heat)
+        PutOn(art, full, 0, y0, W - cut, H - y0)
+        local side = Piece(art, "heatSide", "BACKGROUND", -5)
+        side:SetTexture(heat)
+        side:SetTexCoord(0, 1, 0, (H - cut - y0) / (H - y0))
+        PutOn(art, side, W - cut, y0, cut, H - cut - y0)
+    end
+    local cracks = File("m_cracks_l")
+    if cracks then
+        local t = Piece(art, "cracks", "BACKGROUND", -4)
+        Tile(t, cracks, true, false)
+        PutOn(art, t, 0, H - 64, W - cut, 64)
+    end
+    local glint = File("m_glint")
+    if glint then
+        -- the Console keeps its own cut corners (top left, bottom right): the glints sit on those
+        for i, at in ipairs({ { cut / 2, cut / 2 }, { W - cut / 2, H - cut / 2 } }) do
+            local t = Piece(art, "glint" .. i, "BORDER", 4)
+            t:SetTexture(glint)
+            t:SetBlendMode("ADD")
+            PutOn(art, t, at[1] - 8, at[2] - 8, 16, 16)
+        end
+    end
+    -- the flickering rim: the halo steps through 1 / .75 / .95 / .65 (0.2 s each)
+    if On("flick") then
+        for _, key in ipairs(HALO) do
+            local p = parts[key]
+            if p and not state.groups["flick" .. key] then
+                state.groups["flick" .. key] = AlphaLoop(p, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
+            end
+        end
+    end
+    -- embers off the tab and the left side
+    if On("ember") and File("m_ember") then
+        local tabDef = Copy(EMBER, { file = File("m_ember"), count = 26, x0 = tx + top, x1 = W - 8, y = -top, seed = 41 })
+        local sideDef = Copy(EMBER, { file = File("m_ember"), count = 14, x0 = 6, x1 = 60, y = 6, seed = 43 })
+        if not state.pools.tab then
+            state.pools.tab = Emit(art, tabDef)
+            state.pools.side = Emit(art, sideDef)
+        else
+            Respan(art, state.pools.tab, tabDef)
+        end
+    end
+end
+
+local function IceConsole(art, parts, L, top)
+    local W, H, cut, tx = L.w, L.h, L.cut, L.tx
+    local cr, cg, cb = Rgb("COLOR_BORDER", { 1, 1, 1 })
+    local rail = File("m_rail")
+    if rail then
+        local function Rail(key, x, y, w)
+            local t = Piece(art, key, "ARTWORK", 2)
+            Tile(t, rail, true, false, "NEAREST")
+            t:SetVertexColor(cr, cg, cb, 1)
+            PutOn(art, t, x, y, w, 1)
+        end
+        Rail("railBottom", 12, H - 4, W - 24)
+        Rail("railTop", 106, 3, math.max(1, tx - 20 - 106))
+        Rail("railTab", tx + 60, -top + 3, math.max(1, W - 30 - (tx + 60)))
+    end
+    local mist = File("m_mist")
+    if mist then
+        local t = Piece(art, "mist", "BACKGROUND", -5)
+        Tile(t, mist, true, false, "NEAREST")
+        PutOn(art, t, 0, H - 16, W - cut, 16)
+    end
+    local icicle = File("m_icicle_l")
+    if icicle then
+        local t = Piece(art, "icicles", "ARTWORK", 1)
+        Tile(t, icicle, true, false, "NEAREST")
+        PutOn(art, t, 4, H - 1, W - cut - 8, 32)
+    end
+    -- the Fingers of Frost clusters on the tab (the lit cluster stands in the top left 32 x 32 cell, 22 px, base at row 25)
+    for i, x in ipairs({ tx + 34, W - 52 }) do
+        local t = Piece(art, "crystal" .. i, "ARTWORK", 4)
+        t:SetTexture(FROST_CLUSTER, "CLAMP", "CLAMP", "NEAREST")
+        t:SetTexCoord(0, 0.5, 0, 0.5)
+        PutOn(art, t, x - 15, -top - 25, 32, 32)
+    end
+    local hag = File("m_hagalaz")
+    if hag then
+        local t = Piece(art, "hagalaz", "ARTWORK", 4)
+        t:SetTexture(hag, "CLAMP", "CLAMP", "NEAREST")
+        PutOn(art, t, W - 21, -top + 2, 8, 8)
+    end
+    if On("shine") then
+        if not state.clip then
+            local clip = CreateFrame("Frame", nil, art)
+            clip:EnableMouse(false)
+            if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+            state.clip = clip
+            local sweep = clip:CreateTexture(nil, "ARTWORK", nil, 3)
+            sweep:SetTexture(FROST_GLINT)
+            sweep:SetBlendMode("ADD")
+            sweep:SetAlpha(0.45)
+            sweep:SetSize(448, 194)
+            state.sweep = sweep
+        end
+        local clip, sweep = state.clip, state.sweep
+        clip:ClearAllPoints()
+        clip:SetPoint("TOPLEFT", art, "TOPLEFT", 0, 0)
+        clip:SetSize(W, H)
+        clip:Show()
+        sweep:ClearAllPoints()
+        sweep:SetPoint("TOPLEFT", clip, "TOPLEFT", -448, -(H - 194) / 2)
+        if not state.groups.sweep and sweep.CreateAnimationGroup then
+            local g = sweep:CreateAnimationGroup()
+            g:SetLooping("REPEAT")
+            local move = g:CreateAnimation("Translation")
+            move:SetOffset(W + 448, 0)
+            move:SetDuration(12)
+            if move.SetSmoothing then move:SetSmoothing("NONE") end
+            g:Play()
+            state.groups.sweep = g
+        end
+    elseif state.clip then
+        state.clip:Hide()
+    end
+    if On("snow") and File("m_snow") then
+        local tabDef = Copy(SNOW, { file = File("m_snow"), count = 16, x0 = tx + top, x1 = W - 8, y = -top, seed = 51, color = { 0.78, 0.98, 1 } })
+        local sideDef = Copy(SNOW, { file = File("m_snow"), count = 12, x0 = 6, x1 = 100, y = 4, seed = 53, color = { 0.78, 0.98, 1 } })
+        if not state.pools.snowTab then
+            state.pools.snowTab = Emit(art, tabDef)
+            state.pools.snowSide = Emit(art, sideDef)
+        else
+            Respan(art, state.pools.snowTab, tabDef)
+        end
+    end
+end
+
+local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole }
+
+-- Seats the picked theme's materials on the Console, after Console.lua has seated its own pieces (Console.onSeat). `L` is the
+-- layout (design px, y down from the chassis top left, the tab at negative y), `art` the design px frame and `parts` the
+-- Console's pieces.
+function M.SeatConsole(L, art, parts)
+    local fx = Theme.fx or {}
+    local id = Theme.materialsId or ""
+    for _, piece in pairs(state.pieces) do piece:Hide() end
+    -- the halo: gone with the glow switch, a third of itself for a theme that asks for it (Shades)
+    local scale = fx.glowScale
+    if fx.glow == false or scale then
+        local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
+        for _, key in ipairs(HALO) do
+            local p = parts[key]
+            if p then
+                if fx.glow == false then p:Hide() else p:SetVertexColor(r, g, b, scale) end
+            end
+        end
+    end
+    local top = L.th + (L.band or 0)
+    -- a tab whose rail is drawn by us: no baked halo (glow off) or a taller tab (the rune band)
+    if L.hasTab and (fx.glow == false or (L.band or 0) > 0) then SeatRail(art, parts, L, top) end
+    local build = CONSOLES[id]
+    if build then
+        local ok, err = pcall(build, art, parts, L, top, id)
+        if not ok and FS.LogDegradeOnce then
+            FS.LogDegradeOnce("thememat_console", "|cffff4488Forever STUwave|r: theme materials: " .. tostring(err))
+        end
+    end
+end

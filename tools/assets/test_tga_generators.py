@@ -435,24 +435,44 @@ def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
     cast = {"cast_chevron_fill": (64, 64), "cast_chevron_outline": (64, 64), "cast_chevron_glow": (128, 128),
             "cast_chevron_burst": (128, 128), "cast_chevron_strip": (32, 16)}
     out: dict[str, tuple[int, int]] = {}
-    # runestone is Viking's second colourway: the same stair chrome under its own folder (its own red rune floor)
-    for theme in ("viking", "runestone", "ice", "fire", "mini"):
+    # runestone is Viking's second colourway: the same stair chrome under its own folder (its own red rune floor);
+    # minisq is the square Minimalist, the full set (the cut Minimalist, mini, bakes only the key face and the cast bar)
+    for theme in ("viking", "runestone", "ice", "fire", "minisq"):
         out.update({f"{theme}__{name}": (32, 32) for name in slices})
         out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
-    out.update({f"shades__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
-    for stair in ("viking", "runestone"):
+    out.update({f"mini__{name}": dims for name, dims in cast.items()})
+    for theme in ("shades", "mini"):
+        out.update({f"{theme}__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
+    for stair in ("viking", "runestone", "ice"):
         for c in (2, 3, 4, 6):
             for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
                 out[f"{stair}__{kind}_c{c}"] = (16, 16)
             out[f"{stair}__border_cut_c{c}_t1"] = (16, 16)
         out[f"{stair}__border_cut_c6_t2"] = (16, 16)
         out[f"{stair}__glow_corner_cut"] = (32, 32)
-        out[f"{stair}__bar_fill"] = (8, 16)
-    out.update({"ice__bar_fill": (16, 16), "fire__bar_fill": (64, 16), "shades__bar_fill": (64, 16)})
+    out.update({"viking__bar_fill": (8, 16), "runestone__bar_fill": (8, 16), "ice__bar_fill": (16, 16),
+                "fire__bar_fill": (64, 16)})
     return out
 
 
 EXPECTED_DIMS["theme_chrome"] = _theme_chrome_dims()
+
+
+def _theme_materials_dims() -> dict[str, tuple[int, int]]:
+    """generate_theme_materials.py writes <theme>__<file>: the baked pieces Core/ThemeMaterials.lua draws, one set per theme."""
+    fire = {"m_heat": (8, 64), "m_char": (128, 128), "m_cracks_l": (256, 64), "m_cracks_m": (256, 64),
+            "m_cracks_s": (128, 32), "m_glint": (16, 16), "m_ember": (32, 16)}
+    ice = {"m_mist": (16, 16), "m_rail": (2, 1), "m_icicle_l": (128, 32), "m_icicle_m": (128, 32),
+           "m_icicle_s": (128, 16), "m_hagalaz": (8, 8), "m_snow": (16, 8)}
+    viking = {"m_bracket": (16, 16), "m_bracket_hi": (16, 16), "m_frame2": (32, 32), "m_runes": (512, 16),
+              "m_runes_cut": (512, 16), "m_runes_glow_a": (512, 16), "m_runes_glow_b": (512, 16),
+              "m_runes_glow_c": (512, 16), "m_diag": (64, 64)}
+    sets = {"fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
+            "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)}}
+    return {f"{theme}__{name}": dims for theme, files in sets.items() for name, dims in files.items()}
+
+
+EXPECTED_DIMS["theme_materials"] = _theme_materials_dims()
 
 
 

@@ -557,6 +557,8 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     borderHost:SetAllPoints(visual)
     AddGradientBorder(borderHost, COLOR_BORDER, BORDER_THICK)
     f.borderHost = borderHost
+    -- the picked theme's materials over the plate (nothing for Synthwave)
+    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(visual, "unit") end
 
     -- Name row.
     local nameRow = CreateFrame("Frame", nil, visual)

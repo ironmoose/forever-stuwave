@@ -5,19 +5,20 @@ Synthwave is today's look and needs nothing here. Every other theme of mockups/u
 chrome shape, bar fill and cast bar look call for, under the SAME file names the Synthwave pieces have, so Theme.lua can
 swap a path for the themed one (Theme.Tex) and every nine-slice caller keeps its margins:
 
-    shape     Shades      cut      (same cut as Synthwave: only the button face is re-baked for its grey)
+    shape     Shades      cut      (same cut as Synthwave: only the button face is re-baked for its violet)
               Viking      stair    all four corners stepped, the step box is the chamfer c (u = c // 2, d = 2u); Hearth is the
-                                   folder viking and Runestone, its red colourway, the folder runestone (the same set twice)
-              Ice         crystal  every corner cut, unequal: TL and BR c, TR and BL c / 2
+                                   folder viking and Runestone, its stone colourway, the folder runestone (own button faces)
+              Ice         stair    the same steps in 1 px pixel art (crisp frost on navy)
               Fire        blade    top right and bottom left cut (the mirror of the Synthwave cut)
-              Minimalist  none     square, 1 px flat edge
+              Minimalist  cut      Synthwave's cut; only the flat button face and a solid cast bar are baked (folder mini)
+              Minimalist  none     the square option: square, 1 px flat edge (folder minisq)
 
     slice_cut2_{fill,button,outline,glow}[_c2|_c3|_c4].tga, slice_cut2_border_c{2,3,4,6}.tga, slice_cut2_erase_c{4,6}.tga
         32x32 nine-slice sets exactly as generate_cut_corner_outline.py and generate_cut_pieces.py make them (margin = c, glow
         margin = 4 + c, stroke 1.0, the button face a baked vertical gradient from the theme's panel colour)
     cast_chevron_{fill,outline,glow,burst,strip}.tga   the cast bar look of the theme (plank, diamond, flame, solid) on the same
         canvases as the chevron set (64 / 128 / 32x16, drawn pointing right, white with the shape in alpha)
-    bar_fill.tga   the bar fill (planks, shards, heat ramp, soft ramp); grey, tinted by the bar colour. Tiled when the
+    bar_fill.tga   the bar fill (iron ramp, shards, heat ramp); grey, tinted by the bar colour. Tiled when the
         manifest says so (a StatusBar fill the engine crops, never counted in Lua: health and power are secret numbers)
     grid.tga   the perspective floor behind the action bars: its own 2048x256 picture per theme (Viking gold runes, Runestone
         red runes), under Synthwave's file name, so ActionBars.lua asks Theme.Tex for grid.tga and gets the theme's. The
@@ -26,8 +27,8 @@ swap a path for the themed one (Theme.Tex) and every nine-slice caller keeps its
 The pieces a bar corner is built from (fill_cut, anti_cut, border_cut, glow_corner_cut) are not baked: they are tied to the
 top left / bottom right cut in Theme.lua's code and stay the Synthwave cut (see themes.md, phase 2 leftovers).
 
-Pure stdlib, like every generator here (a real run also imports generate_grid.py for the floors, which needs numpy; the asset
-test's sandbox run does not). Output: 18 byte header, image type 2, descriptor 0x28, BGRA top to bottom.
+Pure stdlib, like every generator here (a real run also imports generate_grid.py for the floors and
+generate_theme_materials.py for the materials, which need numpy; the asset test's sandbox run imports neither). Output: 18 byte header, image type 2, descriptor 0x28, BGRA top to bottom.
 
     python generate_theme_chrome.py
 """
@@ -52,18 +53,21 @@ SS = 5
 CUTS = (2, 3, 4, 6)
 
 # Viking's chrome: Hearth (folder viking, the iron and gold colourway) and Runestone (folder runestone, the red one) are two
-# theme entries over the same stair shape, plank cast bar and plank fill, each with its own folder so Theme.Tex finds its own
-# floor (generate_grid.py FLOORS). Runestone's button gradient is Hearth's until its palette says otherwise.
-VIKING = {"shape": "stair", "grad": ((0x2a, 0x1c, 0x12), (0x1a, 0x11, 0x0b)), "cast": "plank", "fill": "planks"}
+# theme entries over the same stair shape, plank cast bar and iron fill, each with its own folder so Theme.Tex finds its own
+# floor (generate_grid.py FLOORS) and its own key face.
+VIKING = {"shape": "stair", "cast": "plank", "fill": "iron"}
 
 # theme: shape kind, button gradient (top, bottom), cast look, bar fill.
 THEMES = {
-    "shades": {"shape": "cut", "grad": ((0x23, 0x20, 0x29), (0x17, 0x15, 0x1c)), "cast": None, "fill": "soft", "only_button": True},
-    "viking": dict(VIKING),
-    "runestone": dict(VIKING),
-    "ice": {"shape": "crystal", "grad": ((0x12, 0x31, 0x5a), (0x0a, 0x1a, 0x33)), "cast": "diamond", "fill": "shards"},
+    # Shades keeps Synthwave's shapes, cast bar and fill: only the key face takes its muted blue
+    "shades": {"shape": "cut", "grad": ((0x13, 0x25, 0x3f), (0x0e, 0x1a, 0x38)), "cast": None, "fill": None, "only_button": True},
+    "viking": dict(VIKING, grad=((0x1e, 0x18, 0x12), (0x0f, 0x0e, 0x0d))),
+    "runestone": dict(VIKING, grad=((0x2a, 0x2c, 0x32), (0x1d, 0x1e, 0x22))),
+    "ice": {"shape": "stair", "grad": ((0x12, 0x31, 0x5a), (0x0a, 0x1a, 0x33)), "cast": "diamond", "fill": "shards"},
     "fire": {"shape": "blade", "grad": ((0x3a, 0x13, 0x08), (0x1c, 0x0a, 0x06)), "cast": "flame", "fill": "heat"},
-    "mini": {"shape": "none", "grad": ((0x16, 0x16, 0x1a), (0x10, 0x10, 0x13)), "cast": "solid", "fill": None},
+    # Minimalist is the Synthwave cut with a flat Tokyo Night key face; "minisq" is the square option (the old full set)
+    "mini": {"shape": "cut", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None, "only_button": True},
+    "minisq": {"shape": "none", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None},
 }
 
 
@@ -304,11 +308,11 @@ def grey(v, a=1.0):
 def bar_fill(kind):
     """Grey tiles the bar colour tints (white keeps the colour, darker greys are the seams and shade)."""
     rows = bytearray()
-    if kind == "planks":      # 8 x 16, a dark seam every 8, lighter on top
+    if kind == "iron":        # 8 x 16 stretched, a soot ramp: bright on top, a darker foot (no planks, no seams)
         for y in range(16):
             for x in range(8):
-                rows += grey((0.55 if x == 7 else 1.0 - 0.22 * y / 15.0))
-        return rows, 8, 16, True
+                rows += grey(1.0 - 0.34 * y / 15.0)
+        return rows, 8, 16, False
     if kind == "shards":      # 16 x 16, diagonal light strokes over a slightly darker body
         for y in range(16):
             for x in range(16):
@@ -492,10 +496,31 @@ def floor_files(theme):
     return {name: baker(name) for name in gg.FLOORS.get(theme, {})}
 
 
+# ---- the materials -------------------------------------------------------------------------------------------------------
+
+# A file a theme shares with another theme's folder instead of baking twice: { theme: { file name: "<folder>/<file name>" } }.
+# The square Minimalist wears the cut one's floor.
+ALIASES = {"minisq": {"grid.tga": "mini/grid.tga"}}
+
+
+def material_names(theme):
+    """The m_*.tga pieces (and Shades' thinned tab foot) generate_theme_materials.py bakes for `theme`. The asset test runs this
+    script alone in a sandbox with a fixed expected file set, so the materials are baked, and listed, only in a real run."""
+    if SANDBOX:
+        return []
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import generate_theme_materials as gtm
+    return gtm.material_files().get(theme, [])
+
+
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
 def main():
     manifest = {}
+    if not SANDBOX:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import generate_theme_materials as gtm
+        gtm.main()
     for theme, spec in THEMES.items():
         folder = os.path.join(OUT, theme)
 
@@ -516,6 +541,8 @@ def main():
         for name, make in floor_files(theme).items():
             make(at(name))
             files.append(name)
+        files += material_names(theme)
+        files += list(ALIASES.get(theme, {}))
         if spec["cast"]:
             for name, make in cast_files(spec["cast"]).items():
                 rows, w, h = make()
@@ -541,7 +568,8 @@ def main():
                      + f'barFill = {"nil" if fill is None else ("true" if fill else "false")},')
         lines.append("        files = {")
         for name in files:
-            lines.append(f'            ["{name}"] = true,')
+            alias = ALIASES.get(theme, {}).get(name)
+            lines.append(f'            ["{name}"] = "{alias}",' if alias else f'            ["{name}"] = true,')
         lines.append("        } },")
     lines.append("}")
     with open(MANIFEST, "w", newline="\n") as fh:

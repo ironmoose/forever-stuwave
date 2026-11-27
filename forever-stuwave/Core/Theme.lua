@@ -1182,6 +1182,14 @@ end
 -- Outer glow / rounded fill / gradient border
 -------------------------------------------------------------------------------
 
+-- A theme that wants a thinner glow (Shades, about a third) carries Theme.fx.glowScale; every other theme leaves it nil
+-- and the alpha passes through untouched.
+function Theme.GlowScaled(alpha)
+    local scale = Theme.fx and Theme.fx.glowScale
+    if scale and alpha then return alpha * scale end
+    return alpha
+end
+
 -- Outward, border-following halo (CSS box-shadow model): four glow_edge.tga
 -- strips fade straight out from each edge plus four corner pieces, all OUTSIDE
 -- the frame so the interior is never filled. `radius` selects the corner
@@ -1205,6 +1213,7 @@ end
 -- only at the cut ends. Radius 0 stays fully square in either mode.
 function Theme.AddOuterGlow(frame, r, g, b, size, alpha, radius)
     if Theme.fx and Theme.fx.glow == false then alpha = 0 end
+    alpha = Theme.GlowScaled(alpha)
     local rad = radius or 0 -- 0 = square corners (level badge); >0 = rounded (panel)
     local cut = Theme.CHROME_CORNERS == "cut" and rad > 0
     if cut then rad = Theme.SnapCut(rad) end
@@ -2299,12 +2308,14 @@ end
 -- function never names a corner. Returns fill, glow, border so a caller can retint them.
 --
 -- opts (all optional): fillColor (default COLOR_BG, alpha default 0.92), accent (glow and
--- border colour, default COLOR_BORDER), glowAlpha (default 0.30).
+-- border colour, default COLOR_BORDER), glowAlpha (default 0.30), kind ("chat", "unit" or the default panel: the size
+-- class of the picked theme's materials, Core/ThemeMaterials.lua).
 function Theme.AddPanelChrome(frame, opts)
     opts = opts or {}
     local fillColor = opts.fillColor or Theme.COLOR_BG
     local accent = opts.accent or Theme.COLOR_BORDER
     local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.30)
+    glowAlpha = Theme.GlowScaled(glowAlpha)
 
     local fill = Theme.AddSliceTexture(frame, Theme.SLICE_FILL_TEXTURE,
         { fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 0.92 },
@@ -2319,6 +2330,9 @@ function Theme.AddPanelChrome(frame, opts)
 
     local border = Theme.AddSliceTexture(frame, Theme.SLICE_BORDER_TEXTURE,
         { accent[1], accent[2], accent[3], 1 }, "BORDER", 0)
+
+    -- the picked theme's materials over the plate (Core/ThemeMaterials.lua; nothing for Synthwave)
+    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(frame, opts.kind) end
 
     return fill, glow, border
 end
@@ -2362,7 +2376,7 @@ function Theme.SkinPanel(frame, opts)
     local before = select("#", frame:GetRegions())
 
     Theme.AddPanelChrome(frame, {
-        fillColor = opts.fillColor, accent = accent, glowAlpha = opts.glowAlpha })
+        fillColor = opts.fillColor, accent = accent, glowAlpha = opts.glowAlpha, kind = opts.kind })
 
     -- Scanline, band and rule sit ceil(c / 2) inside the edge so their TOP-LEFT and
     -- BOTTOM-RIGHT corners land on the chamfer line instead of poking past the cut
@@ -2504,6 +2518,7 @@ function Theme.SkinButton(button, opts)
         -- them would mean scaling the corner slice, which is exactly the
         -- resampling that made the old arcs staircase.
         local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.35)
+        glowAlpha = Theme.GlowScaled(glowAlpha)
 
         skin = {}
 

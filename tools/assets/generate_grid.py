@@ -488,9 +488,9 @@ def floor_fire_lava():
     return c.bgra()
 
 
-# Minimalist's hairline is the Tokyo Night line colour (#3b4261). Minimalist's own palette is moving to Tokyo Night in another
-# change; when that lands this should read the palette's line token instead of the hex.
-MINI_LINE = "#3b4261"
+# Minimalist hairline is the Tokyo Night line colour of its palette (#565f89, Core/ThemeTokens.lua THEMES.mini.hex.line). It was
+# #3b4261 until that palette landed.
+MINI_LINE = "#565f89"
 
 
 def floor_mini_line():

@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""Generates the theme materials: Media/Textures/themes/<theme>/m_*.tga, the baked pieces Core/ThemeMaterials.lua draws.
+
+Source of the looks: mockups/theme-materials-2026-11-26.html (the PICKED sections). Every piece is a small power of two TGA at
+1 texel = 1 design px, drawn white (tinted by a flat vertex colour in Lua) unless its colour IS the look (embers, frost, the Fire
+heat ramp). Nothing needs a mask or a blur at run time: tiling fills, nine-slice frames, small sprites and alpha fades.
+
+    fire        m_heat 8x64         the heat ramp from a plate's foot (colour and alpha baked, stretched over the bottom 62 %)
+                m_char 128x128      charred plate tile: dark blotches and ember specks (tiles both ways)
+                m_cracks_l/m 256x64 ember cracks climbing from the bottom edge (tile across; console and chat densities)
+                m_cracks_s 128x32   the same for a unit frame
+                m_glint 16x16       the blade corner glint (additive)
+                m_ember 32x16       two ember sprites, 2 px and 3 px core with a soft orange glow (additive)
+    ice         m_mist 16x16        the dithered frost band of a plate foot (Bayer 4x4, ten rows, dense at the bottom)
+                m_rail 2x1          the dotted 1 px rail (one px on, one off; tiles across)
+                m_icicle_l/m 128x32, m_icicle_s 128x16   icicles hanging from a bottom edge (tile across)
+                m_hagalaz 8x8       the Hagalaz mark of the console tab, with its dark cut
+                m_snow 16x8         two snow sprites: a 1 px plus and a 5 px star
+    viking      m_bracket 16x16     the top left corner bracket (arms 10 x 2 at a 4 px inset, a 2x2 nub), flipped by Lua
+    runestone   m_bracket_hi 16x16  its 1 px highlight
+                m_frame2 32x32      the inner stair line 3 px inside the plate edge (nine-slice margin 9)
+                m_runes 512x16      the rune run: real Elder Futhark shapes, 8 px tall, 14 px pitch, an order that spells nothing
+                m_runes_cut 512x16  the dark cut under each rune
+                m_runes_glow_a/b/c  the soft glow of every third rune (three phases)
+                m_diag 64x64        a 1 px 45 degree rail (bottom left to top right) for a tab edge drawn without a baked halo
+                m_speckle 64x64     the Runestone stone speckle (tiles both ways; Runestone only)
+    mini, minisq   m_diag           the same rail
+    shades      console_tab_foot    the Console tab foot with its halo thinned to a third (the rail itself stays full)
+
+Needs numpy and Pillow. Output: 18 byte header, image type 2, descriptor 0x28, BGRA top to bottom. FS_ASSET_OUTPUT_DIR (the asset
+test's sandbox) gets every file flat as <theme>__<name>.tga.
+
+    python generate_theme_materials.py
+"""
+
+import math
+import os
+import struct
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "..", "forever-stuwave")
+SANDBOX = os.environ.get("FS_ASSET_OUTPUT_DIR")
+OUT = SANDBOX or os.path.join(ROOT, "Media", "Textures", "themes")
+INPUT = os.environ.get("FS_ASSET_INPUT_DIR") or os.path.join(ROOT, "Media", "Textures")
+
+# The names each theme dir holds (Core/ThemeChromeData.lua folds them into the theme's file list).
+NAMES = {
+    "fire": ["m_heat", "m_char", "m_cracks_l", "m_cracks_m", "m_cracks_s", "m_glint", "m_ember"],
+    "ice": ["m_mist", "m_rail", "m_icicle_l", "m_icicle_m", "m_icicle_s", "m_hagalaz", "m_snow"],
+    "viking": ["m_bracket", "m_bracket_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a", "m_runes_glow_b",
+               "m_runes_glow_c", "m_diag"],
+    "runestone": ["m_bracket", "m_bracket_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a", "m_runes_glow_b",
+                  "m_runes_glow_c", "m_diag", "m_speckle"],
+    "mini": ["m_diag"],
+    "minisq": ["m_diag"],
+    "shades": ["console_tab_foot"],
+}
+
+
+def material_files():
+    """{ theme: [file names with .tga] }: what generate_theme_chrome.py adds to each theme's manifest."""
+    return {theme: [name + ".tga" for name in names] for theme, names in NAMES.items()}
+
+
+# ---- tga ----------------------------------------------------------------------------------------------------------------
+
+def write(path, rgba):
+    """rgba: uint8 array (h, w, 4), top row first."""
+    h, w = rgba.shape[:2]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 32, 0x28)
+    bgra = rgba[:, :, [2, 1, 0, 3]]
+    with open(path, "wb") as fh:
+        fh.write(header)
+        fh.write(np.ascontiguousarray(bgra).tobytes())
+
+
+def read(path):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    w, h = struct.unpack_from("<HH", data, 12)
+    flags = data[17]
+    arr = np.frombuffer(data, dtype=np.uint8, count=w * h * 4, offset=18).reshape(h, w, 4)
+    if not flags & 0x20:
+        arr = arr[::-1]
+    return arr[:, :, [2, 1, 0, 3]].copy()
+
+
+def hexrgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+class Canvas:
+    """A float RGBA canvas (premultiplied while compositing) with an `over` that wraps like a tile when asked."""
+
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.rgb = np.zeros((h, w, 3), dtype=np.float64)
+        self.a = np.zeros((h, w), dtype=np.float64)
+
+    def over(self, rgb, alpha):
+        """alpha: (h, w) coverage 0..1 of the colour `rgb` (a 3 tuple 0..255)."""
+        alpha = np.clip(alpha, 0.0, 1.0)
+        out_a = alpha + self.a * (1.0 - alpha)
+        col = np.array(rgb, dtype=np.float64)
+        num = col[None, None, :] * alpha[:, :, None] + self.rgb * (self.a * (1.0 - alpha))[:, :, None]
+        safe = np.where(out_a > 0, out_a, 1.0)
+        self.rgb = np.where(out_a[:, :, None] > 0, num / safe[:, :, None], 0.0)
+        self.a = out_a
+
+    def array(self):
+        out = np.zeros((self.h, self.w, 4), dtype=np.uint8)
+        out[:, :, :3] = np.clip(np.rint(self.rgb), 0, 255).astype(np.uint8)
+        out[:, :, 3] = np.clip(np.rint(self.a * 255.0), 0, 255).astype(np.uint8)
+        return out
+
+
+def lcg(seed):
+    """The mockup's own generator (s * 1664525 + 1013904223 mod 2^32), so a run of runes matches the picked page."""
+    state = [seed & 0xFFFFFFFF]
+
+    def nxt():
+        state[0] = (state[0] * 1664525 + 1013904223) & 0xFFFFFFFF
+        return state[0] / 4294967296.0
+    return nxt
+
+
+def mask_from(draw_fn, w, h, ss=4):
+    """Renders draw_fn(ImageDraw, ss) on a supersampled L image and returns the box filtered coverage (h, w) in 0..1."""
+    img = Image.new("L", (w * ss, h * ss), 0)
+    draw_fn(ImageDraw.Draw(img), ss)
+    small = img.resize((w, h), Image.BOX)
+    return np.asarray(small, dtype=np.float64) / 255.0
+
+
+# ---- fire ---------------------------------------------------------------------------------------------------------------
+
+def fire_heat():
+    stops = [(0.0, hexrgb("#ff7a1f"), 0.0), (0.55, hexrgb("#ff4a10"), 0.18), (1.0, hexrgb("#ff8a2a"), 0.62)]
+    out = np.zeros((64, 8, 4), dtype=np.uint8)
+    for y in range(64):
+        t = (y + 0.5) / 64.0
+        for i in range(len(stops) - 1):
+            t0, c0, a0 = stops[i]
+            t1, c1, a1 = stops[i + 1]
+            if t <= t1 or i == len(stops) - 2:
+                u = min(max((t - t0) / (t1 - t0), 0.0), 1.0)
+                rgb = [c0[k] + (c1[k] - c0[k]) * u for k in range(3)]
+                a = a0 + (a1 - a0) * u
+                break
+        out[y, :, :3] = np.rint(rgb).astype(np.uint8)
+        out[y, :, 3] = int(round(a * 255))
+    return out
+
+
+def fire_char():
+    """128x128 charred tile: dark blotches (#3a1a10 or black, .15 to .4) and ember specks (#ff8a2a .12). Wraps both ways."""
+    size = 128
+    rnd = lcg(7)
+    cv = Canvas(size, size)
+    for _ in range(46):
+        cx, cy = rnd() * size, rnd() * size
+        rx, ry = 3 + rnd() * 11, 2 + rnd() * 8
+        col = hexrgb("#3a1a10") if rnd() < 0.6 else (0, 0, 0)
+        alpha = 0.15 + rnd() * 0.25
+
+        def draw(d, ss, cx=cx, cy=cy, rx=rx, ry=ry):
+            for ox in (-size, 0, size):
+                for oy in (-size, 0, size):
+                    d.ellipse([(cx + ox - rx) * ss, (cy + oy - ry) * ss, (cx + ox + rx) * ss, (cy + oy + ry) * ss], fill=255)
+        cv.over(col, mask_from(draw, size, size, 2) * alpha)
+    speck = np.zeros((size, size))
+    for _ in range(54):
+        speck[int(rnd() * size), int(rnd() * size)] = 0.12
+    cv.over(hexrgb("#ff8a2a"), speck)
+    return cv.array()
+
+
+def fire_cracks(width, height, count, rise, seed):
+    """Ember cracks climbing from the bottom edge: a dim wide stroke, an orange body and a hot core, brighter toward the foot."""
+    rnd = lcg(seed)
+    ss = 4
+    layers = [(4.0, "#ff4a10", lambda f: f * 0.18), (1.6, "#ff6a1f", lambda f: 0.25 + 0.75 * f),
+              (0.8, "#ffd23f", lambda f: 0.9 * f)]
+    segs = []
+    pitch = width / count
+
+    def walk(x, y, ang, budget, depth):
+        while budget > 0 and y > height - rise - 1:
+            step = 4 + rnd() * 5
+            ang += (rnd() - 0.5) * 0.9
+            ang = max(-1.1, min(1.1, ang))
+            nx, ny = x + math.sin(ang) * step, y - math.cos(ang) * step
+            segs.append((x, y, nx, ny))
+            if depth < 2 and rnd() < 0.28:
+                walk(nx, ny, ang + (0.7 if rnd() < 0.5 else -0.7), budget * 0.5, depth + 1)
+            x, y = nx, ny
+            budget -= step
+    for i in range(count):
+        walk((i + 0.2 + rnd() * 0.6) * pitch, height - 1.0, (rnd() - 0.5) * 0.6, rise * (0.6 + rnd() * 0.4), 0)
+    cv = Canvas(width, height)
+    for sw, col, alpha_of in layers:
+        img = Image.new("L", (width * ss, height * ss), 0)
+        d = ImageDraw.Draw(img)
+        for (x0, y0, x1, y1) in segs:
+            f = max(0.0, min(1.0, ((y0 + y1) / 2 - (height - rise)) / rise))
+            val = int(round(alpha_of(f) * 255))
+            for ox in (-width, 0, width):
+                d.line([((x0 + ox) * ss, y0 * ss), ((x1 + ox) * ss, y1 * ss)], fill=val, width=max(1, int(round(sw * ss))))
+        small = np.asarray(img.resize((width, height), Image.BOX), dtype=np.float64) / 255.0
+        cv.over(hexrgb(col), small)
+    return cv.array()
+
+
+def fire_glint():
+    cv = Canvas(16, 16)
+    yy, xx = np.mgrid[0:16, 0:16]
+    r = np.hypot(xx + 0.5 - 8, yy + 0.5 - 8)
+    cv.over(hexrgb("#ffb648"), np.clip(1.0 - r / 5.0, 0, 1) * 0.3)
+    cv.over(hexrgb("#fff1b0"), np.clip(1.0 - (r - 0.4) / 1.6, 0, 1))
+    return cv.array()
+
+
+def fire_ember():
+    cv = Canvas(32, 16)
+    yy, xx = np.mgrid[0:16, 0:32]
+    for cell, core, glow in ((0, 2, 6.0), (1, 3, 7.0)):
+        cx, cy = cell * 16 + 8, 8
+        r = np.hypot(xx + 0.5 - cx, yy + 0.5 - cy)
+        cv.over(hexrgb("#ff6a1f"), np.clip(1.0 - r / glow, 0, 1) ** 2 * 0.55 * (np.abs(xx - cx) < 8))
+        lo = 8 - core / 2.0
+        inside = (xx >= cell * 16 + lo) & (xx < cell * 16 + lo + core) & (yy >= lo) & (yy < lo + core)
+        cv.over(hexrgb("#ffb648"), inside.astype(np.float64))
+    return cv.array()
+
+
+# ---- ice ----------------------------------------------------------------------------------------------------------------
+
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def ice_mist():
+    out = np.zeros((16, 16, 4), dtype=np.uint8)
+    cyan = hexrgb("#9ff0ff")
+    for yi in range(10):
+        limit = (yi + 1) / 10.0 * 0.5 * 16.0
+        for x in range(16):
+            if BAYER[yi % 4][x % 4] < limit:
+                out[6 + yi, x] = (*cyan, 128)
+    return out
+
+
+def ice_rail():
+    out = np.zeros((1, 2, 4), dtype=np.uint8)
+    out[0, 0] = (*hexrgb("#9ff0ff"), int(round(0.6 * 255)))
+    return out
+
+
+def ice_icicles(width, height, max_len, seed):
+    """A row of icicles hanging from the top edge, widths 3 to 6, gaps 2 to 7, lengths 3 + rand * max_len; wraps across."""
+    rnd = lcg(seed)
+    out = np.zeros((height, width, 4), dtype=np.uint8)
+    cyan, white = hexrgb("#9ff0ff"), hexrgb("#c8faff")
+    x = 0
+    while x < width:
+        w = 3 + int(rnd() * 4)
+        length = 3 + int(rnd() * max_len)
+        for row in range(min(length, height)):
+            span = max(1, int(round(w * (1.0 - row / float(length)))))
+            start = x + (w - span) // 2
+            for k in range(span):
+                out[row, (start + k) % width] = (*(white if row < 2 else cyan), 255)
+        x += w + 2 + int(rnd() * 6)
+    return out
+
+
+def ice_hagalaz():
+    out = np.zeros((8, 8, 4), dtype=np.uint8)
+    cut, body = hexrgb("#06101f"), hexrgb("#9ff0ff")
+    cells = [(1, y) for y in range(7)] + [(4, y) for y in range(7)] + [(2, 2), (2, 3), (3, 4), (3, 5)]
+    for x, y in cells:
+        if x + 1 < 8 and y + 1 < 8:
+            out[y + 1, x + 1] = (*cut, 255)
+    for x, y in cells:
+        out[y, x] = (*body, 255)
+    return out
+
+
+def ice_snow():
+    out = np.zeros((8, 16, 4), dtype=np.uint8)
+    cyan, white = hexrgb("#9ff0ff"), hexrgb("#c8faff")
+    for dx, dy in ((0, -1), (-1, 0), (1, 0), (0, 1)):
+        out[3 + dy, 3 + dx] = (*cyan, 255)
+    out[3, 3] = (*white, 255)
+    cx, cy = 11, 3
+    for k in (1, 2):
+        for dx, dy in ((0, -k), (-k, 0), (k, 0), (0, k)):
+            out[cy + dy, cx + dx] = (*cyan, 255)
+    for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        out[cy + dy, cx + dx] = (*cyan, 150)
+    out[cy, cx] = (*white, 255)
+    return out
+
+
+# ---- viking and runestone -----------------------------------------------------------------------------------------------
+
+def px_rgba(rects, size):
+    """Opaque white pixels at the given (x0, y0, x1, y1) inclusive rectangles on a size x size canvas."""
+    out = np.zeros((size, size, 4), dtype=np.uint8)
+    for x0, y0, x1, y1 in rects:
+        out[y0:y1 + 1, x0:x1 + 1] = 255
+    return out
+
+
+def vik_bracket():
+    return px_rgba([(4, 4, 13, 5), (4, 4, 5, 13), (7, 7, 8, 8)], 16)
+
+
+def vik_bracket_hi():
+    return px_rgba([(4, 4, 13, 4)], 16)
+
+
+def stair_polygon(x0, y0, x1, y1, c):
+    u = max(1, int(c) // 2)
+    d = 2 * u
+    return [
+        (x0, y0 + d), (x0 + u, y0 + d), (x0 + u, y0 + u), (x0 + d, y0 + u), (x0 + d, y0),
+        (x1 - d, y0), (x1 - d, y0 + u), (x1 - u, y0 + u), (x1 - u, y0 + d), (x1, y0 + d),
+        (x1, y1 - d), (x1 - u, y1 - d), (x1 - u, y1 - u), (x1 - d, y1 - u), (x1 - d, y1),
+        (x0 + d, y1), (x0 + d, y1 - u), (x0 + u, y1 - u), (x0 + u, y1 - d), (x0, y1 - d),
+    ]
+
+
+def vik_frame2():
+    """The inner line: the plate's own stair chain moved 3 px in (the chain keeps its steps, so it stays parallel)."""
+    def ring(d, ss):
+        d.polygon([(x * ss, y * ss) for x, y in stair_polygon(3, 3, 29, 29, 6)], fill=255)
+        d.polygon([(x * ss, y * ss) for x, y in stair_polygon(4, 4, 28, 28, 6)], fill=0)
+    cov = mask_from(ring, 32, 32, 8)
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    out[:, :, 3] = np.rint(cov * 255).astype(np.uint8)
+    return out
+
+
+def vik_diag():
+    out = np.zeros((64, 64, 4), dtype=np.uint8)
+    for i in range(64):
+        out[63 - i, i] = 255
+        if i + 1 < 64:
+            out[63 - i, i + 1] = 255
+    return out
+
+
+def vik_speckle():
+    """64x64 stone speckle: faint light and dark 1 px dashes, 4 to 30 long (they wrap), alpha .025 to .055."""
+    rnd = lcg(21)
+    cv = Canvas(64, 64)
+    light = np.zeros((64, 64))
+    dark = np.zeros((64, 64))
+    for _ in range(40):
+        x, y, n = int(rnd() * 64), int(rnd() * 64), 4 + int(rnd() * 27)
+        alpha = 0.025 + rnd() * 0.03
+        target = light if rnd() < 0.5 else dark
+        for k in range(n):
+            target[y, (x + k) % 64] = max(target[y, (x + k) % 64], alpha)
+    cv.over((255, 255, 255), light)
+    cv.over((0, 0, 0), dark)
+    return cv.array()
+
+
+RUNES = {
+    "fehu": "M2,0V14M2,4L8,0M2,8L8,4", "uruz": "M1,14V0L7,4V14", "thurisaz": "M2,0V14M2,3L8,7L2,11",
+    "ansuz": "M2,0V14M2,1L8,4M2,5L8,8", "raido": "M2,0V14M2,1L8,4L2,8L8,14", "kenaz": "M8,1L2,7L8,13",
+    "gebo": "M1,1L9,13M9,1L1,13", "wunjo": "M2,0V14M2,1L8,4L2,7", "hagalaz": "M2,0V14M8,0V14M2,4L8,10",
+    "naudiz": "M5,0V14M1,4L9,9", "isa": "M5,0V14", "jera": "M5,1L2,4L5,7M5,7L8,10L5,13",
+    "eihwaz": "M5,0V14M5,0L8,3M5,14L2,11", "algiz": "M5,0V14M5,6L1,1M5,6L9,1", "sowilo": "M8,0L2,5L8,9L2,14",
+    "tiwaz": "M5,0V14M1,5L5,0L9,5", "berkano": "M2,0V14M2,0L8,4L2,7L8,11L2,14",
+    "ehwaz": "M1,0V14M9,0V14M1,0L5,5L9,0", "mannaz": "M1,0V14M9,0V14M1,0L9,6M9,0L1,6",
+    "laguz": "M3,0V14M3,1L8,5", "ingwaz": "M5,1L9,7L5,13L1,7Z",
+    "dagaz": "M1,1V13M9,1V13M1,1L9,13M9,1L1,13", "othala": "M5,0L9,5L5,10L1,5ZM1,14L5,10L9,14",
+}
+RUNE_ORDER = list(RUNES)
+RUNE_PITCH = 14
+RUNE_HEIGHT = 8.0
+
+
+def rune_paths(d):
+    """The strokes of one rune as lists of points on the 10 x 14 grid."""
+    paths, cur, i = [], [], 0
+    tokens = []
+    num = ""
+    cmd = None
+    while i < len(d):
+        ch = d[i]
+        if ch.isalpha():
+            if num:
+                tokens.append(num)
+                num = ""
+            tokens.append(ch)
+        elif ch == ",":
+            tokens.append(num)
+            num = ""
+        else:
+            num += ch
+        i += 1
+    if num:
+        tokens.append(num)
+    x = y = 0.0
+    k = 0
+    while k < len(tokens):
+        t = tokens[k]
+        if t == "M":
+            if cur:
+                paths.append(cur)
+            x, y = float(tokens[k + 1]), float(tokens[k + 2])
+            cur = [(x, y)]
+            k += 3
+        elif t == "L":
+            x, y = float(tokens[k + 1]), float(tokens[k + 2])
+            cur.append((x, y))
+            k += 3
+        elif t == "V":
+            y = float(tokens[k + 1])
+            cur.append((x, y))
+            k += 2
+        elif t == "Z":
+            cur.append(cur[0])
+            k += 1
+        else:
+            k += 1
+    if cur:
+        paths.append(cur)
+    return paths
+
+
+def rune_sequence(count):
+    """The console run's order: the mockup's own (seed 12, never the same rune twice in a row)."""
+    rnd = lcg(12)
+    out, last = [], ""
+    for _ in range(count):
+        while True:
+            name = RUNE_ORDER[int(rnd() * len(RUNE_ORDER))]
+            if name != last:
+                break
+        out.append(name)
+        last = name
+    return out
+
+
+def rune_strip(kind):
+    """512x16 strip of 36 runes at a 14 px pitch, the glyph box starting 2 px in and 4 rows down.
+    kind: body (white), cut (black .75, offset by the mockup's .7 .9 * scale), glow_<0..2> (every third rune, soft)."""
+    width, height, count = 512, 16, 36
+    scale = RUNE_HEIGHT / 14.0
+    seq = rune_sequence(count)
+    ss = 8
+    img = Image.new("L", (width * ss, height * ss), 0)
+    d = ImageDraw.Draw(img)
+
+    def stroke(path, ox, oy, sw, fill):
+        pts = [((ox + px * scale) * ss, (oy + py * scale) * ss) for px, py in path]
+        if len(pts) == 1:
+            return
+        d.line(pts, fill=fill, width=max(1, int(round(sw * ss))), joint="curve")
+        r = max(1, int(round(sw * ss / 2)))
+        for (px, py) in pts:
+            d.rectangle([px - r, py - r, px + r, py + r], fill=fill)
+    sw = 1.0
+    for i, name in enumerate(seq):
+        if kind.startswith("glow_") and i % 3 != int(kind[-1]):
+            continue
+        ox = i * RUNE_PITCH + 2
+        oy = 4
+        for path in rune_paths(RUNES[name]):
+            if kind == "cut":
+                stroke(path, ox + 0.7 * scale, oy + 0.9 * scale, sw, int(0.75 * 255))
+            elif kind.startswith("glow_"):
+                stroke(path, ox, oy, sw * 3.2, int(0.35 * 255))
+                stroke(path, ox, oy, sw * 1.8, 255)
+            else:
+                stroke(path, ox, oy, sw, 255)
+    cov = np.asarray(img.resize((width, height), Image.BOX), dtype=np.float64) / 255.0
+    out = np.zeros((height, width, 4), dtype=np.uint8)
+    if kind == "cut":
+        out[:, :, :3] = 0
+    else:
+        out[:, :, :3] = 255
+    if kind.startswith("glow_"):
+        # the mockup's glow is two strokes (.35 wide, .5 body); the soft look comes from the wide pass
+        cov = np.clip(cov * 0.5, 0.0, 1.0)
+    out[:, :, 3] = np.rint(cov * 255).astype(np.uint8)
+    return out
+
+
+# ---- shades -------------------------------------------------------------------------------------------------------------
+
+def shades_foot():
+    """The Console tab foot (rail, stub and halo) with the halo at a third; the rail pixels (alpha > 200) keep their value."""
+    src = read(os.path.join(INPUT, "console_tab_foot.tga"))
+    out = src.copy()
+    a = src[:, :, 3].astype(np.float64)
+    out[:, :, 3] = np.where(a > 200, a, a * 0.33).astype(np.uint8)
+    return out
+
+
+# ---- main ---------------------------------------------------------------------------------------------------------------
+
+MAKERS = {
+    "m_heat": fire_heat, "m_char": fire_char,
+    "m_cracks_l": lambda: fire_cracks(256, 64, 8, 54, 31),
+    "m_cracks_m": lambda: fire_cracks(256, 64, 5, 40, 32),
+    "m_cracks_s": lambda: fire_cracks(128, 32, 2, 22, 33),
+    "m_glint": fire_glint, "m_ember": fire_ember,
+    "m_mist": ice_mist, "m_rail": ice_rail,
+    "m_icicle_l": lambda: ice_icicles(128, 32, 18, 41),
+    "m_icicle_m": lambda: ice_icicles(128, 32, 14, 42),
+    "m_icicle_s": lambda: ice_icicles(128, 16, 9, 43),
+    "m_hagalaz": ice_hagalaz, "m_snow": ice_snow,
+    "m_bracket": vik_bracket, "m_bracket_hi": vik_bracket_hi, "m_frame2": vik_frame2, "m_diag": vik_diag,
+    "m_speckle": vik_speckle,
+    "m_runes": lambda: rune_strip("body"), "m_runes_cut": lambda: rune_strip("cut"),
+    "m_runes_glow_a": lambda: rune_strip("glow_0"), "m_runes_glow_b": lambda: rune_strip("glow_1"),
+    "m_runes_glow_c": lambda: rune_strip("glow_2"),
+    "console_tab_foot": shades_foot,
+}
+
+
+def main():
+    for theme, names in NAMES.items():
+        for name in names:
+            rgba = MAKERS[name]()
+            path = os.path.join(OUT, theme + "__" + name + ".tga") if SANDBOX else os.path.join(OUT, theme, name + ".tga")
+            write(path, rgba)
+        print(f"{theme}: {len(names)} files")
+
+
+if __name__ == "__main__":
+    main()

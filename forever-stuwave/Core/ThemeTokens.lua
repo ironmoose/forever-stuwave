@@ -1,14 +1,15 @@
 -- Forever STUwave: Theme tokens
--- The six palettes (Synthwave, Viking, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
+-- The seven palettes (Synthwave, Viking, Runestone, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
 -- picked one. Loads right after Config.lua and before every module, so the palette tokens in FS.Theme hold the picked values
 -- by the time anything builds. A pick is saved in the profile (theme.id) and applies at the next Reload UI: the swap writes
 -- the colour tables IN PLACE (every alias and every module that kept a reference sees the new value) and is never run twice.
 -- Synthwave, the default, is not written at all: Theme.lua's own values stay exactly as they were.
 --
 -- Two things a module can read:
---   FS.Theme.fx / FS.Theme.FxOn(name): what the theme keeps lit (glow, scan, caret, march, glint, blink, rune, ember, spark,
---     flick, shine; Theme.fx.anim is the master). Minimalist keeps none; FS.Theme.minimal is true for it.
---   FS.Theme.look: the shape and fill the theme asks for (phase 2: the chrome textures read it; nothing draws from it yet).
+--   FS.Theme.fx / FS.Theme.FxOn(name): what the theme keeps lit (glow, scan, caret, march, glint, blink, rune, ember, snow,
+--     flick, shine; Theme.fx.anim is the master, glowScale thins the glow). Minimalist keeps none; FS.Theme.minimal is true for it.
+--   FS.Theme.look: the shape, fill and rune band the theme asks for; FS.Theme.materialsId is the theme whose materials
+--     (Core/ThemeMaterials.lua) are drawn; FS.Theme.consoleFill the Console's own two fill stops (nil: the plate recipe).
 
 local addonName, FS = ...
 
@@ -98,7 +99,10 @@ end
 -- hex: the palette in the mockup's hex values ({ plate = { hex, alpha } for the panel fill }). fx: what the theme keeps lit.
 -- look: the shape and fill (phase 2). Synthwave's TOKENS are not these hexes: they are Theme.lua's own values, snapshotted
 -- below, so the default is exactly today's look to the last digit.
-local ORDER = { "synth", "viking", "shades", "ice", "fire", "mini" }
+local ORDER = { "synth", "viking", "runestone", "shades", "ice", "fire", "mini" }
+-- console: the top and bottom stops of the Console's chassis fill, where the theme's own fill is not the plate mixed toward the
+-- line (Shades, Ice, Fire and the flat Viking, Runestone and Minimalist plates). runeBand: design px of the tier the Console
+-- tab grows by to hold a row of runes (Core/ThemeMaterials.lua draws it).
 local THEMES = {
     synth = {
         name = "Synthwave", short = "The look STUwave ships today.",
@@ -110,51 +114,65 @@ local THEMES = {
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "laser" },
     },
     viking = {
-        name = "Viking", short = "Iron, worn wood and blood. Runes glow slowly.",
-        hex = { plate = { "#1e1611", 0.94 }, line = "#6b6f78", track = "#120c09", edge = "#4a3a2c", acc = "#d9b45a",
-            hp = "#b3262e", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#d9b45a",
+        name = "Viking", short = "Hearth iron: soot plates, a thin bronze double line and corner brackets, runes carved on the console tab.",
+        hex = { plate = { "#0f0e0d", 0.94 }, line = "#a07a44", track = "#0c0b0a", edge = "#6e5330", acc = "#caa06a",
+            hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
             mut = "#a89678", cast = "#c9a24a" },
+        console = { top = "#0f0e0d", bot = "#0f0e0d" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
-        look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "planks", rivets = true,
-            wood = true },
+        look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
+    },
+    runestone = {
+        name = "Runestone", short = "The Viking layout in charcoal stone: pale engraved lines, runes painted red and glowing softly.",
+        hex = { plate = { "#1d1e22", 0.94 }, line = "#8d9199", track = "#0c0b0a", edge = "#6b6f78", acc = "#c9ccd2",
+            hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
+            mut = "#9aa0aa", cast = "#c9a24a" },
+        console = { top = "#1d1e22", bot = "#1d1e22" },
+        fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
+            marchT = 1.4 },
+        look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
     },
     shades = {
-        name = "Shades", short = "Same layout and cut corners, boring colors. Quiet at the end of a long night.",
-        hex = { plate = { "#18161e", 0.92 }, line = "#6f6a85", track = "#0c0b10", edge = "#34313f", acc = "#a9b4c2",
-            hp = "#b5656f", mp = "#5f8fa3", caretH = "#d9a0a7", caretP = "#a5c6d3", tgt = "#8a86b8", gold = "#c8b27a",
-            mut = "#8b879a", cast = "#8fa3b3" },
-        fx = { glowSize = 2, glowColor = { 0.435, 0.416, 0.522, 0.22 }, textGlow = false, scanAlpha = 0.06, caret = true,
-            march = true, caretT = 2.6, marchT = 1.8 },
-        look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "soft" },
+        name = "Shades", short = "Synthwave with the volume turned down: the same shapes, glow and motion in muted colors.",
+        hex = { plate = { "#181226", 0.84 }, line = "#8a6bb5", track = "#0b0816", edge = "#2f2850", acc = "#62aebd",
+            hp = "#c26a92", mp = "#5aa3b3", caretH = "#86b880", caretP = "#b87aa8", tgt = "#7a6cc0", gold = "#c4ae6e",
+            mut = "#8b84a6", cast = "#62aebd" },
+        console = { top = "#261e3e", bot = "#0d0a18" },
+        fx = { glowSize = 2, glowColor = { 0.541, 0.420, 0.710, 0.18 }, glowScale = 0.33, textGlow = true, scanAlpha = 0.08,
+            caret = true, march = true, glint = true, blink = true, caretT = 1.2, marchT = 0.9 },
+        look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "laser" },
     },
     ice = {
-        name = "Ice", short = "Frost blue and white, faceted corners, a slow sheen across the bars.",
-        hex = { plate = { "#0a1628", 0.84 }, line = "#9fdcff", track = "#050d1b", edge = "#2a5a8a", acc = "#bfeaff",
-            hp = "#8fe3ff", mp = "#4d7dff", caretH = "#ffffff", caretP = "#d9e8ff", tgt = "#7fa8ff", gold = "#e6f7ff",
-            mut = "#8fb0cc", cast = "#bfeaff" },
-        fx = { glowSize = 5, glowColor = { 0.561, 0.890, 1, 0.45 }, textGlow = true, scanAlpha = 0, spark = true,
+        name = "Ice", short = "Crisp pixel frost on deep navy: dotted rails, icicles, ice crystals and falling snow.",
+        hex = { plate = { "#06122a", 0.88 }, line = "#9ff0ff", track = "#050d1b", edge = "#2a5a8a", acc = "#c8faff",
+            hp = "#9ff0ff", mp = "#4d7dff", caretH = "#ffffff", caretP = "#d9e8ff", tgt = "#7fa8ff", gold = "#e6f7ff",
+            mut = "#8fb0cc", cast = "#c8faff" },
+        console = { top = "#0a1a38", bot = "#040a18" },
+        fx = { glowSize = 5, glowColor = { 0.624, 0.941, 1, 0.45 }, textGlow = true, scanAlpha = 0, snow = true,
             shine = true, march = true, marchT = 2.2 },
-        look = { shape = { kind = "crystal", p = 8, b = 3, k = 5, bw = 1 }, cast = "diamond", fill = "shards",
-            innerHairline = true },
+        look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 1 }, cast = "diamond", fill = "shards" },
     },
     fire = {
-        name = "Fire", short = "Embers, heat and a flickering fill. Blade corners, the mirror of the Synthwave cut.",
+        name = "Fire", short = "Charred plates with ember cracks, heat rising from every foot, blade corners and drifting embers.",
         hex = { plate = { "#1c0a06", 0.90 }, line = "#ff6a1f", track = "#120503", edge = "#6b2410", acc = "#ffb648",
             hp = "#ff3d1f", mp = "#ffd23f", caretH = "#fff1b0", caretP = "#fff1b0", tgt = "#ffd23f", gold = "#ffd23f",
             mut = "#c09070", cast = "#ff8a2a" },
+        console = { top = "#1c0c08", bot = "#0c0403" },
         fx = { glowSize = 6, glowColor = { 1, 0.416, 0.122, 0.5 }, textGlow = true, scanAlpha = 0, ember = true, flick = true,
             march = true, caretT = 0.5, marchT = 0.55 },
         look = { shape = { kind = "blade", p = 8, b = 3, k = 5, bw = 1 }, cast = "flame", fill = "heat",
             emberWash = true },
     },
     mini = {
-        name = "Minimalist", short = "Data and layout. No glow, no scanline, no motion. Square, 1 px, flat.",
-        hex = { plate = { "#101013", 1 }, line = "#3d3d46", track = "#08080a", edge = "#2e2e35", acc = "#c9ccd6",
-            hp = "#d6d9e0", mp = "#7e8cb0", caretH = "#ffffff", caretP = "#ffffff", tgt = "#9aa3c0", gold = "#cdbf8a",
-            mut = "#8a8c98", cast = "#d6d9e0" },
+        name = "Minimalist", short = "Tokyo Night colors, flat and 1 px with cut corners. No glow, no scanline, no motion.",
+        hex = { plate = { "#1a1b26", 1 }, line = "#565f89", track = "#16161e", edge = "#292e42", acc = "#7dcfff",
+            hp = "#f7768e", mp = "#7aa2f7", caretH = "#9ece6a", caretP = "#bb9af7", tgt = "#9d7cd8", gold = "#e0af68",
+            mut = "#737aa2", cast = "#7aa2f7" },
+        console = { top = "#1a1b26", bot = "#1a1b26" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, minimal = true },
-        look = { shape = { kind = "none", p = 0, b = 0, k = 0, bw = 1 }, cast = "solid", fill = "solid" },
+        look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "solid", fill = "solid",
+            squareShape = { kind = "none", p = 0, b = 0, k = 0, bw = 1 } },
     },
 }
 Tokens.THEMES = THEMES
@@ -162,7 +180,11 @@ Tokens.ORDER = ORDER
 THEMES.custom = { name = "Your colors", short = "Your five colors on the shapes of the theme you started from." }
 
 -- The animations each fx table may keep.
-local ANIMS = { "caret", "march", "glint", "blink", "rune", "ember", "spark", "flick", "shine" }
+local ANIMS = { "caret", "march", "glint", "blink", "rune", "ember", "snow", "flick", "shine" }
+-- The effects of the materials (particles and motion) that have a switch of their own on the Theme page; each is on unless
+-- its switch is off. The master "Animations" switch still turns every one of them off.
+local EFFECT_KEYS = { "ember", "snow", "flick", "shine", "rune" }
+Tokens.EFFECT_KEYS = EFFECT_KEYS
 
 -------------------------------------------------------------------------------
 -- Settings
@@ -171,6 +193,8 @@ local ANIMS = { "caret", "march", "glint", "blink", "rune", "ember", "spark", "f
 local KEYS = {
     id = "theme.id", base = "theme.base", glow = "theme.glow", scan = "theme.scan", anim = "theme.anim",
     barlook = "theme.barlook", accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
+    square = "theme.square", ember = "theme.ember", snow = "theme.snow", flick = "theme.flick", shine = "theme.shine",
+    rune = "theme.rune",
 }
 Tokens.KEYS = KEYS
 -- The five colours of "Your colors", in the order the page lists them: key, label, tip, and the palette slot a base theme
@@ -189,6 +213,8 @@ Config.RegisterDefault(KEYS.glow, true)
 Config.RegisterDefault(KEYS.scan, true)
 Config.RegisterDefault(KEYS.anim, true)
 Config.RegisterDefault(KEYS.barlook, "theme")
+Config.RegisterDefault(KEYS.square, false)
+for _, name in ipairs(EFFECT_KEYS) do Config.RegisterDefault(KEYS[name], true) end
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
 
 local function Setting(key)
@@ -264,12 +290,14 @@ end
 Tokens.SYNTH_TOKENS = SYNTH_TOKENS
 local SYNTH_SCAN = Theme.SCANLINE_ALPHA
 
--- The tokens, fx and look of a pick: { tokens, fx, look, id, base }.
+-- The tokens, fx and look of a pick: { tokens, fx, look, id, base, chrome, materials, consoleFill }. `chrome` is the key of
+-- the baked chrome set worn (Minimalist with square corners wears "minisq"), `materials` the theme whose materials are drawn.
 function Tokens.Resolve(id, base, custom, toggles)
     id = CleanId(id)
     base = CleanBase(base)
     toggles = toggles or {}
     local source = id == "custom" and THEMES[base] or THEMES[id]
+    local sourceId = id == "custom" and base or id
     local tokens
     if id == "synth" then
         tokens = Copy(SYNTH_TOKENS)
@@ -287,10 +315,22 @@ function Tokens.Resolve(id, base, custom, toggles)
         scan = toggles.scan ~= false and not minimal and sfx.scanAlpha > 0,
         anim = animOn,
         glowSize = sfx.glowSize, glowColor = Copy(sfx.glowColor), textGlow = sfx.textGlow == true and toggles.glow ~= false,
-        scanAlpha = sfx.scanAlpha, caretT = sfx.caretT or 1.2, marchT = sfx.marchT or 1,
+        scanAlpha = sfx.scanAlpha, caretT = sfx.caretT or 1.2, marchT = sfx.marchT or 1, glowScale = sfx.glowScale,
     }
     for _, name in ipairs(ANIMS) do fx[name] = animOn and sfx[name] == true end
-    return { tokens = tokens, fx = fx, look = Copy(source.look), id = id, base = base }
+    for _, name in ipairs(EFFECT_KEYS) do
+        if toggles[name] == false then fx[name] = false end
+    end
+    local look = Copy(source.look)
+    local square = toggles.square == true and sourceId == "mini"
+    if square and look.squareShape then look.shape = Copy(look.squareShape) end
+    look.squareShape = nil
+    local consoleFill
+    if id ~= "custom" and id ~= "synth" and source.console then
+        consoleFill = { top = Rgb(source.console.top), bot = Rgb(source.console.bot) }
+    end
+    return { tokens = tokens, fx = fx, look = look, id = id, base = base, chrome = square and "minisq" or sourceId,
+        materials = sourceId, consoleFill = consoleFill }
 end
 
 local applied = { id = "synth", signature = nil }
@@ -301,7 +341,9 @@ function Tokens.Signature()
     local parts = {}
     local id = CleanId(Setting("id"))
     parts[1] = id
-    for _, name in ipairs({ "glow", "scan", "anim" }) do parts[#parts + 1] = tostring(Setting(name)) end
+    for _, name in ipairs({ "glow", "scan", "anim", "square", "ember", "snow", "flick", "shine", "rune" }) do
+        parts[#parts + 1] = tostring(Setting(name))
+    end
     parts[#parts + 1] = Tokens.BarLook()
     if id == "custom" then
         parts[#parts + 1] = CleanBase(Setting("base"))
@@ -351,7 +393,10 @@ function Tokens.ApplyChrome(key)
     if spec then
         map = {}
         local root = MEDIA .. "themes\\" .. spec.dir .. "\\"
-        for file in pairs(spec.files) do map[file] = root .. file end
+        -- a file is `true` (in this theme's folder) or "<folder>/<file>": a piece another theme's folder holds, shared
+        for file, where in pairs(spec.files) do
+            map[file] = type(where) == "string" and (MEDIA .. "themes\\" .. where:gsub("/", "\\")) or (root .. file)
+        end
     end
     Theme.texMap = map
     for name, v in pairs(originals) do
@@ -391,6 +436,8 @@ function Tokens.TexOf(id, file)
     if id == "custom" then key = CleanBase(Setting("base")) end
     local spec = FS.ThemeChrome and FS.ThemeChrome[key]
     if spec and (file == "bar_fill.tga" and spec.barFill ~= nil or spec.files[file]) then
+        local where = spec.files[file]
+        if type(where) == "string" then return MEDIA .. "themes\\" .. where:gsub("/", "\\") end
         return MEDIA .. "themes\\" .. spec.dir .. "\\" .. file
     end
 end
@@ -450,6 +497,8 @@ function Tokens.Write(resolved)
             end
         end
     end
+    -- the Console's own fill stops, read by its plate hook inside RebindColors
+    Theme.consoleFill = resolved.consoleFill
     if resolved.id ~= "synth" and Theme.RebindColors then Theme.RebindColors() end
     Theme.fx = resolved.fx
     Theme.minimal = resolved.fx.minimal
@@ -457,7 +506,9 @@ function Tokens.Write(resolved)
     Theme.themeId = resolved.id
     Theme.shapeKind = resolved.look and resolved.look.shape and resolved.look.shape.kind or "cut"
     Theme.barLook = CleanLook(Setting("barlook"))
-    Tokens.ApplyChrome(resolved.id == "custom" and resolved.base or resolved.id)
+    Theme.chromeKey = resolved.chrome
+    Theme.materialsId = resolved.materials
+    Tokens.ApplyChrome(resolved.chrome)
     Theme.SCANLINE_ALPHA = resolved.fx.scan and (resolved.id == "synth" and SYNTH_SCAN or resolved.fx.scanAlpha) or 0
 end
 
@@ -465,8 +516,9 @@ end
 local function ApplySaved()
     if Config.EnsureLoaded then Config.EnsureLoaded() end
     local custom = Tokens.CustomColors()
-    local resolved = Tokens.Resolve(Setting("id"), Setting("base"), custom,
-        { glow = Setting("glow"), scan = Setting("scan"), anim = Setting("anim") })
+    local toggles = { glow = Setting("glow"), scan = Setting("scan"), anim = Setting("anim"), square = Setting("square") }
+    for _, name in ipairs(EFFECT_KEYS) do toggles[name] = Setting(name) end
+    local resolved = Tokens.Resolve(Setting("id"), Setting("base"), custom, toggles)
     Tokens.Write(resolved)
     applied.id = resolved.id
     applied.signature = Tokens.Signature()

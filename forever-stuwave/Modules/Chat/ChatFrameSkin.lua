@@ -301,6 +301,7 @@ function Chat.SkinChatFrame(frame, index)
             borderThickness = 1,
             glowSize = 6,
             glowAlpha = 0.3,
+            kind = "chat",
         })
         frame.fsBackdropFill = FillOf(chrome)
 
