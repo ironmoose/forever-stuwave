@@ -1600,9 +1600,12 @@ end
 -- Perspective grid backdrop
 -------------------------------------------------------------------------------
 
--- Baked by media/generate_grid.py to the mockup's three-layer construction.
+-- Baked by tools/assets/generate_grid.py to the mockup's three-layer construction.
 -- Seated at FS.Layout.grid -- the previous version used FS.Layout.action, which
 -- squeezed a 2560x183 full-width floor into the 1089x178 action-bar box.
+-- The picture is the picked theme's floor: Synthwave's grid.tga, or the theme's own file of that
+-- name under Media/Textures/themes/<dir>/ (Core/ThemeChromeData.lua lists them), answered by Theme.Tex.
+local GRID_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\grid.tga"
 local gridFrame
 
 -- The grid is a profile setting; /fsbars blizz hides it whatever the setting says.
@@ -1633,7 +1636,9 @@ local function EnsureGrid()
     end
 
     local tex = gridFrame:CreateTexture(nil, "BACKGROUND")
-    tex:SetTexture("Interface\\AddOns\\forever-stuwave\\Media\\Textures\\grid.tga")
+    -- A theme is applied at load (Reload UI after a pick), before this runs, so the file is chosen once here.
+    local Tex = FS.Theme and FS.Theme.Tex
+    tex:SetTexture(Tex and Tex(GRID_TEXTURE) or GRID_TEXTURE)
     tex:SetAllPoints(gridFrame)
     gridFrame.fsTexture = tex
     RefreshGrid()

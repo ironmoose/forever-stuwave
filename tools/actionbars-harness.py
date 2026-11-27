@@ -2973,6 +2973,14 @@ function T.grid_look_is_unchanged()
     eq(g.fsTexture._texture, "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\grid.tga", "texture")
 end
 
+-- The floor is the picked theme's: the texture path goes through Theme.Tex, so a theme that baked a grid.tga of its own (the
+-- manifest of Core/ThemeChromeData.lua) draws it, and a Theme with no Tex (the harness world above) keeps today's file.
+function T.grid_takes_its_texture_through_theme_tex()
+    local g = _G.FSActionGrid
+    eq(g.fsTexture._texture, "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\themes\\ice\\grid.tga", "the themed floor")
+    eq(g._strata, "BACKGROUND", "only the file changes")
+end
+
 -- ActionBarButtonEventsFrame.frames is what the dispatcher iterates; other Blizzard systems
 -- read it too, so a write from addon code taints them. Leave the hidden stock buttons updating.
 function T.blizz_event_dispatch_frames_are_never_written()
@@ -3273,6 +3281,11 @@ C_ActionBar.GetTempShapeshiftBarIndex = function() return 13 end
 """
 
 VARIANTS = {
+    "grid_takes_its_texture_through_theme_tex": """
+        FS.Theme.Tex = function(path)
+            return (path:gsub("Textures\\\\grid%.tga$", "Textures\\\\themes\\\\ice\\\\grid.tga"))
+        end
+    """,
     "paged_buttons_carry_an_id_and_follow_their_headers_page_by_attribute": LIVE_BAR,
     "the_header_is_driven_by_a_registered_actionpage_conditional": BAR_INDEXES,
     "the_conditional_orders_a_chosen_page_before_bonus_pages_and_vehicle_before_override": BAR_INDEXES,

@@ -667,7 +667,7 @@ def every_manifest_file_exists_and_every_theme_has_the_full_set():
     lua = new_lua()
     lua.execute('__load("ThemeChromeData.lua", ' + "[=[" + read(CHROME) + "]=])")
     names = list(lua.eval("(function() local o = {} for k in pairs(__FS.ThemeChrome) do o[#o + 1] = k end table.sort(o) return o end)()").values())
-    assert names == ["fire", "ice", "mini", "shades", "viking"], names
+    assert names == ["fire", "ice", "mini", "runestone", "shades", "viking"], names
     for name in names:
         files = list(lua.eval(f'(function() local o = {{}} for k in pairs(__FS.ThemeChrome.{name}.files) do o[#o + 1] = k end table.sort(o) return o end)()').values())
         assert files, name
