@@ -30,6 +30,10 @@ local WHITE = { 1, 1, 1, 1 }
 local X = {
     PLATE = 14, CHAMFER = 3, GLYPH = 6, SEAT_R = 5, SEAT_T = 3, DISC = 12, GAP = 4,
     HIT = { -3, -3, -2, -3 },
+    -- Under the iron themes (Viking, Runestone) the plate's double frame line runs 3 px in from the edge, where the
+    -- default seat put the X right on it: the X sits IRON_SEAT_PX physical pixels in from the top and the right instead,
+    -- clear of the line and its corner stair, with an iron ring (the theme's line colour), no halo and a rune coloured glyph.
+    IRON_SEAT_PX = 7,
 }
 ButtonSkins.X = X
 
@@ -226,7 +230,13 @@ local function PaintX(button)
     if not p then return end
     local S = STATES[StateName(button, p)]
     local pink = p.accent or Theme.COLOR_HEALTH
-    PaintPlate(p, pink, S)
+    if p.iron then
+        PaintPlate(p, p.iron.ring, S)
+        p.halo:SetVertexColor(0, 0, 0, 0)
+        pink = p.iron.glyph
+    else
+        PaintPlate(p, pink, S)
+    end
     local g = Mix(pink, WHITE, S.lift)
     for i = 1, #p.glyph do p.glyph[i]:SetColorTexture(g[1], g[2], g[3], S.al) end
     p.disc:SetVertexColor(pink[1], pink[2], pink[3], S.glow * S.al)
@@ -243,6 +253,8 @@ local function SeatX(button, p)
         button:ClearAllPoints()
         if p.beside then
             button:SetPoint("RIGHT", p.beside, "LEFT", -RoundPx(X.GAP, es), 0)
+        elseif p.iron then
+            button:SetPoint("TOPRIGHT", p.anchor, "TOPRIGHT", -X.IRON_SEAT_PX / es, -X.IRON_SEAT_PX / es)
         else
             button:SetPoint("TOPRIGHT", p.anchor, "TOPRIGHT", -RoundPx(X.SEAT_R, es), -RoundPx(X.SEAT_T, es))
         end
@@ -289,6 +301,12 @@ function ButtonSkins.SkinCloseButton(button, opts)
     parts[button] = p
     p.anchor = opts.anchor or (button.GetParent and button:GetParent()) or UIParent
     p.accent, p.beside = opts.accent, opts.beside
+    -- the iron themes' look (X.IRON_SEAT_PX); a theme change takes a reload, so it is read once here
+    local materials = FS.ThemeMaterials
+    if materials and type(materials.IsIron) == "function" and materials.IsIron() then
+        local rune = materials.RUNES and materials.RUNES[Theme.materialsId]
+        p.iron = { ring = Theme.COLOR_BORDER or WHITE, glyph = opts.accent or (rune and rune.glow) or Theme.COLOR_HEALTH }
+    end
 
     local skin, face, flat = BuildPlate(button, opts.accent or Theme.COLOR_HEALTH, X.CHAMFER)
     p.face, p.flat, p.halo, p.ring = face, flat, skin.glow, skin.border.ring

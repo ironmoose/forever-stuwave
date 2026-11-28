@@ -632,7 +632,14 @@ end
 
 -- The body is the chat terminal's: its near black fill and cyan border glow (the panel chrome), the faint inner cyan
 -- wash, and the scanline scrim tiled one texel per 4 px. Blizzard's own background (the opacity setting's) is held.
+-- The fill follows the picked theme the way the chat's does (bound to the same token; Synthwave keeps the literal), and
+-- the iron themes (Viking, Runestone) draw the plate's own line colour with no glow, as their chat does.
 local TERM_BG = { 0.027, 0.012, 0.102, 0.85 }
+if Theme.bound and type(Theme.Bind) == "function" then Theme.Bind(TERM_BG, "COLOR_BAR_TRACK") end
+local function Iron()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
 local INNER_WASH = 0.04
 local SCANLINE = MEDIA .. "scanline.tga"
 local SCANLINE_ALPHA = 0.4
@@ -652,9 +659,11 @@ end
 
 local function SkinBody(container)
     Hold(container.Background)
-    Theme.AddPanelChrome(container, { fillColor = TERM_BG, accent = ACCENT })
+    local iron = Iron()
+    local edge = iron and Theme.COLOR_BORDER or ACCENT
+    Theme.AddPanelChrome(container, { fillColor = TERM_BG, accent = edge, glowAlpha = iron and 0 or nil })
     if Theme.AddRoundedFill then
-        Theme.AddRoundedFill(container, { ACCENT[1], ACCENT[2], ACCENT[3], INNER_WASH }, Theme.SLICE_MARGIN)
+        Theme.AddRoundedFill(container, { edge[1], edge[2], edge[3], INNER_WASH }, Theme.SLICE_MARGIN)
     end
     local c = CutCorner()
     local pieces = {}
@@ -687,7 +696,8 @@ local function SkinSourceWindow(source)
         Theme.ApplyNineSlice(bg, Theme.SLICE_MARGIN)
         bg:SetVertexColor(COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], 1)
     end
-    local fill = Theme.AddPanelChrome(source, { fillColor = COLOR_BG, accent = ACCENT })
+    local fill = Theme.AddPanelChrome(source, { fillColor = COLOR_BG, accent = Iron() and Theme.COLOR_BORDER or ACCENT,
+        glowAlpha = Iron() and 0 or nil })
     if fill then fill:Hide() end
     SkinEntriesOf(source)
     if type(source.Refresh) == "function" then

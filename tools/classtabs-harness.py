@@ -166,6 +166,19 @@ def check_detach_moves_the_host_to_its_own_frame_and_dock_back_returns_it():
     assert 36 in standing(lua), "dock back did not stand the shoulder again"
 
 
+def check_framed_look_under_an_iron_theme_grows_by_the_iron_pad_and_keeps_the_keys_inside():
+    lua = boot()
+    run(lua, "FS.ThemeMaterials = { IsIron = function() return true end }")
+    t = g(lua).FS.ClassTabs
+    pad = t.C.IRON_PAD
+    geo = t.Geometry("framed", 50, 49, 2)
+    assert approx(geo.fw, 100 + 4 * pad, 1e-6) and approx(geo.fh, 98 + 4 * pad, 1e-6), f"iron frame {geo.fw} x {geo.fh}"
+    assert approx(geo.ox, 2 * pad, 1e-6) and approx(geo.oy, 2 * pad, 1e-6), f"iron host offset {geo.ox},{geo.oy}"
+    run(lua, "FS.ThemeMaterials = nil")
+    geo = t.Geometry("framed", 50, 49, 2)
+    assert geo.fw == 100 and geo.fh == 98 and geo.ox == 0 and geo.oy == 0, "the other themes' framed tab moved"
+
+
 def check_framed_look_is_the_docked_block_size_and_buttons_look_is_just_the_keys():
     lua = boot()
     detach(lua)

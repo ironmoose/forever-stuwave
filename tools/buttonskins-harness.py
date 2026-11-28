@@ -498,6 +498,30 @@ case("x_button_is_a_14_unit_plate_seated_top_right_minus_5_minus_3_with_a_roomie
     assert(b.hit and b.hit[1] == -3 and b.hit[2] == -3 and b.hit[3] == -2 and b.hit[4] == -3, "hit insets")
 """)
 
+case("x_button_under_an_iron_theme_clears_the_frame_line_with_an_iron_ring_no_halo_and_a_rune_glyph", """
+    local B = LoadButtonSkins()
+    local rune = { 1, 0.29, 0.32 }
+    FS.ThemeMaterials = { IsIron = function() return true end, RUNES = { runestone = { glow = rune } } }
+    Theme.materialsId = "runestone"
+    local frame, b = StockX()
+    B.SkinCloseButton(b, { anchor = frame })
+    FS.ThemeMaterials, Theme.materialsId = nil, nil
+    local p = b.points.TOPRIGHT
+    assert(p and p.x == -B.X.IRON_SEAT_PX and p.y == -B.X.IRON_SEAT_PX, "iron seat " .. tostring(p and p.x) .. "," .. tostring(p and p.y))
+    assert(B.X.IRON_SEAT_PX > 4, "the seat must clear the iron inner line (4 px in)")
+    local parts = Skinned(b, "the iron X")
+    local h = parts.halo.tint
+    assert(h and h[4] == 0, "the iron X has no halo")
+    local r = parts.ring.tint
+    assert(r and Near(r[1], Theme.COLOR_BORDER[1]) and Near(r[2], Theme.COLOR_BORDER[2]), "the ring is the theme's line colour")
+    for _, t in ipairs(parts.glyph) do
+        if t.shown then
+            local c = t.color
+            assert(c and Near(c[1], rune[1]) and Near(c[2], rune[2]), "the glyph is the rune colour")
+        end
+    end
+""")
+
 case("x_button_seats_to_its_parent_when_no_anchor_frame_is_given", """
     local B = LoadButtonSkins()
     local frame, b = StockX()

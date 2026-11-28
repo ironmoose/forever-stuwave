@@ -76,6 +76,9 @@ local C = {
     DASH_ON = 3, DASH_OFF = 3, DASH_MAX = 220,
     FILL = { 0.098, 0.055, 0.180, 1 },      -- the plate: the middle of the mockup's #1d1236 to #140a26
     LINE_ALPHA = 0.8, GLOW_ALPHA = 0.5,
+    -- Under the iron themes (Viking, Runestone) the framed plate carries a double frame line 3 px in and a wider corner stair,
+    -- which the docked spacing put the keys on: the frame grows this many design px on every side there, so the keys clear it.
+    IRON_PAD = 4,
 }
 ClassTabs.C = C
 
@@ -189,7 +192,9 @@ function ClassTabs.Geometry(look, w, h, s)
     elseif look == "buttons" then
         return { look = look, hs = 1, fw = keysW * s, fh = keysH * s, ox = -m.PAD * s, oy = -m.PB * s }
     end
-    return { look = "framed", hs = 1, fw = w * s, fh = h * s, ox = 0, oy = 0 }
+    local m2 = FS.ThemeMaterials
+    local e = (m2 and type(m2.IsIron) == "function" and m2.IsIron()) and C.IRON_PAD * s or 0
+    return { look = "framed", hs = 1, fw = w * s + 2 * e, fh = h * s + 2 * e, ox = e, oy = e }
 end
 
 -------------------------------------------------------------------------------
