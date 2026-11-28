@@ -77,6 +77,9 @@ local FONT_MONO = FS.Theme.FONT_MONO
 local INSET_TOP = 5
 local INSET_SIDE = 6
 local INSET_BOTTOM = 4
+-- The insets in force (Plan sets plan.pad): these three, or PetLayout.IRON_PAD under the iron themes, whose stair and frame
+-- line the chip, the cast plate and the end buttons would otherwise stand on. Every seat below reads plan.pad, never a constant.
+local BASE_PAD = { l = INSET_SIDE, t = INSET_TOP, r = INSET_SIDE, b = INSET_BOTTOM }
 local GAP = 4
 local ROW_GAP_TOP = 3
 local TOP_HEIGHT = 26
@@ -214,7 +217,7 @@ local function Plan(docked, gone)
         local g = PL.Compute(lay, not gone)
         local st = g.status or g.vbars
         local plan = { w = st.w, hp = g.hp, mp = g.mp, block = st.h, top = st.h, custom = g, layout = lay,
-            panelW = g.W, panelH = g.H, interior = g.W - g.pad.l - g.pad.r }
+            panelW = g.W, panelH = g.H, interior = g.W - g.pad.l - g.pad.r, pad = g.pad }
         return plan
     end
     local w, hp, mp = STATUS_WIDTH, RAIL_CORE_HEIGHT, RAIL_CORE_HEIGHT
@@ -232,8 +235,10 @@ local function Plan(docked, gone)
     plan.block = NAME_ROW_HEIGHT + ROW_GAP + hp + (mp > 0 and (RAIL_PAIR_GAP + mp) or 0)
     plan.top = math.max(TOP_HEIGHT, plan.block)
     plan.interior = math.max(BUTTON_ROW_WIDTH, w + GAP + CAST_WIDTH)
-    plan.panelW = plan.interior + 2 * INSET_SIDE
-    plan.panelH = INSET_TOP + plan.top + ROW_GAP_TOP + BAR_HEIGHT + INSET_BOTTOM
+    local pad = PL and PL.Pad and PL.Pad() or BASE_PAD
+    plan.pad = pad
+    plan.panelW = plan.interior + pad.l + pad.r
+    plan.panelH = pad.t + plan.top + ROW_GAP_TOP + BAR_HEIGHT + pad.b
     plan.wide = gone == true and FS.Config ~= nil and FS.Config.Get("pet.castFree") ~= "gap"
     if plan.wide then plan.w = plan.interior end
     return plan
@@ -714,9 +719,16 @@ end
 function NewChip(parent, scale, level)
     local c = CreateFrame("Frame", nil, parent)
     if level then c:SetFrameLevel(level) end
-    local bg = c:CreateTexture(nil, "BACKGROUND")
-    bg:SetColorTexture(CHIP_FILL[1], CHIP_FILL[2], CHIP_FILL[3], CHIP_FILL[4])
-    bg:SetAllPoints(c)
+    -- Under the iron themes the chip is the small iron plate (one step at each corner, ThemeMaterials.PLATE_CHAMFER): a fill and one
+    -- sliced stroke in place of the square and its four edge lines. SetChipEdgeColor retints the stroke by vertex colour.
+    local mats = FS.ThemeMaterials
+    local iron = mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.IronFill and mats.IronStroke
+    local bg = iron and mats.IronFill(c, CHIP_FILL, nil, true)
+    if not bg then
+        bg = c:CreateTexture(nil, "BACKGROUND")
+        bg:SetColorTexture(CHIP_FILL[1], CHIP_FILL[2], CHIP_FILL[3], CHIP_FILL[4])
+        bg:SetAllPoints(c)
+    end
     c.face = c:CreateTexture(nil, "ARTWORK")
     c.face:SetPoint("TOPLEFT", c, "TOPLEFT", 2 * scale, -2 * scale)
     c.face:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2 * scale, 2 * scale)
@@ -730,6 +742,14 @@ function NewChip(parent, scale, level)
         pf:SetAllPoints(e)
         e.pulseFrame = pf
         e.lines = {}
+        if iron then
+            local stroke = mats.IronStroke(pf, color, "OVERLAY", true)
+            if stroke then
+                e.lines[1] = stroke
+                e.sliced = true
+                return e
+            end
+        end
         local function Line(a, bpt, w, h)
             local t = pf:CreateTexture(nil, "OVERLAY")
             t:SetColorTexture(color[1], color[2], color[3], 1)
@@ -777,7 +797,10 @@ end
 -- Recolours the chip's normal edge (the stance colour under Polish A, else the health colour).
 function SetChipEdgeColor(c, color)
     if not (c and c.edge and c.edge.lines) then return end
-    for _, t in ipairs(c.edge.lines) do t:SetColorTexture(color[1], color[2], color[3], 1) end
+    for _, t in ipairs(c.edge.lines) do
+        if c.edge.sliced then t:SetVertexColor(color[1], color[2], color[3], 1)
+        else t:SetColorTexture(color[1], color[2], color[3], 1) end
+    end
 end
 
 -- The chip's low health pulse (Polish A): an Alpha animation on the red edge's child, so it multiplies with the curve.
@@ -902,8 +925,9 @@ local function ApplySlotGeometry(scale)
     if not (container and castSlot and barSlot and statusSlot) then return end
 
     local plan = LivePlan()
-    local insetTop = INSET_TOP * scale
-    local insetSide = INSET_SIDE * scale
+    local insetTop = plan.pad.t * scale
+    local insetSide = plan.pad.l * scale
+    local insetRight = plan.pad.r * scale
     local g = plan.custom
 
     if g then
@@ -974,14 +998,14 @@ local function ApplySlotGeometry(scale)
     statusSlot:SetSize(plan.w * scale, plan.block * scale)
 
     castSlot:ClearAllPoints()
-    castSlot:SetPoint("TOPRIGHT", container, "TOPRIGHT", -insetSide, -insetTop)
+    castSlot:SetPoint("TOPRIGHT", container, "TOPRIGHT", -insetRight, -insetTop)
     castSlot:SetSize(CAST_WIDTH * scale, TOP_HEIGHT * scale)
 
     -- Bottom row: the pet buttons under the top row, across the whole interior.
-    local rowTop = (INSET_TOP + plan.top + ROW_GAP_TOP) * scale
+    local rowTop = (plan.pad.t + plan.top + ROW_GAP_TOP) * scale
     barSlot:ClearAllPoints()
     barSlot:SetPoint("TOPLEFT", container, "TOPLEFT", insetSide, -rowTop)
-    barSlot:SetPoint("TOPRIGHT", container, "TOPRIGHT", -insetSide, -rowTop)
+    barSlot:SetPoint("TOPRIGHT", container, "TOPRIGHT", -insetRight, -rowTop)
     barSlot:SetHeight(BAR_HEIGHT * scale)
 
     -- Status block: the rail sizes, the name row and every gap are literal scaled-pixel
@@ -1119,7 +1143,10 @@ function FS.PetFrame.SeatDocked(anchor, dx)
     local scale = FS.Layout.Scale()
     container:ClearAllPoints()
     container:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", dx or 0, 0)
-    container:SetSize(seat.w * scale, seat.h * scale)
+    local PL = FS.PetLayout
+    local growW, growH = 0, 0
+    if PL and PL.Grow then growW, growH = PL.Grow() end
+    container:SetSize((seat.w + growW) * scale, (seat.h + growH) * scale)
     FS.Layout._applied[container] = nil
     docked = true
     ApplyLockState()
@@ -2150,7 +2177,7 @@ function FS.PetFrame.NewStylePreview(parent)
                 end
             end
             parts.status:ClearAllPoints()
-            parts.status:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE, -INSET_TOP)
+            parts.status:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.pad.l, -plan.pad.t)
             parts.status:SetSize(plan.w, plan.block)
         end
         b.dotOn = hunter and Config ~= nil and Config.Get("pet.happy") == true
@@ -2212,7 +2239,7 @@ function FS.PetFrame.NewStylePreview(parent)
             if g then
                 if g.cast then cast.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", g.cast.x, -g.cast.y) end
             else
-                cast.frame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -INSET_SIDE, -INSET_TOP)
+                cast.frame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -plan.pad.r, -plan.pad.t)
             end
             cast.frame:SetShown((g and g.cast ~= nil) or (not g and not CastGone(hunter)))
             cast.Restyle({
@@ -2223,7 +2250,7 @@ function FS.PetFrame.NewStylePreview(parent)
             })
         end
 
-        local rowTop = INSET_TOP + plan.top + ROW_GAP_TOP
+        local rowTop = plan.pad.t + plan.top + ROW_GAP_TOP
         local prow = (not g) and b.pol and FS.PetPolish.Row(b.pol.d) or nil
         if prow and prow.size == 30 and prow.gap == 4 and #prow.lines == 0 then prow = nil end
         for i, button in ipairs(parts.buttons) do
@@ -2242,18 +2269,18 @@ function FS.PetFrame.NewStylePreview(parent)
                 -- Polish D: 28 px buttons in groups, empty slots (the live bar's 5 to 7) collapsed to pips
                 local empty = b.pol.d.pips and i >= 5 and i <= 7
                 button:SetSize(prow.size, prow.size)
-                button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + prow.xs[i], -(rowTop + prow.y))
+                button:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.pad.l + prow.xs[i], -(rowTop + prow.y))
                 button:SetShown(not empty)
                 if not parts.pips[i] then parts.pips[i] = panel:CreateTexture(nil, "ARTWORK") end
                 local pip = parts.pips[i]
                 local c = FS.Theme.COLOR_BORDER
                 pip:SetColorTexture(c[1], c[2], c[3], 0.6)
                 pip:ClearAllPoints()
-                pip:SetPoint("CENTER", panel, "TOPLEFT", INSET_SIDE + prow.xs[i] + prow.size / 2, -(rowTop + prow.y + prow.size / 2))
+                pip:SetPoint("CENTER", panel, "TOPLEFT", plan.pad.l + prow.xs[i] + prow.size / 2, -(rowTop + prow.y + prow.size / 2))
                 pip:SetSize(FS.PetPolish.PIP, FS.PetPolish.PIP)
                 pip:SetShown(empty == true)
             else
-                button:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + (i - 1) * (BAR_HEIGHT + GAP), -rowTop)
+                button:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.pad.l + (i - 1) * (BAR_HEIGHT + GAP), -rowTop)
             end
         end
         if not g then
@@ -2267,7 +2294,7 @@ function FS.PetFrame.NewStylePreview(parent)
                 end
                 if prow and prow.lines[k] then
                     tex:ClearAllPoints()
-                    tex:SetPoint("TOPLEFT", panel, "TOPLEFT", INSET_SIDE + prow.lines[k], -(rowTop + prow.y + 3))
+                    tex:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.pad.l + prow.lines[k], -(rowTop + prow.y + 3))
                     tex:SetSize(1, prow.size - 6)
                     tex:Show()
                 else

@@ -19,6 +19,8 @@ tint and slice margins; NOT the client). Pins:
     outside the stroke)
   * THE CONSOLE KEYS' amber is the theme's gold in a picked theme, the same amber in Synthwave
   * THE LASER RAIL's bloom and spark follow the glow scale (a third in Shades), the same everywhere else
+  * THE PET PANEL under Viking and Runestone: the chip and the end buttons clear the stair and the frame line (the panel is 350 by
+    71, every other theme 348 by 68, the dock chrome the same size), the chip is the small iron plate, the buttons the small key plate
   * the audit: every scene of every pass renders for every theme into debug/iron-final-2026-11-28/
 
     python3 tools/ironfinal-harness.py          (--pins prints the Synthwave hashes)
@@ -52,6 +54,8 @@ def _load(name: str, file: str):
 B = _load("ironbars_support", "ironbars_support.py")      # keys, stance, console, shoulder, unit frame and party row scenes
 S = B.S                                                    # the recorder, the dump, the compositor
 HS = _load("ironhud_support", "ironhud_support.py")        # the HUD and skin scenes (module_scene builds any file over faked frames)
+R = _load("ironrest_support", "ironrest_support.py")        # the pet panel scene (the Style tab's preview, built by the real PetFrame)
+TI = _load("themeiron_harness", "themeiron-harness.py")     # stair_clear: the stair and frame line clearance rule
 TM = S.TM
 TT = S.TT
 
@@ -447,11 +451,92 @@ def a_laser_rails_bloom_and_spark_follow_the_glow_scale():
                 assert abs(e["vc"][3] - 0.45 * scale) < 1e-6, (pick, "bloom alpha", e["vc"][3])
 
 
+
+def pet_entries(pick: str) -> list:
+    _, entries, errors, failure = R.build_scene("pet", pick)
+    assert not errors and not failure, (pick, errors, failure)
+    return entries
+
+
+def pet_parts(entries: list) -> tuple:
+    """(panel rect, chip rect or None, the button plates' rects) of the pet panel scene."""
+    ring = next(e for e in shown(entries) if file_name(e) == "slice_cut2_border_c6.tga")
+    panel = (ring["l"], ring["t"], ring["w"], ring["h"])
+    face = next(e for e in shown(entries) if file_name(e) == "Ability_Hunter_BeastCall")
+    chip = (face["l"] - 2, face["t"] - 2, face["w"] + 4, face["h"] + 4)
+    plates = [(e["l"], e["t"], e["w"], e["h"]) for e in shown(entries) if file_name(e) in ("slice_cut2_button.tga", "slice_cut2_button_c2.tga")]
+    return panel, chip, plates
+
+
+@check
+def an_iron_pet_panels_chip_and_end_buttons_clear_the_stair_and_the_frame_line():
+    for pick in IRON:
+        panel, chip, plates = pet_parts(pet_entries(pick))
+        assert len(plates) >= 6, (pick, "the button row is built", len(plates))
+        ok, gaps = TI.stair_clear(chip, panel)
+        assert ok, (pick, "the chip sits in the stair cell or on the frame line", gaps)
+        for rect in (min(plates, key=lambda r: r[0]), max(plates, key=lambda r: r[0])):
+            ok, gaps = TI.stair_clear(rect, panel)
+            assert ok, (pick, "an end button sits in the stair cell or on the frame line", rect, gaps)
+        row = [r for r in plates if abs(r[1] - plates[0][1]) < 1]
+        for rect in row:
+            ok, gaps = TI.stair_clear(rect, panel)
+            assert ok, (pick, "a button too close to the frame line", rect, gaps)
+
+
+@check
+def an_iron_pet_panels_chip_wears_the_small_iron_plate():
+    for pick in IRON:
+        entries = pet_entries(pick)
+        _, chip, _ = pet_parts(entries)
+        fills = [e for e in shown(entries) if file_name(e) == "slice_cut2_fill_c2.tga" and (e["l"], e["t"], e["w"], e["h"]) == chip]
+        strokes = [e for e in shown(entries) if file_name(e) == "slice_cut2_border_c2.tga" and (e["l"], e["t"], e["w"], e["h"]) == chip]
+        assert len(fills) == 1 and len(strokes) == 1, (pick, "the chip is one small fill and one small stroke", len(fills), len(strokes))
+        assert all(round(m) == 3 for m in strokes[0]["slice"][:4]), (pick, strokes[0]["slice"])
+        square = [e for e in shown(entries) if (e["l"], e["t"], e["w"], e["h"]) == chip and file_name(e) == "" and e.get("color")]
+        assert not square, (pick, "no square plate or edge lines under the chip", len(square))
+    for pick in ("synth", "shades", "ice", "fire", "mini"):
+        entries = pet_entries(pick)
+        assert not [e for e in shown(entries) if file_name(e).endswith("_c2.tga")], (pick, "the small plate is the iron themes' own")
+
+
+@check
+def an_iron_pet_panels_buttons_wear_the_small_key_plate_like_every_other_key():
+    for pick in IRON:
+        entries = pet_entries(pick)
+        _, _, plates = pet_parts(entries)
+        faces = [e for e in shown(entries) if file_name(e) == "slice_cut2_button_c2.tga"]
+        assert len(faces) == len(plates) >= 6, (pick, "every button face is the small plate", len(faces), len(plates))
+        assert not [e for e in shown(entries) if file_name(e) == "slice_cut2_button.tga"], (pick, "a 6 pixel stair face is left")
+        corners = [e for e in shown(entries) if file_name(e) == "m_key_corner.tga"]
+        assert len(corners) == len(faces), (pick, "the key's decorated corners on each button", len(corners))
+    for pick in ("synth", "shades", "ice", "fire", "mini"):
+        entries = pet_entries(pick)
+        assert not [e for e in shown(entries) if file_name(e) in ("slice_cut2_button_c2.tga", "m_key_corner.tga")], pick
+
+
+@check
+def an_iron_pet_panel_is_as_big_as_its_dock_chrome_and_every_other_theme_keeps_348_by_68():
+    for pick in ALL:
+        lua, _, _, _ = R.build_scene("pet", pick)
+        gw, gh = lua.eval("FS.PetLayout.Grow()")
+        want = (2, 3) if pick in IRON else (0, 0)
+        assert (gw, gh) == want, (pick, gw, gh)
+        for docked in (True, False):
+            w, h = lua.eval(f"FS.PetFrame.Plan({'true' if docked else 'false'}, true).panelW"), lua.eval(f"FS.PetFrame.Plan({'true' if docked else 'false'}, true).panelH")
+            assert (w, h) == (348 + want[0], 68 + want[1]), (pick, docked, w, h)
+        # the dock chrome (a shoulder built once at the panel's size) is the size the panel is seated at
+        sw, sh = lua.execute(
+            'local c = CreateFrame("Frame", "FSPetDockProbe", UIParent) c:SetSize(348, 68) FS.PetDock.Build(c) '
+            'local s = FS.PetDock._shoulder() return s.W, s.H')
+        assert (sw, sh) == (348 + want[0], 68 + want[1]), (pick, "the dock chrome", sw, sh)
+
 # The files this pass changed in the addon and its tools: no em or en dash in any, as everywhere in the repo.
 CHANGED = (
     "forever-stuwave/Core/Theme.lua", "forever-stuwave/Core/ThemeMaterials.lua", "forever-stuwave/Core/ControlKit.lua",
     "forever-stuwave/Core/ButtonSkins.lua", "forever-stuwave/Core/FrameHelpers.lua",
-    "forever-stuwave/Modules/Pet/PetDock.lua", "forever-stuwave/Modules/ActionBars/ConsoleKeys.lua",
+    "forever-stuwave/Modules/Pet/PetDock.lua", "forever-stuwave/Modules/Pet/PetFrame.lua", "forever-stuwave/Modules/Pet/PetLayout.lua",
+    "forever-stuwave/Modules/Pet/PetActionBar.lua", "forever-stuwave/Modules/ActionBars/ConsoleKeys.lua",
     "forever-stuwave/Modules/Skins/Loot.lua", "forever-stuwave/Modules/Skins/HudAlerts.lua", "forever-stuwave/Modules/Skins/LootRolls.lua",
     "forever-stuwave/Modules/Skins/Popups.lua", "forever-stuwave/Modules/Minimap/InstanceBanner.lua",
     "tools/ironfinal-harness.py",

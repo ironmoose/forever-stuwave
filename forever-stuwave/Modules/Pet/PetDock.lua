@@ -921,7 +921,11 @@ function PetDock.NewPreviewChrome(panel)
 end
 
 function PetDock.NewPreviewPlate(button)
-    return Theme.AddCut2Texture(button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND")
+    local plate = Theme.AddCut2Texture(button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND")
+    -- the live buttons' look under the iron themes: the small key plate and the decorated corners (PetActionBar StyleButton)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronKey then mats.IronKey(button, plate) end
+    return plate
 end
 
 -------------------------------------------------------------------------------
@@ -1217,6 +1221,12 @@ function PetDock.Build(frame)
     local layout = FS.Layout and FS.Layout.petcontainer
     if type(layout) == "table" and type(layout.w) == "number" and type(layout.h) == "number" then
         C.W, C.H = layout.w, layout.h
+        -- the iron themes' panel is bigger by the room their stair needs (PetLayout.Pad): the dock chrome is the panel's size
+        local PL = FS.PetLayout
+        if PL and PL.Grow then
+            local growW, growH = PL.Grow()
+            C.W, C.H = C.W + growW, C.H + growH
+        end
     end
     BuildFloat()
     TryBuildDock()

@@ -36,6 +36,11 @@ PetLayout.GAP = 4             -- bars to cast plate, bars to buttons beside them
 PetLayout.ROW_GAP_TOP = 3     -- bars row to buttons row
 PetLayout.INSIDE_AT = 12      -- a health bar this tall carries the name on the bar (the mockup's hpH >= 12)
 PetLayout.PAD = { l = 6, t = 5, r = 6, b = 4 }   -- the panel's insets (PetFrame.lua INSET_*)
+-- Under the iron themes the plate's 6 pixel stair turns a 12 pixel corner cell and its frame line runs 3 pixels in, so what stands in
+-- a corner (the portrait chip, the end buttons, the cast plate) needs 13 pixels along the two sides and 4 from every one: 7 along the
+-- sides, 6 under the top and bottom edges. Design pixels, like PAD: the baked stair is the same few texels at any scale, and the
+-- panel's dock chrome is built once at this size (PetDock.Build), so the pad is a fixed number and not read from the scale.
+PetLayout.IRON_PAD = { l = 7, t = 6, r = 7, b = 6 }
 PetLayout.VERT_HDR = 10       -- the name above vertical bars
 PetLayout.VERT_FOOT = 8       -- the number under vertical bars
 PetLayout.VERT_MIN_LEN = 60
@@ -43,6 +48,20 @@ PetLayout.VERT_MIN_W = 34
 PetLayout.VERT_BAR_GAP = 3
 PetLayout.CHIP_GAP = 3        -- portrait chip to the bars
 PetLayout.NUM_BUTTONS = 10
+
+-- The panel's insets in force: PAD, or IRON_PAD under Viking and Runestone (never a different table in any other theme).
+function PetLayout.Pad()
+    local mats = FS.ThemeMaterials
+    if mats and type(mats.IsIron) == "function" and mats.IsIron() then return PetLayout.IRON_PAD end
+    return PetLayout.PAD
+end
+
+-- How much bigger the panel is than today's 348 x 68 for those insets: (0, 0) outside the iron themes. The dock chrome and the
+-- docked seat add it to the Layout entry's size, so every size the panel is drawn at agrees.
+function PetLayout.Grow()
+    local pad, base = PetLayout.Pad(), PetLayout.PAD
+    return (pad.l + pad.r) - (base.l + base.r), (pad.t + pad.b) - (base.t + base.b)
+end
 
 -- setting key, default (today). `bars.pet.*` are the shared Style rows.
 PetLayout.KEYS = {
@@ -166,7 +185,7 @@ function PetLayout.Compute(c, castOn)
     local buttons = c.buttons
     local gw = buttons and (cols * B + (cols - 1) * G) or 0
     local gh = buttons and (rows * B + (rows - 1) * G) or 0
-    local P = c.chrome == "panel" and L.PAD or { l = 0, t = 0, r = 0, b = 0 }
+    local P = c.chrome == "panel" and L.Pad() or { l = 0, t = 0, r = 0, b = 0 }
     local side = c.side
     local out = { pad = P, btnGap = G, cols = cols }
     local wantsName = c.name or c.level

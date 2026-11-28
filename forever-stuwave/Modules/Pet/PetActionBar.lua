@@ -884,13 +884,18 @@ end
 local function StyleButton(button)
     -- Same two-corner cut look as ActionBars.lua (top-left and bottom-right chamfered):
     -- gradient plate, then the cut border and glow via SkinCutButton.
-    FS.Theme.AddCut2Texture(
+    local plate = FS.Theme.AddCut2Texture(
         button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
+    -- The iron themes (Viking, Runestone) give a key the small plate and the decorated corner pieces of the big ones, as every
+    -- other bar's key wears (Core/ThemeMaterials.lua IronKey): the 2 pixel step in the plate line colour. keyStep is nil elsewhere.
+    local mats = FS.ThemeMaterials
+    local keyStep = mats and mats.IronKey and mats.IronKey(button, plate)
 
     if SkinCutButton then
         SkinCutButton(button, {
-            borderColor = COLOR_POWER,
+            borderColor = keyStep and FS.Theme.COLOR_BORDER or COLOR_POWER,
             glowAlpha = 0.35,
+            chamfer = keyStep,
         })
     end
 
@@ -931,6 +936,7 @@ local function StyleButton(button)
         local checked = button:CreateTexture(nil, "OVERLAY", nil, 3)
         checked:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
         FS.Theme.ApplyNineSlice(checked, FS.Theme.SLICE_CUT_MARGIN)
+        if keyStep then mats.KeyShape(checked) end
         checked:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.4)
         checked:SetBlendMode("ADD")
         checked:SetAllPoints(button)
@@ -985,6 +991,7 @@ local function StyleButton(button)
         local highlight = button:CreateTexture(nil, "OVERLAY", nil, 4)
         highlight:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
         FS.Theme.ApplyNineSlice(highlight, FS.Theme.SLICE_CUT_MARGIN)
+        if keyStep then mats.KeyShape(highlight) end
         highlight:SetAllPoints(button)
         highlight:SetBlendMode("ADD")
         highlight:SetVertexColor(1, 1, 1, 0)

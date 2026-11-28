@@ -137,8 +137,8 @@ PICK_PINS = {
         "minisq": "f3a0f8b60497a40675a9a418d760a323de660697df70fb273a933cd405fbe8ae",
     },
     "pet": {
-        "viking": "90f7ffdca0e9290ae7e35a6277c0684cec97057ff957b9bf5b4e77f86d04018d",
-        "runestone": "cee287a330783eb1bf8bf19afec1d090641d3e07972f6032898d734c893b18cc",
+        "viking": "31b2de23e59c20620965de4b4f1dc7a8f9497816519077e2a88a9e13938ee8f4",
+        "runestone": "0ce2d1a1f8fba61ed76e78ec4c266491bd4748af875e4692c593d408b653975e",
         "shades": "ef78f1778a702b945d1fc6e959ac9f26e64a47d50dd3b8b1ae1cb9a5ef6cfbb5",
         "ice": "41b2195c995de3f05c9359973ee60597b5fc9da2a8e5d9ca5618499ebf8fbef4",
         "fire": "5207bb67e77de6973d21a29867a720dc0f847216a4814f9e3e931ef4f8a137bf",
