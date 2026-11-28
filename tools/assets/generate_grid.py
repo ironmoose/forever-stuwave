@@ -695,7 +695,7 @@ def floor_viking_rings(look):
 
 
 VIKING_FLOORS = {"chain": floor_viking_chain, "band": floor_viking_band, "rings": floor_viking_rings}
-VIKING_FLOOR = "rings"        # the one Viking and Runestone wear; the others stay selectable here
+VIKING_FLOOR = "band"         # the one Viking and Runestone wear; the others stay selectable here
 
 
 def floor_viking_runes(look, variant=None):
