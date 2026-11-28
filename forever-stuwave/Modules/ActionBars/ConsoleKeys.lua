@@ -273,7 +273,8 @@ local RING_FADE_MS = 400                 -- the ring eases out this long after t
 
 -- The mockup's colour tokens (:root), 0 to 1. A key's frame and glyph wear these, so each one that is a theme colour is bound
 -- to its token (rgb written in place at the swap, Synthwave keeps these numbers): cyan is the theme's accent (the frame and
--- halo of every key), violet its line, pink its health, gold its gold, green its caret green. Amber is not a theme colour.
+-- halo of every key), violet its line, pink its health, gold its gold, green its caret green, and amber (the procs and quests keys)
+-- is the same gold: Synthwave keeps its amber number, a picked theme draws its own gold there.
 local function Hex(r, g, b) return { r / 255, g / 255, b / 255 } end
 local function Bind(t, token)
     if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
@@ -282,7 +283,7 @@ end
 local COLORS = {
     cyan = Bind(Hex(0x22, 0xe0, 0xff), "COLOR_MENU_TEXT"), gold = Bind(Hex(0xff, 0xd2, 0x3f), "COLOR_GOLD"),
     violet = Bind(Hex(0xa8, 0x55, 0xf7), "COLOR_BORDER"), pink = Bind(Hex(0xff, 0x2e, 0x97), "COLOR_HEALTH"),
-    amber = Hex(0xff, 0xb6, 0x48), green = Bind(Hex(0x39, 0xff, 0x14), "COLOR_CARET_HEALTH"),
+    amber = Bind(Hex(0xff, 0xb6, 0x48), "COLOR_GOLD"), green = Bind(Hex(0x39, 0xff, 0x14), "COLOR_CARET_HEALTH"),
 }
 local WHITE = Hex(0xf3, 0xfb, 0xff)
 local GLYPH_OFF = Hex(0x5a, 0x50, 0x70)
@@ -669,7 +670,7 @@ local function BuildKey(i, def)
     k.body:SetVertexColor(1, 1, 1, 1)
     k.wash = Cut2(art, Theme.SLICE_CUT2_FILL_TEXTURE, "ARTWORK", -1, 0, margin)
     k.wash:SetBlendMode("ADD")
-    k.edge = Cut2(art, Theme.SLICE_CUT2_OUTLINE_TEXTURE, "ARTWORK", 1, 0, margin)
+    k.edge = Cut2(art, Theme.SLICE_CUT2_OUTLINE_TEXTURE, "ARTWORK", 1, 0, Theme.RingMargin and Theme.RingMargin(margin) or margin)
 
     local path = MEDIA .. "glyph_hud_" .. def.g .. ".tga"
     k.glyphGlow = art:CreateTexture(nil, "ARTWORK", nil, 2)

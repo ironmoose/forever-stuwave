@@ -170,7 +170,8 @@ def key_checks(pick: str, scene: str, spots: tuple, lua_name: str) -> None:
         corner = next(e for e in mine if name_of(e) == "m_key_corner.tga")
         lit = next(e for e in mine if name_of(e) == "m_key_corner_hi.tga")
         assert [round(m) for m in plate["slice"][:4]] == [2, 2, 2, 2], (pick, plate["slice"])
-        assert [round(m) for m in ring["slice"][:4]] == [2, 2, 2, 2], (pick, ring["slice"])
+        # the step 2 stair ends a column and a row past its step: the ring is sliced one texel wider (Theme.RingMargin)
+        assert [round(m) for m in ring["slice"][:4]] == [3, 3, 3, 3], (pick, ring["slice"])
         for e in (corner, lit):
             assert [round(m) for m in e["slice"][:4]] == [round(margin)] * 4, (pick, name_of(e), e["slice"])
             assert e["layer"] == "OVERLAY", (pick, name_of(e), "over the icon")

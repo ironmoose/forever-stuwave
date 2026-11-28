@@ -230,6 +230,14 @@ local function TopLeftCut()
     return C.CUT
 end
 
+-- The cell of the stroke's top left piece (design px): C.CUT, or one more where the picked shape steps the corner in a stair (Viking,
+-- Runestone, Ice). The baked stair spans C.CUT + 1 columns and rows, its last riser in column C.CUT and its last step in row C.CUT,
+-- and a C.CUT cell cut both off, so the line broke into two strokes side by side. The lines start in the cell's far edge.
+local function StrokeCell()
+    if Theme.shapeKind == "stair" then return C.CUT + 1 end
+    return C.CUT
+end
+
 -- The fill: scrim flat rects plus the baked TL cut piece, and the flipped tab_slant wedge for
 -- the flare. The wedge's hypotenuse lies on the stroke's centreline.
 -- With `chassis` (a shoulder drawn as part of the Console's chassis, see NewShoulder) the fill wears the
@@ -280,9 +288,10 @@ local function BuildDockStroke(art, W, H, frame, color, list, alpha)
         list[#list + 1] = tex
     end
     if TopLeftCut() > 0 then
-        piece(Theme.BORDER_CUT_TEXTURES[c][1], 0, 0, c, c, CutPieceCoord(c))
-        piece(Theme.FLAT_TEXTURE, c, 0, W - c, line)                 -- top
-        piece(Theme.FLAT_TEXTURE, 0, c, line, H - c)                 -- left
+        local k = StrokeCell()
+        piece(Theme.BORDER_CUT_TEXTURES[c][1], 0, 0, k, k, CutPieceCoord(k))
+        piece(Theme.FLAT_TEXTURE, k, 0, W - k, line)                 -- top
+        piece(Theme.FLAT_TEXTURE, 0, k, line, H - k)                 -- left
     else
         piece(Theme.FLAT_TEXTURE, 0, 0, W, line)                     -- top, square corner
         piece(Theme.FLAT_TEXTURE, 0, line, line, H - line)           -- left
@@ -552,7 +561,7 @@ function Shoulder:OpenTop(strokeFrom, strokeTo, haloFrom, haloTo, hideCorner)
             extra:Show()
         end
     end
-    split(rail.stroke, rail.extraStroke, strokeFrom, strokeTo, rail.c, self.W, 0, rail.line)
+    split(rail.stroke, rail.extraStroke, strokeFrom, strokeTo, rail.sc, self.W, 0, rail.line)
     split(rail.halo, rail.extraHalo, haloFrom, haloTo, rail.c, rail.hEnd, -rail.g, rail.g)
     local corner = not hideCorner
     for _, tex in ipairs(rail.corner) do
@@ -567,7 +576,7 @@ function Shoulder:CloseTop()
     local rail = self.rail
     if not (rail and rail.gap) then return false end
     local art = self.art
-    Place(art, rail.stroke, rail.c, 0, self.W - rail.c, rail.line)
+    Place(art, rail.stroke, rail.sc, 0, self.W - rail.sc, rail.line)
     Place(art, rail.halo, rail.c, -rail.g, rail.hEnd - rail.c, rail.g)
     rail.extraStroke:Hide()
     rail.extraHalo:Hide()
@@ -687,7 +696,7 @@ function PetDock.NewShoulder(parent, W, H, opts)
             local halo = chassis.halo
             shoulder.fillTint = chassis.fill
             shoulder.rail = {
-                c = C.CUT, line = C.LINE, g = halo.pad, hEnd = W - (halo.margin - halo.pad),
+                c = C.CUT, sc = StrokeCell(), line = C.LINE, g = halo.pad, hEnd = W - (halo.margin - halo.pad),
                 haloTexture = halo.texture,
                 haloUV = { halo.mid0 / halo.size, halo.mid1 / halo.size, 0, halo.pad / halo.size },
                 stroke = shoulder.stroke[2], halo = shoulder.halo[2],

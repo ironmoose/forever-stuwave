@@ -186,11 +186,6 @@ local function IronText(button, p)
     local kind = IRON_LABEL[p.accent] and p.accent or "violet"
     p.accentColor = Theme.COLOR_BORDER
     p.label = Theme[IRON_LABEL[kind]]
-    if not p.ironSeated then
-        p.ironSeated = true
-        local mats = FS.ThemeMaterials
-        if mats.SeatBorder then mats.SeatBorder(p.ring, button.fsSkin and button.fsSkin.chamfer) end
-    end
     local size = p.size or 11
     if p.ironKind ~= kind or p.ironSize ~= size then
         p.ironKind, p.ironSize = kind, size

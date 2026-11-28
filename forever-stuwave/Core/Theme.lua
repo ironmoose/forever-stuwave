@@ -224,6 +224,22 @@ function Theme.Cut2ButtonSet(c)
     return tex(base .. "outline_c" .. c .. ".tga"), tex(base .. "glow_c" .. c .. ".tga"), c
 end
 
+-- Whether the picked theme's baked stroke art (slice_cut2_outline and slice_cut2_border, any chamfer) leaves the straight edge one
+-- texel past its chamfer: Viking, Runestone and Ice step every corner in a stair that ends a column and a row late, and Fire's
+-- blade does the same at its two cut corners. Synthwave, Shades and Minimalist stay inside c.
+function Theme.WideCorners()
+    local id = Theme.materialsId
+    return id == "viking" or id == "runestone" or id == "ice" or id == "fire"
+end
+
+-- The slice margin of a baked stroke ring of chamfer c. The engine draws a sliced file's texels one physical pixel each, and a
+-- column of art past the margin is stretched along the whole edge (the chunky corner cap), so a wide theme's ring is sliced one
+-- texel past its chamfer. Every other theme, Synthwave first, keeps c exactly. Fills, buttons and glows stay inside c: not for them.
+function Theme.RingMargin(c)
+    if c and Theme.WideCorners() then return c + 1 end
+    return c
+end
+
 -- Texcoords (L, R, T, B) of a cut piece of chamfer c at any of the four corners (the file is baked top-left).
 local function CutCoords(corner, c)
     local k = c / CUT_PIECE_CANVAS
@@ -670,7 +686,12 @@ end
 
 function Theme.AddCut2Texture(frame, path, color, layer, sublevel, inset)
     local texture = Theme.AddSliceTexture(frame, path, color, layer, sublevel, inset)
-    Theme.ApplyNineSlice(texture, Theme.SLICE_CUT_MARGIN)
+    local margin = Theme.SLICE_CUT_MARGIN
+    -- a stroke ring keeps the whole corner of a wide theme's art (Theme.RingMargin); the fill, button and glow files do not need it
+    if type(path) == "string" and (path:find("slice_cut2_outline", 1, true) or path:find("slice_cut2_border", 1, true)) then
+        margin = Theme.RingMargin(margin)
+    end
+    Theme.ApplyNineSlice(texture, margin)
     if path == Theme.SLICE_CUT2_GLOW_TEXTURE and Theme.MuteGlow then Theme.MuteGlow(texture) end
     return texture
 end
@@ -2609,7 +2630,7 @@ function Theme.SkinButton(button, opts)
             ringPath, glowPath, c = Theme.Cut2ButtonSet(c)
             skin.chamfer = c
             ringTexture = ringTexture or ringPath
-            ringMargin = ringMargin or c
+            ringMargin = ringMargin or (opts.borderTexture and c or Theme.RingMargin(c))
             glowTexture = glowTexture or glowPath
             glowPad = glowPad or Theme.SLICE_CUT2_GLOW_PAD
             glowMargin = glowMargin or (Theme.SLICE_CUT2_GLOW_PAD + c)

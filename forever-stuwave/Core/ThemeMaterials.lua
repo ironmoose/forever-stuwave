@@ -242,14 +242,17 @@ end
 M.FRAME_MARGIN = 10
 M.CORNER_MARGIN = 12
 
--- The outer stroke of an iron plate (slice_cut2_border_c6.tga in the theme's folder) is nine-sliced by Theme.AddPanelChrome at
--- Theme.SLICE_MARGIN (6), but its stair ends in column 6, the first column of the stretched band, which the engine smeared into a
--- soft three pixel bar along each side from every corner. One more texel keeps the whole stair in the corner cell.
+-- The outer stroke of a wide theme's plate (slice_cut2_border_c6.tga in the theme's folder: Viking, Runestone, Ice, and Fire's two
+-- cut corners) is nine-sliced by Theme.AddPanelChrome at Theme.SLICE_MARGIN (6), but its stair ends in column 6, the first column of
+-- the stretched band, which the engine smeared into a soft three pixel bar along each side from every corner. One more texel
+-- keeps the whole stair in the corner cell (Theme.WideCorners, Theme.RingMargin).
 M.BORDER_MARGIN = 7
 -- `chamfer` (optional) is the step of a smaller stroke (M.PlateChamfer): its stair ends one column past its step, so the margin
--- is that one plus one.
+-- is that one plus one. Nothing happens in a theme whose art stays inside its chamfer (Synthwave, Shades, Minimalist).
 function M.SeatBorder(border, chamfer)
-    if M.IsIron() and border and Theme.ApplyNineSlice then Theme.ApplyNineSlice(border, chamfer and (chamfer + 1) or M.BORDER_MARGIN) end
+    if Theme.WideCorners and Theme.WideCorners() and border and Theme.ApplyNineSlice then
+        Theme.ApplyNineSlice(border, chamfer and (chamfer + 1) or M.BORDER_MARGIN)
+    end
 end
 
 -- The iron plate's fill and stroke for a frame that draws them itself (a unit frame, a party row box) instead of through

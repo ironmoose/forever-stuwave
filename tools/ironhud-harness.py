@@ -335,8 +335,6 @@ def synthwave_draws_every_scene_it_drew_before():
 # are the same in every theme on purpose (the danger red, whites and greys, the item and class colours) are not.
 CONSTANT = {
     (1.0, 0.231, 0.306), (1.0, 0.42, 0.42),   # Theme.COLOR_RED and the raging icon's tint (a red wash, in every theme)
-    (1.0, 0.714, 0.282), (0.994, 0.746, 0.368),    # the procs and quests keys' amber, #ffb648 in every theme (themecov4 pins it: "amber
-                                                   # is not a theme colour"), and its lit glyph, 12% toward white
 }
 
 

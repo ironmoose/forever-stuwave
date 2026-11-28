@@ -102,9 +102,6 @@ local function SkinFrame(root, frame)
     local w, h = Kit.SizePx(frame)
     local plate = Kit.Plate(frame, G.CHAMFER, (w or G.FALLBACK_W) - 2 * G.INSET, (h or G.FALLBACK_H) - 2 * G.INSET)
     Kit.Snap(plate.fill); Kit.Snap(plate.ring)
-    -- the iron themes slice the ring one texel past the stair so the riser stays in the corner
-    local mats = FS.ThemeMaterials
-    if mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.SeatBorder then mats.SeatBorder(plate.ring, plate.c) end
     S.plates[frame] = plate
     Seat(frame, plate)
     -- the group size, on the difficulty row of a guild banner or on the frame itself

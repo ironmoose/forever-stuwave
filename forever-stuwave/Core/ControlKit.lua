@@ -309,6 +309,9 @@ end
 -- A two-corner cut plate drawn on `host` (a frame whose rect is the plate, w x h physical pixels): a nine-sliced fill and a
 -- one pixel ring at chamfer `c` (snapped to the baked set), plus an optional inner ring one pixel in at c - 1, so a 2 px
 -- edge is two rings whose diagonals sit side by side. Returns the plate; Plate.Paint recolours it.
+-- The rings are sliced past the whole corner of the theme's art (Theme.RingMargin: one texel more in Viking, Runestone, Ice and
+-- Fire, so no chunky cap is stretched along the side). Under the iron themes the plate is ONE stroke at the iron stair: a second
+-- ring one pixel in would draw the stair twice side by side, so there is no inner ring (PaintPlate's edge width is then ignored).
 function Kit.Plate(host, c, w, h)
     c = Theme.SnapCut(c)
     local plate = { host = host, c = c, w = w, h = h }
@@ -320,12 +323,14 @@ function Kit.Plate(host, c, w, h)
     end
     local path = Theme.Cut2ButtonSet(c)
     plate.ring = Theme.AddSliceTexture(host, path, { 1, 1, 1, 1 }, "BORDER", 1)
-    Theme.ApplyNineSlice(plate.ring, c)
+    Theme.ApplyNineSlice(plate.ring, Theme.RingMargin(c))
+    local mats = FS.ThemeMaterials
+    local iron = mats and type(mats.IsIron) == "function" and mats.IsIron()
     local inner = Theme.SnapCut(c - 1)
-    if inner > 0 and inner < c then
+    if not iron and inner > 0 and inner < c then
         local innerPath = Theme.Cut2ButtonSet(inner)
         plate.ring2 = Theme.AddSliceTexture(host, innerPath, { 1, 1, 1, 1 }, "BORDER", 1)
-        Theme.ApplyNineSlice(plate.ring2, inner)
+        Theme.ApplyNineSlice(plate.ring2, Theme.RingMargin(inner))
         -- one pixel in on the host's corners, never a size read at skin time: a host read before its final scale or size drew
         -- this ring off the plate (the battleground invite keys' hover ring sat 178 x 33 on a 115 x 22 key)
         Kit.Inset(plate.ring2, host, 1)

@@ -609,7 +609,8 @@ end
 # The real Theme.lua functions the bars' skinning runs through; see MOCK.
 THEME_FUNCTIONS = (
     "ApplyNineSlice", "AddSliceTexture", "AddCut2Texture", "AddWellPlate",
-    "SnapCut", "CutSizeIcon", "Cut2ButtonSet", "GlowScaled", "SeatGlow", "RegisterGlow", "ReseatGlows", "ListenForScale",
+    "SnapCut", "CutSizeIcon", "Cut2ButtonSet", "WideCorners", "RingMargin", "GlowScaled", "SeatGlow", "RegisterGlow", "ReseatGlows",
+    "ListenForScale",
     "SkinButton", "SkinCutButton",
 )
 

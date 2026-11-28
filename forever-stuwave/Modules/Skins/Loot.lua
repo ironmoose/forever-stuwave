@@ -65,18 +65,6 @@ if type(Theme.OnRebind) == "function" and Theme.MixRgb then
     end)
 end
 
--- Whether an iron theme (Viking, Runestone) is picked; its plates are sliced one texel past the stair so the riser stays in the
--- corner (Core/ThemeMaterials.lua SeatBorder). Asked at build time.
-local function SeatIron(plate)
-    local m = FS.ThemeMaterials
-    if plate and m and type(m.IsIron) == "function" and m.IsIron() and m.SeatBorder then
-        m.SeatBorder(plate.ring, plate.c)
-        plate.ring2 = nil   -- the iron stroke is two pixels already: no second ring beside it
-    end
-    return plate
-end
-L.SeatIron = SeatIron
-
 -- Item quality as the mockup draws it (the rarity ladder): Poor grey, Common near white, Uncommon green, Rare blue, Epic violet,
 -- Legendary orange. Indexed by Enum.ItemQuality; anything above Legendary reads as Legendary.
 L.Q = {
@@ -172,7 +160,7 @@ end
 -- anchored to the host's corners, so it follows the host's size. Returns the plate (Kit.PaintPlate paints it).
 function L.Card(host, c)
     local w, h = Kit.SizePx(host)
-    return SeatIron(Kit.Plate(host, c or 4, w or 200, h or 46))
+    return Kit.Plate(host, c or 4, w or 200, h or 46)
 end
 
 local SLOT_ART = { "NormalTexture", "IconBorder", "IconOverlay", "IconOverlay2", "ItemSlotBackground", "Background" }

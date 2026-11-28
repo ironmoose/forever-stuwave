@@ -66,17 +66,6 @@ if type(Theme.OnRebind) == "function" and Theme.MixRgb then
     end)
 end
 
--- The plates are Core's cut plates (Kit.Plate); under the iron themes (Viking, Runestone) their rings are sliced one texel past the
--- stair so the riser stays in the corner (Core/ThemeMaterials.lua SeatBorder). Asked at build time.
-local function SeatIron(plate)
-    local m = FS.ThemeMaterials
-    if plate and m and type(m.IsIron) == "function" and m.IsIron() and m.SeatBorder then
-        m.SeatBorder(plate.ring, plate.c)
-        plate.ring2 = nil   -- the iron stroke is two pixels already: no second ring beside it
-    end
-    return plate
-end
-
 -- Settings: each new visible part has an off switch (ConfigWindow.lua lists them under Panels).
 HA.SETTINGS = {
     fuse = {
@@ -171,7 +160,7 @@ end
 
 local function AddPlate(host, c, l, t, r, b)
     local w, h = Kit.SizePx(host)
-    local plate = SeatIron(Kit.Plate(host, c, w or 200, h or 60))
+    local plate = Kit.Plate(host, c, w or 200, h or 60)
     plates[host] = { plate = plate, l = l, t = t, r = r, b = b }
     SeatPlate(host)
     return plate
@@ -415,8 +404,7 @@ local function SkinToast(f, kind)
     rec.plate = AddPlate(f, spec.c, ins[1], ins[2], ins[3], ins[4])
     Kit.PaintPlate(rec.plate, C.ink, 0.94, spec.accent, 1, 2)
     rec.ring = Theme.AddSliceTexture(f, (Theme.Cut2ButtonSet(3)), { 1, 1, 1, 1 }, "BORDER", 3)
-    Theme.ApplyNineSlice(rec.ring, Theme.SnapCut(3))
-    if FS.ThemeMaterials and FS.ThemeMaterials.SeatBorder then FS.ThemeMaterials.SeatBorder(rec.ring, 3) end
+    Theme.ApplyNineSlice(rec.ring, Theme.RingMargin(Theme.SnapCut(3)))
     SeatRing(rec, f)
     rec.track = Kit.Rect(f, 0, 0, 8, FUSE.H, C.dim, 0.8, "ARTWORK", 2)
     rec.fill = Kit.Rect(f, 0, 0, 8, FUSE.H, spec.accent, 1, "ARTWORK", 3)
@@ -516,7 +504,7 @@ local function SkinVehicleLeave(b)
     S.vehicle[b] = v
     HeldArt.HoldButton(b)
     local w, h = Kit.SizePx(b)
-    v.plate = SeatIron(Kit.Plate(b, VEH.C, w or 38, h or 38))
+    v.plate = Kit.Plate(b, VEH.C, w or 38, h or 38)
     v.top = Kit.Glyph(b, HAZARD, 0, 0, 8, VEH.BAND, C.pink, 0.55, "ARTWORK", 1)
     v.bottom = Kit.Glyph(b, HAZARD, 0, 0, 8, VEH.BAND, C.pink, 0.55, "ARTWORK", 1)
     v.glyph = Kit.Glyph(b, PROMPT, 0, 0, VEH.GLYPH, VEH.GLYPH, C.pink, 1, "OVERLAY", 2)

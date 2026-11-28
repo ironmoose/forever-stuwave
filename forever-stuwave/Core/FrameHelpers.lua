@@ -1029,9 +1029,14 @@ function Helpers.SetLaserRailColor(bar, r, g, b)
         rail.trackLeft:SetVertexColor(r, g, b, rail.trackAlpha)
         rail.trackRight:SetVertexColor(r, g, b, rail.trackAlpha)
     end
-    rail.bloomTop:SetVertexColor(r, g, b, rail.bloomAlpha)
-    rail.bloomBottom:SetVertexColor(r, g, b, rail.bloomAlpha)
-    rail.spark:SetVertexColor(r, g, b, rail.sparkAlpha)
+    -- the bloom and the spark are glow: a theme with a thin glow (Shades, a third) draws them thin, so a rail's tip is not a bright
+    -- blob in a quiet theme. Synthwave and every full glow theme pass the alphas through unchanged.
+    local scaled = Theme.GlowScaled
+    local bloom = scaled and scaled(rail.bloomAlpha) or rail.bloomAlpha
+    local spark = scaled and scaled(rail.sparkAlpha) or rail.sparkAlpha
+    rail.bloomTop:SetVertexColor(r, g, b, bloom)
+    rail.bloomBottom:SetVertexColor(r, g, b, bloom)
+    rail.spark:SetVertexColor(r, g, b, spark)
 end
 
 -- SetDesaturated is a Texture method, not a global, so this is a per-call

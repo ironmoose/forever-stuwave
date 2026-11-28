@@ -519,6 +519,8 @@ def the_console_keys_follow_the_theme_and_the_off_glyph_is_the_muted_mix():
     lua = snippet_world("synth", chunk)
     off = lua.eval("CK.off")
     assert same((off[1], off[2], off[3]), D(0x5A, 0x50, 0x70)), "Synthwave off glyph"
+    amber = lua.eval("CK.colors.amber")
+    assert same((amber[1], amber[2], amber[3]), D(0xFF, 0xB6, 0x48)), "Synthwave keeps its amber"
     for theme in PICKED:
         lua = snippet_world(theme, chunk)
         muted, bg = token(lua, "COLOR_MUTED"), token(lua, "COLOR_BG")
@@ -528,8 +530,9 @@ def the_console_keys_follow_the_theme_and_the_off_glyph_is_the_muted_mix():
                          ("green", "COLOR_CARET_HEALTH")):
             c, want = lua.eval("CK.colors." + key), token(lua, tok)
             assert same((c[1], c[2], c[3]), want[:3]), (theme, key)
-        amber = lua.eval("CK.colors.amber")
-        assert same((amber[1], amber[2], amber[3]), D(0xFF, 0xB6, 0x48)), (theme, "amber is not a theme colour")
+        # amber (the procs and quests keys) follows the theme in a picked theme: its gold; only Synthwave keeps the amber number
+        amber, gold = lua.eval("CK.colors.amber"), token(lua, "COLOR_GOLD")
+        assert same((amber[1], amber[2], amber[3]), gold[:3]), (theme, "amber is the theme's gold")
 
 
 @check

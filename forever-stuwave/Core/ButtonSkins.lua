@@ -218,7 +218,10 @@ local function PaintPlate(p, accent, S)
         p.face:SetVertexColor(face[1], face[2], face[3], S.al)
     end
     p.ring:SetVertexColor(accent[1], accent[2], accent[3], S.ring * S.al)
-    p.halo:SetVertexColor(accent[1], accent[2], accent[3], S.halo * S.al)
+    -- no halo on an iron plate (the X and the text button set p.iron); a theme with a thin glow draws it thin (Shades: a third), and
+    -- one with the glow off has the halo muted by Theme.MuteGlow already. Synthwave's number passes through unchanged.
+    local halo = p.iron and 0 or Theme.GlowScaled(S.halo * S.al)
+    p.halo:SetVertexColor(accent[1], accent[2], accent[3], halo)
 end
 
 -------------------------------------------------------------------------------
@@ -472,6 +475,11 @@ function ButtonSkins.SkinTextButton(button, opts)
     if type(button) ~= "table" or type(button.CreateTexture) ~= "function" then return nil end
     opts = opts or {}
     local accent, ring, label = AccentOf(opts.accent)
+    -- the iron themes ring every text button in the theme's line colour with no halo; the accent is told by the label (Core
+    -- keeps the accent's own ring in every other theme)
+    local materials = FS.ThemeMaterials
+    local iron = materials and type(materials.IsIron) == "function" and materials.IsIron() or false
+    if iron then ring = Theme.COLOR_BORDER end
 
     local p = parts[button]
     if p then
@@ -487,7 +495,7 @@ function ButtonSkins.SkinTextButton(button, opts)
 
     local height = button.GetHeight and button:GetHeight() or 0
     p = { hover = false, pressed = false, glyph = {}, accent = accent, accentColor = ring, label = label,
-        size = opts.size or ((height or 0) >= 30 and 13 or 11) }
+        size = opts.size or ((height or 0) >= 30 and 13 or 11), iron = iron or nil }
     parts[button] = p
     p.fs = type(button.GetFontString) == "function" and button:GetFontString() or nil
 

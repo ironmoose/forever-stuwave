@@ -73,8 +73,8 @@ EPS = 1e-6
 CHAT_PINS = {
     "synth": "46d61ab143ea97b2a4b59f30563a0062a1c32e0efb5f97276174041e4ac49fb4",
     "shades": "a9accd2110ad3ceb90684cce9cd4fa1503f8a8175af25b92fbc6f2e87879d2c2",
-    "ice": "d65f67864eea35569292dcece9ff2cec8e5367ebe4c07e5b40f7c5c4ae0fad44",
-    "fire": "83f4d787b3a0014c7bd033b488df3b8e910a8f83b1212e4a460accf8634d9929",
+    "ice": "da1c17aacbf020c17311b1e1a98570faa2ebc5a3c01ad526f6a28cd36c94db41",
+    "fire": "828954da2182ae2b052fcae985b0b8cb92b1860e1456a64017f8a569ad030acf",
     "mini": "086d812d8f254c52c5d3bea1731cb27aa74e9b989b008602e451f391ec567c01",
     "minisq": "0cffecc07dfb4353596663f9783b39e47f769fb76b0b8f276b3d1bcae4813d07",
 }
@@ -83,10 +83,10 @@ PLATE_PINS = {
     "synth-flat": "36503fcb143fb8346871007d672829c2488cece7c450c74514b9c606377c8e44",
     "shades-grown": "8f825d44ee98c31af614fd8afab214d641beb4250a377e8f576a975044d213bb",
     "shades-flat": "77a4a4a741533cdc5942fd1842a00ae1d00f26b7104e0d315725d158c808ec22",
-    "ice-grown": "f3b0a19479bd1e5708a30fa78e123999ce5e4e01b2f05c4d97c526f9398c7664",
-    "ice-flat": "202275b7061ab166d22cdfa96587264d5755f531301092a193e86152d8c31f89",
-    "fire-grown": "9947db17d8005ef4b88bac53dd6a4a1e88920577620531e003ca0aa85eba61bf",
-    "fire-flat": "9f54854094b553ea9f865e9acd0a077490e0aa86e53db7ff7959d9e254a73096",
+    "ice-grown": "724984d3daa0766a9f3e9589b6ab0a2a3236b6a7cd3d4b9a1ae29090771f6327",
+    "ice-flat": "e61e4902f1deebc4bc6436b752c6626614fa5b6eb7037ec0b08ba4e586046e81",
+    "fire-grown": "22245097026b3aa0127ab2356d5851788d775d968d48f83d679c1e09492c9066",
+    "fire-flat": "f5206bb86622ac250fabeca4e5ebe13ad04bf380bc9b5ad9db8821fb2ef5fb6c",
     "mini-grown": "acd6f757f1184bddb4ecce69ed206e9901c2d739e05357a239d496832f731288",
     "mini-flat": "0ff0f38323a77fca6a9e4a361b900b8dd83d67f1fe2c74dd01b65504fbc0fe42",
     "minisq-grown": "74846b60e648c0ec00122170ba084d7c82601e8d2f6a555179c9eff44893a3f1",
@@ -94,6 +94,8 @@ PLATE_PINS = {
 }
 # What each other theme's unit frame (the Style tab preview), party row, skinned panel (Theme.SkinPanel with a title), bare plate
 # (Theme.AddPanelChrome) and Console drew before the iron frame work (themeiron_support.scene_sha / console_sha).
+# (Iron pass 10 re-pinned Ice and Fire: every stroke ring of theirs is sliced one texel wider, Theme.RingMargin, so no chunky corner
+# cap is stretched along the side; Shades takes a third of the rail bloom and spark. Synthwave is exactly what it was.)
 FRAME_PINS = {
     "synth": (
         "b8e61c4f4cdb0d85e78e60458d0b35970d70bfb5d4a897b9bcc6970046e61039",
@@ -104,23 +106,23 @@ FRAME_PINS = {
     ),
     "shades": (
         "fd78e97fa8af057f72bbd0c7fb7fe1d7093aafcd0842e6b465e7acd2b3af5560",
-        "80f7ad298a94cb06093d619d241696bfd6dee330f93ad2d6a1fe8e245d2a9aa2",   # moved on purpose: the row box glow takes Shades' third
+        "7a2991add177c7497d13b5e44323fc344f38cab2de77f1fc9e9016f48e56fb99",   # moved on purpose: the row box glow and the rail bloom and spark take Shades' third
         "616fedaf4b134526b684b293eecccdaa4f9044d8a31c41f68f91baefa5db98fb",
         "c01934de7ec67593534c12c2c599f4703698508d4e9ab32ed164f5aae0be67b9",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     ),
     "ice": (
         "2b87aecfc26cdb223859503efc3be229a8f143053c8c939b9a04ebb873f0ddc3",
-        "7eec4360ef99287e34803555da6883777646dde69260ef8d6c513f9844f6a923",
-        "9baf355ab8b6d287201fa2a9a498a25b0beb0ad9641abc26325a6ce9c8a1eaec",
-        "fe20fe08a801240c460e2cf251b7db36ccaa6fb55d0f8b1161c45f39b9a93548",
+        "b99962622b6e407330c43fccb7315dd1f4ff4f1754180bb5a96265f2bf458515",
+        "2e2bf9bdd05981b3652bb8973b870e232f472a755695c526361de5be8b66687f",
+        "a2229276388759b801f8d2ae2d536572ff71f730d582b9908b5847d40c6bae13",
         "37dbe4fce75f6fa06e10200c1f3040f9e6c177b62116a1f17bf84cd7ee17562d",
     ),
     "fire": (
         "f74d75b0ff4d24a694ff260c6bb76bece28a5af6082f6a64df5a840e3b394ce7",
-        "d46b356961bfdd99a9993a9283e0cd125c956a594435d38b57ea64428883ca2a",
-        "aaa3700fba137e03099ad5f0f4981efcd7bb9d1b21aeb1ab39600a2053295aa1",
-        "c8bedd77a8fecba5551ce6b494d21e5a007da9e49a38ff2fbd38e8949e3bc623",
+        "53e0a61d1a548edbaf6d8c35cfb59e6b4c713065121463b87a3e6f9d620919d7",
+        "0bc5ef08b5f170dacffd0c0cbb562f3923596d7a1440410e913086f90c60cb91",
+        "ea640bbba09b8d3eca66c36968d9ac95986793c4b5276f3a9ff81d6c6b0fb23d",
         "5c6c7af6dd67981dad2a3caf2983c41a19db007326ae17309416ea7ea0b3a8ec",
     ),
     "mini": (
@@ -147,19 +149,19 @@ EXTRA_PINS = {
         "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
     ),
     "shades": (
-        "8f2c7a58348d97d6288f9f90b1900583b81b5a53056dea5c5d166fe29449e6ac",   # moved on purpose: the cell edge glow takes Shades' third
+        "a6fa0a62df38b92ead34da6c4614136b02e3f3fd7cba33e56197d441940e7306",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third
         "e3c5b08b5e1d5b7a92de8e39516119bb002821bbde2528c39fba8e268ef238d3",   # moved on purpose: the pet slot edge glow takes Shades' third
         "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
     ),
     "ice": (
-        "9105386c7d1756f2c7aea09e9dfb759c024a37f0e11df294e2145f578d13d2c5",
-        "68f8cb147f4ec8cb5582370a2d4d545b8311cfd74faa4380669b5626608e6638",
-        "9132d4e3e8967d091fb7509ce0884feb65f6d21e39d45211218cda011c638935",
+        "ec379d6a75de4cc0e456192430af3819397db2ae42da87a68508a7f57016ee82",
+        "0e5a7bfb1db884d9778790417f30d79dfae33deeb97d585f16cb1bf247f76e73",
+        "04744042ea04c2648369a7707e93dcdfe714f72a06ac323f71a91c53ad576847",
     ),
     "fire": (
-        "85bf0752d3322d5805baa288eea56c4bc17b12ea16ffa54922f7f5b7956c8015",
-        "c7ea2ea70c91b0032a00d2b70b660f167ae2c7fbba6d2b979599475cadfb7fb8",
-        "921792027a17f0a067252729dd76aa401760da995fc10d088c02e830539b4ae1",
+        "c3a7cf442d5d78036c29f20dccc97de08bd61563cada09bb3a874f0debd74f31",
+        "8e7a4b689236f53359c776599e5e9ef1f43b9970ff58e96d703000746e6295f6",
+        "7874df5bbf54b60c472fdcc252025a25b44ad9249ac684e302b9ecddee4f67e7",
     ),
     "mini": (
         "2766ac156688f1dd35951ef3e68447ec1df20993279528d0796414514ca62a7c",
@@ -381,7 +383,10 @@ def the_iron_chat_plate_wears_the_sliced_frame_and_corners_and_no_glow():
         lua = S.chat_world(other, toggles)
         S.build_chat(lua, S.CHAT_RECT)
         stroke = next(e for e in S.dump(lua, "FS.chatTerminal") if e["shown"] and name_of(e).startswith("slice_cut2_border"))
-        assert all(round(m) == 6 for m in stroke["slice"][:4]), (name, "keeps its own margin", stroke["slice"])
+        # a theme whose stroke art stays inside its chamfer keeps 6; Ice and Fire step past it and slice one texel wider
+        # (Theme.RingMargin, Iron pass 10: the chunky corner caps of their panels)
+        want = 7 if name in ("ice", "fire") else 6
+        assert all(round(m) == want for m in stroke["slice"][:4]), (name, "keeps its own margin", stroke["slice"], want)
 
 
 def tga(path: Path):
