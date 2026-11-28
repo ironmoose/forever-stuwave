@@ -392,6 +392,42 @@ function M.KeyShape(region)
     return step
 end
 
+-- The plate of a small part (a tag, a tile or a tab on the Gunsight: 15 to 36 image px across), in one call each for its two halves.
+-- A theme that steps all four corners in a stair (Viking, Runestone, Ice) wears the small plate: the 6 pixel stair is wider than a
+-- 19 pixel tag's whole corner and drew a black octagon. The iron themes draw it as every other iron small plate (M.IronFill /
+-- M.IronStroke, the heavy border); Ice draws its own baked fill and thin outline at the same 2 pixel step. Every other theme gets
+-- the two corner cut set it always drew, so Synthwave is untouched. `color` tints the piece (a tone colour keeps its alpha),
+-- `sublevel` is the cut fill's (0 unless given).
+local function IceSmall()
+    return Theme.materialsId == "ice" and Theme.AddSliceTexture and Theme.ApplyNineSlice
+end
+
+function M.SmallFill(frame, color, sublevel)
+    if M.IsIron() then
+        local t = M.IronFill(frame, color, nil, true)
+        if t then return t end
+    end
+    if IceSmall() then
+        local t = Theme.AddSliceTexture(frame, MEDIA .. "slice_cut2_fill_c" .. M.PLATE_CHAMFER .. ".tga", color, "BACKGROUND", sublevel or 0)
+        Theme.ApplyNineSlice(t, M.PLATE_CHAMFER)
+        return t
+    end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, color, "BACKGROUND", sublevel or 0)
+end
+
+function M.SmallOutline(frame, color, layer)
+    if M.IsIron() then
+        local t = M.IronStroke(frame, color, layer or "BORDER", true)
+        if t then return t end
+    end
+    if IceSmall() then
+        local t = Theme.AddSliceTexture(frame, MEDIA .. "slice_cut2_outline_c" .. M.PLATE_CHAMFER .. ".tga", color, layer or "BORDER")
+        Theme.ApplyNineSlice(t, Theme.RingMargin(M.PLATE_CHAMFER))
+        return t
+    end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, color, layer or "BORDER")
+end
+
 local function IronPlate(frame, kind, part)
     local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
     local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }

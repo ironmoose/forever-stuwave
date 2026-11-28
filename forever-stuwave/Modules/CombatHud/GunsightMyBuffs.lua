@@ -29,9 +29,15 @@ local IsSecret = FS.IsSecret or function() return false end
 -- size and baseline. The rest is the mockup's buffs() (gunsight-modules-concepts-v7): cut, fill, stroke, pip.
 -- TILE_DX / TILE_DY seat a tile from the plate's top left, PIP_DX / PIP_DY the pip's centre from the tile's top left (the tile's
 -- right edge, just under its top). A time hangs on its own tile (see Layout), so it needs no x of its own.
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     X = M.x, Y = M.y, W = M.w, H = M.h, CHAMFER = 6,
-    FILL = { 13 / 255, 6 / 255, 32 / 255, 0.7 }, STROKE_A = 0.75,
+    FILL = Bind({ 13 / 255, 6 / 255, 32 / 255, 0.7 }, "COLOR_BAR_TRACK"), STROKE_A = 0.75,
     MAX = M.max, TILE = M.tile, PITCH = M.pitch, TILE_DX = M.padX, TILE_DY = M.padY,
     TILE_FILL_A = 0.9, TILE_INSET = 2, ICON_CROP = 0.08,
     PIP_DX = M.tile, PIP_DY = 2, PIP_R = 3.2, PIP_RING = 1,
@@ -42,7 +48,7 @@ GunsightMyBuffs.C = C
 
 local Theme = FS.Theme
 local colors = {
-    bg = { 13 / 255, 6 / 255, 32 / 255, 1 },
+    bg = Bind({ 13 / 255, 6 / 255, 32 / 255, 1 }, "COLOR_BAR_TRACK"),   -- the bar track in a picked theme
     cyan = (Theme and Theme.COLOR_POWER) or { 0.133, 0.878, 1, 1 },
     steel = (Theme and Theme.COLOR_STEEL) or { 0.5529, 0.5765, 0.651, 1 },
     white = { 0xf3 / 255, 0xfb / 255, 1, 1 },
@@ -196,17 +202,29 @@ local function Layout()
     end
 end
 
+-- A tile's plate: the small iron plate under the iron themes (the 6 pixel stair is wider than a tile's corner), the cut plate
+-- elsewhere (Core/ThemeMaterials.lua SmallFill / SmallOutline; the plain calls are what a bare Theme stub draws).
+local function SmallFill(frame, color)
+    local mats = FS.ThemeMaterials
+    if mats and mats.SmallFill then return mats.SmallFill(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, color, "BACKGROUND", 0)
+end
+local function SmallOutline(frame, color)
+    local mats = FS.ThemeMaterials
+    if mats and mats.SmallOutline then return mats.SmallOutline(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, color, "BORDER")
+end
+
 local function BuildTile(body)
     local tile = {}
     local frame = CreateFrame("Frame", nil, body)
     frame.unit, frame.filter = "player", "HELPFUL"
     -- Hover, no clicks (the tile is near screen centre); the one tooltip path, no handler of its own.
     FS.FrameHelpers.AttachSpellTooltip(frame, { gate = TipGate })
-    Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE,
-        { colors.bg[1], colors.bg[2], colors.bg[3], C.TILE_FILL_A }, "BACKGROUND", 0)
+    SmallFill(frame, { colors.bg[1], colors.bg[2], colors.bg[3], C.TILE_FILL_A })
     tile.icon = frame:CreateTexture(nil, "ARTWORK")
     tile.icon:SetTexCoord(C.ICON_CROP, 1 - C.ICON_CROP, C.ICON_CROP, 1 - C.ICON_CROP)
-    Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, colors.steel, "BORDER")
+    SmallOutline(frame, colors.steel)
     local ring = frame:CreateTexture(nil, "OVERLAY", nil, 1)
     ring:SetColorTexture(colors.bg[1], colors.bg[2], colors.bg[3], 1)
     local dot = frame:CreateTexture(nil, "OVERLAY", nil, 2)

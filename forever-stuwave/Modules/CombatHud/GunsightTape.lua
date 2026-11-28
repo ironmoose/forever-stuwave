@@ -113,6 +113,12 @@ local NAME = "ForeverSTUwaveGunsightTape_"
 -- CAP_DROP: it has no mockup counterpart, and the harness pins it against the cap art's own geometry)
 -------------------------------------------------------------------------------
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local N = 20                                          -- N: chevrons per tape
 local C = {
     N = N,
@@ -123,7 +129,7 @@ local C = {
     TICK_MID_LEN = 10, TICK_LEN = 5, TICK_A = 0.7,    -- k === 5 ? 10 : 5, alpha .7
     LW = 1,                                           -- LW: a line, one image px
     FRAME_CHAMFER = 8,                                -- chamfer(x0, FR_T, ..., 8) (the baked cut is 6)
-    FRAME_FILL = { 13 / 255, 6 / 255, 32 / 255, 0.55 * 0.3 },  -- rgba(13,6,32,.55) under A(.3)
+    FRAME_FILL = Bind({ 13 / 255, 6 / 255, 32 / 255, 0.55 * 0.3 }, "COLOR_BAR_TRACK"),  -- rgba(13,6,32,.55) under A(.3); the bar track in a picked theme
     EDGE_A0 = 0.55, EDGE_A1 = 0.45,                   -- edge = .55 + .45 * pulse
     DIM = 0.2,                                        -- unlit chevrons, A(.2)
     CAP_DROP = 0.575,                                 -- code only, no mockup counterpart: the target's lit fill ends this fraction of the caret depth (9.2 of 16 units) under its tip
@@ -140,7 +146,7 @@ local C = {
 }
 GunsightTape.C = C
 
-local BG = { 13 / 255, 6 / 255, 32 / 255, 1 }          -- --bg #0d0620
+local BG = Bind({ 13 / 255, 6 / 255, 32 / 255, 1 }, "COLOR_BAR_TRACK")   -- --bg #0d0620, the bar track for a picked theme
 local colors = {
     cyan = (FS.Theme and FS.Theme.COLOR_POWER) or { 0.133, 0.878, 1, 1 },    -- --cyan #22e0ff
     pink = (FS.Theme and FS.Theme.COLOR_HEALTH) or { 1, 0.18, 0.592, 1 },    -- --pink #ff2e97
@@ -446,8 +452,15 @@ local function BuildKick(parent)
     local Theme = FS.Theme
     local kick = CreateFrame("Frame", nil, parent)
     local fill = { BG[1], BG[2], BG[3], C.KICK_FILL_A }
-    Theme.AddCut2Texture(kick, Theme.SLICE_CUT2_FILL_TEXTURE, fill, "BACKGROUND", 0)
-    Theme.AddCut2Texture(kick, Theme.SLICE_CUT2_OUTLINE_TEXTURE, colors.pink, "BORDER")
+    -- the small iron plate under the iron themes (the 6 pixel stair is wider than this 15 px tab's corner), the cut plate elsewhere
+    local mats = FS.ThemeMaterials
+    if mats and mats.SmallFill then
+        mats.SmallFill(kick, fill)
+        mats.SmallOutline(kick, colors.pink)
+    else
+        Theme.AddCut2Texture(kick, Theme.SLICE_CUT2_FILL_TEXTURE, fill, "BACKGROUND", 0)
+        Theme.AddCut2Texture(kick, Theme.SLICE_CUT2_OUTLINE_TEXTURE, colors.pink, "BORDER")
+    end
     local label = kick:CreateFontString(nil, "OVERLAY")
     -- A font first: SetText on a FontString with none throws "Font not set" (LayoutKick sets the real size).
     Theme.ApplyMono(label, KICK_FONT_MIN, colors.pink)

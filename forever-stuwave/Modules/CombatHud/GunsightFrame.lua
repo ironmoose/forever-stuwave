@@ -114,7 +114,7 @@ local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local FALLBACK_VIOLET = Bind({ 0.659, 0.333, 0.969, 1 }, "COLOR_BORDER")
 local FALLBACK_AMBER = { 1, 0.7137, 0.2824, 1 }
 local WHITE = { 1, 1, 1, 1 }
-local PLATE = { 0.051, 0.0235, 0.1255, 0.77 }       -- rgba(13,6,32,.9) under A(.85)
+local PLATE = Bind({ 0.051, 0.0235, 0.1255, 0.77 }, "COLOR_BAR_TRACK")   -- rgba(13,6,32,.9) under A(.85); the bar track in a picked theme
 
 -------------------------------------------------------------------------------
 -- State
@@ -585,7 +585,8 @@ local function LayoutRung(rung, T, Tl)
         local ok, path = pcall(Theme.Cut2ButtonSet, cut)
         if ok and type(path) == "string" then
             icon.edges[1]:SetTexture(path)
-            if Theme.ApplyNineSlice then pcall(Theme.ApplyNineSlice, icon.edges[1], cut) end
+            -- a wide theme's stair ring keeps its whole corner (Theme.RingMargin); the plate under it stays at the step
+            if Theme.ApplyNineSlice then pcall(Theme.ApplyNineSlice, icon.edges[1], Theme.RingMargin and Theme.RingMargin(cut) or cut) end
         end
     end
     PaintRung(rung)

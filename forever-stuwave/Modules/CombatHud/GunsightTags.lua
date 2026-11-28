@@ -137,12 +137,25 @@ local function SeatReticle(frame)
     end
 end
 
+-- A tag's plate: the small iron plate under the iron themes (the 6 pixel stair is wider than a 15 px tag's corner), the cut plate
+-- elsewhere (Core/ThemeMaterials.lua SmallFill / SmallOutline; the plain calls are what a bare Theme stub draws).
+local function SmallFill(frame, color)
+    local mats, Theme = FS.ThemeMaterials, FS.Theme
+    if mats and mats.SmallFill then return mats.SmallFill(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, color, "BACKGROUND", 0)
+end
+local function SmallOutline(frame, color)
+    local mats, Theme = FS.ThemeMaterials, FS.Theme
+    if mats and mats.SmallOutline then return mats.SmallOutline(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, color, "BORDER")
+end
+
 local function NewTag(parent, kind, name, template, withReticle)
     local Theme, colors = FS.Theme, Tags.colors
     local frame = CreateFrame(kind, name, parent, template)
     if not template then frame:SetFrameLevel(parent:GetFrameLevel() + C.FRAME_LEVEL) end
     local bg = colors.bg
-    Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, { bg[1], bg[2], bg[3], C.FILL_A }, "BACKGROUND", 0)
+    SmallFill(frame, { bg[1], bg[2], bg[3], C.FILL_A })
     -- The outline is the box's own tone, not a colour of the tag's: steel at rest and while the cast cannot be kicked,
     -- pink while it can, red for INTERRUPTED. The tone frames join the box's flag lists (GunsightBoxes.NewChrome), so
     -- the one flag write that tints the box edge tints this outline; this file never sees the flag. They are plain
@@ -150,7 +163,7 @@ local function NewTag(parent, kind, name, template, withReticle)
     -- label stay on the tag; the label colours carry data (level, health, names) and are not toned.
     -- A plate with a reticle draws it in the same three tone frames, so it is in the same flag lists as the outline, once.
     frame.tones = FS.GunsightBoxes.NewChrome(Tags.box, frame, function(tone, color)
-        Theme.AddCut2Texture(tone, Theme.SLICE_CUT2_OUTLINE_TEXTURE, color, "BORDER")
+        SmallOutline(tone, color)
         if withReticle then AddReticle(tone, color) end
     end)
     local label = frame:CreateFontString(nil, "OVERLAY")

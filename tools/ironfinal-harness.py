@@ -21,6 +21,11 @@ tint and slice margins; NOT the client). Pins:
   * THE LASER RAIL's bloom and spark follow the glow scale (a third in Shades), the same everywhere else
   * THE PET PANEL under Viking and Runestone: the chip and the end buttons clear the stair and the frame line (the panel is 350 by
     71, every other theme 348 by 68, the dock chrome the same size), the chip is the small iron plate, the buttons the small key plate
+  * THE GUNSIGHT (the target box and its tags, the cast tile, the KICK tab, the tapes, the class module plate): no Synthwave violet
+    fill in a picked theme (the panels follow the bar track), the small tags, tiles and tab wear the small plate under Viking,
+    Runestone (the iron border) and Ice (its thin outline) and the cut plate everywhere else, the class module plate is the iron
+    plate in the line colour with no glow, and the Synthwave Gunsight builds the same regions it built before (shown ones by the
+    scene pin, hidden ones by the built pin)
   * the audit: every scene of every pass renders for every theme into debug/iron-final-2026-11-28/
 
     python3 tools/ironfinal-harness.py          (--pins prints the Synthwave hashes)
@@ -84,11 +89,15 @@ SYNTH_PINS = {
     "cast bar": "ca976d61d5fda2e205afac17f2b4406729b0d09ba8a3f4ac58a2e2421ec66291",
     "loot": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
     "menu": "b94355d4f1516f424c11c56a450e83b8680d96e4a317f749897a092c16248797",
+    "gunsight": "192759874a52e7e0f4ace3a3717ff57503489b371ac39db40ec83bda32ab2b6d",
     "console": "f20e5756730a0a70d53920cc58ae2bcbf7c905d1d2297128a0acaf24ea81f9ad",
     "class shoulder": "89397ea61a81a0d4a4d103e558989c3528a648997edb1fb42daccc47a3c5deca",
     "unit frame": "b8e61c4f4cdb0d85e78e60458d0b35970d70bfb5d4a897b9bcc6970046e61039",
     "party row": "9a653e027bd43172928de4744cde0cb3455da14e914f3346c3ca700549acdfa9",
 }
+
+
+GUNSIGHT_BUILT_PIN = "9bf8e043c1839305e005872a95ab1e52cb1883c5543f34f3bc15601f3b186b1e"
 
 
 # ---- scenes ----------------------------------------------------------------------------------------------------------------
@@ -139,6 +148,63 @@ def shoulder_scene(pick: str):
     return lua, con + sh, sh
 
 
+GUNSIGHT_FILES = (
+    "Core/ChevronCastBar", "Modules/CastBars/CastBars", "Modules/CombatHud/HudSpells", "Modules/CombatHud/HudProfiles",
+    "Modules/CombatHud/HudLogic", "Modules/CombatHud/Gunsight", "Modules/CombatHud/GunsightAreas", "Modules/CombatHud/GunsightFrame",
+    "Modules/CombatHud/GunsightBoxes", "Modules/CombatHud/GunsightTape", "Modules/CombatHud/GunsightTags",
+    "Modules/CombatHud/GunsightMyBuffs",
+)
+GUNSIGHT_PRE = """
+function UnitClass() return "Shaman", "SHAMAN" end
+function UnitExists(u) return u == "player" or u == "target" end
+function UnitName(u) return u == "target" and "Falkor" or "Stu" end
+function UnitHealth() return 80 end
+function UnitHealthMax() return 100 end
+function UnitLevel() return 22 end
+function UnitCanAttack() return true end
+function UnitIsDead() return false end
+RegisterUnitWatch = function() end
+FS.HasTarget = function() return true end
+"""
+GUNSIGHT_CLASS = """
+FS.GunsightAreas.RegisterModule("class", { classes = { "SHAMAN" }, build = function(host)
+    local f = CreateFrame("Frame", nil, host) f:SetAllPoints(host) return f end, seat = function() end })
+"""
+_GUNSIGHT: dict = {}
+
+
+def built_sha(entries: list) -> str:
+    """The hash of every region a scene BUILT, hidden ones too (the cast tile, the KICK tab and the proc icons wait for a cast):
+    kind, file, tint, colour, layer, seat, size and slice margins in build order. scene_sha pins only what is shown."""
+    import hashlib
+    h = hashlib.sha256()
+    for e in entries:
+        row = (e["kind"], file_name(e), [round(v, 4) for v in (e.get("vc") or [])], [round(v, 4) for v in (e.get("color") or [])],
+               e.get("layer"), round(e["l"], 2), round(e["t"], 2), round(e["w"] or 0, 2), round(e["h"] or 0, 2), e.get("slice"))
+        h.update(repr(row).encode())
+    return h.hexdigest()
+
+
+def gunsight_scene(pick: str, toggles: dict | None = None):
+    """The Gunsight (frame, tapes, both boxes, the tags, the class module plate) built by the real files on a shown target:
+    (lua, every entry (hidden ones too), the rect the shown ones cover). The cast tile, the KICK tab and the proc icons are built
+    and hidden until a cast, so their regions are in the entries with their seat."""
+    key = (pick, tuple(sorted((toggles or {}).items())))
+    if key not in _GUNSIGHT:
+        w = HS.World(pick, toggles)
+        w.lua.execute(GUNSIGHT_PRE)
+        w.load(list(GUNSIGHT_FILES))
+        w.swap()
+        w.lua.execute(GUNSIGHT_CLASS)
+        w.lua.execute("__fire('PLAYER_LOGIN') __fire('PLAYER_ENTERING_WORLD') __fire('PLAYER_TARGET_CHANGED')")
+        entries = HS.dump(w.lua, "UIParent")
+        sh = [e for e in entries if e["shown"] and e["w"] and e["h"] and e["w"] < 2000]
+        x0, y0 = min(e["l"] for e in sh), min(e["t"] for e in sh)
+        x1, y1 = max(e["l"] + e["w"] for e in sh), max(e["t"] + e["h"] for e in sh)
+        _GUNSIGHT[key] = (w.lua, entries, (int(x0) - 6, int(y0) - 6, int(x1 - x0) + 12, int(y1 - y0) + 12))
+    return _GUNSIGHT[key]
+
+
 SCENES = {
     # name: (builder(pick) -> (lua, entries, ...), region (l, t, w, h), zoom) for the audit sheets
     "keys": (lambda p: HS.keys_scene(p), None, 3),
@@ -149,6 +215,7 @@ SCENES = {
     "plates": (lambda p: plate_scene(p), (0, 0, 340, 150), 4),
     "textbuttons": (lambda p: textbutton_scene(p), (0, 0, 250, 130), 4),
     "textbuttons_hover": (lambda p: textbutton_scene(p, hover=True), (0, 0, 250, 130), 4),
+    "gunsight": (lambda p: gunsight_scene(p), (1000, 500, 830, 490), 1),
 }
 
 
@@ -163,6 +230,7 @@ def pin_scenes(pick: str) -> dict:
     out["cast bar"] = HS.cast_scene(pick)[1]
     out["loot"] = HS.loot_scene(pick)[1]
     out["menu"] = HS.menu_scene(pick)[1]
+    out["gunsight"] = gunsight_scene(pick)[1]
     _, out["console"], out["class shoulder"] = B.console_scene(pick)
     _, out["unit frame"], out["party row"], _, _ = B.frames_scene(pick)
     return out
@@ -212,6 +280,7 @@ def build_toggled(name: str, pick: str, toggles: dict):
         "menu": lambda: HS.menu_scene(pick, toggles), "plates": lambda: plate_scene(pick, toggles),
         "textbuttons": lambda: textbutton_scene(pick, toggles),
         "textbuttons_hover": lambda: textbutton_scene(pick, toggles, hover=True),
+        "gunsight": lambda: gunsight_scene(pick, toggles),
     }
     return table[name]()
 
@@ -320,6 +389,13 @@ def a_stroke_ring_is_sliced_past_the_whole_corner_of_its_art():
         for name, entries in scenes_of(pick).items():
             bad += [f"{pick} {name}: {line}" for line in short_ring(entries)]
     assert not bad, "\n" + "\n".join(bad[:14]) + (f"\n... {len(bad)} in all" if len(bad) > 14 else "")
+
+
+@check
+def synthwave_builds_every_gunsight_region_it_built_before():
+    _, entries, _ = gunsight_scene("synth")
+    got = built_sha(entries)
+    assert got == GUNSIGHT_BUILT_PIN, f"synth: the Gunsight's built regions moved ({got})"
 
 
 @check
@@ -531,6 +607,95 @@ def an_iron_pet_panel_is_as_big_as_its_dock_chrome_and_every_other_theme_keeps_3
             'local s = FS.PetDock._shoulder() return s.W, s.H')
         assert (sw, sh) == (348 + want[0], 68 + want[1]), (pick, "the dock chrome", sw, sh)
 
+VIOLET = (13 / 255, 6 / 255, 32 / 255)     # Synthwave's panel ground, the literal the Gunsight kept in every theme
+SMALL = 37                                  # a Gunsight plate narrower than this and under 150 long is a tag, a tile or a tab (the tapes are 38 wide, the cast bar 262 long)
+
+
+def plate_files(entries: list, names: tuple) -> list:
+    """Every entry (shown or not: the tile, the tab and the proc icons are built hidden until their cast) drawing one of the files."""
+    return [e for e in entries if file_name(e) in names and e["w"] and e["h"]]
+
+
+@check
+def the_gunsight_keeps_no_synthwave_violet_in_a_picked_theme():
+    lua, entries, _ = gunsight_scene("synth")
+    syn = [e for e in plate_files(entries, ("slice_cut2_fill.tga", "slice_cut2_fill_c4.tga")) if near(e["vc"], VIOLET)]
+    assert len(syn) >= 4, ("Synthwave draws its violet panels", len(syn))
+    for pick in PICKED:
+        lua, entries, _ = gunsight_scene(pick)
+        left = [(file_name(e), round(e["w"]), round(e["h"]), [round(v, 2) for v in e["vc"]]) for e in entries
+                if e["w"] and e["h"] and near(e["vc"], VIOLET, 0.004)]
+        assert not left, (pick, "synth violet on the Gunsight", left[:4])
+        track = token(lua, "COLOR_BAR_TRACK")
+        fills = [e for e in plate_files(entries, ("slice_cut2_fill.tga", "slice_cut2_fill_c2.tga", "slice_cut2_fill_c4.tga"))
+                 if e["w"] > 30 and e["vc"][3] < 0.99]
+        assert fills and all(near(e["vc"], track, 0.006) or e["vc"][3] > 0.9 for e in fills), (pick, "panels follow the bar track")
+
+
+@check
+def a_small_gunsight_plate_is_the_small_plate_under_the_stair_themes_and_the_cut_plate_elsewhere():
+    for pick in IRON:
+        _, entries, _ = gunsight_scene(pick)
+        big = [(file_name(e), round(e["w"]), round(e["h"])) for e in plate_files(entries, ("slice_cut2_fill.tga", "slice_cut2_outline.tga"))
+               if min(e["w"], e["h"]) < SMALL and max(e["w"], e["h"]) < 150]
+        assert not big, (pick, "a tag, tile or tab on the 6 pixel stair", big[:5])
+        fills = plate_files(entries, ("slice_cut2_fill_c2.tga",))
+        assert len(fills) >= 7, (pick, "level, health, target of target, class badge, cast tile (two), KICK tab", len(fills))
+        for f in fills:
+            rect = (f["l"], f["t"], f["w"], f["h"])
+            strokes = [e for e in plate_files(entries, ("slice_cut2_border_c2.tga",)) if (e["l"], e["t"], e["w"], e["h"]) == rect]
+            assert strokes, (pick, "a small plate with no small stroke", rect)
+            assert all(round(m) == 3 for e in strokes for m in e["slice"][:4]), (pick, [e["slice"] for e in strokes])
+    # Ice steps its corners too: its own fill and thin outline at the same step, not the iron border
+    _, entries, _ = gunsight_scene("ice")
+    big = [(file_name(e), round(e["w"]), round(e["h"])) for e in plate_files(entries, ("slice_cut2_fill.tga", "slice_cut2_outline.tga"))
+           if min(e["w"], e["h"]) < SMALL and max(e["w"], e["h"]) < 150]
+    assert not big, ("ice", "a tag, tile or tab on the 6 pixel stair", big[:5])
+    fills = plate_files(entries, ("slice_cut2_fill_c2.tga",))
+    assert len(fills) >= 7, ("ice", len(fills))
+    assert not plate_files(entries, ("slice_cut2_border_c2.tga",)), ("ice", "the heavy iron border is the iron themes' own")
+    for f in fills:
+        rect = (f["l"], f["t"], f["w"], f["h"])
+        rings = [e for e in plate_files(entries, ("slice_cut2_outline_c2.tga",)) if (e["l"], e["t"], e["w"], e["h"]) == rect]
+        assert rings and all(round(m) == 3 for e in rings for m in e["slice"][:4]), ("ice", rect, [e["slice"] for e in rings])
+    for pick in ("synth", "shades", "fire", "mini"):
+        _, entries, _ = gunsight_scene(pick)
+        assert not plate_files(entries, ("slice_cut2_fill_c2.tga", "slice_cut2_border_c2.tga", "slice_cut2_outline_c2.tga")), (pick, "the small plate is the stair themes' own")
+
+
+@check
+def the_gunsight_proc_icon_ring_keeps_the_whole_corner_of_its_art():
+    for pick in PICKED:
+        _, entries, _ = gunsight_scene(pick)
+        bad = []
+        for e in entries:
+            if e["slice"] and e["w"] and e["h"] and RING_FILE.match(file_name(e)) and min(e["slice"]) < corner_extent(e["file"]):
+                bad.append(f'{file_name(e)} sliced at {min(e["slice"])} < art corner {corner_extent(e["file"])} ({e["w"]:g}x{e["h"]:g})')
+        assert not bad, (pick, bad[:3])
+
+
+@check
+def the_class_module_plate_is_the_iron_plate_in_the_line_colour_with_no_glow_under_iron():
+    for pick in ALL:
+        lua, entries, _ = gunsight_scene(pick)
+        w, h = lua.execute('local p = FS.GunsightAreas.Plate("lower") return p:GetWidth(), p:GetHeight()')
+        rect = [e for e in entries if e["w"] and e["h"] and abs(e["w"] - w) < 0.6 and abs(e["h"] - h) < 0.6]
+        glow = [e for e in entries if e["w"] and e["h"] and abs(e["w"] - w - 8) < 1.2 and abs(e["h"] - h - 8) < 1.2
+                and file_name(e).startswith("slice_cut2_glow")]
+        if pick in IRON:
+            line = token(lua, "COLOR_BORDER")
+            strokes = [e for e in rect if file_name(e) == "slice_cut2_border_c6.tga"]
+            fills = [e for e in rect if e["layer"] == "BACKGROUND" and file_name(e).startswith("slice") and "fill" in file_name(e)]
+            # both areas (upper and lower) carry a plate of the same size
+            assert len(strokes) == 2 and all(near(e["vc"], line) for e in strokes), (pick, "one stroke per plate in the line colour", [(file_name(e), e["vc"]) for e in rect])
+            assert len(fills) == 2, (pick, "one fill per plate", [(file_name(e), e["layer"]) for e in rect])
+            assert not glow, (pick, "the iron plate has no glow", len(glow))
+            assert all(near(f["vc"], token(lua, "COLOR_BG")) for f in fills), (pick, "the fill is the plate colour", [f["vc"] for f in fills])
+        else:
+            assert [e for e in rect if file_name(e) == "slice_cut2_outline.tga" or file_name(e).startswith("slice_cut2_outline")], (pick, "keeps its ring")
+            assert not [e for e in rect if file_name(e) == "slice_cut2_border_c6.tga"], (pick, "the iron stroke is the iron themes' own")
+
+
 # The files this pass changed in the addon and its tools: no em or en dash in any, as everywhere in the repo.
 CHANGED = (
     "forever-stuwave/Core/Theme.lua", "forever-stuwave/Core/ThemeMaterials.lua", "forever-stuwave/Core/ControlKit.lua",
@@ -539,6 +704,9 @@ CHANGED = (
     "forever-stuwave/Modules/Pet/PetActionBar.lua", "forever-stuwave/Modules/ActionBars/ConsoleKeys.lua",
     "forever-stuwave/Modules/Skins/Loot.lua", "forever-stuwave/Modules/Skins/HudAlerts.lua", "forever-stuwave/Modules/Skins/LootRolls.lua",
     "forever-stuwave/Modules/Skins/Popups.lua", "forever-stuwave/Modules/Minimap/InstanceBanner.lua",
+    "forever-stuwave/Modules/CombatHud/GunsightAreas.lua", "forever-stuwave/Modules/CombatHud/GunsightBoxes.lua",
+    "forever-stuwave/Modules/CombatHud/GunsightTape.lua", "forever-stuwave/Modules/CombatHud/GunsightTags.lua",
+    "forever-stuwave/Modules/CombatHud/GunsightMyBuffs.lua", "forever-stuwave/Modules/CombatHud/GunsightFrame.lua",
     "tools/ironfinal-harness.py",
 )
 
@@ -588,6 +756,7 @@ def main() -> int:
         for name, entries in sc.items():
             print(f'    "{name}": "{S.scene_sha(entries)}",')
         print("}")
+        print(f'GUNSIGHT_BUILT_PIN = "{built_sha(gunsight_scene("synth")[1])}"')
         return 0
     failed = 0
     for fn in CHECKS:

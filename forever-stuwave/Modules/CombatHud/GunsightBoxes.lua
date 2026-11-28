@@ -137,9 +137,15 @@ local IsSecret = FS.IsSecret or function() return false end
 -- Constants (mockup name in the comment; gunsightboxes-harness.py re-reads every one from the HTML)
 -------------------------------------------------------------------------------
 
+local function Bind(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+
 local C = {
     CHAMFER = 8,                                     -- chamfer(b.x, b.y, b.w, b.h, 8) (the baked cut is 6)
-    FILL = { 13 / 255, 6 / 255, 32 / 255, 0.85 * 0.82 },  -- rgba(13,6,32,.85) under A(.82)
+    FILL = Bind({ 13 / 255, 6 / 255, 32 / 255, 0.85 * 0.82 }, "COLOR_BAR_TRACK"),  -- rgba(13,6,32,.85) under A(.82); the bar track in a picked theme
     STROKE_A = 1,                                    -- A(a), a = 1
     PAD = 7,                                         -- text x = b.x + 7, wmax = b.w - 14
     L1_SIZE = 14, L1_Y = 23,                         -- fs = o.fs1 || 14, text(l1, b.x + 7, b.y + 23, ...)
@@ -182,11 +188,6 @@ local C = {
 C.TB_GAP = C.TB_PW_Y - C.TB_HP_Y - C.TB_HP_H       -- the one image px between the two rules
 GunsightBoxes.C = C
 
-local function Bind(t, token)
-    local T = FS.Theme
-    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
-    return t
-end
 -- --bg #0d0620, the bar track for a picked theme (rgb written in place at the swap)
 local BG = Bind({ 13 / 255, 6 / 255, 32 / 255, 1 }, "COLOR_BAR_TRACK")
 local colors = {
@@ -1357,6 +1358,19 @@ local function BuildMembers(box)
     return members
 end
 
+-- The cast tile's plate: the small iron plate under the iron themes (the 6 pixel stair is wider than this 28 px tile's corner), the cut
+-- plate elsewhere (Core/ThemeMaterials.lua SmallFill / SmallOutline; the plain calls are what a bare Theme stub draws).
+local function SmallFill(frame, color)
+    local mats, Theme = FS.ThemeMaterials, FS.Theme
+    if mats and mats.SmallFill then return mats.SmallFill(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, color, "BACKGROUND", 0)
+end
+local function SmallOutline(frame, color)
+    local mats, Theme = FS.ThemeMaterials, FS.Theme
+    if mats and mats.SmallOutline then return mats.SmallOutline(frame, color) end
+    return Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_OUTLINE_TEXTURE, color, "BORDER")
+end
+
 -- One colour's frame of the box: edge, header (yours only), line 2 and (target) the divider.
 local function BuildTone(box, key, color)
     local Theme = FS.Theme
@@ -1383,11 +1397,10 @@ end
 
 -- The tile's own colour frame: its edge.
 local function BuildTileTone(box, key, color)
-    local Theme = FS.Theme
     local tone = CreateFrame("Frame", nil, box.tile)
     FillParent(tone, box.tile)
     box.tileTones[key] = tone
-    Theme.AddCut2Texture(tone, Theme.SLICE_CUT2_OUTLINE_TEXTURE, WithAlpha(color, C.CI_STROKE_A), "BORDER")
+    SmallOutline(tone, WithAlpha(color, C.CI_STROKE_A))
     if key == "red" then tone:Hide() end
     return tone
 end
@@ -1575,7 +1588,7 @@ local function BuildBox(spec)
     if type(FS.FrameHelpers.AttachSpellTooltip) == "function" then
         FS.FrameHelpers.AttachSpellTooltip(tile, { gate = function() return Gunsight.IsActive() == true end })
     end
-    Theme.AddCut2Texture(tile, Theme.SLICE_CUT2_FILL_TEXTURE, WithAlpha(BG, C.CI_FILL_A), "BACKGROUND", 0)
+    SmallFill(tile, WithAlpha(BG, C.CI_FILL_A))
     box.icon = tile:CreateTexture(nil, "ARTWORK")
     box.icon:SetTexCoord(C.ICON_CROP, 1 - C.ICON_CROP, C.ICON_CROP, 1 - C.ICON_CROP)
 

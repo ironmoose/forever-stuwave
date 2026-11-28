@@ -485,17 +485,26 @@ local function BuildPlate(area)
     local level = host:GetFrameLevel()
     if type(level) == "number" then plate:SetFrameLevel(level) end   -- a new child is host + 1, the level of a module frame
     local bg = Theme.COLOR_BG
-    Theme.AddRoundedFill(plate, { bg[1], bg[2], bg[3], 1 }, PLATE_CHAMFER)
-    -- the plate has no other region yet, so these are the fill's own textures: the Background switch hides them
-    local fills = {}
-    if plate.GetRegions then
-        fills = { plate:GetRegions() }
-        if #fills == 0 then LogOnce("fill", "the plate's fill has no regions to hide, the Background switch will do nothing") end
+    local fills, rings = {}, {}
+    -- The iron themes (Viking, Runestone) draw their plate: the stair fill and one stroke in the line colour, no glow (the party
+    -- frame box does the same). The two switches hide the same two parts, one texture each.
+    local mats = FS.ThemeMaterials
+    local ironFill = mats and mats.IsIron and mats.IsIron() and mats.IronFill and mats.IronFill(plate, { bg[1], bg[2], bg[3], 1 })
+    if ironFill then
+        fills[1] = ironFill
+        local stroke = mats.IronStroke(plate, Theme.COLOR_BORDER)
+        if stroke then rings[1] = stroke end
+    else
+        Theme.AddRoundedFill(plate, { bg[1], bg[2], bg[3], 1 }, PLATE_CHAMFER)
+        -- the plate has no other region yet, so these are the fill's own textures: the Background switch hides them
+        if plate.GetRegions then
+            fills = { plate:GetRegions() }
+            if #fills == 0 then LogOnce("fill", "the plate's fill has no regions to hide, the Background switch will do nothing") end
+        end
+        local skin = Theme.SkinButton(plate, { chamfer = PLATE_CHAMFER, glowAlpha = PLATE_GLOW_ALPHA, borderColor = Theme.COLOR_POWER })
+        if skin and skin.glow then rings[#rings + 1] = skin.glow end
+        if skin and skin.border and skin.border.ring then rings[#rings + 1] = skin.border.ring end
     end
-    local skin = Theme.SkinButton(plate, { chamfer = PLATE_CHAMFER, glowAlpha = PLATE_GLOW_ALPHA, borderColor = Theme.COLOR_POWER })
-    local rings = {}
-    if skin and skin.glow then rings[#rings + 1] = skin.glow end
-    if skin and skin.border and skin.border.ring then rings[#rings + 1] = skin.border.ring end
     plateFills[area], plateRings[area] = fills, rings
     fillOn[area], ringOn[area] = true, true
     plate:Hide()
