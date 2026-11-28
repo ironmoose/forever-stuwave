@@ -1651,7 +1651,8 @@ local function SeatKeyChrome(st, g)
     if Theme.Cut2ButtonSet and Theme.ApplyNineSlice then
         local ring, _, c = Theme.Cut2ButtonSet(g.outlineX)
         st.outline:SetTexture(ring)
-        st.noOutline = not Theme.ApplyNineSlice(st.outline, c)
+        -- sliced past the whole corner of a wide theme's art (Theme.RingMargin), or its last stair column smears into an ear
+        st.noOutline = not Theme.ApplyNineSlice(st.outline, Theme.RingMargin and Theme.RingMargin(c) or c)
     else
         st.noOutline = true
     end

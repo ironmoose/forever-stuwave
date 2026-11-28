@@ -38,6 +38,13 @@ FS.AmmoTab = Tab
 local IsSecret = FS.IsSecret
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 
+-- An alpha under the picked theme's glow strength (Shades draws about a third, Theme.fx.glowScale; every other theme passes
+-- through untouched).
+local function GlowA(a)
+    local T = FS.Theme
+    return T and T.GlowScaled and T.GlowScaled(a) or a
+end
+
 local AT = {
     KEY = "ammo",
     CLASSES = { WARRIOR = true, HUNTER = true, ROGUE = true },
@@ -422,7 +429,7 @@ local function PaintCell(cell, ch, c, litA, ghostA, glow)
     for k = 1, #SEGMENT_ORDER do
         if lit and lit[k] then
             cell.seg[k]:SetVertexColor(c[1], c[2], c[3], litA)
-            cell.gl[k]:SetVertexColor(c[1], c[2], c[3], glow * litA)
+            cell.gl[k]:SetVertexColor(c[1], c[2], c[3], GlowA(glow * litA))
         else
             cell.seg[k]:SetVertexColor(c[1], c[2], c[3], ghostA)
             cell.gl[k]:SetVertexColor(c[1], c[2], c[3], 0)
@@ -466,7 +473,7 @@ function Tab.Paint()
     if AT.hover then ring, ringA, glowA = cyan, 1, AT.HOVER_GLOW end
     local skin = AT.hero.fsSkin
     if skin and skin.border and skin.border.ring then skin.border.ring:SetVertexColor(ring[1], ring[2], ring[3], ringA) end
-    if skin and skin.glow then skin.glow:SetVertexColor(ring[1], ring[2], ring[3], glowA) end
+    if skin and skin.glow then skin.glow:SetVertexColor(ring[1], ring[2], ring[3], GlowA(glowA)) end
 
     if state == "out" and was ~= nil and was ~= "out" and Setting(SETTINGS.motion) and AT.blink then
         AT.blink:Stop()

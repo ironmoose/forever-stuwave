@@ -44,6 +44,13 @@ FS.ThunderClapTab = Tab
 
 local IsSecret = FS.IsSecret
 
+-- An alpha under the picked theme's glow strength (Shades draws about a third, Theme.fx.glowScale; every other theme passes
+-- through untouched).
+local function GlowA(a)
+    local T = FS.Theme
+    return T and T.GlowScaled and T.GlowScaled(a) or a
+end
+
 local TC = {
     KEY = "warriorclap",
     RANKS = { 6343, 8198, 8204, 8205, 11580, 11581 },
@@ -493,7 +500,7 @@ local function PaintState(state)
     if skin and skin.border and skin.border.ring then
         skin.border.ring:SetVertexColor(ring[1], ring[2], ring[3], look.ringA or 1)
     end
-    if skin and skin.glow then skin.glow:SetVertexColor(ring[1], ring[2], ring[3], look.glow) end
+    if skin and skin.glow then skin.glow:SetVertexColor(ring[1], ring[2], ring[3], GlowA(look.glow)) end
     local icon = key.icon
     if icon.SetDesaturated then icon:SetDesaturated(look.desat == true) end
     icon:SetVertexColor(look.icon[1], look.icon[2], look.icon[3])

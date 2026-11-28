@@ -60,6 +60,13 @@ local FH = FS.FrameHelpers
 local IsSecret = FS.IsSecret
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 
+-- An alpha under the picked theme's glow strength (Shades draws about a third, Theme.fx.glowScale; every other theme passes
+-- through untouched).
+local function GlowA(a)
+    local T = FS.Theme
+    return T and T.GlowScaled and T.GlowScaled(a) or a
+end
+
 local FT = {
     KEY = "fivesecond",             -- ClassShoulder's name for this shoulder
     CLASSES = {
@@ -707,7 +714,7 @@ local function PaintCell(cell, ch, lr, lg, lb, la, gr, gg, gb, ga, glow)
     for n = 1, #SEGMENT_ORDER do
         if lit and lit[n] then
             seg[n]:SetVertexColor(lr, lg, lb, la)
-            gl[n]:SetVertexColor(lr, lg, lb, glow * la)
+            gl[n]:SetVertexColor(lr, lg, lb, GlowA(glow * la))
         else
             seg[n]:SetVertexColor(gr, gg, gb, ga)
             gl[n]:SetVertexColor(lr, lg, lb, 0)
@@ -853,7 +860,7 @@ local function PaintRim(tile, hover, color, colorA, glowColor, glowA)
         skin.border.ring:SetVertexColor(color[1], color[2], color[3], colorA)
     end
     if skin and skin.glow then
-        skin.glow:SetVertexColor(glowColor[1], glowColor[2], glowColor[3], glowA)
+        skin.glow:SetVertexColor(glowColor[1], glowColor[2], glowColor[3], GlowA(glowA))
     end
 end
 
@@ -888,12 +895,12 @@ local function PaintCount(led, col, lc, litA, ghostA, zp, held, bx, glow)
         ShowIf(bar, showTilde)
         bar:SetVertexColor(lr, lg, lb, 1)
         ShowIf(led.tildeGl[i], showTilde)
-        led.tildeGl[i]:SetVertexColor(lr, lg, lb, glow)
+        led.tildeGl[i]:SetVertexColor(lr, lg, lb, GlowA(glow))
     end
     ShowIf(led.dot, showDot)
     led.dot:SetVertexColor(lr, lg, lb, 1)
     ShowIf(led.dotGl, showDot)
-    led.dotGl:SetVertexColor(lr, lg, lb, glow)
+    led.dotGl:SetVertexColor(lr, lg, lb, GlowA(glow))
     ShowCell(led.d1, showD1)
     ShowCell(led.d2, showD2)
     PaintCell(led.d1, ch1, lr, lg, lb, 1, cr, cg, cb, ghostA, glow)
@@ -1028,7 +1035,7 @@ local function PaintCells(zone)
             end
         end
         seg:SetVertexColor(r, g, bl, a)
-        gl:SetVertexColor(r, g, bl, a * halo)
+        gl:SetVertexColor(r, g, bl, GlowA(a * halo))
     end
 
     FT.cells:SetAlpha(Lerp(FT.IDLE_ALPHA, 1, f))
@@ -1118,7 +1125,7 @@ local function PaintRate(zone)
     if ret then
         chip.fill:SetVertexColor(Lerp(BG[1], cyan[1], 0.3), Lerp(BG[2], cyan[2], 0.3), Lerp(BG[3], cyan[3], 0.3), 1)
         chip.ring:SetVertexColor(cyan[1], cyan[2], cyan[3], 1)
-        chip.glow:SetVertexColor(cyan[1], cyan[2], cyan[3], FT.CHROME.chipGlow + FT.CHROME.chipTick * tk)
+        chip.glow:SetVertexColor(cyan[1], cyan[2], cyan[3], GlowA(FT.CHROME.chipGlow + FT.CHROME.chipTick * tk))
         codeColor = WHITE
         SetText(chip.code, FitPx(ret .. "%", FT.CODE_PX, FT.CHIP_ROOM), ret .. "%")
     else
@@ -1371,7 +1378,7 @@ local function BuildFace()
         T.ApplyNineSlice(chip.fill, c)
         chip.ring = rateZone:CreateTexture(nil, "ARTWORK", nil, 0)
         chip.ring:SetTexture(ringPath)
-        T.ApplyNineSlice(chip.ring, c)
+        T.ApplyNineSlice(chip.ring, T.RingMargin and T.RingMargin(c) or c)
         chip.code = NewText(rateZone, FT.CODE_PX)
         chip.code:SetJustifyH("CENTER")
         FT.chip = chip

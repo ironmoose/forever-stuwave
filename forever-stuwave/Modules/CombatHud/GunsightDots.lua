@@ -355,7 +355,9 @@ local function ChipLook(chip, band, fallen)
         chip.plate:SetVertexColor(p[1], p[2], p[3], 1)
     end
     skin.border.ring:SetVertexColor(c[1], c[2], c[3], 1)
-    skin.glow:SetVertexColor(c[1], c[2], c[3], fallen and 0 or band and GLOW_BAND or GLOW_BASE)
+    local glowA = fallen and 0 or band and GLOW_BAND or GLOW_BASE
+    local scaled = FS.Theme and FS.Theme.GlowScaled   -- Shades' thinner glow
+    skin.glow:SetVertexColor(c[1], c[2], c[3], scaled and scaled(glowA) or glowA)
     local t = band and K.amber or K.white
     chip.label:SetTextColor(t[1], t[2], t[3], 1)
 end
@@ -393,7 +395,9 @@ end
 local function PulseGlow(chip, now)
     local c = K.amber
     local pl = 0.5 + 0.5 * math.sin(now * 9)
-    chip.frame.fsSkin.glow:SetVertexColor(c[1], c[2], c[3], math.min(1, GLOW_BAND * (0.55 + 0.6 * pl)))
+    local glowA = math.min(1, GLOW_BAND * (0.55 + 0.6 * pl))
+    local scaled = FS.Theme and FS.Theme.GlowScaled   -- Shades' thinner glow
+    chip.frame.fsSkin.glow:SetVertexColor(c[1], c[2], c[3], scaled and scaled(glowA) or glowA)
 end
 
 -------------------------------------------------------------------------------

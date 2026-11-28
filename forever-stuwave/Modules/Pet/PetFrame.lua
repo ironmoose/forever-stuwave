@@ -1700,7 +1700,9 @@ do
             borderColor = COLOR_RED,
         })
         pulseFrame.fsSkin.border.ring:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], 1)
-        pulseFrame.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], LOW_EDGE_GLOW_ALPHA)
+        -- Shades' thinner glow (Theme.GlowScaled), as SkinButton's own glowAlpha above already takes it
+        local edgeGlow = FS.Theme.GlowScaled and FS.Theme.GlowScaled(LOW_EDGE_GLOW_ALPHA) or LOW_EDGE_GLOW_ALPHA
+        pulseFrame.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], edgeGlow)
         local group = pulseFrame:CreateAnimationGroup()
         group:SetLooping("BOUNCE")
         local pulse = group:CreateAnimation("Alpha")

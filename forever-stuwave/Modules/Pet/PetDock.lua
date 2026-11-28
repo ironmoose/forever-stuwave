@@ -217,6 +217,12 @@ local function Tint(tex, color, alpha)
     tex:SetVertexColor(color[1], color[2], color[3], alpha)
 end
 
+-- A halo's alpha under the picked theme's glow strength (Shades draws about a third, Theme.fx.glowScale; every other theme passes
+-- through untouched), as the Console's own halo and ClassShoulder's take it.
+local function Halo(alpha)
+    return Theme.GlowScaled and Theme.GlowScaled(alpha) or alpha
+end
+
 -------------------------------------------------------------------------------
 -- Dock chrome
 -------------------------------------------------------------------------------
@@ -310,7 +316,7 @@ end
 -- The halo: strips only, nothing below y = H. Built into `frame`.
 local function BuildDockHalo(art, W, H, frame, color, list, alpha)
     local c, f, r = C.CUT, C.FLARE, C.REACH
-    alpha = alpha or C.HALO_ALPHA
+    alpha = alpha or Halo(C.HALO_ALPHA)
     local function piece(texture, x, y, w, h, ...)
         local tex = NewTexture(frame, "BACKGROUND", texture, "ADD")
         Tint(tex, color, alpha)
@@ -686,7 +692,7 @@ function PetDock.NewShoulder(parent, W, H, opts)
 
     local shoulder = setmetatable({ parent = parent, W = W, H = H, fill = {}, stroke = {}, halo = {},
         strokeAlpha = chassis and chassis.strokeAlpha or C.STROKE_ALPHA,
-        haloAlpha = chassis and chassis.haloAlpha or C.HALO_ALPHA,
+        haloAlpha = chassis and chassis.haloAlpha or Halo(C.HALO_ALPHA),
         haloPad = chassis and chassis.halo.pad or nil,
         haloOut = chassis and C.SHOULDER_GLOW.FLARE[3] or nil }, Shoulder)
     local level = parent:GetFrameLevel()
@@ -753,7 +759,7 @@ local function ChassisLook()
     if type(console) ~= "table" then return nil end
     local top, stroke, glow = console.FILL_TOP, console.OUTLINE_ALPHA, console.GLOW
     if not (type(top) == "table" and type(stroke) == "number" and type(glow) == "table") then return nil end
-    return { fill = { top[1], top[2], top[3], top[4] }, strokeAlpha = stroke, haloAlpha = 1, halo = glow }
+    return { fill = { top[1], top[2], top[3], top[4] }, strokeAlpha = stroke, haloAlpha = Halo(1), halo = glow }
 end
 PetDock.ChassisLook = ChassisLook
 -- The dock chrome's shoulder object (the harness reads its look).
@@ -833,7 +839,7 @@ local function BuildFloat()
     if skin then
         local red = Theme.COLOR_RED
         skin.border.ring:SetVertexColor(red[1], red[2], red[3], 1)
-        skin.glow:SetVertexColor(red[1], red[2], red[3], C.LOW_GLOW_ALPHA)
+        skin.glow:SetVertexColor(red[1], red[2], red[3], Halo(C.LOW_GLOW_ALPHA))
     end
     edges.float = { host = host, pulseFrame = pulseFrame, group = NewPulse(pulseFrame), normal = outline,
         base = { outline } }
@@ -1194,7 +1200,7 @@ end
 -- The docked chrome's stroke and halo alpha at rest: the shoulder's own (the Console's when it wears the chassis look).
 local function DockAlphas()
     if dockShoulder then return dockShoulder.strokeAlpha, dockShoulder.haloAlpha end
-    return C.STROKE_ALPHA, C.HALO_ALPHA
+    return C.STROKE_ALPHA, Halo(C.HALO_ALPHA)
 end
 
 local function TintNormal(color, strokeAlpha, haloAlpha, floatColor, floatAlpha)

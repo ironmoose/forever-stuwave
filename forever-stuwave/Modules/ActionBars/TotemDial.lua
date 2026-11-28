@@ -529,7 +529,10 @@ function Paint(button)
         end
     else
         if ring then ring:SetVertexColor(edge[1], edge[2], edge[3], 1) end
-        if glow then glow:SetVertexColor(edge[1], edge[2], edge[3], hover and 0.6 or 0.35) end
+        if glow then
+            local a = hover and 0.6 or 0.35
+            glow:SetVertexColor(edge[1], edge[2], edge[3], Theme.GlowScaled and Theme.GlowScaled(a) or a)   -- Shades' thinner glow
+        end
         PaintDashSet(button.fsDashes, MUTED, 0, false)
         Tint(button.fsBar, edge, 0.9)
         Tint(button.fsTint, edge, pressed and 0.32 or (hover and 0.16 or 0))

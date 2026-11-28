@@ -627,6 +627,8 @@ local function SeatRings(a, key)
             elseif skin.chamfer and type(Theme.Cut2ButtonSet) == "function" and type(Theme.SnapCut) == "function" then
                 local _
                 path, _, margin = Theme.Cut2ButtonSet(Theme.SnapCut(skin.chamfer - i))
+                -- one texel past the whole corner of a wide theme's art (Theme.RingMargin), like the ring it sits inside
+                if margin and Theme.RingMargin then margin = Theme.RingMargin(margin) end
             else
                 path = Theme.SLICE_BORDER_TEXTURE
             end

@@ -516,6 +516,12 @@ local function TileCut(size)
     return 4
 end
 
+-- The stroke's slice margin: a wide theme's stair ring is cut past the whole corner of its art
+-- (Theme.RingMargin), every other theme keeps `c`.
+local function RingCut(c)
+    return Theme.RingMargin and Theme.RingMargin(c) or c
+end
+
 -- The tile's cut outline of `t` units: t stacked 1 texel TOP-LEFT and BOTTOM-RIGHT cut strokes of
 -- chamfer `c`, each one unit inside the last (the same chamfer, so the stroke widens evenly), tinted
 -- by vertex colour. The list is returned so a caller can retint it (SetVertexColor, never
@@ -527,7 +533,7 @@ local function CutOutline(frame, color, c, t, layer)
     for i = 1, t do
         local pieceOk, tex = pcall(Theme.AddSliceTexture, frame, path, color, layer or "OVERLAY", i, i - 1)
         if pieceOk and tex then
-            pcall(Theme.ApplyNineSlice, tex, c)
+            pcall(Theme.ApplyNineSlice, tex, RingCut(c))
             edges[#edges + 1] = tex
         end
     end
@@ -542,7 +548,7 @@ local function RecutOutline(edges, c)
     if not ok or type(path) ~= "string" then return end
     for _, tex in ipairs(edges) do
         pcall(tex.SetTexture, tex, path)
-        pcall(Theme.ApplyNineSlice, tex, c)
+        pcall(Theme.ApplyNineSlice, tex, RingCut(c))
     end
 end
 

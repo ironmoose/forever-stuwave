@@ -1435,7 +1435,10 @@ local function PaintTile(tile)
     local ring, glow = skin.border and skin.border.ring, skin.glow
     if tile.fsHover then
         if ring then ring:SetVertexColor(c[1], c[2], c[3], 1) end
-        if glow then glow:SetVertexColor(c[1], c[2], c[3], 0.55) end
+        if glow then
+            local scaled = FS.Theme and FS.Theme.GlowScaled   -- Shades' thinner glow
+            glow:SetVertexColor(c[1], c[2], c[3], scaled and scaled(0.55) or 0.55)
+        end
     elseif tile.fsCurrent then
         if ring then ring:SetVertexColor(c[1], c[2], c[3], 0.75) end
         if glow then glow:SetVertexColor(c[1], c[2], c[3], 0) end

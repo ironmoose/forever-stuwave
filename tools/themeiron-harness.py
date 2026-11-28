@@ -149,7 +149,7 @@ EXTRA_PINS = {
         "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
     ),
     "shades": (
-        "a6fa0a62df38b92ead34da6c4614136b02e3f3fd7cba33e56197d441940e7306",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third
+        "638c38a2598b54a3c5abcdb7f1a10c948a7832daf7659c44e4f3174cba231a4a",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third, and the edge glow repainted at rest and lit (RaidFrames ApplyEdge) takes it too (0.35 is 0.1155, 0.5 is 0.165)
         "e3c5b08b5e1d5b7a92de8e39516119bb002821bbde2528c39fba8e268ef238d3",   # moved on purpose: the pet slot edge glow takes Shades' third
         "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
     ),

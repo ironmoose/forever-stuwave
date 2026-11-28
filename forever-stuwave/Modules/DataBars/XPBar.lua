@@ -401,9 +401,11 @@ local function BuildTooltip()
         FS.Theme.ApplyNineSlice(glow, FS.Theme.SLICE_GLOW_MARGIN)
         glow:SetBlendMode("ADD")
 
-        FS.Theme.AddSliceTexture(
+        local border = FS.Theme.AddSliceTexture(
             tooltip, FS.Theme.SLICE_BORDER_TEXTURE,
             { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }, "BORDER", 0)
+        -- the ring is sliced past the whole corner of a wide theme's art (Theme.RingMargin), or its last stair column smears into an ear
+        if FS.Theme.RingMargin then FS.Theme.ApplyNineSlice(border, FS.Theme.RingMargin(FS.Theme.SLICE_MARGIN)) end
     end
 
     -- Header strip: a tinted band with the two status dots, same as the chat

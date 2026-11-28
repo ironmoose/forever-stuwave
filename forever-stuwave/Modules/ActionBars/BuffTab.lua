@@ -61,6 +61,13 @@ local SpellUsability = FH.SpellUsability
 local UsabilityColor = FH.UsabilityColor
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 
+-- An alpha under the picked theme's glow strength (Shades draws about a third, Theme.fx.glowScale; every other theme passes
+-- through untouched).
+local function GlowA(a)
+    local T = FS.Theme
+    return T and T.GlowScaled and T.GlowScaled(a) or a
+end
+
 local BT = {
     CLASS = "SHAMAN",
     KEY = "shamanbuff",             -- ClassShoulder's name for this shoulder
@@ -673,7 +680,7 @@ local function StyleButton(button, size, scale)
         T.ApplyNineSlice(chip.fill, c)
         chip.ring = face:CreateTexture(nil, "ARTWORK", nil, 0)
         chip.ring:SetTexture(ringPath)
-        T.ApplyNineSlice(chip.ring, c)
+        T.ApplyNineSlice(chip.ring, T.RingMargin and T.RingMargin(c) or c)
         chip.code = NewText(face, BT.CODE_PX, T.COLOR_TEXT_WHITE)
         chip.code:SetJustifyH("CENTER")
         button.fsChip = chip
@@ -828,14 +835,14 @@ local function PaintButton(button, v)
     end
     if skin and skin.glow then
         local g = hover and L.cyan.ring or look.ring
-        skin.glow:SetVertexColor(g[1], g[2], g[3], hover and L.cyan.glowA or look.glowA)
+        skin.glow:SetVertexColor(g[1], g[2], g[3], GlowA(hover and L.cyan.glowA or look.glowA))
     end
     SetColor(button.fsPlate, look.plate, look.plateA or look.plate[4])
     local chip = button.fsChip
     SetColor(chip.fill, look.chipFill, look.chipFillA)
     local r, g, b = Shade(look.chip, tint)
     chip.ring:SetVertexColor(r, g, b, 1)
-    chip.glow:SetVertexColor(r, g, b, look.chipGlow and BT.CHIP_GLOW_A or 0)
+    chip.glow:SetVertexColor(r, g, b, GlowA(look.chipGlow and BT.CHIP_GLOW_A or 0))
     r, g, b = Shade(look.code, tint)
     chip.code:SetTextColor(r, g, b, 1)
     chip.code:SetText(v.code or "")
@@ -1019,10 +1026,11 @@ local function CoverSlot(tile, part)
         return tex
     end
     -- the margins come from where the tile's own chrome takes them: the plate from AddCut2Texture (SLICE_CUT_MARGIN), the
-    -- ring from the skin's chamfer
+    -- ring from the skin's chamfer, sliced past the whole corner of a wide theme's art (Theme.RingMargin) like the tile's own
+    local chamfer = skin and skin.chamfer
+    if chamfer and FS.Theme.RingMargin then chamfer = FS.Theme.RingMargin(chamfer) end
     part.coverPlate = Layer(tile.fsPlate, "BACKGROUND", -8, BG, FS.Theme.SLICE_CUT_MARGIN)
-    part.coverRing = Layer(skin and skin.border and skin.border.ring, "OVERLAY", 7, Mix(BG, L.on.ring, L.on.ringA),
-        skin and skin.chamfer)
+    part.coverRing = Layer(skin and skin.border and skin.border.ring, "OVERLAY", 7, Mix(BG, L.on.ring, L.on.ringA), chamfer)
 end
 
 -- The slot's frame, built by the engine (at AddAuraSlot, or later, when it first needs one): no mouse (the secure tile

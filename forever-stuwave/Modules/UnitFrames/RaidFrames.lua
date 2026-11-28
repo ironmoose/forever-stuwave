@@ -490,7 +490,8 @@ local function ApplyEdge(cell)
     end
     local strength = lit and EDGE_LIT or parts.spec.idle
     ring:SetVertexColor(color[1], color[2], color[3], iron and 1 or strength.ring)
-    glow:SetVertexColor(color[1], color[2], color[3], strength.glow)
+    -- Shades' thinner glow (Theme.GlowScaled), as the red edge and the party rows take it
+    glow:SetVertexColor(color[1], color[2], color[3], Theme.GlowScaled and Theme.GlowScaled(strength.glow) or strength.glow)
     glow:SetShown(strength.glow > 0 and not iron)
 end
 

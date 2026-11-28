@@ -915,7 +915,8 @@ local function PaintMarker(button)
     m.fill:SetVertexColor(ink[1] + (accent[1] - ink[1]) * wash, ink[2] + (accent[2] - ink[2]) * wash,
         ink[3] + (accent[3] - ink[3]) * wash, 1)
     m.ring:SetVertexColor(accent[1], accent[2], accent[3], (hover or pressed or selected) and 1 or 0.75)
-    m.glow:SetVertexColor(accent[1], accent[2], accent[3], (hover or pressed) and 0.65 or (selected and 0.45 or 0.2))
+    local glowA = (hover or pressed) and 0.65 or (selected and 0.45 or 0.2)
+    m.glow:SetVertexColor(accent[1], accent[2], accent[3], Theme.GlowScaled and Theme.GlowScaled(glowA) or glowA)   -- Shades' thinner glow
     local g = (hover or pressed) and Lift(accent, 0.55) or accent
     local rows = MARKER_GLYPHS[kind]
     local okPx, es = false, nil

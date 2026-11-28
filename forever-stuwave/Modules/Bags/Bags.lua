@@ -1288,7 +1288,11 @@ local function PaintPlate(piece)
         c = piece.focusColour or c   -- the iron themes take the rune glow here
     end
     ring:SetVertexColor(c[1], c[2], c[3], alpha)
-    if piece.skin.glow then piece.skin.glow:SetVertexColor(c[1], c[2], c[3], state.halo) end
+    if piece.skin.glow then
+        -- Shades' thinner glow (Theme.GlowScaled), as SkinButton's own glowAlpha already takes it
+        local scaled = FS.Theme.GlowScaled
+        piece.skin.glow:SetVertexColor(c[1], c[2], c[3], scaled and scaled(state.halo) or state.halo)
+    end
     for _, t in ipairs(piece.glyph) do
         local base = t.base
         local g = Mix(base, WHITE, state.lift)
