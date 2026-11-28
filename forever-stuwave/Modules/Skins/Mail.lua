@@ -39,6 +39,7 @@ local LAYOUT_SCALE = 1
 -- Palette: the Theme tokens plus the mockup's mail-only inks.
 local C = {
     violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    lit = Theme.COLOR_HEALTH,                                                     -- the lit state (active tab, unread): pink here, the rune glow under iron
     gold = Theme.COLOR_GOLD, muted = Theme.COLOR_MUTED, line = Theme.COLOR_BAR_BORDER,
     silver = { 0.784, 0.816, 0.863 }, copper = { 0.878, 0.565, 0.353 },          -- #c8d0dc, #e0905a
     ink = { 0.027, 0.012, 0.055 }, panel = { 0.071, 0.039, 0.133, 0.96 },         -- #07030e, #120a22
@@ -85,6 +86,59 @@ local function U(n) return n * LAYOUT_SCALE / S.ppu end
 
 local function Mix(a, b, t)
     return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t }
+end
+
+-------------------------------------------------------------------------------
+-- The picked themes
+-------------------------------------------------------------------------------
+
+-- The mail-only inks of C above are Synthwave's (the violet panel, the lavender text, the purple wells, the cyan accent), and
+-- violet, pink, line, amber, gold and muted are tokens already. A picked theme (Core/ThemeTokens.lua) wants its own dark, line and
+-- accent on every one of them, so the palette is rewritten from the tokens once, at the swap (Theme.OnRebind runs for a picked
+-- theme only: Synthwave keeps the literals to the last digit). `lit` is the lit state's colour (the active tab, an unread
+-- letter): the health colour, or the rune glow under an iron theme (IronPalette below).
+local function ThemePalette(lit)
+    local bg, line, track, edge = Theme.COLOR_BG, Theme.COLOR_BORDER, Theme.COLOR_BAR_TRACK, Theme.COLOR_BAR_BORDER
+    local acc, muted = Theme.COLOR_MENU_TEXT, Theme.COLOR_MUTED
+    local dim = Mix(edge, track, 0.5)
+    C.cyan = acc                                                       -- the theme's accent
+    C.lit = lit
+    C.panel = { bg[1], bg[2], bg[3], bg[4] or 0.96 }
+    C.ink = { track[1], track[2], track[3] }
+    C.well, C.wellLine, C.ledOff = C.ink, dim, dim
+    C.head, C.sel = Mix(bg, line, 0.10), Mix(track, line, 0.16)
+    C.pinkFill, C.cyanFill = Mix(track, lit, 0.18), Mix(track, acc, 0.12)
+    C.text, C.read, C.hint = Mix(muted, C.white, 0.75), Mix(muted, C.white, 0.45), Mix(muted, bg, 0.5)
+end
+if type(Theme.OnRebind) == "function" then
+    Theme.OnRebind(function() ThemePalette(Theme.COLOR_HEALTH) end)
+end
+
+-------------------------------------------------------------------------------
+-- The iron themes
+-------------------------------------------------------------------------------
+
+-- Viking and Runestone draw every plate as the iron one (Core/ThemeMaterials.lua): a stepped fill and stroke in the theme's line
+-- colour, the frame line inside it, no glow. The cut plates below are Synthwave's neon ones, so under an iron theme Build() sets
+-- S.iron to the materials table, which turns on the iron shapes and puts the rune glow on the lit state. Every other theme,
+-- Synthwave included, leaves every call below exactly as it was. (Theme.OnRebind runs before Theme.materialsId is set, so a hook
+-- cannot tell an iron pick from any other; this is decided here, when the window is built, after the swap.)
+local function IronMaterials()
+    local m = FS.ThemeMaterials
+    if m and type(m.IsIron) == "function" and m.IsIron() and type(m.IronFill) == "function" and type(m.IronStroke) == "function" then
+        return m
+    end
+end
+
+local function IronPalette(m)
+    local rune = m.RUNES and m.RUNES[Theme.materialsId]
+    ThemePalette(rune and rune.glow or Theme.COLOR_HEALTH)             -- the rune glow: Viking gold, Runestone red
+end
+
+-- Physical pixels from a plate's edge to where content may start: `px` raised to clear the plate's inner frame line (the iron
+-- inset, ThemeMaterials.IRON_INSET_PX, the number IronPad measures in UI units).
+local function IronClear(px)
+    return math.max(px, S.iron and S.iron.IRON_INSET_PX or 0)
 end
 
 local function Plain(v)
@@ -256,9 +310,21 @@ end
 -- Cut plates, keys, chips, wells
 -------------------------------------------------------------------------------
 
+-- Under an iron theme a plate is the iron one at a small step (ThemeMaterials.PLATE_CHAMFER, the 2 pixel one the raid cells and
+-- the gear slots wear) and a row card the next one up (4): the iron fill and stroke in place of the cut plate, no flat fallback.
+local function IronShape(frame, c, fill, ring, ringAlpha)
+    local m = S.iron
+    local step = c >= 8 and 4 or m.PLATE_CHAMFER
+    local sh = { c = step }
+    if fill then sh.fill = m.IronFill(frame, fill, nil, step) end
+    if ring then sh.ring = m.IronStroke(frame, { ring[1], ring[2], ring[3], ringAlpha or 1 }, nil, step) end
+    return sh
+end
+
 -- A two-corner cut plate on `frame`: an optional nine-sliced fill and a one pixel ring, chamfer snapped to the
 -- baked set. Returns { fill, ring, flat }.
 local function Shape(frame, c, fill, ring, ringAlpha)
+    if S.iron then return IronShape(frame, c, fill, ring, ringAlpha) end
     c = Theme.SnapCut(c)
     local sh = { c = c }
     if fill then
@@ -304,7 +370,13 @@ local function PaintKey(button)
     elseif k.hover then name = "hover" end
     local st = STATES[name]
     local face = Mix(k.fill, k.accent, st.wash)
-    PaintShape(k.shape, face, (k.fill[4] or 1) * st.al, k.accent, st.ring * st.al)
+    if S.iron then
+        -- the iron line colour at full strength at rest, the key's accent lighting the ring while it is hovered or pressed
+        local lit = name == "hover" or name == "pressed"
+        PaintShape(k.shape, face, (k.fill[4] or 1) * st.al, lit and k.accent or C.violet, st.al)
+    else
+        PaintShape(k.shape, face, (k.fill[4] or 1) * st.al, k.accent, st.ring * st.al)
+    end
     local ink = Mix(k.accent, C.white, st.lift)
     if k.label then k.label:SetTextColor(ink[1], ink[2], ink[3], st.al) end
     if k.glyph then Tint(k.glyph, ink, st.al) end
@@ -453,7 +525,7 @@ local function Switch(parent, ref, x, y, w, h, o)
         if o.buttons and o.buttons[i] then HeldArt.HoldButton(b) end
         Above(b, plate)
         Place(b, plate, 3 + (i - 1) * (segW + o.gap), 3, segW, h - 6)
-        local seg = { button = b, shape = Shape(b, 4, C.pinkFill, C.pink, 1) }
+        local seg = { button = b, shape = Shape(b, 4, C.pinkFill, C.lit, 1) }
         seg.label = Label(b, o.labels[i], o.px, C.muted)
         seg.label:SetPoint("CENTER", b, "CENTER", 0, 0)
         sw.segs[i] = seg
@@ -463,8 +535,8 @@ local function Switch(parent, ref, x, y, w, h, o)
     function sw.paint()
         for i, seg in ipairs(sw.segs) do
             local on = sw.active == i
-            PaintShape(seg.shape, C.pinkFill, on and 1 or 0, C.pink, on and 1 or (seg.hover and 0.5 or 0))
-            local ink = on and C.pink or (seg.hover and C.white or C.muted)
+            PaintShape(seg.shape, C.pinkFill, on and 1 or 0, C.lit, on and 1 or (seg.hover and 0.5 or 0))
+            local ink = on and C.lit or (seg.hover and C.white or C.muted)
             local enabled = type(seg.button.IsEnabled) ~= "function" or seg.button:IsEnabled()
             seg.label:SetTextColor(ink[1], ink[2], ink[3], enabled and 1 or 0.4)
         end
@@ -606,10 +678,19 @@ end
 
 local function BuildHeader(win)
     local W, H = G.WIN_W, G.HEAD_H
-    -- The band is flush against the ring; its top left stops short of the 6 px chamfer.
-    local tl = Rect(win, 7, 1, W - 8, 5, C.head, 1, "ARTWORK", 0)
-    local band = Rect(win, 1, 6, W - 2, H - 6, C.head, 1, "ARTWORK", 0)
-    local rule = Rect(win, 1, H, W - 2, 1, C.violet, 1, "ARTWORK", 1)
+    local tl, band, rule
+    if S.iron then
+        -- Under an iron theme the band stays clear of the frame line and of the 6 pixel stair of the four corners: 8 pixels in from the
+        -- sides and 5 down (13 along the two is past the stair's diagonal, as the damage meter's header), a plain strip and rule.
+        local x, top = IronClear(8), IronClear(5)
+        band = Rect(win, x, top, W - 2 * x, H - top, C.head, 1, "ARTWORK", 0)
+        rule = Rect(win, x, H, W - 2 * x, 1, C.violet, 1, "ARTWORK", 1)
+    else
+        -- The band is flush against the ring; its top left stops short of the 6 px chamfer.
+        tl = Rect(win, 7, 1, W - 8, 5, C.head, 1, "ARTWORK", 0)
+        band = Rect(win, 1, 6, W - 2, H - 6, C.head, 1, "ARTWORK", 0)
+        rule = Rect(win, 1, H, W - 2, 1, C.violet, 1, "ARTWORK", 1)
+    end
     local env = Runs(win, EnvelopeCells(18, 16, 22, 16), C.cyan)
     local title = Line(win, win, "LEFT", 52, H / 2, "stuwave://mail", 16, C.muted)
 
@@ -624,9 +705,18 @@ local function BuildHeader(win)
 
     local close = _G.MailFrameCloseButton
     if close then
-        Key(close, { accent = C.pink, c = 4, glyph = function(b) return Runs(b, XCells(7, 7, 14), C.pink) end })
+        local skins, ironClose = FS.ButtonSkins, false
+        if S.iron and skins and type(skins.SkinCloseButton) == "function" then
+            -- The iron close X every other iron window wears (ButtonSkins: a small plate in the line colour, a rune coloured glyph),
+            -- seated from the top right of a 1 pixel mark on the window: its right edge flush with the header band's, level with the
+            -- switch at the mockup's scale (the plate is 14 units, so it grows with the pixel scale) and not up in the corner.
+            ironClose = skins.SkinCloseButton(close, { anchor = Box(win, win, G.WIN_W - 2, 8, 1, 1) }) and true or false
+        end
+        if not ironClose then
+            Key(close, { accent = C.pink, c = 4, glyph = function(b) return Runs(b, XCells(7, 7, 14), C.pink) end })
+            Place(close, win, 386, 10, 28, 28)
+        end
         Above(close, win)
-        Place(close, win, 386, 10, 28, 28)
     end
 
     S.header = { switch = sw, close = close, band = { tl, band, rule }, env = env, title = title }
@@ -717,8 +807,8 @@ local function RefreshRow(i)
     r.age:SetText(Age(days))
     local ink = unread and C.white or C.read
     r.sender:SetTextColor(ink[1], ink[2], ink[3], 1)
-    r.led:SetColorTexture((unread and C.pink or C.ledOff)[1], (unread and C.pink or C.ledOff)[2], (unread and C.pink or C.ledOff)[3], 1)
-    r.glow:SetShown(unread)
+    r.led:SetColorTexture((unread and C.lit or C.ledOff)[1], (unread and C.lit or C.ledOff)[2], (unread and C.lit or C.ledOff)[3], 1)
+    if r.glow then r.glow:SetShown(unread) end
 
     local chips = {}
     local count = items == true and 1 or (type(items) == "number" and items or 0)
@@ -769,7 +859,8 @@ local function BuildRow(i, win)
     card:SetAllPoints(row)
     local r = { row = row, button = button, card = card, chips = {} }
     r.shape = Shape(card, 8, C.ink, C.line, 1)
-    r.glow = Rect(card, 9, 12, 14, 14, C.pink, 0.25, "ARTWORK", 1)
+    -- (the iron plates have no glow: the unread LED stands without its halo)
+    if not S.iron then r.glow = Rect(card, 9, 12, 14, 14, C.pink, 0.25, "ARTWORK", 1) end
     r.led = Rect(card, 12, 15, 8, 8, C.ledOff, 1, "ARTWORK", 2)
     r.sender = Line(card, card, "LEFT", 32, 19, "", 16, C.white)
     r.age = Line(card, card, "RIGHT", G.ROW_W - 12, 19, "", 13, C.amber)
@@ -1695,6 +1786,13 @@ local function Build()
     S.done.window = true
     S.ppu = Ppu(win)
     win.fsMailSkin = true
+    S.iron = IronMaterials()
+    if S.iron then IronPalette(S.iron) end
+    -- A plate with heat rising from its foot (Fire) lights the line under the letter, so its dim hint is lifted to read over the glow.
+    local materials = FS.ThemeMaterials
+    if Theme.themeId and Theme.themeId ~= "synth" and materials and type(materials.File) == "function" and materials.File("m_heat") then
+        C.hint = Mix(C.muted, C.white, 0.4)
+    end
     PanelSkins.StripNamed(STRIP)
     Step("chrome", Chrome, win, C.violet)
     Step("header", BuildHeader, win)
