@@ -8,6 +8,7 @@
 --   healer  the A mob turns to me alert
 --   melee   Aggro colours (on me pink, close amber, safe cyan), Warn near the tank, Dim target out of melee range
 --   ranged  the same, Dim target out of spell range
+--   all     the aggro border on enemy plates (off by default), a band inside the plate's edge in the threat colour
 --
 -- Every threat read is feature detected, wrapped in pcall and checked with FS.IsSecret before it is compared. A read that
 -- cannot be trusted answers nil, and nil leaves the plate with its own colour. Nothing here compares a secret value: a
@@ -207,6 +208,190 @@ local function TextProvider(unit)
     if mode == "pct" then return PercentAnswer(raw) end
     return PercentAnswer(ReadLead(unit))
 end
+
+-------------------------------------------------------------------------------
+-- The aggro border: a band inside the plate's own border, in the colour the plate wears for its threat state
+-------------------------------------------------------------------------------
+
+-- Nameplates.lua hands the border provider the plate and the threat colour it wears on its health bar (the colour provider's
+-- when one answered, else the engagement colour; nil for the plate's own reaction colour and for a tap denied mob). The band
+-- is drawn exactly when there is one, so it says the same thing as the fill with the same colours, and says it on the edge,
+-- where the target highlight (a thin glow outside the plate, and a border in another colour) is not. It is `width` rings of
+-- the plate's own border stroke (the baked cut corner strokes, themed through Theme.Tex like the plate's, so the corners
+-- follow its shape under every theme), each one pixel further in than the last, between two dark keyline rings: one just
+-- inside the plate's own border, so a target's border (cyan on Synthwave, the same colour as "on me") never runs into the
+-- band, and one just inside the band, so the band keeps its edge against a fill of the same hue. Stack, p pixels in from the
+-- plate's edge: p = 1 dark, p = 2 to width + 1 the band, p = width + 2 dark. A texel is a pixel on screen, so the rings are
+-- seated in pixels against UIParent's scale, the way Plates.SeatGlow does the glow pad. The host ignores the plate's alpha
+-- (the plates that are not the target dim to 0.75), so the band keeps its strength on an untargeted plate. Off by default;
+-- nothing is built until it is switched on. Only plain things are read here: the colour table, UnitCanAttack through
+-- IsSecret, the pixel scale.
+PT.BORDER = { ON = "plates.aggroBorder", WIDTH = "plates.aggroBorderW", DEFAULT = 3, MIN = 1, MAX = 5,
+    KEYLINE = { 0.04, 0.02, 0.10, 1 } }
+if FS.Config and FS.Config.RegisterDefault then
+    FS.Config.RegisterDefault(PT.BORDER.ON, false)
+    FS.Config.RegisterDefault(PT.BORDER.WIDTH, PT.BORDER.DEFAULT)
+end
+
+-- The chamfer of the ring that sits p pixels in. A ring p pixels in has its diagonal 2p further out along x + y than a ring
+-- of the same chamfer at the edge, so rings of c6 all the way in would leave a gap of a third of a pixel between two
+-- diagonals (a hatched corner); the next baked sizes down, 6 4 3 2, pack the diagonals side by side, so the corner is as
+-- solid as the straight edges.
+local CHAMFER = { 6, 4, 3, 2, 2, 2, 2, 2 }
+
+-- The stroke texture and its slice margin for the ring p pixels in: the plate's own border stroke at chamfer 6, the baked
+-- outline stroke (the same 1.0 stroke, themed) at the smaller ones; the plate's border stroke for all of them under round
+-- corners, which have no baked sizes. The margin is nil for the plate's own (Theme.SLICE_MARGIN). The third answer is the
+-- chamfer.
+local function RingTexture(p)
+    local theme = FS.Theme
+    local c = CHAMFER[p] or 2
+    if c < 6 and theme.CHROME_CORNERS == "cut" and type(theme.Cut2ButtonSet) == "function" then
+        local ok, path, _, margin = pcall(theme.Cut2ButtonSet, c)
+        if ok and type(path) == "string" and type(margin) == "number" then return path, margin, c end
+    end
+    return theme.SLICE_BORDER_TEXTURE, nil, c
+end
+
+-- (on, width in pixels): the switch, and the width as a whole number from MIN to MAX (a bad stored value reads as DEFAULT).
+function PT.BorderSettings()
+    local config, B = FS.Config, PT.BORDER
+    if not config or type(config.Get) ~= "function" then return false, B.DEFAULT end
+    local width = config.Get(B.WIDTH)
+    if type(width) ~= "number" or width ~= width then
+        width = B.DEFAULT
+    else
+        width = math.max(B.MIN, math.min(B.MAX, math.floor(width)))
+    end
+    return config.Get(B.ON) == true, width
+end
+
+-- Pixels one unit of UIParent is worth; a bad read is one pixel a unit, never a huge pad.
+local function PixelsPerUnit()
+    local helpers = FS.FrameHelpers
+    local ok, ppu = false, nil
+    if helpers and type(helpers.PixelsPerUnit) == "function" then ok, ppu = pcall(helpers.PixelsPerUnit, UIParent) end
+    if not ok or type(ppu) ~= "number" or FS.IsSecret(ppu) or ppu ~= ppu or ppu < 0.25 then return 1 end
+    return ppu
+end
+
+-- The frame the rings live on: above the bars and their corner masks and the plate's stroke host (so the band is not cut by
+-- them), below the text. Built once per plate, the first time the border is wanted on it.
+local function BorderHost(root)
+    local a = root.fsAggro
+    if a then return a end
+    local theme, health, power = FS.Theme, root.healthBar, root.powerBar
+    if not theme or type(theme.AddSliceTexture) ~= "function" or not health or not power then return nil end
+    local host = CreateFrame("Frame", nil, root)
+    host:SetAllPoints(root)
+    host:SetFrameLevel(math.max(health:GetFrameLevel(), power:GetFrameLevel()) + (theme.BAR_CORNER_MASK_LEVEL or 5) + 1)
+    -- the plates that are not the target sit at a lower alpha; the band keeps its strength (feature detected)
+    if type(host.SetIgnoreParentAlpha) == "function" then host:SetIgnoreParentAlpha(true) end
+    host:Hide()
+    a = { host = host, rings = {}, keylines = {} }
+    root.fsAggro = a
+    return a
+end
+
+-- The ring p pixels in on the host, tinted `color`; nil when the texture cannot be made.
+local function NewRing(a, p, color)
+    local theme = FS.Theme
+    local path, margin = RingTexture(p)
+    local ok, tex = pcall(theme.AddSliceTexture, a.host, path, { color[1], color[2], color[3], color[4] or 1 }, "OVERLAY", 1)
+    if not ok or not tex then return nil end
+    if margin and type(theme.ApplyNineSlice) == "function" then pcall(theme.ApplyNineSlice, tex, margin) end
+    return tex
+end
+
+-- `inset` pixels in from the plate's edge on all four sides.
+local function SeatRing(tex, root, inset, ppu)
+    local units = inset / ppu
+    tex:ClearAllPoints()
+    tex:SetPoint("TOPLEFT", root, "TOPLEFT", units, -units)
+    tex:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -units, units)
+    tex.fsPpu, tex.fsInset = ppu, inset
+end
+
+local function HideBorder(root)
+    local a = root.fsAggro
+    if a and a.host then a.host:Hide() end
+end
+
+local function ShowBorder(root, color, width)
+    local a = BorderHost(root)
+    if not a or a.failed then return end
+    local ppu = PixelsPerUnit()
+    local dark = PT.BORDER.KEYLINE
+    for i = #a.rings + 1, width do
+        local tex = NewRing(a, i + 1, color)
+        if not tex then a.failed = true break end
+        a.rings[i] = tex
+    end
+    if not a.outer and not a.failed then
+        a.outer = NewRing(a, 1, dark)
+        if not a.outer then a.failed = true end
+    end
+    -- the inner keyline's chamfer follows its inset, so there is one texture per size in use
+    local _, _, chamfer = RingTexture(width + 2)
+    local line = a.keylines[chamfer]
+    if not line and not a.failed then
+        line = NewRing(a, width + 2, dark)
+        if line then a.keylines[chamfer] = line else a.failed = true end
+    end
+    if a.failed then HideBorder(root) return end
+    for _, other in pairs(a.keylines) do
+        if other ~= line then other:Hide() end
+    end
+    a.keyline = line
+    local tint = a.r ~= color[1] or a.g ~= color[2] or a.b ~= color[3]
+    a.r, a.g, a.b = color[1], color[2], color[3]
+    for i, tex in ipairs(a.rings) do
+        -- every ring takes a new colour, the hidden ones too, so a ring shown later is not left in an old one
+        if tint then tex:SetVertexColor(color[1], color[2], color[3], 1) end
+        if i <= width then
+            if tex.fsPpu ~= ppu or tex.fsInset ~= i + 1 then SeatRing(tex, root, i + 1, ppu) end
+            tex:Show()
+        else
+            tex:Hide()
+        end
+    end
+    if a.outer.fsPpu ~= ppu then SeatRing(a.outer, root, 1, ppu) end
+    if line.fsPpu ~= ppu or line.fsInset ~= width + 2 then SeatRing(line, root, width + 2, ppu) end
+    a.outer:Show()
+    line:Show()
+    a.host:Show()
+end
+
+-- The band and its keylines stay inside the health bar's height: a ring is a nine slice and a frame under two margins high
+-- squeezes its corners. The plate's base height (without the power strip) is the floor, so the width is cut to leave the
+-- inner keyline ring four pixels, and the plates the setting made small keep a readable bar.
+local function RoomFor(width)
+    local plates = FS.Nameplates
+    if plates and type(plates.Dims) == "function" then
+        local ok, _, base = pcall(plates.Dims)
+        if ok and type(base) == "number" and base == base then
+            width = math.min(width, math.max(1, math.floor(base / 2) - 4))
+        end
+    end
+    return width
+end
+
+-- The border provider (Plates.SetBorderProvider): drawn for a plate that wears a threat colour on a unit the player can
+-- attack; a secret or missing attack answer draws nothing.
+local function BorderProvider(root, unit, color)
+    if type(color) ~= "table" then return HideBorder(root) end
+    local ok, attackable = pcall(UnitCanAttack, "player", unit)
+    if not ok or FS.IsSecret(attackable) or attackable ~= true then return HideBorder(root) end
+    local _, width = PT.BorderSettings()
+    ShowBorder(root, color, RoomFor(width))
+end
+
+local function HideBorders()
+    for _, root in pairs(FS.framesByUnit or {}) do HideBorder(root) end
+    for _, root in ipairs(FS.freePool or {}) do HideBorder(root) end
+end
+
+local borderWidth                  -- the width the plates were last painted at
 
 -------------------------------------------------------------------------------
 -- Alerts: a flash over the health bar and a sound, each with its switch
@@ -459,6 +644,21 @@ function PT.Apply()
     if plates then
         if type(plates.SetColorProvider) == "function" then plates.SetColorProvider(colours and ColorProvider or nil) end
         if type(plates.SetTextProvider) == "function" then plates.SetTextProvider(text and TextProvider or nil) end
+        if type(plates.SetBorderProvider) == "function" then
+            -- the border does not depend on the role: only on its own switch and width. Installing it paints every plate
+            -- that is up, so it runs only when the provider or the width is new.
+            local on, width = PT.BorderSettings()
+            if on then
+                if plates.borderProvider ~= BorderProvider or borderWidth ~= width then
+                    borderWidth = width
+                    plates.SetBorderProvider(BorderProvider)
+                end
+            elseif plates.borderProvider ~= nil then
+                borderWidth = nil
+                plates.SetBorderProvider(nil)
+                HideBorders()
+            end
+        end
     end
     if rangeOn then RangeStep() else Undim() end
     Sync()
@@ -485,6 +685,10 @@ if FS.Role and FS.Config and FS.Config.OnChange then
     for _, key in ipairs(FS.Role.KEYS) do
         FS.Config.OnChange(key, function() PT.Apply() end)
     end
+end
+if FS.Config and FS.Config.OnChange then
+    FS.Config.OnChange(PT.BORDER.ON, function() PT.Apply() end)
+    FS.Config.OnChange(PT.BORDER.WIDTH, function() PT.Apply() end)
 end
 
 -------------------------------------------------------------------------------

@@ -81,6 +81,9 @@ local COMMON = {
     role = true, lowTag = true,
     elite = false, tot = false, combat = false, pet = true, portrait = false, cast = false, pvp = false, leader = false,
     threat = false, threatPct = false, threatX = 0,
+    -- Aggro: the border's thickness in px (2 on the unit frames, 1 on party and raid, as drawn today), the side the Aggro %
+    -- sits on and its text size (10 on the unit frames, 8 on party and raid).
+    threatW = 2, threatSide = "right", threatSize = 10,
     mkHot = true, dispelEdge = true, mkDebuff = true, mkDebuffWho = "mine", mkMagic = true, mkCurse = true,
     mkPoison = true, mkDisease = true, mkBuff = false, mkSize = 5, mkPos = "topright",
     alerts = true, alertSide = "left", alertSize = 22, alertMax = 3, alertCleanse = true, alertBuffs = true,
@@ -109,11 +112,11 @@ local PER_FRAME = {
     boss = { w = 210 },
     party = {
         w = 187, hpH = 9, mpH = 9, hpStyle = "laser", mpStyle = "laser", hpFmt = "percent", mpFmt = "none",
-        hpTs = 14, mpTs = 14, nameSize = 10.5, iconSize = 16, levelSize = 8.5,
+        hpTs = 14, mpTs = 14, nameSize = 10.5, iconSize = 16, levelSize = 8.5, threatW = 1, threatSize = 8,
     },
     raid = {
         w = 84, hpH = 6, mpH = 2, bgAlpha = 85, hpFmt = "none", raidFmt = "low", mpFmt = "none", hpTs = 7.5, mpTs = 7.5,
-        nameSize = 8.5,
+        nameSize = 8.5, threatW = 1, threatSize = 8,
     },
     pet = {
         w = 134, hpH = 7, mpH = 7, bgAlpha = 47, hpStyle = "laser", mpStyle = "laser", hpTs = 7.5, mpTs = 7.5,

@@ -523,7 +523,7 @@ local KEYS = {
     { "professions.shown", "professions" }, { "character.backdrop", "character" }, { "talents.backdrop", "talents" },
     { "skins.damageMeterRows", "damagemeter" },
     { "actionbars.grid", "grid" }, { "icons.microstyle", "micro" }, { "icons.spellstyle", "classtabs" },
-    { "nameplates.", "plate" },
+    { "nameplates.", "plate" }, { "plates.aggro", "plate" },
     { "fivesecond.", "regen" }, { "ammotab.", "ammo" }, { "thunderclap.", "thunderclap" }, { "buffs.combatstate", "bufftab" },
     { "totems.dialPlate", "totems" }, { "totems.dial", "totem1" }, { "totems.gnarly", "totem2" },
     { "tabs.druid.", "forms" }, { "tabs.hunter.", "callpet" }, { "tabs.mage.conjure", "conjure" },

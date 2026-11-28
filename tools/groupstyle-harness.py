@@ -7,7 +7,8 @@ raid harnesses' mock client.
   * my heal over time squares, the debuff squares (mine or all), the missing buff square, their size and corner;
   * markers and the tray hold in combat (aura reads refused) and refresh when it ends;
   * the party tray: on or off, side, icon size, most icons, cleansable and missing switches, the class buff switch;
-  * aggro: pink ring and the share, amber when close, off by its switch, secret numbers never compared;
+  * aggro: pink ring and the share, amber when close, off by its switch, secret numbers never compared; Border thickness
+    adds inward rings (none at today's 1), and the share takes a side and a size (today's place and size by default);
   * raid text format, bar heights (cell height), debuff border switch, background opacity, party width, looks and fill.
 
 Theme and the frames are stubs. This is NOT the real client.
@@ -209,6 +210,92 @@ def _check_party_aggro():
         function UnitDetailedThreatSituation() return false, __secret, __secret end""")
     P._fire(row, "UNIT_THREAT_SITUATION_UPDATE")
     assert not ring.shown, "a secret threat drew a ring"
+    P._assert_quiet(rt)
+
+
+
+# What Theme and the controls kit give the extra aggro rings: a nine-sliced texture per ring, seated N physical pixels in.
+RING_STUBS = """
+local theme = FS.Theme
+local cuts = { 2, 3, 4, 6 }
+theme.SnapCut = function(c)
+    if not c or c <= 0 then return 0 end
+    local best = cuts[1]
+    for _, size in ipairs(cuts) do if size <= c then best = size end end
+    return best
+end
+theme.Cut2ButtonSet = function(c)
+    c = theme.SnapCut(c)
+    if c == 0 then c = cuts[1] end
+    return 'outline_c' .. c, 'glow_c' .. c, c
+end
+theme.AddSliceTexture = function(frame, path, color)
+    local t = frame:CreateTexture()
+    t.texture = path
+    t.color = { color[1], color[2], color[3], color[4] or 1 }
+    return t
+end
+theme.ApplyNineSlice = function(texture, margin) texture.margin = margin return true end
+FS.ControlKit = { Inset = function(obj, host, n) obj.inset = n obj.insetHost = host return obj end }
+getmetatable(__aggroProbe).__index.SetFont = function(self, path, size) self.fontSize = size return true end
+"""
+
+
+def _rings(a):
+    """The extra rings a group aggro ring built, in order (none until Border thickness asks for one)."""
+    return [a.thick[i] for i in range(1, len(a.thick) + 1)] if a.thick else []
+
+
+def _check_party_aggro_thickness_and_text():
+    rt = _party(extra="""__combat=false function InCombatLockdown() return __combat end
+        FS.Theme.AddRoundedFill=function(panel,color) local t=panel:CreateTexture() t.color=color end
+        __aggroProbe = CreateFrame('Frame', nil, UIParent):CreateFontString()
+        """ + RING_STUBS)
+    row = P._party1(rt)
+    a = row.boxAggro
+    pts = a.pct.points
+    assert a.pct.fontSize in (None, 8) and "TOPRIGHT" in pts, pts
+    assert pts["TOPRIGHT"].x == -4 and pts["TOPRIGHT"].y == -2 and pts["TOPRIGHT"].rp == "TOPRIGHT", "today's place moved"
+    assert not _rings(a), "a default row built an extra ring"
+    assert not rt.eval("FS.Config.IsStored('bars.party.threatW')"), "a default stored a key"
+    rt.execute("FS.Config.Set('bars.party.threat', true)")
+    _threat_stub(rt)
+    P._fire(row, "UNIT_THREAT_SITUATION_UPDATE")
+    assert a.ring.shown and not _rings(a), "the ring at 1 is the skin's own, alone"
+    # Border thickness 4: three more rings, each one pixel further in at the next smaller chamfer, tinted as the ring is
+    rt.execute("FS.Config.Set('bars.party.threatW', 4)")
+    rings = _rings(a)
+    assert len(rings) == 3, len(rings)
+    assert [r.inset for r in rings] == [1, 2, 3], [r.inset for r in rings]
+    assert [r.margin for r in rings] == [4, 4, 3], [r.margin for r in rings]
+    assert [r.texture for r in rings] == ["outline_c4", "outline_c4", "outline_c3"], [r.texture for r in rings]
+    assert all(r.shown for r in rings) and rt.eval(
+        "FS.partyRows[2].boxAggro.thick[1].insetHost == FS.partyRows[2].boxAggro.ring"), "the rings sit on the aggro frame"
+    pink = a.ring.fsSkin.border.ring.color
+    assert all(r.color[:3] == pink[:3] for r in rings), (pink, [r.color for r in rings])
+    rt.execute("FS.Config.Set('bars.party.threatW', 2)")
+    assert [r.shown for r in _rings(a)] == [True, False, False], "a thinner border hides the extra rings"
+    rt.execute("FS.Config.Set('bars.party.threatW', 6)")
+    assert len(_rings(a)) == 5 and all(r.shown for r in _rings(a)), len(_rings(a))
+    rt.execute("FS.Config.Set('bars.party.threatW', nil)")
+    assert not any(r.shown for r in _rings(a)), "back at the default no extra ring shows"
+    # amber when close: the extra rings take the colour too
+    rt.execute("FS.Config.Set('bars.party.threatW', 3)")
+    _threat_stub(rt, "1", "85")
+    P._fire(row, "UNIT_THREAT_SITUATION_UPDATE")
+    amber = a.ring.fsSkin.border.ring.color
+    assert all(r.color[:3] == amber[:3] for r in _rings(a)), "the extra rings kept the old colour"
+    # the share: side, size and the offset
+    rt.execute("FS.Config.Set('bars.party.threatPct', true); FS.Config.Set('bars.party.threatSize', 16)")
+    assert a.pct.fontSize == 16, a.pct.fontSize
+    rt.execute("FS.Config.Set('bars.party.threatSide', 'left')")
+    pts = a.pct.points
+    assert "TOPLEFT" in pts and "TOPRIGHT" not in pts, pts
+    assert pts["TOPLEFT"].x == 4 and pts["TOPLEFT"].y == -2 and pts["TOPLEFT"].rp == "TOPLEFT", pts["TOPLEFT"].__dict__ if hasattr(pts["TOPLEFT"], "__dict__") else pts
+    rt.execute("FS.Config.Set('bars.party.threatX', 10)")
+    assert a.pct.points["TOPLEFT"].x == 14, "the offset moves it right on the left side too"
+    rt.execute("FS.Config.Set('bars.party.threatSide', nil) FS.Config.Set('bars.party.threatX', nil) FS.Config.Set('bars.party.threatSize', nil)")
+    assert a.pct.points["TOPRIGHT"].x == -4 and a.pct.fontSize == 8, "defaults bring today's place and size back"
     P._assert_quiet(rt)
 
 
@@ -471,6 +558,35 @@ def _check_raid_fill_and_aggro():
     R._assert_quiet(rt)
 
 
+def _check_raid_aggro_thickness_and_text():
+    rt = R._client(before_load="__aggroProbe = CreateFrame('Frame', nil, UIParent):CreateFontString()\n" + RING_STUBS)
+    rt.execute(RAID_BUFF_MOCK)
+    R._roster(rt, 10)
+    rt.execute("FS.Config.Set('bars.raid.threat', true)")
+    parts = R._parts(rt, 3)
+    a = parts.aggro
+    assert not _rings(a), "a default cell built an extra ring"
+    assert a.pct.points["RIGHT"].x == -26 and a.pct.points["RIGHT"].y == -7.5, "today's place moved"
+    _threat_stub(rt)
+    R._unit_event(rt, "UNIT_THREAT_SITUATION_UPDATE", "raid3")
+    assert a.ring.shown
+    rt.execute("FS.Config.Set('bars.raid.threatW', 3)")
+    rings = _rings(a)
+    assert [r.inset for r in rings] == [1, 2] and all(r.shown for r in rings), [r.inset for r in rings]
+    assert [r.margin for r in rings] == [3, 2], [r.margin for r in rings]   # the raid cell's cut is 4: 3, then 2
+    rt.execute("FS.Config.Set('bars.raid.threatW', 1)")
+    assert not any(r.shown for r in _rings(a))
+    rt.execute("FS.Config.Set('bars.raid.threatPct', true); FS.Config.Set('bars.raid.threatSide', 'left')")
+    R._unit_event(rt, "UNIT_THREAT_LIST_UPDATE", "raid3")
+    pts = a.pct.points
+    assert "LEFT" in pts and "RIGHT" not in pts and pts["LEFT"].rp == "TOPLEFT" and pts["LEFT"].x == 26, pts
+    rt.execute("FS.Config.Set('bars.raid.threatSize', 12)")
+    assert a.pct.fontSize == 12, a.pct.fontSize
+    rt.execute("FS.Config.Set('bars.raid.threatSide', nil) FS.Config.Set('bars.raid.threatSize', nil)")
+    assert a.pct.points["RIGHT"].x == -26 and a.pct.fontSize == 8
+    R._assert_quiet(rt)
+
+
 def _check_raid_preview():
     """The Style tab's raid is the real cell code on sample members: markers, the debuff edge, the ring and the share show
     through the same switches."""
@@ -499,6 +615,7 @@ def main() -> int:
         ("party: cleanse tray switches, side, size and most icons", _check_party_tray_settings),
         ("party: the class buff switch", _check_party_class_buff_switch),
         ("party: aggro ring and share", _check_party_aggro),
+        ("party: aggro border thickness, share side and size", _check_party_aggro_thickness_and_text),
         ("party: background opacity, bar looks and width", _check_party_fill_width_looks),
         ("party: the spark follows the bar height", _check_party_spark_follows_bar_height),
         ("party: the Style tab preview", _check_party_preview),
@@ -510,6 +627,7 @@ def main() -> int:
         ("raid: text format", _check_raid_text_format),
         ("raid: bar heights make the cell height", _check_raid_bar_heights),
         ("raid: background opacity and aggro", _check_raid_fill_and_aggro),
+        ("raid: aggro border thickness, share side and size", _check_raid_aggro_thickness_and_text),
         ("raid: the Style tab sample members", _check_raid_preview),
     ]
     failures = 0

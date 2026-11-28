@@ -28,14 +28,21 @@ Extras.PINK, Extras.AMBER = PINK, AMBER
 Extras.NEAR = 80                     -- scaled threat at or above this reads as "close"
 
 local FONT = Theme and Theme.FONT_ORBITRON or "Fonts\\FRIZQT__.TTF"
-local EDGE = 2
+local EDGE = 2                       -- the unit frames' aggro border, in px (the Border thickness default)
+local PCT_SIZE = 10                  -- the unit frames' Aggro % text (the Aggro % size default)
+local GROUP_PCT_SIZE = 8             -- the party and raid Aggro % text
 
 local function On(key, suffix) return Style.Get(key, suffix) == true end
 
-local function Text(parent, size, r, g, b)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
+-- The face is the frames' own; one that will not load falls back to the stock one.
+local function SizeText(fs, size)
     local ok = pcall(fs.SetFont, fs, FONT, size, "")
     if not ok then pcall(fs.SetFont, fs, "Fonts\\FRIZQT__.TTF", size, "") end
+end
+
+local function Text(parent, size, r, g, b)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    SizeText(fs, size)
     fs:SetTextColor(r or 1, g or 1, b or 1, 1)
     return fs
 end
@@ -87,9 +94,19 @@ function Extras.Build(f)
     end
     threat:Hide()
     x.threat = threat
-    x.pct = Text(threat, 10, 1, 1, 1)
+    x.pct = Text(threat, PCT_SIZE, 1, 1, 1)
+    x.pctSize = PCT_SIZE
     x.pct:Hide()
     return x
+end
+
+-- The border's four edges at the Border thickness: the top and bottom are that many px tall, the left and right that wide.
+-- They grow inward from the frame's edge, over the bars.
+local function SeatEdges(x, key)
+    local t = Style.Number(key, "threatW")
+    if t < 1 then t = 1 end
+    x.edges[1]:SetHeight(t); x.edges[2]:SetHeight(t)
+    x.edges[3]:SetWidth(t); x.edges[4]:SetWidth(t)
 end
 
 local function Tint(x, color)
@@ -131,8 +148,16 @@ function Extras.Seat(f)
     x.elite:ClearAllPoints()
     x.elite:SetPoint("CENTER", badge, "TOPRIGHT", 0, 0)
 
+    SeatEdges(x, key)
+    -- the Aggro %: above the frame's top right corner (today) or top left, nudged by the offset, at its size
     x.pct:ClearAllPoints()
-    x.pct:SetPoint("BOTTOMRIGHT", f.visual, "TOPRIGHT", Style.Number(key, "threatX"), 2)
+    if Style.Get(key, "threatSide") == "left" then
+        x.pct:SetPoint("BOTTOMLEFT", f.visual, "TOPLEFT", Style.Number(key, "threatX"), 2)
+    else
+        x.pct:SetPoint("BOTTOMRIGHT", f.visual, "TOPRIGHT", Style.Number(key, "threatX"), 2)
+    end
+    local size = Style.Number(key, "threatSize")
+    if x.pctSize ~= size then SizeText(x.pct, size); x.pctSize = size end
 end
 
 local function Classification(unit)
@@ -556,22 +581,74 @@ function Extras.BuildGroupAggro(ring, chamfer)
         Theme.SkinButton(ring, { chamfer = chamfer, glowAlpha = 0.5, borderColor = PINK })
     end
     ring:Hide()
-    a.pct = Text(ring, 8, 1, 1, 1)
+    a.pct = Text(ring, GROUP_PCT_SIZE, 1, 1, 1)
+    a.pctSize = GROUP_PCT_SIZE
     a.pct:Hide()
     return a
 end
 
 local function Tone(a, color)
     local skin = a.ring.fsSkin
+    a.tone = color
     if skin and skin.border and skin.border.ring then skin.border.ring:SetVertexColor(color[1], color[2], color[3], 1) end
+    for _, t in ipairs(a.thick or {}) do t:SetVertexColor(color[1], color[2], color[3], 1) end
     if skin and skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], 0.5) end
     a.pct:SetTextColor(color[1], color[2], color[3], 1)
 end
 
--- Seats the percent text in the frame's corner and nudges it by the Aggro % offset.
+-- Border thickness above 1: the skin's own ring is the first pixel, and each pixel more is one more ring of the same colour,
+-- one pixel further in. A ring i pixels in is cut i smaller at its corners (the next baked size at or under it), so the
+-- diagonals of the cut corners sit side by side the way the straight edges do. They are plain textures of the aggro frame:
+-- they show and hide with it, and a thickness change applies in combat. Built the first time they are asked for.
+local MAX_EXTRA_RINGS = 7
+local function SeatRings(a, key)
+    local want = math.floor(Style.Number(key, "threatW") - 1)
+    if want < 0 then want = 0 elseif want > MAX_EXTRA_RINGS then want = MAX_EXTRA_RINGS end
+    local list = a.thick
+    local skin = a.ring.fsSkin
+    local kit = FS.ControlKit
+    if want > (list and #list or 0) and skin and skin.border and skin.border.ring and Theme and kit
+        and type(kit.Inset) == "function" and type(Theme.AddSliceTexture) == "function"
+        and type(Theme.ApplyNineSlice) == "function" then
+        list = list or {}
+        a.thick = list
+        local tone = a.tone or PINK
+        for i = #list + 1, want do
+            local path, margin
+            if skin.chamfer and type(Theme.Cut2ButtonSet) == "function" and type(Theme.SnapCut) == "function" then
+                local _
+                path, _, margin = Theme.Cut2ButtonSet(Theme.SnapCut(skin.chamfer - i))
+            else
+                path = Theme.SLICE_BORDER_TEXTURE
+            end
+            if not path then break end
+            local ok, t = pcall(Theme.AddSliceTexture, a.ring, path, { tone[1], tone[2], tone[3], 1 }, "OVERLAY", 1)
+            if not ok or not t then break end
+            if margin then Theme.ApplyNineSlice(t, margin) end
+            kit.Inset(t, a.ring, i)
+            list[i] = t
+        end
+    end
+    for i, t in ipairs(list or {}) do t:SetShown(i <= want) end
+end
+
+-- Where the percent goes when it sits on the left: the right sided seats mirrored. A centred seat has no offset to mirror,
+-- so it sits 3 px in from the edge.
+local MIRROR = { TOPRIGHT = "TOPLEFT", RIGHT = "LEFT", BOTTOMRIGHT = "BOTTOMLEFT", TOP = "TOPLEFT", BOTTOM = "BOTTOMLEFT",
+    CENTER = "LEFT" }
+
+-- Seats the percent text in the frame's corner (the right one, or the left by the Aggro % side) and nudges it by the Aggro %
+-- offset, at the Aggro % size; draws the border at the Border thickness. `point` and `rel` are the right sided seat.
 function Extras.SeatGroupAggro(a, key, point, rel, x, y)
+    if Style.Get(key, "threatSide") == "left" then
+        if x == 0 then x = -3 end
+        point, rel, x = MIRROR[point] or point, MIRROR[rel] or rel, -x
+    end
     a.pct:ClearAllPoints()
     a.pct:SetPoint(point, a.ring, rel, x + Style.Number(key, "threatX"), y)
+    local size = Style.Number(key, "threatSize")
+    if a.pctSize ~= size then SizeText(a.pct, size); a.pctSize = size end
+    SeatRings(a, key)
 end
 
 -- Reads a group member's threat and paints the ring and the percent. Feature detected and secret guarded: a client that

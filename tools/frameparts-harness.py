@@ -12,6 +12,8 @@ Portrait (01), Shape (02), Text tags (04), Power bar (07) and Effects (08) pin:
   * Big number gets a band and a taller frame, Name bar puts the name on the health bar, name colour and case, the info line;
   * Effects: the aggro brackets, the low health wash is one engine curve read whose answer goes straight to SetAlpha, the
     execute tick sits at the picked fraction, target arrows follow the target;
+  * Aggro: the border is 2 thick until Border thickness says otherwise (edges and corner brackets), and the Aggro % takes a
+    side and a size, with today's place and size as the defaults;
   * a secret health value reaches the bars and the text untouched (nothing compares it);
   * the Style tab rows: sections in order, the og only rows, a row that needs another.
 
@@ -270,6 +272,82 @@ function T.the_aggro_brackets_replace_the_edges()
     yes(FS.target.fp.brackets[1]:IsShown())
     S.Set("target", "threatFx", "border")
     yes(ex.edges[1]:IsShown()); eq(FS.target.fp.brackets[1]:IsShown(), false)
+end
+
+function T.the_aggro_border_is_two_thick_until_the_thickness_setting_says_otherwise()
+    local S, C = boot()
+    __exists.target = true
+    local ex = FS.target.extras
+    eq(S.Get("target", "threatW"), 2, "today's thickness is the default")
+    yes(not C.IsStored("bars.target.threatW"), "the default stores nothing")
+    eq(ex.edges[1].h, 2); eq(ex.edges[2].h, 2); eq(ex.edges[3].w, 2); eq(ex.edges[4].w, 2)
+    S.Set("target", "threatW", 6)
+    eq(ex.edges[1].h, 6, "top"); eq(ex.edges[2].h, 6, "bottom"); eq(ex.edges[3].w, 6, "left"); eq(ex.edges[4].w, 6, "right")
+    S.Set("target", "threatW", 1)
+    eq(ex.edges[1].h, 1); eq(ex.edges[4].w, 1)
+    S.Reset("target", "threatW")
+    eq(ex.edges[1].h, 2); eq(ex.edges[3].w, 2)
+    -- every frame page: the player and the boss frame wear it too, and a preview follows the setting
+    S.Set("player", "threatW", 5)
+    eq(FS.player.extras.edges[1].h, 5)
+    local p = FS.UnitFrames.NewPreview(UIParent, "target")
+    S.Set("target", "threatW", 4)
+    p.Restyle()
+    eq(p.extras.edges[2].h, 4, "the preview")
+end
+
+function T.the_aggro_corner_brackets_are_ten_long_and_two_thick_and_grow_with_the_thickness()
+    local S = boot()
+    __exists.target = true
+    S.Set("target", "threat", true)
+    S.Set("target", "threatFx", "brackets")
+    local list = FS.target.fp.brackets
+    eq(list[1].w, 10, "arm length today"); eq(list[1].h, 2, "thickness today")
+    eq(list[2].w, 2); eq(list[2].h, 10)
+    S.Set("target", "threatW", 6)
+    eq(list[1].h, 6); eq(list[2].w, 6)
+    yes(list[1].w >= 10 and list[2].h >= 10 and list[1].w > list[1].h, "an arm stays longer than it is thick")
+    S.Set("target", "threatW", nil)
+    eq(list[1].w, 10); eq(list[1].h, 2)
+end
+
+function T.the_aggro_percent_sits_top_right_at_size_ten_until_the_side_and_size_say_otherwise()
+    local S, C = boot()
+    __exists.target = true
+    local x, v = FS.target.extras, FS.target.visual
+    eq(S.Get("target", "threatSide"), "right"); eq(S.Get("target", "threatSize"), 10)
+    yes(not C.IsStored("bars.target.threatSide") and not C.IsStored("bars.target.threatSize"), "defaults store nothing")
+    eq(#x.pct.points, 1)
+    local at = x.pct.points[1]
+    eq(at.point, "BOTTOMRIGHT"); eq(at.rel, v); eq(at.relPoint, "TOPRIGHT"); eq(at.x, 0); eq(at.y, 2)
+    eq(x.pct.fontSize, 10)
+    S.Set("target", "threatSide", "left")
+    eq(#x.pct.points, 1)
+    at = x.pct.points[1]
+    eq(at.point, "BOTTOMLEFT"); eq(at.rel, v); eq(at.relPoint, "TOPLEFT"); eq(at.y, 2)
+    S.Set("target", "threatX", 12)
+    eq(x.pct.points[1].x, 12, "the offset still moves it to the right, below 0 to the left")
+    S.Set("target", "threatSize", 18)
+    eq(x.pct.fontSize, 18)
+    S.Set("target", "threatSide", "right"); S.Set("target", "threatX", 0); S.Reset("target", "threatSize")
+    at = x.pct.points[1]
+    eq(at.point, "BOTTOMRIGHT"); eq(at.x, 0); eq(x.pct.fontSize, 10)
+end
+
+function T.the_aggro_rows_have_a_tip_and_wait_for_their_switch()
+    boot()
+    local rows = {}
+    for _, sec in ipairs(FS.ConfigBars.SECTIONS) do
+        if sec.title == "Aggro" then for _, r in ipairs(sec.rows) do if r.suffix then rows[r.suffix] = r end end end
+    end
+    for _, k in ipairs({ "threatW", "threatSide", "threatSize" }) do
+        yes(rows[k], "row " .. k); yes(type(rows[k].tip) == "string" and #rows[k].tip > 0, k .. " has a ? tip")
+    end
+    eq(rows.threatW.needs, "threat"); eq(rows.threatW.min, 1); eq(rows.threatW.max, 6)
+    eq(rows.threatSide.needs, "threatPct"); eq(rows.threatSize.needs, "threatPct")
+    local function has(row, frame) for _, f in ipairs(row.frames) do if f == frame then return true end end return false end
+    yes(has(rows.threatW, "player") and has(rows.threatW, "party") and has(rows.threatW, "raid") and not has(rows.threatW, "pet"))
+    yes(not has(rows.threatSide, "player") and has(rows.threatSide, "party") and has(rows.threatSize, "raid"))
 end
 
 function T.the_low_health_wash_is_one_curve_read_and_its_answer_goes_to_set_alpha()

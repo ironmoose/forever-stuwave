@@ -635,11 +635,16 @@ local function openAll(W) for _, tab in ipairs(TABS) do W.Open("role", tab) end 
 local function bandOf()
     for _, o in ipairs(ALL) do if o.fsBand and o:IsShown() then return o end end
 end
+-- Sections the addon adds to every tab on top of the prototype's (the plates' aggro border): untagged, so the prototype's
+-- section order and the role tags are checked without them, and they have a test of their own below.
+local ADDED = { ["Aggro border"] = true }
 local function sections()
     local out = {}
     for _, o in ipairs(ALL) do
         local sec = o.fsSection
-        if sec and o:IsVisible() then out[#out + 1] = { title = sec.title, meta = sec.meta:GetText(), color = sec.meta.themeColor } end
+        if sec and o:IsVisible() and not ADDED[sec.title] then
+            out[#out + 1] = { title = sec.title, meta = sec.meta:GetText(), color = sec.meta.themeColor }
+        end
     end
     return out
 end
@@ -741,6 +746,49 @@ function T.the_sections_of_each_tab_are_the_prototype_sections_in_order()
             end
         end
     end
+end
+
+function T.the_aggro_border_section_sits_on_every_tab_untagged_with_its_two_rows()
+    local W = boot({ preWindow = roles() })
+    for _, tab in ipairs(TABS) do
+        W.Open("role", tab)
+        local found = 0
+        for _, o in ipairs(ALL) do
+            local sec = o.fsSection
+            if sec and o:IsVisible() and sec.title == "Aggro border" then
+                found = found + 1
+                eq(sec.meta:GetText() or "", "", tab .. ": the header carries a role tag")
+                yes(sec.tip and #sec.tip > 0, tab .. ": the section has no tip")
+            end
+        end
+        eq(found, 1, tab .. ": the Aggro border section")
+        local on = W.RowByKey("plates.aggroBorder." .. tab, "role")
+        local width = W.RowByKey("plates.aggroBorderW." .. tab, "role")
+        yes(on and width, tab .. ": a row is missing")
+        eq(on.section, "Aggro border"); eq(width.section, "Aggro border")
+        eq(on.tab, tab); eq(width.tab, tab)
+        eq(on.kind, "switch"); eq(width.kind, "slider")
+        eq(on.label, "Border on enemy plates"); eq(width.label, "Border thickness")
+        eq(on.cfgKey, "plates.aggroBorder"); eq(width.cfgKey, "plates.aggroBorderW")
+        yes(on.tip and #on.tip > 0, tab .. ": the switch has no tip"); yes(width.tip and #width.tip > 0, tab .. ": the width has no tip")
+        eq(width.min, 1); eq(width.max, 5); eq(width.sub, true); eq(width.needs, "plates.aggroBorder")
+        eq(width.row.fsUnit:GetText(), "px")
+        eq(FS.Config.Get("plates.aggroBorder"), false, "the border is off until it is switched on")
+        eq(FS.Config.Get("plates.aggroBorderW"), 3)
+        yes(width.disabled, tab .. ": the thickness is live while the border is off")
+    end
+    -- the two rows are one setting on every tab: switching it on in one place shows on all four
+    W.Open("role", "tank")
+    yes(press("Border on enemy plates"), "the switch did not press")
+    eq(FS.Config.Get("plates.aggroBorder"), true)
+    no(W.RowByKey("plates.aggroBorderW.tank", "role").disabled, "the thickness stayed disabled")
+    W.Open("role", "healer")
+    no(W.RowByKey("plates.aggroBorderW.healer", "role").disabled, "the other tab did not follow")
+    -- no section of another role was tagged by the new one, and the prototype's sections keep their order
+    W.Open("role", "melee")
+    local titles = {}
+    for _, s in ipairs(sections()) do titles[#titles + 1] = s.title end
+    eq(table.concat(titles, ","), "Threat,Range", "melee sections without the added one")
 end
 
 function T.every_tab_carries_the_pinned_role_bar_with_the_five_picks_and_one_registry_row()

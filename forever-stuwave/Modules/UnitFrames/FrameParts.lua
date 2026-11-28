@@ -513,19 +513,36 @@ end
 -- 08 Effects
 -------------------------------------------------------------------------------
 
+-- An arm of a corner bracket is 10 long and as thick as the aggro border (2 today). A thicker border gets longer arms, so a
+-- corner still reads as an L.
+local function BracketSize(f)
+    local t = Num(f, "threatW")
+    if t < 1 then t = 1 end
+    return math.max(10, 4 * t), t
+end
+
+-- The brackets are pairs, a horizontal arm then a vertical one, in the order of the corners.
+local function SeatBrackets(f, list)
+    local L, T = BracketSize(f)
+    for i = 1, #list, 2 do
+        list[i]:SetSize(L, T)
+        list[i + 1]:SetSize(T, L)
+    end
+end
+
 local function BuildBrackets(f)
     local x = f.fp
     local host = f.extras and f.extras.threat
     if not host then return nil end
     local list = {}
-    local L, T = 10, 2
     for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
         local h = Solid(host, "OVERLAY", 1, 1, 1, 1)
-        h:SetPoint(corner, host, corner); h:SetSize(L, T)
+        h:SetPoint(corner, host, corner)
         local v = Solid(host, "OVERLAY", 1, 1, 1, 1)
-        v:SetPoint(corner, host, corner); v:SetSize(T, L)
+        v:SetPoint(corner, host, corner)
         list[#list + 1] = h; list[#list + 1] = v
     end
+    SeatBrackets(f, list)
     x.brackets = list
     if f.extras then f.extras.brackets = list end
     return list
@@ -542,7 +559,7 @@ local function SeatThreat(f)
     x.fxOn = fx ~= "border"
     if fx == "brackets" then
         local list = x.brackets or BuildBrackets(f)
-        if list then ShowAll(list, true) end
+        if list then SeatBrackets(f, list); ShowAll(list, true) end
         ShowAll(ex.edges, false)
     else
         if x.brackets then ShowAll(x.brackets, false) end

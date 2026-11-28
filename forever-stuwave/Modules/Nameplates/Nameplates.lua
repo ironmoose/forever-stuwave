@@ -563,23 +563,29 @@ end
 -- neutral grey), and when the situation is secret or unexpected. Only a real
 -- situation of 0/1 (on someone else's table) or >= 2 (tanking/high) paints an
 -- engagement color. Never nil, since reactionFn itself never returns nil.
-local function GetEngagementColor(unit, reactionFn)
-    reactionFn = reactionFn or GetReactionColor
-
+-- The engagement colour alone: the aggro or neutral colour for an attackable unit on a threat table, nil for every case
+-- the fallback above covers. The aggro border (PlateThreat.lua) draws in this colour, or in the colour provider's, and
+-- only when there is one.
+local function EngagementColor(unit)
     local attackable = UnitCanAttack("player", unit)
-    if FS.IsSecret(attackable) then return reactionFn(unit) end
-    if not attackable then return reactionFn(unit) end
+    if FS.IsSecret(attackable) then return nil end
+    if not attackable then return nil end
 
     local situation = UnitThreatSituation("player", unit)
-    if FS.IsSecret(situation) then return reactionFn(unit) end
-    if situation == nil then return reactionFn(unit) end
+    if FS.IsSecret(situation) then return nil end
+    if situation == nil then return nil end
 
     if situation >= 2 then
         return COLOR_ENGAGEMENT_AGGRO
     elseif situation == 0 or situation == 1 then
         return COLOR_ENGAGEMENT_NEUTRAL
     end
-    return reactionFn(unit)
+    return nil
+end
+
+local function GetEngagementColor(unit, reactionFn)
+    reactionFn = reactionFn or GetReactionColor
+    return EngagementColor(unit) or reactionFn(unit)
 end
 
 -------------------------------------------------------------------------------
@@ -2073,10 +2079,19 @@ local function UpdateFillColor(unit)
     local ok, denied = pcall(ReadTapDenied, unit)
     root.tapDenied = ok and denied
 
+    -- `threat` is the colour the plate wears for a threat state (the provider's, else the engagement colour), nil for the
+    -- plate's own reaction colour and for a tap denied mob: the aggro border draws exactly when there is one.
+    local threat
     if root.tapDenied then
         ApplyFillColor(root, COLOR_BAR_TAPPED)
     else
-        ApplyFillColor(root, Plates.ProvidedColor(unit) or GetEngagementColor(unit))
+        threat = Plates.ProvidedColor(unit) or EngagementColor(unit)
+        ApplyFillColor(root, threat or GetReactionColor(unit))
+    end
+    local border = Plates.borderProvider
+    if border then
+        local ok = pcall(border, root, unit, threat)
+        if not ok then Plates.Warn("plate_border_provider", "the nameplate aggro border failed, the plates keep their own edge") end
     end
 end
 
@@ -2903,6 +2918,16 @@ end
 function Plates.SetTextProvider(fn)
     Plates.textProvider = type(fn) == "function" and fn or nil
     for unit in pairs(FS.framesByUnit) do Plates.UpdateThreatText(unit) end
+end
+
+-- SetBorderProvider(fn): fn(root, unit, color) draws the aggro border of one plate. color is the threat colour table the plate
+-- wears on its health bar for that state, nil when the plate wears its own colour (no threat state, a tap denied mob). It is
+-- asked whenever the plate's fill is worked out, so it follows every threat event, and applied at once to the plates that
+-- are up. nil takes the provider away (the provider hides what it drew, see PlateThreat.lua). A provider that throws is
+-- ignored (logged once).
+function Plates.SetBorderProvider(fn)
+    Plates.borderProvider = type(fn) == "function" and fn or nil
+    for unit in pairs(FS.framesByUnit) do UpdateFillColor(unit) end
 end
 
 -------------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 -- it belongs to the role in use and "<ROLE> ONLY" (amber) when it belongs to another; the rows of another role stay
 -- editable, they act once that role is the one in use. The tab of the role in use carries a small cyan arrow (CW.TabMark).
 -- The settings live in Core/Role.lua (FS.Role.SETTINGS), the plate side in Modules/Nameplates/PlateThreat.lua.
+-- Every tab also carries the Aggro border section (plates.aggroBorder, plates.aggroBorderW): it belongs to the plates, not to a role.
 -- Left out of the page when the role module is absent; the swatch rows when the plate threat module is.
 
 local _, FS = ...
@@ -28,6 +29,12 @@ local TIP_AGGRO = "Colours the health bar by your threat on each mob. When the g
     .. "keeps its own colour."
 local TIP_WARNAT = "The share of the tank's threat at which the plate turns amber. When the game hides the percent, a mob "
     .. "that is close to pulling counts as close."
+-- Not in the prototype: the border on enemy plates (the aggro border, PlateThreat.lua).
+local TIP_BORDER_SECTION = "A band along the inside edge of an enemy plate, in the colour its health bar wears for your threat."
+local TIP_BORDER = "Draws the band whenever the plate wears a threat colour, so it follows the colours above (or the plate's own "
+    .. "aggro colour when those are off). It sits inside the plate, apart from the glow on your target, so a plate you target "
+    .. "and hold shows both."
+local TIP_BORDER_W = "How thick the band is. A thicker band reads from further away and covers more of the health bar."
 
 local function Ready()
     local Role = FS.Role
@@ -160,6 +167,17 @@ local function Warn(content, role)
     Colours(content, role, role .. ".aggro", "Aggro colours")
 end
 
+-- The aggro border rows: one section on every tab, since the border belongs to the plates and not to a role. No tag in its
+-- header (it is not "your role" or "another role"). The same two settings show on all four tabs, each with its own search key.
+local function AggroBorder(content, tab)
+    local border = FS.PlateThreat and FS.PlateThreat.BORDER
+    if not border or not FS.Config then return end
+    UI.Section(content, { title = "Aggro border", tip = TIP_BORDER_SECTION })
+    UI.Toggle(content, { label = "Border on enemy plates", key = border.ON, regKey = border.ON .. "." .. tab, tip = TIP_BORDER })
+    UI.Slider(content, { label = "Border thickness", key = border.WIDTH, regKey = border.WIDTH .. "." .. tab, min = border.MIN,
+        max = border.MAX, step = 1, fmt = "%d px", sub = true, needs = border.ON, nl = "Border on enemy plates", tip = TIP_BORDER_W })
+end
+
 local BUILD = {}
 
 function BUILD.tank(content)
@@ -167,6 +185,7 @@ function BUILD.tank(content)
     Switch(content, "tank.aggro", "Aggro colours", { tip = TIP_AGGRO })
     Colours(content, "tank", "tank.aggro", "Aggro colours")
     Choice(content, "tank.threat", "Threat text", { tip = TIP_THREAT })
+    AggroBorder(content, "tank")
     RoleSection(content, "Alerts", "tank")
     Switch(content, "tank.lost", "Lost aggro", { tip = TIP_LOST })
     Switch(content, "tank.lost.snd", "Sound", Sub("tank.lost", "Lost aggro"))
@@ -184,11 +203,13 @@ function BUILD.healer(content)
     RoleSection(content, "Alerts", "healer")
     Switch(content, "heal.aggro", "A mob turns to me")
     Switch(content, "heal.aggro.snd", "Sound", Sub("heal.aggro", "A mob turns to me"))
+    AggroBorder(content, "healer")
 end
 
 function BUILD.melee(content)
     RoleSection(content, "Threat", "melee")
     Warn(content, "melee")
+    AggroBorder(content, "melee")
     RoleSection(content, "Range", "melee")
     Switch(content, "melee.range", "Dim target out of melee range")
 end
@@ -196,6 +217,7 @@ end
 function BUILD.ranged(content)
     RoleSection(content, "Threat", "ranged")
     Warn(content, "ranged")
+    AggroBorder(content, "ranged")
     RoleSection(content, "Range", "ranged")
     Switch(content, "ranged.range", "Dim target out of spell range")
 end
