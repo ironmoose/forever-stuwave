@@ -30,11 +30,11 @@ local TIP_AGGRO = "Colours the health bar by your threat on each mob. When the g
 local TIP_WARNAT = "The share of the tank's threat at which the plate turns amber. When the game hides the percent, a mob "
     .. "that is close to pulling counts as close."
 -- Not in the prototype: the border on enemy plates (the aggro border, PlateThreat.lua).
-local TIP_BORDER_SECTION = "A band along the inside edge of an enemy plate, in the colour its health bar wears for your threat."
+local TIP_BORDER_SECTION = "A band around the outside of an enemy plate, in the colour its health bar wears for your threat."
 local TIP_BORDER = "Draws the band whenever the plate wears a threat colour, so it follows the colours above (or the plate's own "
-    .. "aggro colour when those are off). It sits inside the plate, apart from the glow on your target, so a plate you target "
-    .. "and hold shows both."
-local TIP_BORDER_W = "How thick the band is. A thicker band reads from further away and covers more of the health bar."
+    .. "aggro colour when those are off). A dark line keeps it apart from the plate's own border, so a "
+    .. "plate you target and hold shows both."
+local TIP_BORDER_W = "How thick the band is. A thicker band reads from further away."
 
 local function Ready()
     local Role = FS.Role

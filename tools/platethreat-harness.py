@@ -18,12 +18,12 @@ Runs the real Nameplates.lua, Core/Role.lua and PlateThreat.lua together on the 
   * "Dim target out of melee / spell range": the target's health bar drops to the dim alpha when the target is out of
     range, a secret answer goes to SetAlphaFromBoolean, an unknown answer leaves the bar alone, the bar is restored when
     the switch goes off, the role changes, the target changes or the plate goes away;
-  * the aggro border (Plates.SetBorderProvider): off by default, built only once it is switched on; a band of the plate's own
-    border stroke, one pixel a step inward, in the colour the plate wears for its threat state (the colour provider's, else
-    the engagement colour) between a dark keyline just inside the plate's border and another just inside the band, drawn
-    above the bars and below the text and ignoring the plate's dim; none for a plate that wears its reaction colour, a tap
+  * the aggro border (Plates.SetBorderProvider): off by default, built only once it is switched on; a band OUTSIDE the plate,
+    the plate's own filled cut shape grown out past its edge, in the colour the plate wears for its threat state (the colour
+    provider's, else the engagement colour) between a dark keyline just outside the plate and another just outside the band,
+    drawn one level under the plate and ignoring the plate's dim; none for a plate that wears its reaction colour, a tap
     denied or
-    friendly mob or a secret answer; the width in pixels changes the rings at once; switching it off hides it on the plates
+    friendly mob or a secret answer; the width in pixels changes the band at once; switching it off hides it on the plates
     that are up and on the pooled ones; the target highlight is never touched;
   * a role or setting change applies at once (no reload, no threat event needed); a plate that goes away leaves nothing
     behind; the OnUpdate driver only runs while a flash or the range check needs it; a failing API read never reaches the
@@ -221,20 +221,15 @@ function borderStubs()
     FS.Theme.ApplyNineSlice = function(t, margin) t._margin = margin return true end
     FS.FrameHelpers.PixelsPerUnit = function() return PPU end
 end
--- The band of a plate: how many rings show, in which colours (as r,g,b strings), and the keyline.
+-- The band of a plate: how many pixels wide it shows, its colour (as an r,g,b string), and its shapes.
 function band(unit)
     local a = rootOf(unit).fsAggro
     if not a or not a.host or not a.host._shown then return { n = 0, colours = {} } end
-    local out = { n = 0, colours = {}, rings = {}, keyline = a.keyline and a.keyline._shown and a.keyline or nil }
-    for _, t in ipairs(a.rings) do
-        if t._shown then
-            out.n = out.n + 1
-            local c = t._args.SetVertexColor
-            out.colours[#out.colours + 1] = string.format("%.2f,%.2f,%.2f", c[1], c[2], c[3])
-            out.rings[#out.rings + 1] = t
-        end
-    end
-    return out
+    local t = a.band
+    if not t then return { n = 0, colours = {} } end
+    local c = t._args.SetVertexColor
+    return { n = t.fsOut - 1, colours = { string.format("%.2f,%.2f,%.2f", c[1], c[2], c[3]) }, band = t, edge = a.edge,
+        keyline = a.keyline }
 end
 function rgb(c) return string.format("%.2f,%.2f,%.2f", c[1], c[2], c[3]) end
 function onlyColour(b, c, what)
@@ -897,47 +892,35 @@ check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
 
-    ("aggro border: on, the band wears the colour the plate wears, with a dark keyline inside", r"""
+    ("aggro border: on, a band OUTSIDE the plate in the colour the plate wears, a dark keyline each side", r"""
 go({ pick = "tank", before = borderStubs, config = { ["plates.aggroBorder"] = true } })
 check(Plates.borderProvider ~= nil, "no border provider with the switch on")
 plate("nameplate1")
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
 local root = rootOf("nameplate1")
 local b = band("nameplate1")
-check(b.n == 3, "three rings by default, got " .. b.n)
+check(b.n == 3, "three pixels by default, got " .. b.n)
 onlyColour(b, PT.PALETTE.cyan, "on me")
-check(b.keyline, "no keyline inside the band")
-local k = b.keyline._args.SetVertexColor
-check(k[1] < 0.2 and k[2] < 0.2 and k[3] < 0.3 and k[4] == 1, "the keyline is not a dark opaque colour")
-local outer = root.fsAggro.outer
-check(outer and outer._shown, "no dark ring between the plate's border and the band")
-k = outer._args.SetVertexColor
-check(k[1] < 0.2 and k[2] < 0.2 and k[3] < 0.3 and k[4] == 1, "the outer ring is not a dark opaque colour")
--- the plate's own border stroke for the outer ring (p = 1), then the baked strokes of 4, 3 and 2 (their margin is the chamfer),
--- so the diagonals of the cut corners pack side by side; the inner keyline (p = 5) is the next size down
-check(outer._path == "BORDER_TEX" and outer._margin == nil, "the outer ring is " .. tostring(outer._path))
-local wantPath = { "OUTLINE_C4", "OUTLINE_C3", "OUTLINE_C2" }
-local wantMargin = { 4, 3, 2 }
-for i, t in ipairs(b.rings) do
-    check(t._path == wantPath[i], "ring " .. i .. " is " .. tostring(t._path) .. ", wanted " .. wantPath[i])
-    check(t._margin == wantMargin[i], "ring " .. i .. " has the margin " .. tostring(t._margin))
+for _, t in ipairs({ b.edge, b.keyline }) do
+    local k = t._args.SetVertexColor
+    check(k[1] < 0.2 and k[2] < 0.2 and k[3] < 0.3 and k[4] == 1, "a keyline is not a dark opaque colour")
 end
-check(b.keyline._path == "OUTLINE_C2" and b.keyline._margin == 2, "the keyline is " .. tostring(b.keyline._path))
--- one pixel in for the outer ring, the band from the second pixel, the keyline just inside the last ring
-local otl = cornerOf(outer, "TOPLEFT")
-check(otl and otl[2] == root and otl[4] == 1 and otl[5] == -1, "the outer ring is not one pixel in")
-for i, t in ipairs(b.rings) do
-    local tl = cornerOf(t, "TOPLEFT")
-    local br = cornerOf(t, "BOTTOMRIGHT")
-    check(tl and tl[2] == root and tl[4] == i + 1 and tl[5] == -(i + 1), "ring " .. i .. " top left is not " .. (i + 1) .. " px in")
-    check(br and br[2] == root and br[4] == -(i + 1) and br[5] == i + 1, "ring " .. i .. " bottom right is not " .. (i + 1) .. " px in")
+-- the plate's own filled cut shape, so the corners follow the plate and the diagonals have no gaps
+for _, t in ipairs({ b.edge, b.band, b.keyline }) do
+    check(t._path == FS.Theme.SLICE_FILL_TEXTURE, "a shape is " .. tostring(t._path) .. ", not the plate fill")
 end
-local tl = cornerOf(b.keyline, "TOPLEFT")
-check(tl and tl[4] == 5 and tl[5] == -5, "the keyline is not just inside the band")
--- above the bars and the corner masks, below the text
+-- out from the plate's edge: the keyline 1 px, the band 4 px (it shows from 2 to 4), the outer keyline 5 px
+local function out(t, px)
+    local tl, br = cornerOf(t, "TOPLEFT"), cornerOf(t, "BOTTOMRIGHT")
+    return tl and br and tl[2] == root and tl[4] == -px and tl[5] == px and br[4] == px and br[5] == -px
+end
+check(out(b.keyline, 1), "the inner keyline is not one pixel out")
+check(out(b.band, 4), "the band is not four pixels out")
+check(out(b.edge, 5), "the outer keyline is not five pixels out")
+-- back to front: outer keyline, band, inner keyline, all behind the plate's bars
+local function sub(t) return t._args.SetDrawLayer and t._args.SetDrawLayer[2] or t._sub end
 local host = root.fsAggro.host
-local want = math.max(root.healthBar:GetFrameLevel(), root.powerBar:GetFrameLevel()) + FS.Theme.BAR_CORNER_MASK_LEVEL + 1
-check(host._level == want, "the border host is at level " .. tostring(host._level) .. ", wanted " .. want)
+check(host._level == math.max(0, root:GetFrameLevel() - 1), "the host is not one level under the plate, got " .. tostring(host._level))
 check(host._parent == root, "the host is not a child of the plate")
 check(host._args.SetIgnoreParentAlpha and host._args.SetIgnoreParentAlpha[1] == true, "the band follows the plate's dim")
 -- the state follows the threat
@@ -945,7 +928,7 @@ setThreat("nameplate1", { tanking = true, status = 2, scaled = 100 })
 onlyColour(band("nameplate1"), PT.PALETTE.amber, "slipping")
 setThreat("nameplate1", { tanking = false, status = 1, scaled = 91 })
 onlyColour(band("nameplate1"), PT.PALETTE.pink, "not on me")
-check(band("nameplate1").n == 3, "the ring count changed with the state")
+check(band("nameplate1").n == 3, "the width changed with the state")
 check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
@@ -1011,12 +994,12 @@ setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
 check(band("nameplate1").n == 3, "three to start")
 FS.Config.Set("plates.aggroBorderW", 5)
 check(band("nameplate1").n == 5, "5 px gave " .. band("nameplate1").n .. " rings")
-local tl = cornerOf(band("nameplate1").keyline, "TOPLEFT")
-check(tl and tl[4] == 7 and tl[5] == -7, "the keyline did not move to just inside five rings")
+local tl = cornerOf(band("nameplate1").edge, "TOPLEFT")
+check(tl and tl[4] == -7 and tl[5] == 7, "the outer keyline did not move to just outside five pixels")
 FS.Config.Set("plates.aggroBorderW", 1)
 check(band("nameplate1").n == 1, "1 px gave " .. band("nameplate1").n .. " rings")
-tl = cornerOf(band("nameplate1").keyline, "TOPLEFT")
-check(tl and tl[4] == 3, "the keyline is not just inside one ring")
+tl = cornerOf(band("nameplate1").edge, "TOPLEFT")
+check(tl and tl[4] == -3, "the outer keyline is not just outside one pixel")
 FS.Config.Set("plates.aggroBorderW", 99)
 check(band("nameplate1").n == 5, "99 did not clamp to 5")
 FS.Config.Set("plates.aggroBorderW", 0)
@@ -1040,27 +1023,15 @@ check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
 
-    ("aggro border: the keyline takes the chamfer of its own inset and the band stays inside a short plate", r"""
+    ("aggro border: outside the plate, so a short plate keeps the full width", r"""
 go({ pick = "tank", before = borderStubs, config = { ["plates.aggroBorder"] = true } })
 plate("nameplate1")
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-FS.Config.Set("plates.aggroBorderW", 1)
-check(band("nameplate1").keyline._path == "OUTLINE_C3", "the keyline just inside one ring is c3, got " .. tostring(band("nameplate1").keyline._path))
-FS.Config.Set("plates.aggroBorderW", 2)
-check(band("nameplate1").keyline._path == "OUTLINE_C2", "the keyline just inside two rings is c2")
 FS.Config.Set("plates.aggroBorderW", 5)
-check(band("nameplate1").keyline._path == "OUTLINE_C2", "the keyline just inside five rings is c2")
-local shown = 0
-for _, t in pairs(rootOf("nameplate1").fsAggro.keylines) do if t._shown then shown = shown + 1 end end
-check(shown == 1, "one keyline shows, " .. shown .. " do")
--- the width the plate has room for: base height 18 (hpH 14) leaves room for 5 rings, a 6 px bar (base 10) for 1
-check(band("nameplate1").n == 5, "a normal plate cut the width")
 Plates.S.hpH = 6
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-check(band("nameplate1").n == 1, "a short plate kept " .. band("nameplate1").n .. " rings")
+check(band("nameplate1").n == 5, "a short plate cut the outside band to " .. band("nameplate1").n)
 Plates.S.hpH = 14
-setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-check(band("nameplate1").n == 5, "the width did not come back with the room")
 check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
@@ -1099,25 +1070,25 @@ PPU = 2
 plate("nameplate1")
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
 local b = band("nameplate1")
-local tl = cornerOf(b.rings[1], "TOPLEFT")
-check(tl and tl[4] == 1 and tl[5] == -1, "two pixels in at two pixels a unit is one unit, got " .. tostring(tl and tl[4]))
-tl = cornerOf(b.keyline, "TOPLEFT")
-check(tl and tl[4] == 2.5, "the keyline is not five pixels in at two pixels a unit, got " .. tostring(tl and tl[4]))
+local tl = cornerOf(b.band, "TOPLEFT")
+check(tl and tl[4] == -2 and tl[5] == 2, "four pixels out at two pixels a unit is two units, got " .. tostring(tl and tl[4]))
+tl = cornerOf(b.edge, "TOPLEFT")
+check(tl and tl[4] == -2.5, "the outer keyline is not five pixels out at two pixels a unit, got " .. tostring(tl and tl[4]))
 PPU = 1
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-tl = cornerOf(band("nameplate1").rings[1], "TOPLEFT")
-check(tl and tl[4] == 2 and tl[5] == -2, "the rings did not follow the scale, got " .. tostring(tl and tl[4]))
-tl = cornerOf(rootOf("nameplate1").fsAggro.outer, "TOPLEFT")
-check(tl and tl[4] == 1, "the outer ring did not follow the scale")
+tl = cornerOf(band("nameplate1").band, "TOPLEFT")
+check(tl and tl[4] == -4 and tl[5] == 4, "the band did not follow the scale, got " .. tostring(tl and tl[4]))
+tl = cornerOf(rootOf("nameplate1").fsAggro.keyline, "TOPLEFT")
+check(tl and tl[4] == -1, "the inner keyline did not follow the scale")
 -- a scale that cannot be read seats at one pixel a unit, never a huge pad
 FS.FrameHelpers.PixelsPerUnit = function() return SECRET end
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-tl = cornerOf(band("nameplate1").rings[2], "TOPLEFT")
-check(tl and tl[4] == 3, "a secret scale did not fall back to one pixel a unit")
+tl = cornerOf(band("nameplate1").band, "TOPLEFT")
+check(tl and tl[4] == -4, "a secret scale did not fall back to one pixel a unit")
 FS.FrameHelpers.PixelsPerUnit = function() return 0 end
 setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
-tl = cornerOf(band("nameplate1").rings[2], "TOPLEFT")
-check(tl and tl[4] == 3, "a zero scale did not fall back to one pixel a unit")
+tl = cornerOf(band("nameplate1").band, "TOPLEFT")
+check(tl and tl[4] == -4, "a zero scale did not fall back to one pixel a unit")
 check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
@@ -1134,8 +1105,9 @@ setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
 setThreat("nameplate1", { tanking = true, status = 2, scaled = 100 })
 check((edge._calls.SetVertexColor or 0) == before.edge, "the aggro border recoloured the plate's own border")
 check((glow._calls.SetVertexColor or 0) == before.glow, "the aggro border recoloured the plate's glow")
-for _, t in ipairs(root.fsAggro.rings) do check(t ~= edge and t ~= glow, "a ring is the plate's border or glow") end
-check(root.fsAggro.outer ~= edge and root.fsAggro.keyline ~= edge, "a keyline is the plate's border")
+for _, t in ipairs({ root.fsAggro.band, root.fsAggro.edge, root.fsAggro.keyline }) do
+    check(t ~= edge and t ~= glow, "a shape is the plate's border or glow")
+end
 check(band("nameplate1").n == 3, "targeting hid the border")
 -- the three threat colours differ from each other and from the hostile red of the plate by more than red alone
 local colours = {}
