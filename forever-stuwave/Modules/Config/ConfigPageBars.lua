@@ -382,7 +382,9 @@ Bars.WIRED = {
              mkBuff = true, mkSize = true, mkPos = true },
     party = { alpha = true, w = true, hpStyle = true, mpStyle = true, bgAlpha = true, threat = true, threatPct = true,
               threatX = true, threatW = true, threatSide = true, threatSize = true, mkHot = true, mkSize = true, mkPos = true, alerts = true, alertSide = true, alertSize = true,
-              alertMax = true, alertCleanse = true, alertBuffs = true, hpH = true, mpH = true, hpFmt = true, hpTs = true,
+              alertMax = true, alertCleanse = true, alertBuffs = true,
+              name = true, nameSize = true, nameX = true, classIcon = true, iconX = true, level = true, levelSize = true, levelX = true,
+              role = true, lowTag = true, pet = true, portrait = true, pvp = true, leader = true, hpH = true, mpH = true, hpFmt = true, hpTs = true,
               hpTa = true, hpTx = true, mpFmt = true, mpTs = true, mpTa = true, mpTx = true },
     pet = {},
 }

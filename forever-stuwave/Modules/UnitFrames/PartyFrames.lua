@@ -1436,14 +1436,14 @@ function FitRowName(frame, force)
         name:SetPoint("RIGHT", frame.nameRow, "RIGHT", right, 0)
     end
 
-    local size = H.NAME_SIZE
+    local size = frame.nameBase or H.NAME_SIZE   -- the Style tab's Name size
     if text then
         local w = PlainTextWidth(name)
-        local room = (frame.rowWidth or NAME_ROW_WIDTH) + right - NAME_LEFT
+        local room = (frame.rowWidth or NAME_ROW_WIDTH) + right - (frame.nameLeft or NAME_LEFT)
         if w and frame.nameSize > 0 then
-            local atBase = w * H.NAME_SIZE / frame.nameSize
+            local atBase = w * size / frame.nameSize
             if atBase > room then
-                size = math.max(H.NAME_FLOOR, math.floor(H.NAME_SIZE * room / atBase * 2) / 2)
+                size = math.max(math.min(H.NAME_FLOOR, size), math.floor(size * room / atBase * 2) / 2)
             end
         end
     end
@@ -1971,6 +1971,7 @@ end
 local function UpdateRowLevel(frame)
     local lvl = UnitLevel(frame.unit)
     local show = (lvl and lvl > 0 and lvl ~= MAX_PLAYER_LEVEL) and true or false
+    if FS.FrameStyle and FS.FrameStyle.Get("party", "level") == false then show = false end   -- the Style tab's Level switch
     local key = show and lvl or false
     if frame.levelKey == key then return end
     frame.levelKey = key
@@ -1997,7 +1998,7 @@ local function UpdateRowClassColor(frame)
     local coords = HAS.CLASS_ICON_TCOORDS and classFile and CLASS_ICON_TCOORDS[classFile]
     if coords then
         frame.classIcon:SetTexCoord(unpack(coords))
-        frame.classIcon:Show()
+        frame.classIcon:SetShown(not (FS.FrameStyle and FS.FrameStyle.Get("party", "portrait") == true))   -- the Portrait switch takes the spot
     else
         frame.classIcon:Hide()
     end
@@ -2015,7 +2016,7 @@ end
 local function UpdateRowRole(frame)
     local role = HAS.ROLE_API and UnitGroupRolesAssigned(frame.unit) or nil
     local style = role and ROLE_STYLE[role]
-    if not style then
+    if not style or (FS.FrameStyle and FS.FrameStyle.Get("party", "role") == false) then
         frame.roleTag:Hide()
         return
     end
@@ -2253,6 +2254,7 @@ local function UpdateAll(frame)
     TryStep(frame, "level", UpdateRowLevel)
     TryStep(frame, "role", UpdateRowRole)
     TryStep(frame, "pet", UpdateRowPet)
+    TryStep(frame, "extras", function(f) FS.PartyFrames.UpdateExtras(f) end)
     TryStep(frame, "auras", UpdateAuras)
     if FS.FrameExtras and FS.FrameExtras.UpdateGroupRow then TryStep(frame, "aggro", FS.FrameExtras.UpdateGroupRow) end
 end
@@ -2293,6 +2295,10 @@ local function WireRowEvents(frame)
     SafeRegisterUnitEvent(events, "UNIT_THREAT_SITUATION_UPDATE", frame.unit, IgnoreRegisterFailure)
     SafeRegisterUnitEvent(events, "UNIT_THREAT_LIST_UPDATE", frame.unit, IgnoreRegisterFailure)
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    -- Extras: the PvP tag, the leader crown and the portrait (any event that is not handled above redraws the row)
+    SafeRegisterUnitEvent(events, "UNIT_FLAGS", frame.unit, IgnoreRegisterFailure)
+    SafeRegisterUnitEvent(events, "UNIT_PORTRAIT_UPDATE", frame.unit, IgnoreRegisterFailure)
+    pcall(events.RegisterEvent, events, "PARTY_LEADER_CHANGED")
     -- Same gap as Buffs.lua, same fix: UpdateRowAlerts bails under lockdown, so
     -- every aura change during a fight is dropped. Without a re-scan when
     -- lockdown lifts, a debuff that outlives the fight leaves the cleanse slot
@@ -2930,9 +2936,100 @@ end
 -- What the party style settings (FrameStyle frame "party") change on one built row. The non-secure parts (opacity, fill,
 -- bar looks and heights, bar text, markers, aggro) follow at once, in combat too; the secure size and the tray seat are
 -- separate (SizeRow, SeatTray).
+-- The Data section of the Style tab: Show name, Name size and offset, Class icon and its offset, Level, its size and offset, Role tag
+-- and LOW tag. Plain frames and fonts only, so it runs in combat. A change of any of them re-reads the name and the level (the
+-- caller refits them: ApplyStyle for a live row, the preview's Restyle for the sample).
+function PartyFrames.SeatHeader(row)
+    local S = FS.FrameStyle
+    if not (S and row.name and row.nameRow) then return end
+    local H = HEADER
+    local nameOn, iconOn, levelOn = S.Get("party", "name") ~= false, S.Get("party", "classIcon") ~= false, S.Get("party", "level") ~= false
+    local nameSize, nameX, iconX = S.Number("party", "nameSize"), S.Number("party", "nameX"), S.Number("party", "iconX")
+    local levelSize, levelX = S.Number("party", "levelSize"), S.Number("party", "levelX")
+    local sig = table.concat({ tostring(nameOn), tostring(iconOn), tostring(levelOn), nameSize, nameX, iconX, levelSize, levelX }, "|")
+    row.classPlate:SetShown(iconOn)
+    row.name:SetShown(nameOn)
+    row.lowTag:SetShown(S.Get("party", "lowTag") ~= false)
+    if row.hdrSig == sig then return end
+    row.hdrSig = sig
+    row.classPlate:ClearAllPoints()
+    row.classPlate:SetPoint("TOPLEFT", row.nameRow, "TOPLEFT", iconX, 0)
+    row.nameBase, row.nameLeft = nameSize, NAME_LEFT + nameX
+    row.name:SetPoint("LEFT", row.nameRow, "LEFT", row.nameLeft, 0)
+    ApplyMono(row.levelText, levelSize, { COLOR_MUTED[1], COLOR_MUTED[2], COLOR_MUTED[3], 0.9 })
+    row.levelText:SetPoint("RIGHT", row.nameRow, "RIGHT", H.RIGHT_EDGE + levelX, 0)
+    row.levelKey = nil          -- UpdateRowLevel reads again
+    row.nameFitText = nil
+    FitRowName(row, true)
+end
+
+-- The Extras section: Portrait (in the class icon's spot), PvP flag, Group leader crown. Built on first use, plain regions only.
+function PartyFrames.UpdateExtras(row)
+    local S = FS.FrameStyle
+    if not (S and row.nameRow and row.classPlate) then return end
+    local x = row.xtra
+    if not x then
+        x = {}
+        row.xtra = x
+        x.portrait = row.classPlate:CreateTexture(nil, "ARTWORK", nil, 1)
+        x.portrait:SetAllPoints(row.classIcon)
+        x.portrait:Hide()
+        x.pvp = row.nameRow:CreateFontString(nil, "OVERLAY")
+        ApplyMono(x.pvp, 8, COLOR_RED)
+        x.pvp:SetText("PVP")
+        x.pvp:SetPoint("RIGHT", row.lowTag, "LEFT", -3, 0)
+        x.pvp:Hide()
+        x.leader = row.nameRow:CreateTexture(nil, "OVERLAY", nil, 3)
+        x.leader:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+        x.leader:SetSize(12, 12)
+        x.leader:SetPoint("RIGHT", x.pvp, "LEFT", -3, 0)
+        x.leader:Hide()
+    end
+    local portrait, pvp, leader = S.Get("party", "portrait") == true, S.Get("party", "pvp") == true, S.Get("party", "leader") == true
+    local unit = row.unit
+    if portrait then
+        row.classIcon:Hide()
+        if unit then
+            if type(SetPortraitTexture) == "function" then pcall(SetPortraitTexture, x.portrait, unit) end
+        else
+            x.portrait:SetTexture("Interface\\CharacterFrame\\TemporaryPortrait")
+        end
+    end
+    x.portrait:SetShown(portrait)
+    if unit then
+        local flagged = pvp and type(UnitIsPVP) == "function" and UnitIsPVP(unit)
+        x.pvp:SetShown(not IsSecret(flagged) and flagged == true)
+        local lead = leader and type(UnitIsGroupLeader) == "function" and UnitIsGroupLeader(unit)
+        x.leader:SetShown(not IsSecret(lead) and lead == true)
+    else
+        x.pvp:SetShown(pvp)
+        x.leader:SetShown(leader)
+    end
+end
+
+-- The Pet slot switch: the secure slot is hidden and unwatched out of combat; in a fight its alpha goes at once and the rest
+-- waits for PLAYER_REGEN_ENABLED (sizeOwed).
+function PartyFrames.SeatPet(row)
+    local S, pet = FS.FrameStyle, row.petFrame
+    if not (S and pet) then return end
+    local on = S.Get("party", "pet") ~= false
+    pet:SetAlpha(on and 1 or 0)
+    if (pet.fsPetOn ~= false) == on then return end
+    if InCombatLockdown() then PartyFrames.sizeOwed = true; return end
+    pet.fsPetOn = on
+    if on then
+        if RegisterUnitWatch then RegisterUnitWatch(pet) end
+    else
+        if UnregisterUnitWatch then UnregisterUnitWatch(pet) end
+        pet:Hide()
+    end
+end
+
 function PartyFrames.StyleRow(row)
     local S = FS.FrameStyle
     if not S then return end
+    PartyFrames.SeatHeader(row)
+    PartyFrames.SeatPet(row)
     PartyFrames.SeatBars(row)
     PartyFrames.SeatText(row)
     row:SetAlpha(S.Number("party", "alpha") / 100)
@@ -3055,6 +3152,11 @@ function PartyFrames.ApplyStyle()
             -- the bars and their text read again: a format, a bar height of 0 or the healer's pick may have changed
             TryStep(row, "health", UpdateRowHealth)
             TryStep(row, "power", UpdateRowPower)
+            TryStep(row, "classColor", UpdateRowClassColor)   -- the Data and Extras sections: icon, name, level, role, portrait, flags
+            TryStep(row, "name", UpdateRowName)
+            TryStep(row, "level", UpdateRowLevel)
+            TryStep(row, "role", UpdateRowRole)
+            TryStep(row, "extras", PartyFrames.UpdateExtras)
             -- tray and markers read auras: only while the client allows it, else the old ones hold until the fight ends
             if FS.AurasReadable() then TryStep(row, "auras", UpdateAuras) end
         end
@@ -3085,6 +3187,7 @@ function PartyFrames.NewStylePreview(parent, index)
             row.classIcon:SetTexCoord(unpack(CLASS_ICON_TCOORDS.PRIEST))
             row.classIcon:Show()
         end
+        PartyFrames.UpdateExtras(row)
         for _, bar in ipairs({ row.health, row.power }) do
             bar:SetMinMaxValues(0, 100)
             bar:SetValue(bar == row.health and 78 or 55)
@@ -3092,7 +3195,12 @@ function PartyFrames.NewStylePreview(parent, index)
         row.power.shell:SetShown(not row.powerOff)
         PartyFrames.WriteSampleText(row)
         local role = ROLE_STYLE.HEALER
-        if role and row.roleTag then
+        row.levelText:SetText("LV 58")
+        row.levelText:SetShown(Style and Style.Get("party", "level") ~= false)
+        row.levelWidth = row.levelText:IsShown() and (PlainTextWidth(row.levelText) or HEADER.LEVEL_RESERVE) or 0
+        FitRowName(row, true)
+        if role and row.roleTag and Style and Style.Get("party", "role") == false then row.roleTag:Hide()
+        elseif role and row.roleTag then
             row.roleLetter:SetText(role[1])
             row.roleLetter:SetTextColor(role[2][1], role[2][2], role[2][3], 1)
             if FS.GroupCells then FS.GroupCells.PartyRole(row, "HEALER", role[2]) end

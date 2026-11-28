@@ -587,6 +587,50 @@ def _check_preview_follows_the_settings():
     P._assert_quiet(rt)
 
 
+def _check_data_section_reaches_the_row():
+    rt = _party()
+    rt.execute("""
+        local stage = CreateFrame('Frame', nil, UIParent)
+        __pv = FS.PartyFrames.NewStylePreview(stage)
+        __pv.Restyle()
+    """)
+    row = rt.eval("__pv.frame")
+    assert row.name.shown and row.classPlate.shown and row.roleTag.shown and row.lowTag.shown and row.levelText.shown
+    _set(rt, name=False, classIcon=False, level=False, role=False, lowTag=False)
+    rt.execute("__pv.Restyle()")
+    assert not row.name.shown and not row.classPlate.shown and not row.roleTag.shown
+    assert not row.lowTag.shown and not row.levelText.shown
+    _set(rt, name=None, classIcon=None, level=None, role=None, lowTag=None, nameSize=14, nameX=6, iconX=-3, levelSize=12, levelX=-5)
+    rt.execute("__pv.Restyle()")
+    assert row.name.shown and row.classPlate.shown and row.roleTag.shown and row.lowTag.shown and row.levelText.shown
+    assert row.name.mono.size == 14, row.name.mono.size
+    assert row.levelText.mono.size == 12 and row.levelText.points.RIGHT
+    _set(rt, portrait=True, pvp=True, leader=True)
+    rt.execute("__pv.Restyle()")
+    assert row.xtra.portrait.shown and not row.classIcon.shown and row.xtra.pvp.shown and row.xtra.leader.shown
+    _set(rt, portrait=None, pvp=None, leader=None)
+    rt.execute("__pv.Restyle()")
+    assert not row.xtra.portrait.shown and row.classIcon.shown and not row.xtra.pvp.shown and not row.xtra.leader.shown
+    _set(rt, nameSize=None, nameX=None, iconX=None, levelSize=None, levelX=None)
+    rt.execute("__pv.Restyle()")
+    assert row.name.mono.size == 10.5, row.name.mono.size
+    P._assert_quiet(rt)
+
+
+def _check_pet_slot_switch():
+    rt = _party()
+    rt.execute("__watch = {} ; function UnregisterUnitWatch(f) __watch[#__watch + 1] = f end")
+    pet = P._party1(rt).petFrame
+    rt.execute("__combat=true")
+    _set(rt, pet=False)
+    assert pet.alpha == 0 and rt.eval("#__watch") == 0, "in a fight only the alpha goes"
+    _leave_combat(rt)
+    assert rt.eval("#__watch") >= 1 and not pet.shown, "the slot is unwatched and hidden after the fight"
+    _set(rt, pet=None)
+    assert pet.alpha == 1
+    P._assert_quiet(rt)
+
+
 def _check_no_new_file_scope_local():
     src = (ADDON / "Modules/UnitFrames/PartyFrames.lua").read_text(encoding="utf-8")
     count = PARSE.count_file_scope_locals(src)
@@ -614,6 +658,8 @@ def main() -> int:
         ("health text formats with secret stubs", _check_health_text_formats_with_secret_stubs),
         ("number text without the engine abbreviation", _check_number_text_without_the_engine_abbreviation),
         ("power text formats", _check_power_text_formats),
+        ("the Data section reaches the row", _check_data_section_reaches_the_row),
+        ("the Pet slot switch", _check_pet_slot_switch),
         ("the dead label shows whatever the format", _check_dead_state_shows_its_label_whatever_the_format),
         ("a down row shows its label at full strength", _check_a_down_row_shows_its_label_at_full_strength),
         ("no role API and no percent read", _check_without_a_role_api_or_percent_read),

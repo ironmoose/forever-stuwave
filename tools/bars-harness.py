@@ -472,7 +472,7 @@ end
 function T.rows_a_frame_does_not_apply_yet_say_so_and_the_raid_rows_it_does_apply_stay_live()
     local S, C, CW = boot()
     yes(FS.ConfigBars.IsWired("player", "hpH") and FS.ConfigBars.IsWired("raid", "w") and FS.ConfigBars.IsWired("party", "alpha"))
-    yes(not FS.ConfigBars.IsWired("raid", "hpFmt") and not FS.ConfigBars.IsWired("party", "nameSize"))
+    yes(not FS.ConfigBars.IsWired("raid", "hpFmt") and not FS.ConfigBars.IsWired("party", "iconSize"))
     -- the bar heights move the secure row, which waits out combat: their rows carry the tip that says so
     local combat = {}
     for _, section in ipairs(FS.ConfigBars.SECTIONS) do
@@ -539,7 +539,7 @@ function T.the_party_tab_has_the_markers_and_the_cleanse_rows_and_the_raid_tab_i
     for _, suffix in ipairs({ "hpH", "mpH", "hpFmt", "hpTs", "hpTa", "hpTx", "mpFmt", "mpTs", "mpTa", "mpTx" }) do
         yes(not CW.RowByKey("bars." .. suffix, "party").row.fsRowOff, "party " .. suffix .. " is live")
     end
-    yes(CW.RowByKey("bars.nameSize", "party").row.fsRowOff, "the party name size is not applied, so it is greyed")
+    yes(CW.RowByKey("bars.iconSize", "party").row.fsRowOff, "the party icon size is not applied, so it is greyed")
     yes(not CW.RowByKey("bars.w", "party").row.fsRowOff and not CW.RowByKey("bars.hpStyle", "party").row.fsRowOff)
 end
 
@@ -600,6 +600,28 @@ function T.the_pet_style_tab_has_the_cast_bar_rows_the_preview_and_the_rows_the_
         local e = CW.RowByKey("bars." .. suffix, "pet")
         yes(e and e.row.fsRowOff, "bars." .. suffix .. " is not applied to the pet frame yet, so it is greyed")
     end
+end
+
+-- The Data section of the Party Style tab (player report 2026-11-28: none of it could be touched): every row the party row
+-- applies is listed in Bars.WIRED.party, so it is live, and the switches and sizes reach the built row.
+function T.the_party_data_rows_are_live_and_change_the_row()
+    local S, C, CW = boot({ beforeWindow = groupShared })
+    CW.Open("party", "style")
+    local live = { "name", "nameSize", "nameX", "classIcon", "iconX", "level", "levelSize", "levelX", "role", "lowTag", "pet", "portrait", "pvp", "leader" }
+    for _, suffix in ipairs(live) do
+        local e = CW.RowByKey("bars." .. suffix, "party")
+        yes(e, "party has a bars." .. suffix .. " row")
+        yes(e.row:IsShown(), suffix .. " is shown")
+        yes(not e.row.fsRowOff, "party " .. suffix .. " is live, not greyed")
+        yes(FS.ConfigBars.IsWired("party", suffix), suffix .. " is on the applied list")
+    end
+    for _, suffix in ipairs({ "iconSize", "raidMark", "markX" }) do
+        yes(CW.RowByKey("bars." .. suffix, "party").row.fsRowOff, "party " .. suffix .. " is not applied, so it is greyed")
+    end
+    C.Set("bars.party.name", false); CW.RefreshAll()
+    yes(CW.RowByKey("bars.nameSize", "party").row.fsRowOff, "Name size waits for Show name")
+    C.Set("bars.party.name", true); CW.RefreshAll()
+    yes(not CW.RowByKey("bars.nameSize", "party").row.fsRowOff, "Name size is live with Show name on")
 end
 
 function T.the_pet_kind_picker_sits_in_the_preview_header_and_switches_the_preview_kind()
