@@ -1064,6 +1064,45 @@ check(#__degrade == 0, "something warned: " .. tostring(__degrade[1]))
 noErrors()
 """),
 
+    ("aggro border glow: on by default, a halo just outside the outer keyline at twice the falloff, with its own switch", r"""
+go({ pick = "tank", before = borderStubs, config = { ["plates.aggroBorder"] = true } })
+plate("nameplate1")
+setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
+local a = rootOf("nameplate1").fsAggro
+check(a.glow ~= nil and a.glowHost ~= nil, "no glow with the default settings")
+check(a.glowHost._shown, "the glow is hidden")
+check(a.glowHost._parent == a.host, "the glow is not on the band's host")
+check(a.glowHost._args.SetScale and a.glowHost._args.SetScale[1] == PT.BORDER.GLOW_SCALE, "the glow is not drawn at its scale")
+check(a.glow._args.SetBlendMode and a.glow._args.SetBlendMode[1] == "ADD", "the glow is not additive")
+check(a.glow._margin == FS.Theme.SLICE_GLOW_MARGIN, "the glow does not use the glow margin")
+-- 3 px band: the outer keyline is 5 px out, the falloff (the glow pad times the scale) past it, in the scaled frame's units
+local fall = FS.Theme.SLICE_GLOW_PAD * PT.BORDER.GLOW_SCALE
+local function want(w) return (w + 2 + fall) / PT.BORDER.GLOW_SCALE end
+local tl = cornerOf(a.glow, "TOPLEFT")
+check(tl and tl[4] == -want(3) and tl[5] == want(3), "the glow is not seated past the outer keyline, got " .. tostring(tl and tl[4]))
+local c = a.glow._args.SetVertexColor
+check(rgb(c) == rgb(PT.PALETTE.cyan) and c[4] == PT.BORDER.GLOW_ALPHA, "the glow is not the band colour")
+setThreat("nameplate1", { tanking = true, status = 2, scaled = 90 })
+check(rgb(a.glow._args.SetVertexColor) == rgb(a.band._args.SetVertexColor), "the glow did not follow the band's colour")
+FS.Config.Set("plates.aggroBorderW", 5)
+setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
+tl = cornerOf(a.glow, "TOPLEFT")
+check(tl and tl[4] == -want(5), "the glow did not follow the width, got " .. tostring(tl and tl[4]))
+FS.Config.Set("plates.aggroGlow", false)
+setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
+check(not a.glowHost._shown, "the glow switch did not hide it")
+check(a.host._shown, "the glow switch hid the band")
+FS.Config.Set("plates.aggroGlow", true)
+setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
+check(a.glowHost._shown, "the glow did not come back")
+local fxOn = FS.Theme.FxOn
+FS.Theme.FxOn = function(name) if name == "glow" then return false end return fxOn and fxOn(name) end
+setThreat("nameplate1", { tanking = true, status = 3, scaled = 100 })
+check(not a.glowHost._shown, "the theme's Glow switch did not hide it")
+FS.Theme.FxOn = fxOn
+noErrors()
+"""),
+
     ("aggro border: seated in pixels against UIParent, again when the scale moves", r"""
 go({ pick = "tank", before = borderStubs, config = { ["plates.aggroBorder"] = true } })
 PPU = 2

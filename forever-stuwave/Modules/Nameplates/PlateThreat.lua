@@ -227,10 +227,14 @@ end
 -- Off by default; nothing is built until it is switched on. Only plain things are read here: the colour table,
 -- UnitCanAttack through IsSecret, the pixel scale.
 PT.BORDER = { ON = "plates.aggroBorder", WIDTH = "plates.aggroBorderW", DEFAULT = 3, MIN = 1, MAX = 5,
-    KEYLINE = { 0.04, 0.02, 0.10, 1 } }
+    KEYLINE = { 0.04, 0.02, 0.10, 1 },
+    -- The glow: a soft halo in the band colour just outside the outer keyline (its own switch, on by default, and the
+    -- theme's Glow switch). It is the plates' own cut glow shape drawn at GLOW_SCALE, so its 4 pixel falloff reads 8.
+    GLOW = "plates.aggroGlow", GLOW_SCALE = 2, GLOW_ALPHA = 0.9 }
 if FS.Config and FS.Config.RegisterDefault then
     FS.Config.RegisterDefault(PT.BORDER.ON, false)
     FS.Config.RegisterDefault(PT.BORDER.WIDTH, PT.BORDER.DEFAULT)
+    FS.Config.RegisterDefault(PT.BORDER.GLOW, true)
 end
 
 -- (on, width in pixels): the switch, and the width as a whole number from MIN to MAX (a bad stored value reads as DEFAULT).
@@ -244,6 +248,13 @@ function PT.BorderSettings()
         width = math.max(B.MIN, math.min(B.MAX, math.floor(width)))
     end
     return config.Get(B.ON) == true, width
+end
+
+-- Whether the glow is drawn: its own switch and the theme's Glow effect (off under Minimalist or the theme's switch).
+function PT.GlowOn()
+    local config, theme = FS.Config, FS.Theme
+    if not config or type(config.Get) ~= "function" or config.Get(PT.BORDER.GLOW) ~= true then return false end
+    return not (theme and type(theme.FxOn) == "function") or theme.FxOn("glow")
 end
 
 -- Pixels one unit of UIParent is worth; a bad read is one pixel a unit, never a huge pad.
@@ -292,6 +303,35 @@ local function SeatShape(tex, root, out, ppu)
     tex.fsPpu, tex.fsOut = ppu, out
 end
 
+-- The glow lives on its own child of the host at GLOW_SCALE, so the nine-slice falloff is drawn that many times wider. Its
+-- shape boundary (the texture's pad in from its edge) lands on the outer keyline's edge, and the inside is hollow, so it
+-- never tints the band. Offsets on the scaled frame are in its own units, hence the extra divide.
+local function SeatGlow(a, width, ppu)
+    local theme, B = FS.Theme, PT.BORDER
+    local pad = (theme.SLICE_GLOW_PAD or 4) * B.GLOW_SCALE
+    local units = (width + 2 + pad) / ppu / B.GLOW_SCALE
+    local glow = a.glow
+    glow:ClearAllPoints()
+    glow:SetPoint("TOPLEFT", a.glowHost, "TOPLEFT", -units, units)
+    glow:SetPoint("BOTTOMRIGHT", a.glowHost, "BOTTOMRIGHT", units, -units)
+    glow.fsPpu, glow.fsOut = ppu, width
+end
+
+local function NewGlow(a, color)
+    local theme, B = FS.Theme, PT.BORDER
+    local host = CreateFrame("Frame", nil, a.host)
+    host:SetScale(B.GLOW_SCALE)
+    host:SetAllPoints(a.host)
+    host:SetFrameLevel(a.host:GetFrameLevel())
+    local ok, glow = pcall(theme.AddSliceTexture, host, theme.SLICE_CUT2_GLOW_TEXTURE or theme.SLICE_GLOW_TEXTURE,
+        { color[1], color[2], color[3], B.GLOW_ALPHA }, "BACKGROUND", 0)
+    if not ok or not glow then host:Hide() return false end
+    if type(theme.ApplyNineSlice) == "function" then theme.ApplyNineSlice(glow, theme.SLICE_GLOW_MARGIN) end
+    glow:SetBlendMode("ADD")
+    a.glowHost, a.glow = host, glow
+    return true
+end
+
 local function HideBorder(root)
     local a = root.fsAggro
     if a and a.host then a.host:Hide() end
@@ -311,11 +351,25 @@ local function ShowBorder(root, color, width)
             return
         end
     end
+    local glowOn = PT.GlowOn()
+    if glowOn and not a.glow and not a.glowFailed then
+        if not NewGlow(a, color) then a.glowFailed = true end
+        a.r = nil
+    end
     if a.r ~= color[1] or a.g ~= color[2] or a.b ~= color[3] then
         a.band:SetVertexColor(color[1], color[2], color[3], 1)
+        if a.glow then a.glow:SetVertexColor(color[1], color[2], color[3], PT.BORDER.GLOW_ALPHA) end
         a.r, a.g, a.b = color[1], color[2], color[3]
     end
     local ppu = PixelsPerUnit()
+    if a.glowHost then
+        if glowOn then
+            if a.glow.fsPpu ~= ppu or a.glow.fsOut ~= width then SeatGlow(a, width, ppu) end
+            a.glowHost:Show()
+        else
+            a.glowHost:Hide()
+        end
+    end
     if a.edge.fsPpu ~= ppu or a.edge.fsOut ~= width + 2 then SeatShape(a.edge, root, width + 2, ppu) end
     if a.band.fsPpu ~= ppu or a.band.fsOut ~= width + 1 then SeatShape(a.band, root, width + 1, ppu) end
     if a.keyline.fsPpu ~= ppu then SeatShape(a.keyline, root, 1, ppu) end
@@ -338,6 +392,7 @@ local function HideBorders()
 end
 
 local borderWidth                  -- the width the plates were last painted at
+local borderGlow                   -- whether the glow was on when the plates were last painted
 
 -------------------------------------------------------------------------------
 -- Alerts: a flash over the health bar and a sound, each with its switch
@@ -594,13 +649,14 @@ function PT.Apply()
             -- the border does not depend on the role: only on its own switch and width. Installing it paints every plate
             -- that is up, so it runs only when the provider or the width is new.
             local on, width = PT.BorderSettings()
+            local glow = PT.GlowOn()
             if on then
-                if plates.borderProvider ~= BorderProvider or borderWidth ~= width then
-                    borderWidth = width
+                if plates.borderProvider ~= BorderProvider or borderWidth ~= width or borderGlow ~= glow then
+                    borderWidth, borderGlow = width, glow
                     plates.SetBorderProvider(BorderProvider)
                 end
             elseif plates.borderProvider ~= nil then
-                borderWidth = nil
+                borderWidth, borderGlow = nil, nil
                 plates.SetBorderProvider(nil)
                 HideBorders()
             end
@@ -635,6 +691,7 @@ end
 if FS.Config and FS.Config.OnChange then
     FS.Config.OnChange(PT.BORDER.ON, function() PT.Apply() end)
     FS.Config.OnChange(PT.BORDER.WIDTH, function() PT.Apply() end)
+    FS.Config.OnChange(PT.BORDER.GLOW, function() PT.Apply() end)
 end
 
 -------------------------------------------------------------------------------

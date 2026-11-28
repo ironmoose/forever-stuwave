@@ -35,6 +35,7 @@ local TIP_BORDER = "Draws the band whenever the plate wears a threat colour, so 
     .. "aggro colour when those are off). A dark line keeps it apart from the plate's own border, so a "
     .. "plate you target and hold shows both."
 local TIP_BORDER_W = "How thick the band is. A thicker band reads from further away."
+local TIP_BORDER_GLOW = "A soft glow in the band's colour around the outside of the band. Follows the theme's Glow switch too."
 
 local function Ready()
     local Role = FS.Role
@@ -176,6 +177,8 @@ local function AggroBorder(content, tab)
     UI.Toggle(content, { label = "Border on enemy plates", key = border.ON, regKey = border.ON .. "." .. tab, tip = TIP_BORDER })
     UI.Slider(content, { label = "Border thickness", key = border.WIDTH, regKey = border.WIDTH .. "." .. tab, min = border.MIN,
         max = border.MAX, step = 1, fmt = "%d px", sub = true, needs = border.ON, nl = "Border on enemy plates", tip = TIP_BORDER_W })
+    UI.Toggle(content, { label = "Border glow", key = border.GLOW, regKey = border.GLOW .. "." .. tab, sub = true,
+        needs = border.ON, nl = "Border on enemy plates", tip = TIP_BORDER_GLOW })
 end
 
 local BUILD = {}
