@@ -36,7 +36,11 @@ local STRATA = "HIGH"
 
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local REST, LIT, GLOW = MEDIA .. "combo_pip_rest.tga", MEDIA .. "combo_pip_lit.tga", MEDIA .. "combo_pip_glow.tga"
+-- The pink of a building count: a picked theme binds it to its own caret power colour (rgb in place at the swap); Synthwave keeps it.
 local PINK = { 1, 0x4d / 255, 0xd8 / 255 }
+if FS.Theme and type(FS.Theme.bound) == "table" and type(FS.Theme.Bind) == "function" then
+    FS.Theme.Bind(PINK, "COLOR_CARET_POWER")
+end
 local GOLD = { 1, 0xd2 / 255, 0x3f / 255 }
 local GLOW_A = 0.55
 
@@ -82,14 +86,24 @@ local function Build()
     if host.SetIgnoreParentAlpha then host:SetIgnoreParentAlpha(true) end
     host:Hide()
     pips = {}
+    -- A theme without glow draws no halo behind a pip (the bars are engine fed, so the halo is faded to nothing); a thinner one
+    -- (Shades) scales it. Synthwave: GLOW_A as it was.
+    local T = FS.Theme
+    local glowA = T and T.FxA and T.GlowScaled(T.FxA("glow", GLOW_A)) or GLOW_A
+    -- The resting diamond is baked in Synthwave's violet: a picked theme draws the lit diamond's white, tinted to its own border.
+    local picked = T and T.themeId ~= nil and T.themeId ~= "synth"
     for i = 1, COUNT do
         local p = CreateFrame("Frame", nil, host)
         p:SetFrameLevel(host:GetFrameLevel() + 2)
-        p.glow = Bar(host, 1, GLOW, i - 1, i, PINK, GLOW_A, true)
-        p.goldGlow = Bar(host, 1, GLOW, COUNT - 1, COUNT, GOLD, GLOW_A, true)
+        p.glow = Bar(host, 1, GLOW, i - 1, i, PINK, glowA, true)
+        p.goldGlow = Bar(host, 1, GLOW, COUNT - 1, COUNT, GOLD, glowA, true)
         p.rest = p:CreateTexture(nil, "BACKGROUND")
         p.rest:SetAllPoints(p)
-        p.rest:SetTexture(REST, "CLAMP", "CLAMP", "NEAREST")
+        p.rest:SetTexture(picked and LIT or REST, "CLAMP", "CLAMP", "NEAREST")
+        if picked and T.COLOR_BORDER then
+            local b = T.COLOR_BORDER
+            p.rest:SetVertexColor(b[1] * 0.8, b[2] * 0.8, b[3] * 0.8, 1)
+        end
         if p.rest.SetSnapToPixelGrid then p.rest:SetSnapToPixelGrid(true); p.rest:SetTexelSnappingBias(0) end
         p.fill = Bar(p, 1, LIT, i - 1, i, PINK, 1)
         p.gold = Bar(p, 2, LIT, COUNT - 1, COUNT, GOLD, 1)

@@ -161,7 +161,7 @@ end
 -- bar tabs, at the mouse (ANCHOR_CURSOR, the player's call: the bar is low and the tooltip seat is far from it). Both
 -- times are 12-hour, as on the bar. A refresh (the bar's tick while the mouse stays on the segment) rewrites the lines
 -- only when a minute rolled over, and never takes a tooltip another frame owns.
-local TIP_MUTED = { 0.60, 0.56, 0.72 }
+local TIP_MUTED = Bind({ 0.60, 0.56, 0.72 }, "COLOR_MUTED")
 
 local function TipOwnedBy(segment)
     local tip = GameTooltip

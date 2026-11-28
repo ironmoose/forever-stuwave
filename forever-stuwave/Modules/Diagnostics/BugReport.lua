@@ -837,6 +837,17 @@ local FRAME_W, FRAME_H = 640, 440
 local PAD, TOP, BOTTOM, GUTTER = 14, 54, 44, 30
 local LINE_H, CHAR_W = 13, 6.6
 
+-- The copy box's violets (the well, the scroll track and thumb): a picked theme binds each to its own token, rgb written in place
+-- at the swap and the alpha kept; Synthwave keeps these numbers.
+local function Tied(t, token)
+    local T = FS.Theme
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
+    return t
+end
+local WELL_FILL = Tied({ 0.039, 0.016, 0.086, 0.95 }, "COLOR_BAR_TRACK")
+local TRACK_FILL = Tied({ 0.227, 0.129, 0.408, 0.6 }, "COLOR_BAR_BORDER")
+local THUMB_FILL = Tied({ 0.659, 0.333, 0.969, 1 }, "COLOR_BORDER")
+
 local ui = {}
 
 local function Theme() return FS.Theme end
@@ -917,7 +928,7 @@ local function Build()
     ui.viewW, ui.viewH = viewW, viewH
 
     local well = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-    well:SetColorTexture(0.039, 0.016, 0.086, 0.95)
+    well:SetColorTexture(WELL_FILL[1], WELL_FILL[2], WELL_FILL[3], WELL_FILL[4])
     well:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -TOP)
     well:SetSize(viewW, viewH)
 
@@ -974,11 +985,11 @@ local function Build()
     end)
 
     local track = frame:CreateTexture(nil, "ARTWORK")
-    track:SetColorTexture(0.227, 0.129, 0.408, 0.6)
+    track:SetColorTexture(TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3], TRACK_FILL[4])
     track:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD, -TOP)
     track:SetSize(4, viewH)
     local thumb = frame:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(0.659, 0.333, 0.969, 1)
+    thumb:SetColorTexture(THUMB_FILL[1], THUMB_FILL[2], THUMB_FILL[3], THUMB_FILL[4])
     thumb:SetWidth(4)
     ui.thumb = thumb
 

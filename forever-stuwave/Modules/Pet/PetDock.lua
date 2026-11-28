@@ -774,13 +774,21 @@ local function BuildFloat()
     local outline = NewLayer(root, level)
     local mats = FS.ThemeMaterials
     local line = (mats and mats.IsIron and mats.IsIron() and Theme.COLOR_BORDER) or Theme.COLOR_POWER   -- the iron plates' line colour
-    parts.float.outline = Theme.AddCut2Texture(outline, Theme.SLICE_CUT2_OUTLINE_TEXTURE, line, "BORDER")
+    if mats and mats.IsIron and mats.IsIron() and mats.IronFill and mats.IronStroke and mats.Plate then
+        -- An iron plate (the Deck's recipe): the iron fill and stroke in the line colour, the theme's frame line and stepped
+        -- corner cells over them; the stroke stays on its own frame for the inverse curve.
+        parts.float.outline = mats.IronStroke(outline, line)
+        parts.float.fill = mats.IronFill(root, Theme.COLOR_HUD_SCRIM, "pet")
+        mats.Plate(root, "panel", "pet")
+    else
+        parts.float.outline = Theme.AddCut2Texture(outline, Theme.SLICE_CUT2_OUTLINE_TEXTURE, line, "BORDER")
 
-    -- Dark interior fill: a nine-sliced chamfer texture at inset 0 so it meets the stroke flush,
-    -- BACKGROUND, behind every slot. COLOR_HUD_SCRIM is the Gunsight panel fill.
-    parts.float.fill = Theme.AddCut2Texture(root, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM,
-        "BACKGROUND", nil, 0)
-    if Theme.BgTag then Theme.BgTag("pet", parts.float.fill) end
+        -- Dark interior fill: a nine-sliced chamfer texture at inset 0 so it meets the stroke flush,
+        -- BACKGROUND, behind every slot. COLOR_HUD_SCRIM is the Gunsight panel fill.
+        parts.float.fill = Theme.AddCut2Texture(root, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM,
+            "BACKGROUND", nil, 0)
+        if Theme.BgTag then Theme.BgTag("pet", parts.float.fill) end
+    end
 
     -- The red twin: PetFrame's own default recipe (ring plus glow on the panel rect).
     local host = NewLayer(root, level + 1)
@@ -891,6 +899,12 @@ end
 function PetDock.NewPreviewChrome(panel)
     local mats = FS.ThemeMaterials
     local line = (mats and mats.IsIron and mats.IsIron() and Theme.COLOR_BORDER) or Theme.COLOR_POWER
+    if mats and mats.IsIron and mats.IsIron() and mats.IronFill and mats.IronStroke and mats.Plate then
+        local outline = mats.IronStroke(panel, line)
+        local fill = mats.IronFill(panel, Theme.COLOR_HUD_SCRIM, "pet")
+        mats.Plate(panel, "panel", "pet")
+        return { outline = outline, fill = fill }
+    end
     local outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, line, "BORDER")
     local fill = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
     if Theme.BgTag then Theme.BgTag("pet", fill) end

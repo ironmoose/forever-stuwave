@@ -214,6 +214,8 @@ local function AddLineGlow(frame, vertical, color, alpha)
         t:SetTexture(Theme.GLOW_EDGE_TEXTURE)
         t:SetBlendMode("ADD")
         t:SetVertexColor(color[1], color[2], color[3], alpha)
+        -- a theme without glow draws no halo beside the frame lines
+        if Theme.MuteGlow then Theme.MuteGlow(t) end
     end
     if vertical then
         a:SetPoint("TOPRIGHT", frame, "TOPLEFT", 0, 0)

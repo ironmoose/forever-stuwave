@@ -25,6 +25,13 @@ local PIP_W, PIP_H, PIP_GAP, PIP_TOP = 8, 4, 3, 3   -- combo points: one pip, be
 local ICON_FILL = { 0.23, 0.11, 0.37, 1 }           -- an aura icon's body
 local PIP_REST = { 0.165, 0.094, 0.251, 1 }
 local STAGE_FILL = { 0.075, 0.035, 0.14, 1 }
+-- Synthwave's violets: a picked theme binds each to its own dim border, border or track (rgb written in place at the swap, the
+-- alpha kept), so the sample plates carry no purple of another look; Synthwave keeps these numbers.
+if Theme.Bind then
+    Theme.Bind(ICON_FILL, "COLOR_BAR_BORDER")
+    Theme.Bind(PIP_REST, "COLOR_BAR_BORDER")
+    Theme.Bind(STAGE_FILL, "COLOR_BAR_TRACK")
+end
 local PULSE_PERIOD, PULSE_LOW = 0.8, 0.4            -- a pulsing part swings between full and this share of its alpha
 local SKULL = { 0.75, 1, 0.25, 0.5 }                -- the raid marker's texcoords in UI-RaidTargetingIcons
 local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
@@ -131,9 +138,16 @@ local function BuildPlate(rec, stage, index, spec)
     P.glow = Fill(pf, C.violet, "BACKGROUND")
     local box = Tag(rec, CreateFrame("Frame", nil, pf), "box", index)
     P.box = box
-    P.chrome = Fill(box, Theme.COLOR_BG, "BACKGROUND")
-    P.chrome:SetAllPoints(box)
-    P.edges = I.Outline(box, Theme.COLOR_BORDER, 1)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() and mats.IronFill and mats.IronStroke then
+        -- the small iron plate the real nameplates wear (a 2 pixel step at every corner, in the iron line colour)
+        P.chrome = mats.IronFill(box, Theme.COLOR_BG, nil, true)
+        P.edges = mats.IronStroke(box, Theme.COLOR_BORDER, nil, true)
+    else
+        P.chrome = Fill(box, Theme.COLOR_BG, "BACKGROUND")
+        P.chrome:SetAllPoints(box)
+        P.edges = I.Outline(box, Theme.COLOR_BORDER, 1)
+    end
     local bar = Tag(rec, CreateFrame("Frame", nil, box), "bar", index)
     P.bar = bar
     local track = Fill(bar, Theme.COLOR_BAR_TRACK, "BACKGROUND")
@@ -278,7 +292,10 @@ local function Render(rec)
             or (hostile and G.GLOW_HOSTILE or G.GLOW_REST)
         local reach = spec.target and 4 or 3
         local glow = hostile and Theme.COLOR_HEALTH or Theme.COLOR_BORDER
-        P.glow:SetColorTexture(glow[1], glow[2], glow[3], glowAlpha * 0.45)
+        -- the halo follows the theme's Glow switch (none in the iron themes and Minimalist) and a thinner theme's scale
+        local haloAlpha = glowAlpha * 0.45
+        if Theme.FxA and Theme.GlowScaled then haloAlpha = Theme.GlowScaled(Theme.FxA("glow", haloAlpha)) end
+        P.glow:SetColorTexture(glow[1], glow[2], glow[3], haloAlpha)
         P.glow:ClearAllPoints()
         P.glow:SetPoint("TOPLEFT", P.box, "TOPLEFT", -reach, reach)
         P.glow:SetPoint("BOTTOMRIGHT", P.box, "BOTTOMRIGHT", reach, -reach)

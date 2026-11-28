@@ -70,7 +70,7 @@ end
 -- (a picked theme binds the plate to its bar track, the .94 alpha kept)
 local BODY_PLATE = Bind({ 0.043, 0.024, 0.094, 0.94 }, "COLOR_BAR_TRACK")
 -- The faint rule where the map meets the key row (mockup: cyan at 35%, 1 px at 2x so under 1 px; drawn as 1 px).
-local BODY_RULE = { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.35 }
+local BODY_RULE = Bind({ COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.35 }, "COLOR_POWER")
 
 -- Every size of the rows is a SCREEN PIXEL count, taken from the mockup, which is drawn at 2x (1 design px = 2 screen
 -- px): each number below is its mockup px / 2, at the reference map REF_MAP px wide (the mockup's 496 px map / 2). A map of
@@ -1108,8 +1108,10 @@ local function ApplyHighlight()
     local glow = Minimap:CreateTexture(nil, "ARTWORK")
     glow:SetTexture(GLOW_ROUND_TEXTURE)
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(HIGHLIGHT_COLOR[1], HIGHLIGHT_COLOR[2], HIGHLIGHT_COLOR[3], HIGHLIGHT_ALPHA)
+    glow:SetVertexColor(HIGHLIGHT_COLOR[1], HIGHLIGHT_COLOR[2], HIGHLIGHT_COLOR[3], FS.Theme.GlowScaled(HIGHLIGHT_ALPHA))
     glow:SetSize(size, size)
+    -- a theme without glow draws no sheen on the map (hidden, and it stays hidden through any later colour write)
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     -- Biased toward the top-left quadrant (mockup's 30% 15% ellipse center),
     -- not dead-center: offset the glow's own center up-left of Minimap's
     -- own center.
@@ -1142,9 +1144,10 @@ local function ApplyPlayerBlipGlow()
     local glow = Minimap:CreateTexture(nil, "ARTWORK", nil, -1)
     glow:SetTexture(GLOW_ROUND_TEXTURE)
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(COLOR_PINK[1], COLOR_PINK[2], COLOR_PINK[3], BLIP_GLOW_ALPHA)
+    glow:SetVertexColor(COLOR_PINK[1], COLOR_PINK[2], COLOR_PINK[3], FS.Theme.GlowScaled(BLIP_GLOW_ALPHA))
     glow:SetSize(size, size)
     glow:SetPoint("CENTER", Minimap, "CENTER")
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
 
     Minimap.fsBlipGlow = glow
 end
@@ -1267,7 +1270,7 @@ local function ApplyNorthTick()
     local north = Minimap:CreateFontString(nil, "OVERLAY")
     north:SetPoint("TOP", Minimap, "TOP", 0, -NORTH_INSET_Y)
     ApplyFontGeneric(north, FONT_ORBITRON, NORTH_FONT_SIZE, COLOR_POWER, "")
-    north:SetShadowColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
+    north:SetShadowColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], FxA("glow", 1))
     north:SetShadowOffset(0, 0)
     north:SetText("N")
 
@@ -1307,6 +1310,9 @@ local function Like(n, ref)
     return n
 end
 
+-- Pixels along a plate's edge the iron stair and its inner line turn in from a corner; a key or a slab seated closer sits on them.
+local IRON_CORNER_CLEAR_PX = 13
+
 -- The rows' geometry for the pixel scale the map has now, as whole pixel counts (SPEC above, the mockup's px / 2 scaled by the
 -- map's physical width over REF_MAP and rounded); g.px turns a count into UI units. Nothing here is cached: a UI scale or
 -- resolution change moves the pixel, and every Seat* function below runs again on it.
@@ -1321,7 +1327,16 @@ local function Geo(frame)
     g.keyW = S(SPEC.keyW)
     g.keyH = math.min(Like(S(SPEC.keyH), g.row), g.row)
     g.topM = (g.row - g.keyH) / 2
+    -- the iron plates draw their inner frame line IRON_INSET_PX pixels in: the row is taller by what the keys need to stand clear
+    -- of it (the LED under a key sat on the line at the mockup's 3)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() and g.topM < mats.IRON_INSET_PX then
+        g.row = g.row + 2 * (mats.IRON_INSET_PX - g.topM)
+        g.topM = mats.IRON_INSET_PX
+    end
     g.margin = S(SPEC.margin)
+    -- (and the first key clears the plate's stepped corner: its inner line turns in about 13 pixels from the corner)
+    if mats and mats.IsIron and mats.IsIron() then g.margin = math.max(g.margin, IRON_CORNER_CLEAR_PX) end
     g.keyGap = S(SPEC.keyGap)
     g.pitch = g.keyW + g.keyGap
     g.toggleW = Like(S(SPEC.toggleW), g.keyW)
@@ -1435,6 +1450,20 @@ local function BuildBody(bezel)
         mats.IronFill(host, BODY_PLATE, nil)
         mats.IronStroke(body, Theme.COLOR_BORDER)
         Body.iron, Body.fillHost = true, host
+        -- the plate's own pieces: the speckle under the map (on the fill's frame, the key row shows it), and the inner frame line
+        -- with its corner cells over the map's rim (on a frame of the body's; the body is above the map, so its own speckle is
+        -- taken off, a plate over the map would hide it)
+        if mats.Plate then
+            mats.Plate(host, "plate", "panels")
+            local trim = CreateFrame("Frame", nil, body)
+            trim:SetAllPoints(body)
+            mats.Plate(trim, "panel", "panels")
+            for _, region in ipairs({ trim:GetRegions() }) do
+                if region.GetDrawLayer and region:GetDrawLayer() == "BACKGROUND" then region:Hide() end   -- the speckle is its one background piece
+            end
+        end
+        local line = Theme.COLOR_BORDER
+        p.rule:SetColorTexture(line[1], line[2], line[3], BODY_RULE[4])
         for _, key in ipairs({ "plate", "plateFoot", "plateCorner", "top", "bottom", "left", "right", "cutTL", "cutBR" }) do
             p[key]:Hide()
         end
@@ -1570,6 +1599,7 @@ local function AddKeyChrome(frame, accent, kind)
     local st = { frame = frame, accent = accent, kind = kind }
     st.wash = Flat(frame, "OVERLAY", 1, accent, LED_WASH_ALPHA)
     st.wash:Hide()
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(st.wash) end
     st.led = Flat(frame, "OVERLAY", 2, accent, 1)
     st.led:SetAlpha(LED_REST_ALPHA)
     st.outline = frame:CreateTexture(nil, "OVERLAY", nil, 3)
@@ -1714,7 +1744,7 @@ PaintEndKey = function(st)
     local white = { 1, 1, 1 }
     local edge = { c[1] + (1 - c[1]) * 0.3, c[2] + (1 - c[2]) * 0.3, c[3] + (1 - c[3]) * 0.3 }
     for r, row in pairs(EndKey.rows) do
-        if shown and r < (EndKey.used or 0) then
+        if shown and r < (EndKey.used or 0) and not (EndKey.hidden and EndKey.hidden[r]) then
             local a = (r % 2 == 0) and (bright and 0.24 or 0.15) or (bright and 0.36 or 0.25)
             row.fill:SetColorTexture(c[1], c[2], c[3], a)
             row.edge:SetColorTexture(edge[1], edge[2], edge[3], 1)
@@ -1771,12 +1801,20 @@ local function SeatEndKey(bezel, g)
     local cu = BodyCut()
     local x0 = g.width - g.endW
     local n = g.row
+    -- an iron plate: the slab stands inside the inner frame line and turns with its stair, the rows under the line draw nothing
+    local mats = FS.ThemeMaterials
+    local inset = (mats and mats.IsIron and mats.IsIron()) and mats.IRON_INSET_PX or nil
+    EndKey.hidden = {}
     for r = 0, n - 1 do
         local row = EndKeyRow(r)
         if not row then break end
         local yb = n - 1 - r
         local xl = x0 + math.floor(g.lean * (1 - r / math.max(1, n - 1)) + 0.5)
         local xr = g.width - ((yb < cu) and (cu - yb) or 0)
+        if inset then
+            xr = g.width - inset - ((yb < IRON_CORNER_CLEAR_PX) and (IRON_CORNER_CLEAR_PX - yb) or 0)
+            EndKey.hidden[r] = yb < inset
+        end
         row.fill:ClearAllPoints()
         row.fill:SetPoint("TOPLEFT", bezel, "TOPLEFT", (xl + 1) * px, -r * px)
         row.fill:SetSize(math.max(1, xr - xl - 1) * px, px)
@@ -1838,7 +1876,10 @@ local Tag = { fill = {}, edge = {} }
 local function TagPiece(list, i, alpha)
     local t = list[i]
     if not t then
-        t = Flat(Body.frame, "ARTWORK", 0, list == Tag.fill and BODY_PLATE or COLOR_POWER, alpha)
+        -- the iron plates' edges are the one iron line colour, the tag's too
+        local mats = FS.ThemeMaterials
+        local edge = (mats and mats.IsIron and mats.IsIron()) and FS.Theme.COLOR_BORDER or COLOR_POWER
+        t = Flat(Body.frame, "ARTWORK", 0, list == Tag.fill and BODY_PLATE or edge, alpha)
         list[i] = t
     end
     return t
@@ -2095,7 +2136,9 @@ local function AddMailDot(frame)
     local halo = frame:CreateTexture(nil, "OVERLAY", nil, 6)
     halo:SetTexture(GLOW_ROUND_TEXTURE)
     halo:SetBlendMode("ADD")
-    halo:SetVertexColor(COLOR_PINK[1], COLOR_PINK[2], COLOR_PINK[3], KEY_DOT_GLOW_ALPHA)
+    halo:SetVertexColor(COLOR_PINK[1], COLOR_PINK[2], COLOR_PINK[3], FS.Theme.GlowScaled(KEY_DOT_GLOW_ALPHA))
+    -- the dot is the unread mail signal and stays; its halo is a glow, off with the theme's glow
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(halo) end
 
     mailDot.core, mailDot.halo = core, halo
 end
