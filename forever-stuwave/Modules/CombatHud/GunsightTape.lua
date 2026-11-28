@@ -213,6 +213,8 @@ local function BuildGlow(parent, color)
     local glow = Theme.AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, color, "BACKGROUND", -1, -pad)
     Theme.ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
     glow:SetBlendMode("ADD")
+    -- the lock-in burst and the hold halo are glows: a theme without glow keeps them hidden
+    if Theme.MuteGlow then Theme.MuteGlow(glow) end
     return glow
 end
 
@@ -324,6 +326,7 @@ local function BuildReveal(run, parent, strip, color)
     glow:SetTexture(art.glow)
     glow:SetBlendMode("ADD")
     glow:SetVertexColor(color[1], color[2], color[3], 0.9)
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     local caret = caretHost:CreateTexture(nil, "ARTWORK", nil, 1)
     caret:SetTexture(art.outline)
     caret:SetVertexColor(run.coreR, run.coreG, run.coreB, 1)

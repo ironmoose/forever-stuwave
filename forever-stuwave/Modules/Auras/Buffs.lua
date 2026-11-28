@@ -38,6 +38,10 @@ local SetTipSpell = FS.FrameHelpers.SetTipSpell
 -- Component-specific logic color, not a canonical design token (mirrors how
 -- UnitFrames.lua keeps its reaction/caret colors local rather than in Theme).
 local COLOR_BORDER_EXPIRING = { 0.925, 0.286, 0.600, 1 } -- #EC4899
+-- (a picked theme's warning pink is its own health colour, rgb written in place at the swap; Synthwave keeps #EC4899)
+if FS.Theme and type(FS.Theme.bound) == "table" and type(FS.Theme.Bind) == "function" then
+    FS.Theme.Bind(COLOR_BORDER_EXPIRING, "COLOR_HEALTH")
+end
 
 -- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
 -- place at the swap, the alpha kept), Synthwave keeps the numbers.

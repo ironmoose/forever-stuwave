@@ -696,6 +696,13 @@ local function SnapUp(w)
 end
 
 local PRESSED_FILL = { 0.024, 0.133, 0.165, 1 }   -- #06222a, a pressed cyan control
+-- (a picked theme darkens its own power colour to the same depth; Synthwave never runs this and keeps its number)
+if FS.Theme and FS.Theme.OnRebind then
+    FS.Theme.OnRebind(function()
+        local p = FS.Theme.COLOR_POWER
+        if p then PRESSED_FILL[1], PRESSED_FILL[2], PRESSED_FILL[3] = p[1] * 0.16, p[2] * 0.16, p[3] * 0.16 end
+    end)
+end
 
 local function ShowTip(owner, text)
     if type(text) ~= "string" or text == "" then return end
