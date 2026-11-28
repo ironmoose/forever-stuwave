@@ -104,8 +104,13 @@ local BAG_RIGHT = PAD
 local MICRO_RIGHT = PAD + BAG_W + DIVIDER_W
 local DIVIDER_RIGHT = PAD + BAG_W + DIVIDER_AT
 
+-- Under the iron themes the plate's stepped corners reach 12 design px along each side, so both end groups sit further in, clear
+-- of the stair and its frame line. 0 elsewhere; set when the chassis is built (the theme is picked at load, before that).
+Deck.IRON_END_LEFT, Deck.IRON_END_RIGHT = 11, 7
+local ironLeft, ironRight = 0, 0
+
 local function DeckWidth()
-    return PAD_LEFT + microW + DIVIDER_W + BAG_W + PAD
+    return ironLeft + PAD_LEFT + microW + DIVIDER_W + BAG_W + PAD + ironRight
 end
 
 -- Distance from the screen's right edge to the chassis' right edge. 92 puts the
@@ -413,12 +418,31 @@ local function BuildChassis()
     -- two-corner cut fill at inset 0 so it meets the stroke flush. The fill is the
     -- Gunsight panel scrim, the same as the pet panel; the outline is
     -- COLOR_POWER at BORDER_ALPHA, the data bar's edge, with no glow texture.
+    -- Under the iron themes the chassis is an iron plate instead: the iron fill and stroke in the line colour, then the
+    -- theme's frame line and stepped corners over them (the minimap body's recipe).
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() and mats.IronFill and mats.IronStroke and mats.Plate and true or false
+    if iron then
+        ironLeft, ironRight = Deck.IRON_END_LEFT, Deck.IRON_END_RIGHT
+        BAG_RIGHT, MICRO_RIGHT, DIVIDER_RIGHT = BAG_RIGHT + ironRight, MICRO_RIGHT + ironRight, DIVIDER_RIGHT + ironRight
+        chassis:SetSize(DeckWidth() * Scale(), DECK_H * Scale())
+    end
+
     Try("fill", function()
+        if iron then
+            mats.IronFill(chassis, FS.Theme.COLOR_HUD_SCRIM, "console")
+            return
+        end
         local fill = FS.Theme.AddCut2Texture(chassis, FS.Theme.SLICE_CUT2_FILL_TEXTURE, FS.Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
         if FS.Theme.BgTag then FS.Theme.BgTag("console", fill) end
     end)
 
     Try("border", function()
+        if iron then
+            mats.IronStroke(chassis, FS.Theme.COLOR_BORDER)
+            mats.Plate(chassis, "panel", "console")
+            return
+        end
         FS.Theme.AddCut2Texture(chassis, FS.Theme.SLICE_CUT2_OUTLINE_TEXTURE,
             { CYAN[1], CYAN[2], CYAN[3], BORDER_ALPHA }, "BORDER", nil, 0)
     end)
@@ -430,7 +454,12 @@ local function BuildChassis()
         mark:SetTexture(TEX_DIVIDER)
         Seat(mark, "CENTER", chassis, "RIGHT", -DIVIDER_RIGHT, 0)
         Sized(mark, DIVIDER_ICON, DIVIDER_ICON)
-        Gradient(mark, "VERTICAL", { VIOLET[1], VIOLET[2], VIOLET[3], 0.95 }, { PINK[1], PINK[2], PINK[3], 0.95 })
+        if iron then
+            local line = FS.Theme.COLOR_BORDER
+            mark:SetVertexColor(line[1], line[2], line[3], 0.95)
+        else
+            Gradient(mark, "VERTICAL", { VIOLET[1], VIOLET[2], VIOLET[3], 0.95 }, { PINK[1], PINK[2], PINK[3], 0.95 })
+        end
     end)
 
     -- Slots are seated like the decoration (design px replayed scaled), so they go
