@@ -570,7 +570,7 @@ local function PaintRing(button)
     local skin, color = button.fsSkin, button.fsColor
     if not (skin and color) then return end
     if skin.border and skin.border.ring then skin.border.ring:SetVertexColor(color[1], color[2], color[3], 1) end
-    if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], TB.BORDER_ALPHA) end
+    if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], FS.Theme.GlowScaled(TB.BORDER_ALPHA)) end
 end
 
 -- The hover piece (a plain Button on the element button) opens the picker; Alt-click on the button does too.
@@ -670,7 +670,11 @@ local function StyleButton(button, size, scale)
         button.fsPlate = FS.Theme.AddCut2Texture(
             button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
     end
-    FS.Theme.SkinCutButton(button, { borderColor = FS.Theme.COLOR_POWER, glowAlpha = TB.BORDER_ALPHA })
+    -- the iron themes' key: the small plate and the decorated corners (ThemeMaterials IronKey), nil for every other theme
+    local mats = FS.ThemeMaterials
+    local keyStep = mats and mats.IronKey and mats.IronKey(button, button.fsPlate)
+    FS.Theme.SkinCutButton(button, { borderColor = keyStep and FS.Theme.COLOR_BORDER or FS.Theme.COLOR_POWER,
+        glowAlpha = TB.BORDER_ALPHA, chamfer = keyStep })
 
     if not button.fsHooked then
         button.fsHooked = true

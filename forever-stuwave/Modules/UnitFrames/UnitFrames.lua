@@ -87,7 +87,7 @@ local CLASS_ICON_ATLAS = "Interface\\WorldStateFrame\\Icons-Classes"
 -------------------------------------------------------------------------------
 
 local PANEL_WIDTH     = 260
-local PAD_X            = 6 -- mock: .frame padding 5px 6px (horizontal)
+-- (mock: .frame padding 5px 6px; the horizontal 6 is Style.UNIT.PAD_X, read through Style.PadX for the iron plates)
 local PAD_Y            = 5 -- (vertical)
 local BORDER_THICK     = 2
 local NAME_ROW_HEIGHT  = 22
@@ -587,8 +587,9 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
 
     -- Name row.
     local nameRow = CreateFrame("Frame", nil, visual)
-    nameRow:SetPoint("TOPLEFT", visual, "TOPLEFT", PAD_X, -PAD_Y)
-    nameRow:SetPoint("TOPRIGHT", visual, "TOPRIGHT", -PAD_X, -PAD_Y)
+    local padX = Style.PadX(visual)
+    nameRow:SetPoint("TOPLEFT", visual, "TOPLEFT", padX, -PAD_Y)
+    nameRow:SetPoint("TOPRIGHT", visual, "TOPRIGHT", -padX, -PAD_Y)
     nameRow:SetHeight(NAME_ROW_HEIGHT)
 
     local icon, glow = CreateClassIcon(nameRow, NAME_ROW_HEIGHT - 2)

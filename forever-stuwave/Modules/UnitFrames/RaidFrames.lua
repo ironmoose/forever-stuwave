@@ -226,7 +226,7 @@ local function BuildEdges(parts, frame, level)
         Theme.SkinButton(red, { chamfer = CHAMFER, glowAlpha = EDGE_LIT.glow, borderColor = COLOR_RED })
     end
     red.fsSkin.border.ring:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], EDGE_LIT.ring)
-    red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], EDGE_LIT.glow)
+    red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], FS.Theme.GlowScaled(EDGE_LIT.glow))
     red:SetAlpha(0)
     local dashHost = CreateFrame("Frame", nil, frame)
     dashHost:SetAllPoints(frame)

@@ -104,7 +104,7 @@ FRAME_PINS = {
     ),
     "shades": (
         "fd78e97fa8af057f72bbd0c7fb7fe1d7093aafcd0842e6b465e7acd2b3af5560",
-        "7b56e6f538b19c3f9f6ffe656a12160a1e2816ba8155a5d7c713c5d68c6e0405",
+        "80f7ad298a94cb06093d619d241696bfd6dee330f93ad2d6a1fe8e245d2a9aa2",   # moved on purpose: the row box glow takes Shades' third
         "616fedaf4b134526b684b293eecccdaa4f9044d8a31c41f68f91baefa5db98fb",
         "c01934de7ec67593534c12c2c599f4703698508d4e9ab32ed164f5aae0be67b9",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -147,8 +147,8 @@ EXTRA_PINS = {
         "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
     ),
     "shades": (
-        "67c574f1666dd7d314b9dac67c569e9d71b8dc8711ed4faff73688d76ce64a04",
-        "9d8cacabd525d099fcd31bc0731902f7ae34d975c62d69003ad0e67022152e1d",
+        "8f2c7a58348d97d6288f9f90b1900583b81b5a53056dea5c5d166fe29449e6ac",   # moved on purpose: the cell edge glow takes Shades' third
+        "e3c5b08b5e1d5b7a92de8e39516119bb002821bbde2528c39fba8e268ef238d3",   # moved on purpose: the pet slot edge glow takes Shades' third
         "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
     ),
     "ice": (

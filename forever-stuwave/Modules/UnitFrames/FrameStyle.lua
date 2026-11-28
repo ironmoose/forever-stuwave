@@ -59,7 +59,17 @@ Style.RAID_TEXT_FORMATS = { { "none", "None" }, { "percent", "Percent" }, { "low
 Style.TEXT_POSITIONS = { { "left", "Left" }, { "center", "Center" }, { "right", "Right" } }
 
 -- Geometry the unit frames draw (UnitFrames.lua constants, repeated here so the config reads one table).
-Style.UNIT = { PAD_Y = 5, NAME_ROW = 22, NAME_GAP = 3, BAR_GAP = 6, CHIP_H = 16, ICON_PAD = 2, NAME_PAD = 7 }
+Style.UNIT = { PAD_X = 6, PAD_Y = 5, NAME_ROW = 22, NAME_GAP = 3, BAR_GAP = 6, CHIP_H = 16, ICON_PAD = 2, NAME_PAD = 7 }
+
+-- The side padding of a unit frame's content column, `frame` being the plate (visual). The iron themes' plate has a 6 pixel stair at every
+-- corner and its frame line 4 pixels in: a bar column 6 units in with the 5 unit top and bottom padding put the bars' corners
+-- (6 and 5 pixels from the corner, 11 along the two, inside the stair's 13) over the stair and the corner pieces, so the column
+-- stands 8 pixels in there (Core/ThemeMaterials.lua IronPad: 8 + 5 clears it). Every other theme keeps the 6.
+function Style.PadX(frame)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronPad then return mats.IronPad(frame, Style.UNIT.PAD_X, 8) end
+    return Style.UNIT.PAD_X
+end
 
 -- The fixed part of a frame's height and the gap between its health and power bars, for the frames whose data row does
 -- not move (party: pads and name row; raid: pad and name; pet: name row and gap). Unit frames are computed (FixedHeight).

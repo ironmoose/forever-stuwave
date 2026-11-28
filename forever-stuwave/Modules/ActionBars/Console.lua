@@ -154,6 +154,7 @@ local OUTLINE_ALPHA = 0.72
 -- Exported so a class shoulder drawn as part of the chassis (ClassShoulder.lua) wears the SAME tint and
 -- stroke alpha instead of a copy: the fill's top stop is all a shoulder above the chassis ever shows.
 Console.FILL_TOP = FILL_TOP
+Console.FILL_BOT = FILL_BOT   -- (the iron themes' stair corners fill with the gradient at their own height: Core/ThemeMaterials.lua)
 Console.OUTLINE_ALPHA = OUTLINE_ALPHA
 -- The dark slash across each screw head: a Synthwave ink, bound to the bar track for a picked theme.
 local function Bind(t, token)

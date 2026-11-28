@@ -53,7 +53,7 @@ end
 
 Parts.TALL = { w = 100, h = 190 }
 Parts.SLANT_CUT = 14
-local PAD_X, PAD_Y, NAME_GAP, STRIP_GAP = 6, 5, 3, 3
+local PAD_Y, NAME_GAP, STRIP_GAP = 5, 3, 3
 
 local function Plain(value) return not IsSecret(value) end
 local function Get(f, suffix) return Style.Get(f.styleKey, suffix) end
@@ -316,9 +316,9 @@ local function SeatPortrait(f)
         if place == "slab" then
             host:SetWidth(size)
             if f.mirrored then
-                host:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -PAD_X, -PAD_Y); host:SetPoint("BOTTOMRIGHT", f.visual, "BOTTOMRIGHT", -PAD_X, PAD_Y)
+                host:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMRIGHT", f.visual, "BOTTOMRIGHT", -Style.PadX(f.visual), PAD_Y)
             else
-                host:SetPoint("TOPLEFT", f.visual, "TOPLEFT", PAD_X, -PAD_Y); host:SetPoint("BOTTOMLEFT", f.visual, "BOTTOMLEFT", PAD_X, PAD_Y)
+                host:SetPoint("TOPLEFT", f.visual, "TOPLEFT", Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMLEFT", f.visual, "BOTTOMLEFT", Style.PadX(f.visual), PAD_Y)
             end
         elseif place == "hanging" then
             host:SetSize(size, size)
@@ -344,8 +344,9 @@ local function SeatPortrait(f)
         row:ClearAllPoints()
         local left = (want > 0 and not f.mirrored) and want or 0
         local right = (want > 0 and f.mirrored) and want or 0
-        row:SetPoint("TOPLEFT", f.visual, "TOPLEFT", PAD_X + left, -PAD_Y)
-        row:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -(PAD_X + right), -PAD_Y)
+        local padX = Style.PadX(f.visual)
+        row:SetPoint("TOPLEFT", f.visual, "TOPLEFT", padX + left, -PAD_Y)
+        row:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -(padX + right), -PAD_Y)
     end
 end
 
@@ -436,7 +437,7 @@ local function SeatBars(f)
         local strip = shown and (tall and Num(f, "mpH") or math.max(1, Num(f, "mpThick"))) or 0
         hs:ClearAllPoints()
         hs:SetPoint("TOPLEFT", topRef, "BOTTOMLEFT", 0, topY)
-        hs:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -(PAD_X + (strip > 0 and (strip + STRIP_GAP) or 0)), PAD_Y)
+        hs:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -(Style.PadX(visual) + (strip > 0 and (strip + STRIP_GAP) or 0)), PAD_Y)
         ps:ClearAllPoints()
         ps:SetPoint("TOPLEFT", hs, "TOPRIGHT", STRIP_GAP, 0)
         ps:SetPoint("BOTTOMRIGHT", hs, "BOTTOMRIGHT", STRIP_GAP + strip, 0)

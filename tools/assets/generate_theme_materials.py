@@ -51,10 +51,11 @@ NAMES = {
     "fire": ["m_heat", "m_char", "m_cracks_l", "m_cracks_m", "m_cracks_s", "m_glint", "m_ember"],
     "ice": ["m_mist", "m_rail", "m_icicle_l", "m_icicle_m", "m_icicle_s", "m_hagalaz", "m_snow"],
     "viking": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
-               "m_runes_glow_b", "m_runes_glow_c", "m_diag", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
+               "m_runes_glow_b", "m_runes_glow_c", "m_diag", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl",
+               "m_key_corner", "m_key_corner_hi"],
     "runestone": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
                   "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle", "cell_slant", "deck_key_slant_outline",
-                  "mask_minimap_tl"],
+                  "mask_minimap_tl", "m_key_corner", "m_key_corner_hi"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -396,6 +397,51 @@ def vik_corner_hi():
     return out
 
 
+# The key's corner pieces (an action, stance, seal, shapeshift or totem button wears the small plate, a 2 px step stroke). The plate
+# line the big plates wear 3 px in is drawn here as a one step stair (the same recipe as m_frame2 at the small step), the first
+# texel of each side's run kept, nothing between the corners: a key is 36 px, so the line itself would cross the icon, but its four
+# corners stand over the icon's own corners and finish the stroke. KEY_CORNER_MARGIN is the corner cell: the stair ends in column 5
+# and row 5, and the short run of each side takes the cell to 8.
+KEY_CORNER_MARGIN = 8
+
+
+def vik_key_corner():
+    def ring(d, ss):
+        d.polygon([(x * ss, y * ss) for x, y in stair_polygon(3, 3, 29, 29, 2)], fill=255)
+        d.polygon([(x * ss, y * ss) for x, y in stair_polygon(4, 4, 28, 28, 2)], fill=0)
+    quarter = mask_from(ring, 32, 32, 8)[:16, :16] >= 0.5
+    m = KEY_CORNER_MARGIN
+    cell = quarter[:m, :m]
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    for ys, flip_y in ((slice(0, m), False), (slice(32 - m, 32), True)):
+        for xs, flip_x in ((slice(0, m), False), (slice(32 - m, 32), True)):
+            c = cell
+            if flip_x:
+                c = c[:, ::-1]
+            if flip_y:
+                c = c[::-1, :]
+            out[ys, xs, 3] = np.where(c, 255, 0)
+    return out
+
+
+def vik_key_corner_hi():
+    """The lit edge of m_key_corner: the outermost texel of every column of each corner, as m_corner_hi is to m_corner."""
+    corner = vik_key_corner()
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    m = KEY_CORNER_MARGIN
+    for top, ys in ((True, slice(0, m)), (False, slice(32 - m, 32))):
+        for xs in (slice(0, m), slice(32 - m, 32)):
+            cell = corner[ys, xs]
+            lit = out[ys, xs]
+            for x in range(m):
+                rows = np.nonzero(cell[:, x, 3])[0]
+                if len(rows):
+                    lit[rows[0] if top else rows[-1], x, 3] = 255
+    return out
+
+
 def vik_diag():
     out = np.zeros((64, 64, 4), dtype=np.uint8)
     for i in range(64):
@@ -628,7 +674,7 @@ MAKERS = {
     "m_icicle_s": lambda: ice_icicles(128, 16, 9, 43),
     "m_hagalaz": ice_hagalaz, "m_snow": ice_snow,
     "m_bracket": vik_bracket, "m_bracket_hi": vik_bracket_hi, "m_corner": vik_corner, "m_corner_hi": vik_corner_hi,
-    "m_frame2": vik_frame2, "m_diag": vik_diag,
+    "m_frame2": vik_frame2, "m_diag": vik_diag, "m_key_corner": vik_key_corner, "m_key_corner_hi": vik_key_corner_hi,
     "m_speckle": vik_speckle,
     "m_runes": lambda: rune_strip("body"), "m_runes_cut": lambda: rune_strip("cut"),
     "m_runes_glow_a": lambda: rune_strip("glow_0"), "m_runes_glow_b": lambda: rune_strip("glow_1"),

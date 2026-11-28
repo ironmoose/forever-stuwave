@@ -237,11 +237,16 @@ function Kit.New(def)
         if not button.fsPlate then
             button.fsPlate = Theme.AddCut2Texture(button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
         end
-        Theme.SkinCutButton(button, { borderColor = Theme.COLOR_POWER, glowAlpha = LOOK.BORDER_ALPHA })
+        -- the iron themes' key: the small plate and the decorated corners (ThemeMaterials IronKey), nil for every other theme
+        local mats = FS.ThemeMaterials
+        local keyStep = mats and mats.IronKey and mats.IronKey(button, button.fsPlate)
+        Theme.SkinCutButton(button, { borderColor = keyStep and Theme.COLOR_BORDER or Theme.COLOR_POWER, glowAlpha = LOOK.BORDER_ALPHA,
+            chamfer = keyStep })
         if not button.fsWash then
             local wash = button:CreateTexture(nil, "OVERLAY", nil, 2)
             wash:SetTexture(Theme.SLICE_CUT2_FILL_TEXTURE)
             Theme.ApplyNineSlice(wash, Theme.SLICE_CUT_MARGIN)
+            if keyStep then mats.KeyShape(wash) end
             local c = Theme.COLOR_POWER
             wash:SetVertexColor(c[1], c[2], c[3], LOOK.ACTIVE_ALPHA)
             wash:SetBlendMode("ADD")
@@ -271,6 +276,7 @@ function Kit.New(def)
             local nudge = button:CreateTexture(nil, "OVERLAY", nil, 3)
             nudge:SetTexture(Theme.SLICE_CUT2_FILL_TEXTURE)
             Theme.ApplyNineSlice(nudge, Theme.SLICE_CUT_MARGIN)
+            if keyStep then mats.KeyShape(nudge) end
             nudge:SetVertexColor(1, 1, 1, LOOK.NUDGE_ALPHA)
             nudge:SetBlendMode("ADD")
             nudge:SetAllPoints(button)
@@ -306,7 +312,8 @@ function Kit.New(def)
     ---------------------------------------------------------------------------
 
     local function PaintRing(button)
-        local skin, color = button.fsSkin, FS.Theme.COLOR_POWER
+        local mats = FS.ThemeMaterials
+        local skin, color = button.fsSkin, (mats and mats.IsIron and mats.IsIron() and FS.Theme.COLOR_BORDER) or FS.Theme.COLOR_POWER
         if not (skin and color) then return end
         local r, g, b, glow = color[1], color[2], color[3], LOOK.BORDER_ALPHA
         if button.fsLit then
@@ -315,7 +322,7 @@ function Kit.New(def)
             glow = LOOK.GLOW_ACTIVE
         end
         if skin.border and skin.border.ring then skin.border.ring:SetVertexColor(r, g, b, 1) end
-        if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], glow) end
+        if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], FS.Theme.GlowScaled(glow)) end
     end
 
     -- lit true or false is painted; nil (unreadable, or the tab's own light switch off) paints it dark too, unless

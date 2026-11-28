@@ -345,6 +345,50 @@ function M.PlateChamfer()
     return nil
 end
 
+-- The key plate of the iron themes. An action, stance, seal, shapeshift or totem button is a 36 pixel square, too small for the 6
+-- pixel stair, so it wears the small plate (M.PLATE_CHAMFER: the face, the stroke and the washes baked at the 2 pixel step) and the
+-- decorated corner pieces of the big plates: the plate line's one step stair 3 pixels in and the short run of each side
+-- (m_key_corner, and its lit edge m_key_corner_hi), nine-sliced over the key at M.KEY_CORNER_MARGIN so the engine places them with
+-- the stroke at any scale. The line itself is not drawn (it would cross the icon); the four corners stand over the icon's own
+-- corners and finish the stroke. `face` is the module's own plate texture, re-pointed to the small step. Returns the step, and
+-- nil off the iron themes, where the caller keeps the chrome it always drew and calls nothing else here.
+M.KEY_CORNER_MARGIN = 8
+function M.IronKey(button, face)
+    if not M.IsIron() or not button or not button.CreateTexture or not Theme.ApplyNineSlice then return nil end
+    local step = M.PLATE_CHAMFER
+    local tex = Theme.Tex or function(path) return path end
+    if face then
+        face:SetTexture(tex(MEDIA .. "slice_cut2_button_c" .. step .. ".tga"))
+        Theme.ApplyNineSlice(face, step)
+    end
+    if not button.fsKeyCorners then
+        local function Corners(name, token, sub)
+            local path = File(name)
+            if not path then return nil end
+            local t = Tex(button, "OVERLAY", sub)
+            t:SetTexture(path, "CLAMP", "CLAMP", "NEAREST")
+            Theme.ApplyNineSlice(t, M.KEY_CORNER_MARGIN)
+            Anchor2(t, button, 0, 0, 0, 0)
+            local r, g, b = Rgb(token, { 1, 1, 1 })
+            t:SetVertexColor(r, g, b, 1)
+            return t
+        end
+        button.fsKeyCorners = { Corners("m_key_corner", "COLOR_BORDER", 2), Corners("m_key_corner_hi", "COLOR_MENU_TEXT", 3) }
+    end
+    return step
+end
+
+-- A wash or pressed look a key tints (the cut fill shape, nine-sliced), at the key's small step: the step, or nil off the iron
+-- themes with the region untouched.
+function M.KeyShape(region)
+    if not M.IsIron() or not region or not Theme.ApplyNineSlice then return nil end
+    local step = M.PLATE_CHAMFER
+    local tex = Theme.Tex or function(path) return path end
+    region:SetTexture(tex(MEDIA .. "slice_cut2_fill_c" .. step .. ".tga"))
+    Theme.ApplyNineSlice(region, step)
+    return step
+end
+
 local function IronPlate(frame, kind, part)
     local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
     local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }
@@ -498,7 +542,7 @@ M.state = state
 
 -- The Console's pieces that are its fill (they follow the Console part of the Background opacity setting).
 local FILL_PIECES = { char = true, charTab = true, heat = true, heatSide = true, cracks = true, mist = true, speckleBody = true,
-    speckleTab = true }
+    speckleTab = true, fillTRs = true, fillTRc = true, fillBLs = true, fillBLc = true, speckleTRs = true }
 
 local function Piece(art, key, layer, sub)
     local p = state.pieces[key]
@@ -601,7 +645,7 @@ local function SeatRail(art, parts, L, top)
     PutOn(art, rail, L.tx, -top, top, top)
     if parts.lineTabTop then
         parts.lineTabTop:ClearAllPoints()
-        parts.lineTabTop:SetPoint("TOPLEFT", art, "TOPLEFT", L.tx + top, -top)
+        parts.lineTabTop:SetPoint("TOPLEFT", art, "TOPLEFT", L.tx + top, top)   -- (the tab's top edge is ABOVE the chassis: the offset is up)
         parts.lineTabTop:SetSize((L.w - 1) - (L.tx + top), 1)
         parts.lineTabTop:Show()
     end
@@ -672,6 +716,67 @@ local function IronConsole(art, parts, L, top, id)
             Bright("brCutBR", W - cut - 3, H - cut - 3, cut, cut)
         end
     end
+    -- The outer stroke wears the same stair at those two square corners: the plate's 6 pixel stair (slice_cut2_border_c6, the corner
+    -- cell of its stroke), the straight lines starting where it ends, so the stroke is stepped outside the frame line's stair
+    -- instead of square (a stair drawn only inside read as a second, doubled line).
+    local stair = File("slice_cut2_border_c6")
+    if stair then
+        local n = M.BORDER_MARGIN
+        local c = n / 32
+        local alpha = (FS.Console and FS.Console.OUTLINE_ALPHA) or 0.72
+        local function corner(key, x, y, sx, sy)
+            local t = Piece(art, key, "BORDER", 2)
+            t:SetTexture(stair, "CLAMP", "CLAMP", "NEAREST")
+            t:SetTexCoord(sx > 0 and 0 or c, sx > 0 and c or 0, sy > 0 and 0 or c, sy > 0 and c or 0)
+            t:SetVertexColor(lr, lg, lb, alpha)
+            PutOn(art, t, x, y, n, n)
+        end
+        -- (the top right corner is the tab's: with no tab the chassis top line runs to it and it stays square)
+        if L.hasTab then corner("stTR", W - n, -top, -1, 1) end
+        corner("stBL", 0, H - n, 1, -1)
+        local function line(part, x, y, w, h)
+            if not part then return end
+            part:ClearAllPoints()
+            part:SetPoint("TOPLEFT", art, "TOPLEFT", x, -y)
+            part:SetSize(w, h)
+        end
+        if L.hasTab then line(parts.lineRight, W - 1, -top + n, 1, (H - cut) + top - n) end
+        line(parts.lineLeft, 0, cut, 1, H - cut - n)
+        line(parts.lineBottom, n, H - 1, W - cut - n, 1)
+        if parts.lineTabTop and L.hasTab then line(parts.lineTabTop, tx + top, -top, (W - n) - (tx + top), 1) end
+        -- and the fill follows the stair: the square pieces stop short of the two corners, a strip and the fill's own stair cell (the
+        -- corner cell of slice_cut2_fill) take their place, the chassis gradient sampled at their height
+        local fillFile, con = File("slice_cut2_fill"), FS.Console
+        local fromTop, toFoot = con and con.FILL_TOP, con and con.FILL_BOT
+        if fillFile and fromTop and toFoot then
+            local function shade(f)
+                return fromTop[1] + (toFoot[1] - fromTop[1]) * f, fromTop[2] + (toFoot[2] - fromTop[2]) * f, fromTop[3] + (toFoot[3] - fromTop[3]) * f,
+                    fromTop[4] + (toFoot[4] - fromTop[4]) * f
+            end
+            local function strip(key, x, y, w, h, f)
+                local t = Piece(art, key, "BACKGROUND", -7)
+                local r, g, b, a = shade(f)
+                t:SetColorTexture(r, g, b, a)
+                PutOn(art, t, x, y, w, h)
+            end
+            local function cell(key, x, y, sx, sy, f)
+                local t = Piece(art, key, "BACKGROUND", -7)
+                local r, g, b, a = shade(f)
+                t:SetTexture(fillFile, "CLAMP", "CLAMP", "NEAREST")
+                t:SetTexCoord(sx > 0 and 0 or c, sx > 0 and c or 0, sy > 0 and 0 or c, sy > 0 and c or 0)
+                t:SetVertexColor(r, g, b, a)
+                PutOn(art, t, x, y, n, n)
+            end
+            if L.hasTab then
+                line(parts.tabFill, tx + top, -top, W - tx - top - n, top)
+                strip("fillTRs", W - n, -top + n, n, top - n, 0)
+                cell("fillTRc", W - n, -top, -1, 1, 0)
+            end
+            line(parts.fillBottom, n, H - cut, W - cut - n, cut)
+            strip("fillBLs", 0, H - cut, n, cut - n, 1 - cut / H)
+            cell("fillBLc", 0, H - n, 1, -1, 1 - n / 2 / H)
+        end
+    end
     -- Runestone's stone speckle over the plate
     local speckle = File("m_speckle")
     if speckle then
@@ -680,7 +785,15 @@ local function IronConsole(art, parts, L, top, id)
         PutOn(art, body, 0, cut, W, H - 2 * cut)
         local tab = Piece(art, "speckleTab", "BACKGROUND", -6)
         Tile(tab, speckle, true, true)
-        PutOn(art, tab, tx + top, -top, W - tx - top, top)
+        -- (a stair at the tab's top right corner keeps the speckle off the cut-away corner: the tab stops short, a strip below the
+        -- cell takes the last columns)
+        local corner = File("slice_cut2_border_c6") and L.hasTab and M.BORDER_MARGIN or 0
+        PutOn(art, tab, tx + top, -top, W - tx - top - corner, top)
+        if corner > 0 then
+            local strip = Piece(art, "speckleTRs", "BACKGROUND", -6)
+            Tile(strip, speckle, true, true)
+            PutOn(art, strip, W - corner, -top + corner, corner, top - corner)
+        end
     end
     -- the rune band
     if L.band and L.band > 0 then

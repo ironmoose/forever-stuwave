@@ -351,7 +351,7 @@ local function Build(console, def)
         chassis = {
             fill = { top[1], top[2], top[3], top[4] },
             strokeAlpha = stroke,
-            haloAlpha = C.HALO_ALPHA,
+            haloAlpha = FS.Theme.GlowScaled and FS.Theme.GlowScaled(C.HALO_ALPHA) or C.HALO_ALPHA,   -- Shades' third, as the Console's own halo
             halo = glow,
         },
     })
@@ -359,6 +359,11 @@ local function Build(console, def)
         failed = true
         WarnOnce("classshoulder_build", "the class shoulder failed to build (" .. tostring(ok and why or made) .. ")")
         return nil
+    end
+    -- The Console's own halo is gone with the glow switch (Minimalist, the iron themes: ThemeMaterials SeatConsole), so the halo of
+    -- a shoulder standing on it goes too, and its setters keep it hidden when a tab retints the edge. Nothing happens with the glow on.
+    if FS.Theme.MuteGlow and type(made.halo) == "table" then
+        for _, tex in ipairs(made.halo) do FS.Theme.MuteGlow(tex) end
     end
     return made
 end

@@ -1229,6 +1229,10 @@ local function StyleButton(button, size)
     button.fsBg = FS.Theme.AddCut2Texture(
         button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
     if FS.Theme.BgTag then FS.Theme.BgTag("bars", button.fsBg) end
+    -- The iron themes (Viking, Runestone) give a key the small plate and the decorated corner pieces of the big ones instead
+    -- (Core/ThemeMaterials.lua IronKey): the 2 pixel step, the plate line colour; keyStep is nil for every other theme.
+    local mats = FS.ThemeMaterials
+    local keyStep = mats and mats.IronKey and mats.IronKey(button, button.fsBg)
 
     -- ActionButtonTemplate brings Blizzard's gold frame along. These are OUR
     -- buttons, so blanking it is not the taint case the old overlay worried
@@ -1243,8 +1247,9 @@ local function StyleButton(button, size)
     -- baked into slice_cut2_outline.tga, the same weight the rounded border had.
     if SkinCutButton then
         SkinCutButton(button, {
-            borderColor = COLOR_POWER,
+            borderColor = keyStep and FS.Theme.COLOR_BORDER or COLOR_POWER,
             glowAlpha = 0.35,
+            chamfer = keyStep,
         })
     end
 
@@ -1263,6 +1268,7 @@ local function StyleButton(button, size)
     if highlight then
         highlight:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
         FS.Theme.ApplyNineSlice(highlight, FS.Theme.SLICE_CUT_MARGIN)
+        if keyStep then mats.KeyShape(highlight) end
         highlight:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3])
         highlight:SetBlendMode("ADD")
         highlight:SetAlpha(0.15)
@@ -1290,7 +1296,7 @@ local function StyleButton(button, size)
         glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
         glow:SetBlendMode("ADD")
         if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
-        glow:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], 0.9)
+        glow:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], FS.Theme.GlowScaled(0.9))
         glow:Hide()
         button.fsHoverGlow = glow
 
@@ -1315,6 +1321,7 @@ local function StyleButton(button, size)
     if pushed then
         pushed:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
         FS.Theme.ApplyNineSlice(pushed, FS.Theme.SLICE_CUT_MARGIN)
+        if keyStep then mats.KeyShape(pushed) end
         pushed:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], PRESSED_WASH_ALPHA)
         pushed:SetBlendMode("ADD")
         pushed:SetAlpha(1)   -- the sweep above zeroed the template's
@@ -1332,6 +1339,7 @@ local function StyleButton(button, size)
             local wash = button:CreateTexture(nil, "OVERLAY", nil, 2)
             wash:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
             FS.Theme.ApplyNineSlice(wash, FS.Theme.SLICE_CUT_MARGIN)
+            if keyStep then mats.KeyShape(wash) end
             wash:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], QUEUED_WASH_ALPHA)
             wash:SetBlendMode("ADD")
             wash:SetAllPoints(button)
@@ -1344,7 +1352,9 @@ local function StyleButton(button, size)
             glow:SetPoint("TOPLEFT", button, "TOPLEFT", -pad, pad)
             glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
             glow:SetBlendMode("ADD")
-            glow:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], QUEUED_GLOW_ALPHA)
+            -- a glow the picked theme does not draw (Minimalist, the iron themes) stays hidden, a thinner one (Shades) is thinner
+            if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
+            glow:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], FS.Theme.GlowScaled(QUEUED_GLOW_ALPHA))
             glow:Hide()
             return wash, glow
         end
