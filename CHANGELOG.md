@@ -16,6 +16,7 @@
 - Viking and Runestone corners: the frame brackets sit exactly on the frame line as one crisp pixel stepped corner, with no soft glow blob. The inset is four physical screen pixels at any UI scale. This also redraws the inner frame line on every Viking and Runestone plate (unit frames, panels) with crisp mirrored art.
 - Viking and Runestone chat prompt: the ">" caret sits inside the frame line with the same padding as the text, and the title bar rule and label take the iron colours.
 - Viking and Runestone nameplates: the black boxes at all four corners are gone. The plate takes a small 1 px step at each corner, so no fill pokes outside the stroke and the fill follows the stroke's inner corner. Synthwave and every other theme draw exactly as before.
+- Viking and Runestone unit frames, party rows, panels and the Console: the same crisp plate as the chat. The frame line is a solid iron stroke with stepped corners and no glow, contents sit clear of the line and the corner steps, and the Console's square corners take the chat's corner cells. Synthwave and every other theme draw exactly as before.
 
 ## 1.0.0-beta.6 (2026-11-25)
 

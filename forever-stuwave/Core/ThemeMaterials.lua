@@ -251,6 +251,49 @@ function M.SeatBorder(border, chamfer)
     if M.IsIron() and border and Theme.ApplyNineSlice then Theme.ApplyNineSlice(border, chamfer and (chamfer + 1) or M.BORDER_MARGIN) end
 end
 
+-- The iron plate's fill and stroke for a frame that draws them itself (a unit frame, a party row box) instead of through
+-- Theme.AddPanelChrome: one nine-sliced fill and one nine-sliced stroke at the plate's own stair, in the iron line colour, full
+-- strength (the host's own alpha, or the Background opacity tag, is the only dimming). They answer nil off the iron themes, so a
+-- caller keeps its own drawing there. `surface` is the Backgrounds part the fill belongs to (Core/Backgrounds.lua).
+function M.IronFill(panel, color, surface)
+    if not M.IsIron() or not panel or not Theme.AddSliceTexture then return nil end
+    local t = Theme.AddSliceTexture(panel, Theme.SLICE_FILL_TEXTURE, { color[1], color[2], color[3], color[4] or 1 }, "BACKGROUND", -2)
+    if surface and Theme.BgTag then Theme.BgTag(surface, t) end
+    return t
+end
+
+function M.IronStroke(panel, color, layer)
+    if not M.IsIron() or not panel or not Theme.AddSliceTexture then return nil end
+    local t = Theme.AddSliceTexture(panel, Theme.SLICE_BORDER_TEXTURE, { color[1], color[2], color[3], color[4] or 1 }, layer or "BORDER", 0)
+    M.SeatBorder(t)
+    return t
+end
+
+-- A skinned edge in the shape Theme.SkinButton hands back (frame.fsSkin.border.ring and frame.fsSkin.glow), for a caller that
+-- retints a ring by state (the party row's target, dispel and low health edges): the iron stroke is the ring, and the glow is an
+-- empty hidden region, because the iron plates have none. nil off the iron themes.
+function M.IronEdge(frame, color)
+    local ring = M.IronStroke(frame, color)
+    if not ring then return nil end
+    local glow = frame:CreateTexture(nil, "BACKGROUND")
+    glow:SetColorTexture(0, 0, 0, 0)
+    glow:SetAllPoints(frame)
+    glow:Hide()
+    frame.fsSkin = { border = { ring = ring }, glow = glow }
+    return frame.fsSkin
+end
+
+-- `pad` (UI units, a content row's own side or top padding) raised to clear the plate's inner frame line: the larger of it and `px`
+-- physical pixels (default the iron inset, 4) in the UI units of `frame`. A row whose corner lies inside the 6 pixel stair (within
+-- 9 pixels of two edges) asks for more than the line's 4, as the stair's diagonal is 12 pixels from the corner along each side.
+-- Off the iron themes it is `pad` untouched.
+function M.IronPad(frame, pad, px)
+    if not M.IsIron() then return pad end
+    local inset = M.IronInset(frame) * ((px or M.IRON_INSET_PX) / M.IRON_INSET_PX)
+    if inset > pad then return inset end
+    return pad
+end
+
 -- The step of the stair on a plate too small for the iron one: a nameplate is 18 to 24 pixels tall, its fill is a plain rectangle
 -- one pixel inside the stroke, and the client cannot clip a bar to a stair, so under the 6 pixel stair every corner would leave a
 -- patch of fill (or of the opaque track colour that hides it) outside the stroke. A one pixel step is the biggest the bar's
@@ -549,30 +592,43 @@ local function IronConsole(art, parts, L, top, id)
         s.slash:Hide()
     end
     -- the double frame line, 3 px inside the outline (clear of the silkscreen and the corners the brackets own)
-    InnerLine(art, "inTop", 48, 3, tx + 3 - 48, 1)
-    InnerLine(art, "inLeft", 3, cut + 3, 1, H - 14 - (cut + 3))
-    InnerLine(art, "inBottom", 72, H - 4, W - cut - 3 - 72, 1)
-    InnerLine(art, "inRight", W - 4, -top + 14, 1, (H - cut - 3) - (-top + 14))
-    InnerLine(art, "inTabTop", tx + top + 3, -top + 3, W - 14 - (tx + top + 3), 1)
+    InnerLine(art, "inTop", cut + 3, 3, tx + 3 - (cut + 3), 1)
+    InnerLine(art, "inLeft", 3, cut + 3, 1, H - M.CORNER_MARGIN - (cut + 3))
+    InnerLine(art, "inBottom", M.CORNER_MARGIN, H - 4, W - cut - 3 - M.CORNER_MARGIN, 1)
+    InnerLine(art, "inRight", W - 4, -top + M.CORNER_MARGIN, 1, (H - cut - 3) - (-top + M.CORNER_MARGIN))
+    InnerLine(art, "inTabTop", tx + top + 3, -top + 3, W - M.CORNER_MARGIN - (tx + top + 3), 1)
     if diag then
         InnerLine(art, "inCutTL", 3, 3, cut, cut, diag)
         InnerLine(art, "inCutBR", W - cut - 3, H - cut - 3, cut, cut, diag)
         InnerLine(art, "inTab", tx + 3, -top + 3, top, top, diag)
     end
-    -- brackets: the tab's top right and the bottom left (the screws' corners)
-    if File("m_bracket") then
-        local spots = { { "brTR", W - 16, -top, -1, 1 }, { "brBL", 0, H - 16, 1, -1 } }
-        for _, s in ipairs(spots) do
-            local body = Piece(art, s[1], "ARTWORK", 3)
-            body:SetTexture(File("m_bracket"), "CLAMP", "CLAMP", "NEAREST")
-            CornerTexCoord(body, s[4], s[5])
-            body:SetVertexColor(lr, lg, lb, 1)
-            PutOn(art, body, s[2], s[3], 16, 16)
-            local lit = Piece(art, s[1] .. "Hi", "ARTWORK", 4)
-            lit:SetTexture(File("m_bracket_hi"), "CLAMP", "CLAMP", "NEAREST")
-            CornerTexCoord(lit, s[4], s[5])
-            lit:SetVertexColor(ar, ag, ab, 1)
-            PutOn(art, lit, s[2], s[3], 16, 16)
+    -- The square corners (the tab's top right and the bottom left) wear the chat plate's corner: the frame line's own stair and the
+    -- short runs of each side (m_corner, and its lit edge m_corner_hi), a 12 texel cell at the corner where the inner lines meet it.
+    -- The two cut corners and the tab's slant are the same line drawn again in the bracket colour.
+    if File("m_corner") then
+        local n = M.CORNER_MARGIN
+        local c = n / 32
+        local function cell(key, name, sub, color, x, y, sx, sy)
+            local t = Piece(art, key, "ARTWORK", sub)
+            t:SetTexture(File(name), "CLAMP", "CLAMP", "NEAREST")
+            t:SetTexCoord(sx > 0 and 0 or c, sx > 0 and c or 0, sy > 0 and 0 or c, sy > 0 and c or 0)
+            t:SetVertexColor(color[1], color[2], color[3], 1)
+            PutOn(art, t, x, y, n, n)
+        end
+        for _, s2 in ipairs({ { "brTR", W - n, -top, -1, 1 }, { "brBL", 0, H - n, 1, -1 } }) do
+            cell(s2[1], "m_corner", 3, { lr, lg, lb }, s2[2], s2[3], s2[4], s2[5])
+            cell(s2[1] .. "Hi", "m_corner_hi", 4, { ar, ag, ab }, s2[2], s2[3], s2[4], s2[5])
+        end
+        if diag then
+            local function Bright(key, x, y, w, h)
+                local t = Piece(art, key, "ARTWORK", 3)
+                t:SetTexture(diag, "CLAMP", "CLAMP", "NEAREST")
+                t:SetTexCoord(0, w / 64, 1 - h / 64, 1)
+                t:SetVertexColor(lr, lg, lb, 1)
+                PutOn(art, t, x, y, w, h)
+            end
+            Bright("brCutTL", 3, 3, cut, cut)
+            Bright("brCutBR", W - cut - 3, H - cut - 3, cut, cut)
         end
     end
     -- Runestone's stone speckle over the plate

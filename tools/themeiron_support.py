@@ -144,6 +144,13 @@ function rectOfExt(o) return __rectOf(o) end
 # the draw order the client gives: a frame without a level of its own sits one above its parent; regions order by layer,
 # sublevel and creation inside their frame
 DUMP = r"""
+-- a field a stub widget left as something other than a string or a list of numbers (a texture handed in as a file) is no value
+function __str(v) if type(v) == "string" then return v end end
+function __nums(v)
+    if type(v) ~= "table" then return nil end
+    for _, x in pairs(v) do if type(x) ~= "number" then return nil end end
+    return v
+end
 function __dump2(root)
     local out = {}
     local function walk(f, shown, outer, level)
@@ -152,11 +159,16 @@ function __dump2(root)
         local clip = (f.clips and __rectOf(f)) or outer
         for _, t in ipairs(f.regions) do
             local R = __rectOf(t)
-            out[#out + 1] = { kind = t.kind, file = t.file, color = t.color, vc = t.vc, alpha = t.alpha, blend = t.blend,
-                htile = t.htile, vtile = t.vtile, tc = t.tc, l = R.l, t = R.t, w = R.w, h = R.h, shown = here and t.shown, layer = t.layer,
-                sub = t.sub, order = t.order, slice = t.slice, filter = t.filter, depth = own, text = t.text, tcolor = t.tcolor,
+            out[#out + 1] = { kind = t.kind, file = __str(t.file), color = __nums(t.color), vc = __nums(t.vc), alpha = t.alpha, blend = t.blend,
+                htile = t.htile, vtile = t.vtile, tc = __nums(t.tc), l = R.l, t = R.t, w = R.w, h = R.h, shown = here and t.shown, layer = t.layer,
+                sub = t.sub, order = t.order, slice = t.slice, filter = t.filter, depth = own, text = __str(t.text), tcolor = __nums(t.tcolor),
                 size = t.size, groups = {}, clip = clip and { l = clip.l, t = clip.t, w = clip.w, h = clip.h } or nil,
                 owner = f.name or f.tag }
+            local e = out[#out]
+            for k, v in pairs(e) do
+                local ok = type(v) ~= "table" or k == "groups" or ((k == "slice" or k == "clip" or k == "color" or k == "vc" or k == "tc" or k == "tcolor") and __nums(v))
+                if type(v) == "function" or type(v) == "userdata" or not ok then e[k] = nil end
+            end
         end
         for _, c in ipairs(f.children) do walk(c, here, clip, own) end
     end
@@ -290,7 +302,7 @@ def build_chat(lua, rect=(100, 120, 510, 310)):
 def dump(lua, root: str) -> list:
     out = []
     for e in TM.py(lua.eval(f"__dump2({root})")):
-        for key, default in (("file", None), ("color", None), ("tc", None), ("clip", None), ("htile", False), ("vtile", False),
+        for key, default in (("file", None), ("vc", None), ("color", None), ("tc", None), ("clip", None), ("htile", False), ("vtile", False),
                              ("slice", None), ("filter", None), ("groups", []), ("sub", 0), ("order", 0), ("text", None),
                              ("tcolor", None), ("size", 12)):
             e.setdefault(key, default)
@@ -598,3 +610,153 @@ def render_plate(pick: str, path: Path, toggles: dict | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path)
     return entries
+
+
+# ---- the unit frames and party rows: the real files, built through their own preview entry points ---------------------------
+
+FRAME_FILES = ("Core/FrameHelpers", "Modules/UnitFrames/FrameStyle", "Modules/UnitFrames/FrameExtras",
+               "Modules/UnitFrames/FrameStyles", "Modules/UnitFrames/FrameOptions", "Modules/UnitFrames/FrameAuras",
+               "Modules/UnitFrames/RaidCells", "Modules/UnitFrames/RaidLayouts", "Modules/UnitFrames/PartyStyles",
+               "Modules/UnitFrames/FrameLink", "Modules/UnitFrames/FrameParts", "Modules/UnitFrames/UnitFrames",
+               "Modules/UnitFrames/FrameCast", "Modules/UnitFrames/FrameAurasEngine", "Modules/UnitFrames/PartyFrames")
+
+FRAME_STUBS = r"""
+FS.LogDegradeOnce = function() end
+SlashCmdList = {}
+-- a client API the frame files only call from an update (never while building): any Unit..., Get..., Is... answers nothing
+setmetatable(_G, { __index = function(_, k)
+    if type(k) == "string" and (k:find("^Unit%u") or k:find("^Get%u") or k:find("^Is%u") or k == "InCombatLockdown"
+        or k:find("^RegisterUnitWatch")) then return function() end end
+end })
+-- a texture region has no CreateTexture (a file asks before it picks the owner of a glow)
+do
+    local Tex = getmetatable(UIParent:CreateTexture())
+    local old = getmetatable(Tex).__index
+    getmetatable(Tex).__index = function(t, k)
+        if type(k) == "string" and k:find("^Create") then return nil end
+        return old(t, k)
+    end
+    local Frame = getmetatable(UIParent)
+    function Frame:SetStatusBarColor(r, g, b, a) self:GetStatusBarTexture():SetVertexColor(r, g, b, a or 1) end
+end
+"""
+
+
+def frames_world(pick: str, toggles: dict | None = None):
+    """The real theme files under `pick` and the real unit frame and party files on the recording client (the files' own
+    errors after their definitions are the update paths a layout record has no client for, and are left)."""
+    lua = chat_world(pick, toggles)
+    lua.execute(STATUSBAR)
+    lua.execute("FS.FrameHelpers = nil")
+    lua.execute(FRAME_STUBS)
+    errors = []
+    for name in FRAME_FILES:
+        lua.globals().src_tmp = TT.read(ADDON / (name + ".lua"))
+        try:
+            lua.execute(f'local c, e = loadstring(src_tmp, "{name}") if not c then error(e) end c("forever-stuwave", FS)')
+        except LuaError as err:
+            errors.append((name, str(err).split("\n")[0]))
+    return lua, errors
+
+
+def frames_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The player frame (the Style tab preview, 260 x 73) and one party row built under `pick`: returns (lua, unit entries, party
+    entries, unit rect, party rect). `ppu` sets the pixels a unit is worth the way chat_world's callers do."""
+    lua, errors = frames_world(pick, toggles)
+    if ppu is not None:
+        lua.execute("FS.FrameHelpers.PixelsPerUnit = function() return %r end" % ppu)
+    lua.execute('UNIT = FS.UnitFrames.NewPreview(UIParent, "player") UNIT.rect = { l = 40, t = 40, w = 260, h = 73 }')
+    lua.execute("PARTYP = FS.PartyFrames.NewStylePreview(UIParent, 1) PARTY = PARTYP.frame")
+    lua.execute("if PARTY.boxRed then PARTY.boxRed:Hide() end")   # shown by alpha in the client (the low health edge), alpha 0 here too
+    pw, ph = float(lua.eval("PARTY.w or 162")), float(lua.eval("PARTY.h or 52.4"))
+    lua.execute("PARTY.rect = { l = 340, t = 40, w = %r, h = %r }" % (pw, ph))
+    return lua, dump(lua, "UNIT.visual"), dump(lua, "PARTY"), (40, 40, 260, 73), (340, 40, pw, ph)
+
+
+def render_frames(pick: str, path: Path, toggles: dict | None = None):
+    """One sheet: the player frame and a party row at 4x, and the four corners of each at 12x."""
+    from PIL import Image
+    lua, unit, party, ur, pr = frames_scene(pick, toggles)
+    tiles = [render_region(unit, (ur[0] - 6, ur[1] - 6, ur[2] + 12, ur[3] + 12), 4),
+             render_region(party, (int(pr[0]) - 6, int(pr[1]) - 6, int(pr[2]) + 12, int(pr[3]) + 12), 4)]
+    corners = []
+    for entries, rect in ((unit, ur), (party, pr)):
+        for r in corner_regions(rect, 26).values():
+            corners.append(render_region(entries, tuple(int(v) for v in r), 12).convert("RGBA"))
+    top = sheet(tiles, 2)
+    bottom = sheet(corners, 4)
+    out = Image.new("RGBA", (max(top.size[0], bottom.size[0]), top.size[1] + bottom.size[1] + 8), (16, 12, 24, 255))
+    out.paste(top, (0, 0))
+    out.paste(bottom, (0, top.size[1] + 8))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)
+    return unit, party
+
+
+def panel_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """A skinned panel (Theme.SkinPanel with the title band and the scanline, as the config window and the bags call it) and a
+    bare Theme.AddPanelChrome plate, each 300 x 150 on its own: returns the two recorded scenes."""
+    lua = chat_world(pick, toggles)
+    if ppu is not None:
+        lua.execute("FS.FrameHelpers = { PixelsPerUnit = function() return %r end }" % ppu)
+    lua.execute(
+        """
+        PANEL = CreateFrame("Frame", nil, UIParent) PANEL.rect = { l = 40, t = 40, w = 300, h = 150 }
+        Theme.SkinPanel(PANEL, { strip = false, title = "bags" })
+        PLAIN = CreateFrame("Frame", nil, UIParent) PLAIN.rect = { l = 400, t = 40, w = 300, h = 150 }
+        Theme.AddPanelChrome(PLAIN, { accent = Theme.COLOR_POWER, glowAlpha = 0.35 })
+        """
+    )
+    return lua, dump(lua, "PANEL"), dump(lua, "PLAIN")
+
+
+def console_scene(pick: str, toggles: dict | None = None, band: int | None = None):
+    """The Console's materials seated over a recording art frame for the real geometry (themematerials harness), as entries."""
+    if band is None:
+        band = 8 if pick in ("viking", "runestone") else 0
+    lua = TM.mat_world(pick, toggles)
+    lay = TM.console_layout(band)
+    return lua, TM.seat_console(lua, lay)
+
+
+def console_sha(entries: list) -> str:
+    import hashlib
+    keys = ("kind", "file", "color", "alpha", "blend", "htile", "vtile", "tc", "l", "t", "w", "h", "layer", "sub", "slice", "depth")
+    shown = [e for e in entries if e["shown"]]
+    shown.sort(key=lambda e: (e["depth"], LAYER_ORDER.get(e["layer"], 2), e["sub"], e["order"]))
+    text = "\n".join("|".join(_num(e.get(k)) for k in keys) for e in shown)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def render_panels(pick: str, path: Path, toggles: dict | None = None):
+    """One sheet: a skinned panel (title band, scanline) and a bare plate at 3x, and the four corners of the panel at 12x."""
+    from PIL import Image
+    _, panel, plain = panel_scene(pick, toggles)
+    tiles = [render_region(panel, (34, 34, 312, 162), 3), render_region(plain, (394, 34, 312, 162), 3)]
+    corners = [render_region(panel, tuple(int(v) for v in r), 12).convert("RGBA") for r in corner_regions((40, 40, 300, 150), 26).values()]
+    top = sheet(tiles, 2)
+    bottom = sheet(corners, 4)
+    out = Image.new("RGBA", (max(top.size[0], bottom.size[0]), top.size[1] + bottom.size[1] + 8), (16, 12, 24, 255))
+    out.paste(top, (0, 0))
+    out.paste(bottom, (0, top.size[1] + 8))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)
+
+
+def render_console(pick: str, path: Path, toggles: dict | None = None):
+    """The themematerials preview's Console (the chassis outline and the keys drawn under the materials, at 1x, and the tab at 3x)
+    with the four corners and the tab's top right cut out and enlarged 6x underneath."""
+    from PIL import Image
+    built = TM.render_preview(pick)
+    if built is None:
+        return
+    im = Image.open(built).convert("RGBA")
+    top = im.crop((0, 0, im.size[0], 712))
+    spans = [(30, 76, 100, 126), (30, 196, 100, 246), (990, 196, 1068, 246), (990, 36, 1068, 100)]
+    crops = [im.crop(r).resize(((r[2] - r[0]) * 6, (r[3] - r[1]) * 6), Image.NEAREST) for r in spans]
+    bottom = sheet(crops, 4)
+    out = Image.new("RGBA", (max(top.size[0], bottom.size[0]), top.size[1] + bottom.size[1] + 8), (16, 12, 24, 255))
+    out.paste(top, (0, 0))
+    out.paste(bottom, (0, top.size[1] + 8))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)
