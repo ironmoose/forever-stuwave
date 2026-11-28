@@ -652,6 +652,7 @@ end
 -- The Gunsight panel scrim (the pet and deck fills, the totem piece ground) is a dark violet; a picked theme wants its own dark.
 -- Bound to the bar track, its alpha kept; Synthwave keeps #0d0620.
 Theme.Bind(Theme.COLOR_HUD_SCRIM, "COLOR_BAR_TRACK")
+Theme.Bind(Theme.COLOR_BUTTON_INK, "COLOR_BAR_TRACK")   -- the close and text button face follows the picked theme
 -- The empty and Common bag slot ring (#5b2d9e, also item quality Common) is a dark violet so the quality rings read apart from it;
 -- a picked theme wants its own dark edge there. The quality colours above Common (Epic included) are item identity and stay.
 Theme.Bind(Theme.COLOR_BAG_RING, "COLOR_BAR_BORDER")
