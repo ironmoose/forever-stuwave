@@ -26,6 +26,8 @@ tint and slice margins; NOT the client). Pins:
     Runestone (the iron border) and Ice (its thin outline) and the cut plate everywhere else, the class module plate is the iron
     plate in the line colour with no glow, and the Synthwave Gunsight builds the same regions it built before (shown ones by the
     scene pin, hidden ones by the built pin)
+  * THE LAYOUT EDITOR (/fsedit: the DONE panel, the position panel, the right click menu, the handles and the grid): no Synthwave
+    colour under a picked theme, and the three panels are the iron plate under Viking and Runestone
   * the audit: every scene of every pass renders for every theme into debug/iron-final-2026-11-28/
 
     python3 tools/ironfinal-harness.py          (--pins prints the Synthwave hashes)
@@ -205,6 +207,39 @@ def gunsight_scene(pick: str, toggles: dict | None = None):
     return _GUNSIGHT[key]
 
 
+EDIT_IDS = ("player", "target", "chat", "minimap", "party", "action", "petcontainer", "tooltip")
+_EDIT: dict = {}
+
+
+def edit_scene(pick: str, toggles: dict | None = None):
+    """The /fsedit overlay built by the real LayoutEdit.lua over eight applied pieces, the target selected and its right click menu
+    open: (lua, every entry, None). The DONE panel is at the top of the screen, the position panel under it, the menu at the cursor."""
+    key = (pick, tuple(sorted((toggles or {}).items())))
+    if key not in _EDIT:
+        w = HS.World(pick, toggles)
+        w.load(["Core/LayoutEdit"])
+        w.swap()
+        assert not w.errors, w.errors
+        ids = "{" + ",".join(f'"{i}"' for i in EDIT_IDS) + "}"
+        w.lua.execute(
+            """
+            UnitAffectingCombat = function() return false end
+            InCombatLockdown = function() return false end
+            for _, id in ipairs(%s) do
+                local L = FS.Layout[id]
+                local f = CreateFrame("Frame", nil, UIParent)
+                if L and L.noSize then f:SetSize(L.w, L.h) end
+                if L then FS.Layout.Apply(f, id) end
+            end
+            assert(FS.LayoutEdit.Enter(), "the editor refused to start")
+            FS.LayoutEdit.Select("target")
+            FS.LayoutEdit.OpenMenu("target")
+            """ % ids
+        )
+        _EDIT[key] = (w.lua, HS.dump(w.lua, "UIParent"), None)
+    return _EDIT[key]
+
+
 SCENES = {
     # name: (builder(pick) -> (lua, entries, ...), region (l, t, w, h), zoom) for the audit sheets
     "keys": (lambda p: HS.keys_scene(p), None, 3),
@@ -216,6 +251,9 @@ SCENES = {
     "textbuttons": (lambda p: textbutton_scene(p), (0, 0, 250, 130), 4),
     "textbuttons_hover": (lambda p: textbutton_scene(p, hover=True), (0, 0, 250, 130), 4),
     "gunsight": (lambda p: gunsight_scene(p), (1000, 500, 830, 490), 1),
+    "edit_panel": (lambda p: edit_scene(p), (1060, 0, 460, 70), 3),
+    "edit_position": (lambda p: edit_scene(p), (270, 1450, 400, 70), 3),
+    "edit_menu": (lambda p: edit_scene(p), (1240, 700, 260, 160), 3),
 }
 
 
@@ -281,6 +319,8 @@ def build_toggled(name: str, pick: str, toggles: dict):
         "textbuttons": lambda: textbutton_scene(pick, toggles),
         "textbuttons_hover": lambda: textbutton_scene(pick, toggles, hover=True),
         "gunsight": lambda: gunsight_scene(pick, toggles),
+        "edit_panel": lambda: edit_scene(pick, toggles), "edit_position": lambda: edit_scene(pick, toggles),
+        "edit_menu": lambda: edit_scene(pick, toggles),
     }
     return table[name]()
 
@@ -694,6 +734,38 @@ def the_class_module_plate_is_the_iron_plate_in_the_line_colour_with_no_glow_und
         else:
             assert [e for e in rect if file_name(e) == "slice_cut2_outline.tga" or file_name(e).startswith("slice_cut2_outline")], (pick, "keeps its ring")
             assert not [e for e in rect if file_name(e) == "slice_cut2_border_c6.tga"], (pick, "the iron stroke is the iron themes' own")
+
+
+@check
+def the_layout_editor_draws_no_synthwave_colour_in_a_picked_theme_and_wears_the_iron_plate_under_iron():
+    _, syn, _ = edit_scene("synth")
+
+    def colours(entries):
+        out = {}
+        for e in entries:
+            if not e["shown"] or not e["w"]:
+                continue
+            for key in ("vc", "color", "tcolor"):
+                c = e.get(key)
+                if c and len(c) >= 3:
+                    rgb = tuple(round(v, 2) for v in c[:3])
+                    if rgb not in ((1, 1, 1), (0, 0, 0)):
+                        out.setdefault(rgb, f"{file_name(e) or e['kind']} {round(e['w'])}x{round(e['h'])}")
+        return out
+
+    synth_only = colours(syn)
+    assert len(synth_only) >= 8, ("Synthwave draws the editor in its own colours", len(synth_only))
+    for pick in PICKED:
+        lua, entries, _ = edit_scene(pick)
+        own = {tuple(round(v, 2) for v in c[:3]) for c in HS.theme_colours(pick)}
+        left = {rgb: what for rgb, what in colours(entries).items() if rgb in synth_only and rgb not in own}
+        assert not left, (pick, "a Synthwave colour in the layout editor", dict(list(left.items())[:4]))
+        if pick in IRON:
+            line = token(lua, "COLOR_BORDER")
+            strokes = [e for e in shown(entries) if file_name(e) == "slice_cut2_border_c6.tga" and near(e["vc"], line)]
+            assert len(strokes) >= 3, (pick, "the DONE panel, the position panel and the menu are iron plates", len(strokes))
+            glow = [e for e in shown(entries) if file_name(e).startswith("slice_cut2_glow") and (e["vc"] or [0, 0, 0, 0])[3] * (e["alpha"] if e["alpha"] is not None else 1) > EPS]
+            assert not glow, (pick, "an iron panel has no glow", len(glow))
 
 
 # The files this pass changed in the addon and its tools: no em or en dash in any, as everywhere in the repo.
