@@ -50,9 +50,9 @@ local Char = {}
 FS.CharacterSkin = Char
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, band = Theme.COLOR_CTRL_BAND or { 0.102, 0.051, 0.173 }, ink = Theme.COLOR_CTRL_INK,
-    text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, panel = { 0.071, 0.039, 0.133, 0.96 },
+    text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, panel = Kit.InkBind({ 0.071, 0.039, 0.133, 0.96 }, "COLOR_BG"),
     dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 },
 }
 

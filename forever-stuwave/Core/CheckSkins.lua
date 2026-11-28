@@ -40,7 +40,7 @@ local NODE, TICK = MEDIA .. "ctl_diamond_node.tga", MEDIA .. "ctl_tick.tga"
 local C = {
     ink = Theme.COLOR_CTRL_INK, dim = Theme.COLOR_CTRL_DIM, sel = Theme.COLOR_CTRL_SEL, dis = Theme.COLOR_CTRL_DIS,
     disFill = Theme.COLOR_CTRL_DISFILL, disEdge = Theme.COLOR_CTRL_DISEDGE, text = Theme.COLOR_CTRL_TEXT,
-    pink = Theme.COLOR_HEALTH, cyan = Theme.COLOR_POWER, violet = Theme.COLOR_BORDER,
+    pink = Kit.ON, cyan = Kit.HOT, violet = Theme.COLOR_BORDER,
 }
 
 local LABEL_PX = 12

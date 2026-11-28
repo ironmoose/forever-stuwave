@@ -54,7 +54,7 @@ local RADAR, ARM = MEDIA .. "ctl_radar.tga", MEDIA .. "ctl_radar_arm.tga"
 local C = {
     ink = Theme.COLOR_CTRL_INK, dim = Theme.COLOR_CTRL_DIM, dis = Theme.COLOR_CTRL_DIS, disFill = Theme.COLOR_CTRL_DISFILL,
     disEdge = Theme.COLOR_CTRL_DISEDGE, text = Theme.COLOR_CTRL_TEXT, hair = Theme.COLOR_CTRL_HAIR,
-    hint = Theme.COLOR_CTRL_HINT, pink = Theme.COLOR_HEALTH, cyan = Theme.COLOR_POWER, muted = Theme.COLOR_MUTED,
+    hint = Theme.COLOR_CTRL_HINT, pink = Kit.ON, cyan = Kit.HOT, muted = Theme.COLOR_MUTED,
 }
 local HIGHLIGHT_ALPHA = 0.35
 

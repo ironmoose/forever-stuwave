@@ -29,11 +29,11 @@ local OUTSET = 7              -- the outline reaches this far past a row, inside
 local HEAD_PAD, ROW_PAD_L, ROW_PAD_T, BADGE_R, BADGE_T = 8, 12, 2, 8, 4
 
 -- The prototype's dim greys, derived from the colour map (--dim, --dis, --dis2, --disedge).
-local DIM = Mix(C.line, C.violet, 0.18)
-local DIS = Mix(C.line, C.muted, 0.38)
-local DIS2 = Mix(C.line, C.muted, 0.7)
-local DISEDGE = Mix(C.track, C.line, 0.65)
-local PINK_EDGE = Mix(C.track, C.pink, 0.5)
+local DIM = CW.Bound(Mix(C.line, C.violet, 0.18), C.line, C.violet, 0.18)
+local DIS = CW.Bound(Mix(C.line, C.muted, 0.38), C.line, C.muted, 0.38)
+local DIS2 = CW.Bound(Mix(C.line, C.muted, 0.7), C.line, C.muted, 0.7)
+local DISEDGE = CW.Bound(Mix(C.track, C.line, 0.65), C.track, C.line, 0.65)
+local PINK_EDGE = CW.Bound(Mix(C.track, C.pink, 0.5), C.track, C.pink, 0.5)
 
 local function Esc(color)
     return ("|cff%02x%02x%02x"):format(math.floor(color[1] * 255 + 0.5), math.floor(color[2] * 255 + 0.5), math.floor(color[3] * 255 + 0.5))

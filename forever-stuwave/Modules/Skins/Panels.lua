@@ -23,7 +23,7 @@ local StyleMoney = FS.Theme.StyleMoney
 local ApplyMono = FS.Theme.ApplyMono
 local COLOR_BG = FS.Theme.COLOR_BG
 local COLOR_BORDER = FS.Theme.COLOR_BORDER
-local COLOR_POWER = FS.Theme.COLOR_POWER
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- the kit's accent: the power colour, but the iron themes' own accent
 local COLOR_TEXT_PARCHMENT = FS.Theme.COLOR_TEXT_PARCHMENT
 
 if not FS.PanelSkins.RequireExport(SkinPanel, "Panels.lua disabled: FS.Theme.SkinPanel missing") then return end

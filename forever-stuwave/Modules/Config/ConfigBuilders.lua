@@ -41,7 +41,8 @@ local ARROW_RUNS = {
     down = { { 0, 0, 8, 1 }, { 1, 1, 6, 1 }, { 2, 2, 4, 1 }, { 3, 3, 2, 1 } },
 }
 local ARROW_SIZE = { left = { 4, 8 }, right = { 4, 8 }, up = { 8, 4 }, down = { 8, 4 } }
-local ARROW_DIS = { 0.361, 0.329, 0.502, 1 }   -- the window's dim violet (--dis)
+local ARROW_DIS = { 0.361, 0.329, 0.502, 1 }   -- the window's dim violet (--dis); a picked theme writes it from its disabled ink
+if FS.ControlKit and FS.ControlKit.InkBind then FS.ControlKit.InkBind(ARROW_DIS, "COLOR_CTRL_DIS") end
 
 local function NewArrowGlyph(host, direction)
     local runs, size = ARROW_RUNS[direction], ARROW_SIZE[direction]

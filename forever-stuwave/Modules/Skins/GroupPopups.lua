@@ -36,7 +36,11 @@ if not (Theme and HeldArt and Kit and PanelSkins and Char and G and L and L.Glyp
 local P = {}
 FS.GroupPopupSkin = P
 
-local C = L.C
+-- The loot window's palette, with the three entries a picked theme must own laid over it: the accent roles (the kit's HOT and ON)
+-- and the violet rule, which follows the hairline ink. Everything else reads through to the loot palette.
+local C = setmetatable({
+    cyan = Kit.HOT, pink = Kit.ON, line = Kit.InkBind({ 0.227, 0.129, 0.408 }, "COLOR_CTRL_HAIR"),
+}, { __index = L.C })
 local RED = { 1, 0.231, 0.306 }
 local Plain, Try, List = Kit.Plain, Kit.Try, Char.List
 local Step = function(name, fn, ...) return G.Step("popups", name, fn, ...) end

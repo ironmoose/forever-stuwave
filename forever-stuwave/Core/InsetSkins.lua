@@ -42,7 +42,7 @@ local SCAN_TILE = 4    -- the scanline tile, in texels
 
 local C = {
     ink = Theme.COLOR_CTRL_INK, edge = Theme.COLOR_CTRL_DISEDGE, band = Theme.COLOR_CTRL_BAND, violet = Theme.COLOR_BORDER,
-    cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH,
+    cyan = Kit.HOT, pink = Kit.ON,
 }
 
 local parts = setmetatable({}, { __mode = "k" }) -- inset -> what we drew on it

@@ -35,10 +35,10 @@ local Rep = {}
 FS.ReputationSkin = Rep
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, ink = Theme.COLOR_CTRL_INK,
     cell = Theme.COLOR_CTRL_CELL or { 0.145, 0.082, 0.29 }, gold = Theme.COLOR_GOLD or { 1, 0.82, 0.2 },
-    panel = { 0.071, 0.039, 0.133, 0.96 },
+    panel = Kit.InkBind({ 0.071, 0.039, 0.133, 0.96 }, "COLOR_BG"),
 }
 
 -- Hated .. exalted (reaction 1..8): the mockup's spectrum.

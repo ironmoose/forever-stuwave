@@ -47,7 +47,7 @@ local CHAMFER = 6 -- the slot plate's cut (Bags.lua: slice_cut2_button at 6)
 ItemSlotSkins.steps = setmetatable({}, { __mode = "k" })
 
 local C = {
-    ink = Theme.COLOR_CTRL_INK, disEdge = Theme.COLOR_CTRL_DISEDGE, cyan = Theme.COLOR_POWER, amber = Theme.COLOR_AMBER,
+    ink = Theme.COLOR_CTRL_INK, disEdge = Theme.COLOR_CTRL_DISEDGE, cyan = Kit.HOT, amber = Theme.COLOR_AMBER,
     white = { 1, 1, 1, 1 },
 }
 

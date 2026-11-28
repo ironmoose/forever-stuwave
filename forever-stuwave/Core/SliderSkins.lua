@@ -38,7 +38,7 @@ local CHEVRON = MEDIA .. "ctl_chevron_h8.tga"
 local C = {
     ink = Theme.COLOR_CTRL_INK, dim = Theme.COLOR_CTRL_DIM, cell = Theme.COLOR_CTRL_CELL, dis = Theme.COLOR_CTRL_DIS,
     disFill = Theme.COLOR_CTRL_DISFILL, disEdge = Theme.COLOR_CTRL_DISEDGE, text = Theme.COLOR_CTRL_TEXT,
-    pink = Theme.COLOR_HEALTH, cyan = Theme.COLOR_POWER, violet = Theme.COLOR_BORDER, muted = Theme.COLOR_MUTED,
+    pink = Kit.ON, cyan = Kit.HOT, violet = Theme.COLOR_BORDER, muted = Theme.COLOR_MUTED,
 }
 local WHITE = { 1, 1, 1, 1 }
 

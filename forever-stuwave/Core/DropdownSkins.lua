@@ -51,7 +51,7 @@ local CHEV = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\ctl_chev.tga"
 local C = {
     ink = Theme.COLOR_CTRL_INK, dim = Theme.COLOR_CTRL_DIM, dis = Theme.COLOR_CTRL_DIS, disFill = Theme.COLOR_CTRL_DISFILL,
     disEdge = Theme.COLOR_CTRL_DISEDGE, text = Theme.COLOR_CTRL_TEXT, hair = Theme.COLOR_CTRL_HAIR,
-    pink = Theme.COLOR_HEALTH, cyan = Theme.COLOR_POWER, muted = Theme.COLOR_MUTED, violet = Theme.COLOR_BORDER,
+    pink = Kit.ON, cyan = Kit.HOT, muted = Theme.COLOR_MUTED, violet = Theme.COLOR_BORDER,
 }
 
 local function Weak() return setmetatable({}, { __mode = "k" }) end

@@ -355,9 +355,18 @@ local ACCENTS = {
     pink   = { ring = "COLOR_HEALTH", label = "COLOR_HEALTH", name = "Pink" },
 }
 
+-- The colour a token names. The controls kit's accent roles stand in for the power and health tokens (the same colours in every
+-- theme but Viking and Runestone, whose chrome wears its accent and its rune glow and not the blue and red of the bars), so a
+-- text button reads like the close button beside it. Looked up at use: the kit loads after this file.
+local ROLE = { COLOR_POWER = "HOT", COLOR_HEALTH = "ON" }
+local function AccentColor(token)
+    local kit = FS.ControlKit
+    return (ROLE[token] and kit and kit[ROLE[token]]) or Theme[token]
+end
+
 local function AccentOf(name)
     local a = ACCENTS[name] or ACCENTS.violet
-    return (ACCENTS[name] and name) or "violet", Theme[a.ring], Theme[a.label], a.name
+    return (ACCENTS[name] and name) or "violet", AccentColor(a.ring), AccentColor(a.label), a.name
 end
 
 -- Our own font objects for a label (accent x size): the engine swaps a button's text between its normal,

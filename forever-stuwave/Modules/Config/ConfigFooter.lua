@@ -105,7 +105,7 @@ end
 -- Buttons: hover, pressed, disabled and the hot Reload
 -------------------------------------------------------------------------------
 
-local PINK_FILL = Mix(C.ink, C.pink, 0.08)       -- .btn.pk: the dark pink face of RESET N
+local PINK_FILL = CW.Bound(Mix(C.ink, C.pink, 0.08), C.ink, C.pink, 0.08)       -- .btn.pk: the dark pink face of RESET N
 
 -- The glow of a hot Reload breathes between 0.2 and 0.5.
 local function HotGlow(b)

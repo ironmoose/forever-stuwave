@@ -130,6 +130,12 @@ local function Build(bar, parts)
     HoldAtlases(bar)
     HoldKeyed(bar)
 
+    -- The controls kit's accent roles (the iron themes read the groove and the thumb as chrome, Core/ControlKit.lua); the power and
+    -- health tokens themselves where the kit is not there. Looked up here, as the kit loads after this file.
+    local kit = FS.ControlKit
+    local COLOR_POWER = kit and kit.HOT or COLOR_POWER
+    local COLOR_HEALTH = kit and kit.ON or COLOR_HEALTH
+
     -- The groove: one dim cyan line down the whole bar.
     local rail = bar:CreateTexture(nil, "BACKGROUND")
     rail:SetTexture(RAIL_TEXTURE)

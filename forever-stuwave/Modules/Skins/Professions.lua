@@ -58,8 +58,9 @@ end
 
 -- Cyan, matching Tracker.lua's header accent (the closest analog -- a simple
 -- read-only info panel) rather than the generic violet Theme.COLOR_BORDER
--- other panel chrome defaults to. Judgment call, not a design-doc token.
-local ACCENT = Theme.COLOR_POWER
+-- other panel chrome defaults to. Judgment call, not a design-doc token. The controls kit's HOT accent: the power colour in
+-- every theme but Viking and Runestone, whose chrome wears its accent bronze or stone and not the blue of the mana bar.
+local ACCENT = FS.ControlKit and FS.ControlKit.HOT or Theme.COLOR_POWER
 
 -------------------------------------------------------------------------------
 -- Layout constants
@@ -318,6 +319,9 @@ local function BuildChrome(p)
     AddOuterGlow(p, ACCENT[1], ACCENT[2], ACCENT[3], 3, 0.25, Theme.PANEL_RADIUS)
     AddRoundedFill(p, Theme.COLOR_BG, Theme.PANEL_RADIUS)
     AddGradientBorder(p, ACCENT, 1, Theme.PANEL_RADIUS)
+    -- The materials of a picked theme (Viking's and Runestone's iron, Fire's heat, Ice's frost) that every skinned panel gets from
+    -- Theme.AddPanelChrome; this panel builds its chrome itself, so it asks for them the same way. Nothing for the other themes.
+    if FS.ThemeMaterials and FS.ThemeMaterials.Plate then FS.ThemeMaterials.Plate(p, "panel") end
 
     local band = p:CreateTexture(nil, "ARTWORK")
     band:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.08)

@@ -56,7 +56,7 @@ local Tal = {}
 FS.TalentsSkin = Tal
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, ink = Theme.COLOR_CTRL_INK, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
     dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, dis = Theme.COLOR_CTRL_DIS or { 0.361, 0.329, 0.502 },
 }

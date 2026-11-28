@@ -41,10 +41,10 @@ local M = {}
 FS.MapsSkin = M
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, ink = Theme.COLOR_CTRL_INK, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
     dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, band = Theme.COLOR_CTRL_BAND or { 0.102, 0.051, 0.173 },
-    row = { 0.059, 0.031, 0.125 }, amberInk = { 0.118, 0.071, 0.039 },
+    row = Kit.InkBind({ 0.059, 0.031, 0.125 }, "COLOR_CTRL_INK", "COLOR_CTRL_BAND", 0.45), amberInk = { 0.118, 0.071, 0.039 },
 }
 M.colors = C
 
