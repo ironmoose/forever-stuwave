@@ -289,6 +289,10 @@ function Chat.SkinChatFrame(frame, index)
     frame.fsBackdrop = backdrop
 
     if SkinPanel then
+        -- The iron plates carry their own colours (the plate's line colour for the stroke, no glow), not the power colour the
+        -- Synthwave terminal borrows for its neon edge.
+        local iron = Chat.IsIron()
+        local edge = iron and FS.Theme.COLOR_BORDER or COLOR_POWER
         local chrome = SkinPanel(backdrop, {
             -- Our own frame, built empty a few lines up: there is no Blizzard
             -- art on it to strip, and it draws its own scanline and term bar
@@ -296,11 +300,11 @@ function Chat.SkinChatFrame(frame, index)
             strip = false,
             scanline = false,
             fillColor = Chat.COLOR_TERM_BG,
-            borderColor = COLOR_POWER,
+            borderColor = edge,
             radius = FS.Theme.SLICE_MARGIN,
             borderThickness = 1,
             glowSize = 6,
-            glowAlpha = 0.3,
+            glowAlpha = iron and 0 or 0.3,
             kind = "chat",
             bg = "chat",
         })
@@ -311,7 +315,7 @@ function Chat.SkinChatFrame(frame, index)
         -- SkinPanel slice above (Theme.SLICE_MARGIN: 6 cut, 5 round), so the wash doesn't poke
         -- past its TOP-LEFT / BOTTOM-RIGHT cut corners.
         if AddRoundedFill then
-            AddRoundedFill(backdrop, { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.04 }, FS.Theme.SLICE_MARGIN, "chat")
+            AddRoundedFill(backdrop, { edge[1], edge[2], edge[3], 0.04 }, FS.Theme.SLICE_MARGIN, "chat")
         end
     end
 

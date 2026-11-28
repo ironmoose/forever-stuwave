@@ -2319,7 +2319,9 @@ end
 -- opts (all optional): fillColor (default COLOR_BG, alpha default 0.92), accent (glow and
 -- border colour, default COLOR_BORDER), glowAlpha (default 0.30), bg (the Backgrounds part the fill belongs to, see
 -- Core/Backgrounds.lua: default "panels"; false keeps the fill out of the opacity setting, for a window that must stay readable),
--- kind ("chat", "unit" or the default panel: the size class of the picked theme's materials, Core/ThemeMaterials.lua).
+-- kind ("chat", "unit" or the default panel: the size class of the picked theme's materials, Core/ThemeMaterials.lua),
+-- chamfer (the step of a plate too small for the theme's own, one of the baked set under "cut" corners: the fill and the border
+-- of that step in place of the default ones; nil, and every call of any other theme, draws what it always drew).
 function Theme.AddPanelChrome(frame, opts)
     opts = opts or {}
     local fillColor = opts.fillColor or Theme.COLOR_BG
@@ -2327,9 +2329,16 @@ function Theme.AddPanelChrome(frame, opts)
     local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.30)
     glowAlpha = Theme.GlowScaled(glowAlpha)
 
-    local fill = Theme.AddSliceTexture(frame, Theme.SLICE_FILL_TEXTURE,
+    local chamfer = opts.chamfer
+    if chamfer and Theme.CHROME_CORNERS == "cut" then chamfer = Theme.SnapCut(chamfer) else chamfer = nil end
+    if chamfer == Theme.SLICE_MARGIN then chamfer = nil end
+    local fillFile = chamfer and (CUT_MEDIA .. "slice_cut2_fill_c" .. chamfer .. ".tga") or Theme.SLICE_FILL_TEXTURE
+    local borderFile = chamfer and (CUT_MEDIA .. "slice_cut2_border_c" .. chamfer .. ".tga") or Theme.SLICE_BORDER_TEXTURE
+
+    local fill = Theme.AddSliceTexture(frame, fillFile,
         { fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 0.92 },
         "BACKGROUND", -2)
+    if chamfer then Theme.ApplyNineSlice(fill, chamfer) end
     local part = opts.bg
     if part == nil then part = "panels" end
     if part and Theme.BgTag then Theme.BgTag(part, fill) end
@@ -2341,11 +2350,15 @@ function Theme.AddPanelChrome(frame, opts)
     glow:SetBlendMode("ADD")
     Theme.RegisterGlow(glow, frame, Theme.SLICE_GLOW_PAD)
 
-    local border = Theme.AddSliceTexture(frame, Theme.SLICE_BORDER_TEXTURE,
+    local border = Theme.AddSliceTexture(frame, borderFile,
         { accent[1], accent[2], accent[3], 1 }, "BORDER", 0)
+    if chamfer then Theme.ApplyNineSlice(border, chamfer) end
+    -- an iron stroke is sliced one texel wider (Core/ThemeMaterials.lua, M.BORDER_MARGIN); every other theme keeps its margin
+    if FS.ThemeMaterials and FS.ThemeMaterials.SeatBorder then FS.ThemeMaterials.SeatBorder(border, chamfer) end
 
     -- the picked theme's materials over the plate (Core/ThemeMaterials.lua; nothing for Synthwave)
-    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(frame, opts.kind, part) end
+    -- (a chamfered plate is a nameplate: the kind "plate", which the iron themes draw no frame line on)
+    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(frame, opts.kind or (chamfer and "plate") or nil, part) end
 
     return fill, glow, border
 end

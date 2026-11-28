@@ -390,10 +390,12 @@ function Plates.SeatGlow(root)
 end
 
 local function ApplyBackdrop(root)
+    local materials = FS.ThemeMaterials
     local _, glow, border = FS.Theme.AddPanelChrome(root, {
         accent = FS.Theme.COLOR_BORDER,
         glowAlpha = GLOW_ALPHA_DEFAULT,
         bg = "plates",   -- follows the global Background opacity only (Core/Backgrounds.lua): the plate has no page row of its own
+        chamfer = materials and materials.PlateChamfer and materials.PlateChamfer() or nil,  -- the iron themes' one pixel step
     })
     root.fsGlow = glow
     root.fsBorder = border
@@ -780,6 +782,14 @@ end
 local gatedWedgeWarned = false  -- FS.LogDegradeOnce does not dedupe by key
 local function AddRoundedFillMask(root, bar, fillHeight, bottomOnly)
     local theme = FS.Theme
+    -- An iron plate wears a one pixel step (ApplyBackdrop, Core/ThemeMaterials.lua PlateChamfer): the bar's square corner is
+    -- already inside it, so there is nothing to erase, and an opaque wedge or bite (track colour, shaped for the Synthwave cut)
+    -- would only be drawn outside the stroke or as a black stair in the fill.
+    local materials = FS.ThemeMaterials
+    if materials and materials.PlateChamfer and materials.PlateChamfer() then
+        bar.fsFillErase, bar.fsFillCorners, bar.fsFillBottomOnly = nil, nil, bottomOnly
+        return nil
+    end
     local cut = theme.CHROME_CORNERS == "cut"
     local radius
     if cut then

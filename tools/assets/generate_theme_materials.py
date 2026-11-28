@@ -50,10 +50,10 @@ INPUT = os.environ.get("FS_ASSET_INPUT_DIR") or os.path.join(ROOT, "Media", "Tex
 NAMES = {
     "fire": ["m_heat", "m_char", "m_cracks_l", "m_cracks_m", "m_cracks_s", "m_glint", "m_ember"],
     "ice": ["m_mist", "m_rail", "m_icicle_l", "m_icicle_m", "m_icicle_s", "m_hagalaz", "m_snow"],
-    "viking": ["m_bracket", "m_bracket_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a", "m_runes_glow_b",
-               "m_runes_glow_c", "m_diag"],
-    "runestone": ["m_bracket", "m_bracket_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a", "m_runes_glow_b",
-                  "m_runes_glow_c", "m_diag", "m_speckle"],
+    "viking": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
+               "m_runes_glow_b", "m_runes_glow_c", "m_diag"],
+    "runestone": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
+                  "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -336,14 +336,62 @@ def stair_polygon(x0, y0, x1, y1, c):
 
 
 def vik_frame2():
-    """The inner line: the plate's own stair chain moved 3 px in (the chain keeps its steps, so it stays parallel)."""
+    """The inner line: the plate's own stair chain moved 3 px in (the chain keeps its steps, so it stays parallel). The top left
+    quarter is drawn as the plate's chain minus the same chain moved one texel in; the other three are its mirror images, so the
+    four corners are the same crisp stair (the polygon fill includes its far edge, which left slivers of partial coverage on the
+    right and bottom steps), and every texel is fully on or fully off."""
     def ring(d, ss):
         d.polygon([(x * ss, y * ss) for x, y in stair_polygon(3, 3, 29, 29, 6)], fill=255)
         d.polygon([(x * ss, y * ss) for x, y in stair_polygon(4, 4, 28, 28, 6)], fill=0)
-    cov = mask_from(ring, 32, 32, 8)
+    quarter = mask_from(ring, 32, 32, 8)[:16, :16] >= 0.5
+    on = np.zeros((32, 32), dtype=bool)
+    on[:16, :16] = quarter
+    on[:16, 16:] = quarter[:, ::-1]
+    on[16:, :16] = quarter[::-1, :]
+    on[16:, 16:] = quarter[::-1, ::-1]
     out = np.zeros((32, 32, 4), dtype=np.uint8)
     out[:, :, :3] = 255
-    out[:, :, 3] = np.rint(cov * 255).astype(np.uint8)
+    out[:, :, 3] = np.where(on, 255, 0)
+    return out
+
+
+# The nine-slice margins (texels) the runtime gives the two plate pieces below (Core/ThemeMaterials.lua, IronPlate). The stair
+# chain of the inner line runs from (3, 9) to (9, 3), so its last texel is column 9 and row 9: the frame's corner cell must take
+# them (margin 10), or those texels sit in the stretched band and smear along the whole edge. The corner piece keeps a short run
+# of each side as well (margin 12).
+FRAME_MARGIN = 10
+CORNER_MARGIN = 12
+
+
+def vik_corner():
+    """The inner line's own four corners, for drawing again in the bracket colour: the frame's pixels inside each corner cell
+    (the stair chain and a short run of each straight side), nothing between them. It is the frame's texels and not a second
+    drawing, and a plate lays it nine-sliced over the frame at the plate's own rect, so the engine places both the same way and a
+    corner cannot sit a pixel off the line at any size or scale."""
+    frame = vik_frame2()
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    m = CORNER_MARGIN
+    for ys in (slice(0, m), slice(32 - m, 32)):
+        for xs in (slice(0, m), slice(32 - m, 32)):
+            cell = frame[ys, xs]
+            out[ys, xs][cell[:, :, 3] > 0] = 255
+    return out
+
+
+def vik_corner_hi():
+    """The lit edge of m_corner: the outermost texel of every column of each corner (the top run and the treads of the stair
+    for the top corners, the bottom ones' mirror), so a corner is lit along the side that faces out."""
+    corner = vik_corner()
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    m = CORNER_MARGIN
+    for top, ys in ((True, slice(0, m)), (False, slice(32 - m, 32))):
+        for xs in (slice(0, m), slice(32 - m, 32)):
+            cell = corner[ys, xs]
+            lit = out[ys, xs]
+            for x in range(m):
+                rows = np.nonzero(cell[:, x, 3])[0]
+                if len(rows):
+                    lit[rows[0] if top else rows[-1], x] = 255
     return out
 
 
@@ -521,7 +569,8 @@ MAKERS = {
     "m_icicle_m": lambda: ice_icicles(128, 32, 14, 42),
     "m_icicle_s": lambda: ice_icicles(128, 16, 9, 43),
     "m_hagalaz": ice_hagalaz, "m_snow": ice_snow,
-    "m_bracket": vik_bracket, "m_bracket_hi": vik_bracket_hi, "m_frame2": vik_frame2, "m_diag": vik_diag,
+    "m_bracket": vik_bracket, "m_bracket_hi": vik_bracket_hi, "m_corner": vik_corner, "m_corner_hi": vik_corner_hi,
+    "m_frame2": vik_frame2, "m_diag": vik_diag,
     "m_speckle": vik_speckle,
     "m_runes": lambda: rune_strip("body"), "m_runes_cut": lambda: rune_strip("cut"),
     "m_runes_glow_a": lambda: rune_strip("glow_0"), "m_runes_glow_b": lambda: rune_strip("glow_1"),
