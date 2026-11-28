@@ -7,6 +7,7 @@
 --   glint     Epic and up: a 6 px white band at 0.35 crosses the icon in the first 0.6 of a 3.4 s loop (one switch:
 --             FS.Layout.Controls.SLOT_GLINT, or ItemSlotSkins.SetGlint at run time)
 --   hover     a 4 px cyan wash outside the slot, a cyan 2 px edge, and lock-on brackets (pad 4, arms 6) that breathe by 0.1
+--             (the iron themes draw no wash and take the rune glow for the edge, the brackets and the cooldown front)
 --   cooldown  an ink scrim at 0.78 that drains down the icon behind a 2 px cyan front, run by the ENGINE (see below)
 --   locked    an ink scrim at 0.55, amber tape at 0.4 and a 16 square lock glyph, and the LED goes to the dim edge colour
 --
@@ -46,10 +47,31 @@ local CHAMFER = 6 -- the slot plate's cut (Bags.lua: slice_cut2_button at 6)
 -- listed here before it is decorated; weak keyed, nothing is written on the button.
 ItemSlotSkins.steps = setmetatable({}, { __mode = "k" })
 
+-- A picked theme writes its own rgb into a bound copy in place at the swap (Theme.Bind); Synthwave keeps the numbers.
+local function Bound(color, token)
+    local copy = { color[1], color[2], color[3], color[4] }
+    if type(Theme.Bind) == "function" then Theme.Bind(copy, token) end
+    return copy
+end
+
 local C = {
-    ink = Theme.COLOR_CTRL_INK, disEdge = Theme.COLOR_CTRL_DISEDGE, cyan = Theme.COLOR_POWER, amber = Theme.COLOR_AMBER,
+    ink = Bound(Theme.COLOR_CTRL_INK, "COLOR_BAR_TRACK"), disEdge = Bound(Theme.COLOR_CTRL_DISEDGE, "COLOR_BAR_BORDER"),
+    cyan = Theme.COLOR_POWER, amber = Bound(Theme.COLOR_AMBER, "COLOR_GOLD"),
     white = { 1, 1, 1, 1 },
 }
+
+-- The iron themes' look (Viking, Runestone), asked when a piece is built (the theme is only known from ADDON_LOADED on, never at
+-- file scope): { line, glow, text, ink, step } or nil off them. `line` is the plate's line colour (every ring and rule), `glow` the
+-- rune glow that carries what the neon glows carry elsewhere (hover, open, drop target, pressed, focus), `text` the plate's text
+-- colour, `ink` its dark and `step` the stair of the small plate (ThemeMaterials.PLATE_CHAMFER). The colours are the live token
+-- tables, so a later write follows.
+function ItemSlotSkins.Iron()
+    local mats = FS.ThemeMaterials
+    if not (mats and type(mats.IsIron) == "function" and mats.IsIron()) then return nil end
+    local rune = mats.RUNES and mats.RUNES[Theme.materialsId]
+    if not rune then return nil end
+    return { line = Theme.COLOR_BORDER, glow = rune.glow, text = Theme.COLOR_MENU_TEXT, ink = Theme.COLOR_BAR_TRACK, step = mats.PLATE_CHAMFER }
+end
 
 local function Weak() return setmetatable({}, { __mode = "k" }) end
 
@@ -153,8 +175,9 @@ local function Paint(button)
     p.led:SetShown(filled)
     if filled then SetColour(p.led, s.locked and C.disEdge or Colour(q)) end
 
-    -- the 2 px edge: cyan under the hand, else the quality colour from Uncommon up, else the slot's own ring alone
-    local edge = hover and C.cyan or (filled and q >= K.SLOT_EDGE_FROM and Colour(q)) or nil
+    -- the 2 px edge: cyan under the hand (the rune glow under the iron themes), else the quality colour from Uncommon up, else the
+    -- slot's own ring alone
+    local edge = hover and (p.iron and p.iron.glow or C.cyan) or (filled and q >= K.SLOT_EDGE_FROM and Colour(q)) or nil
     p.edge:SetShown(edge ~= nil)
     p.edge2:SetShown(edge ~= nil)
     if edge then
@@ -208,10 +231,12 @@ local function Layout(button)
     Kit.Move(p.lock, x + math.floor((iw - K.SLOT_LOCK) / 2), y + math.floor((ih - K.SLOT_LOCK) / 2), K.SLOT_LOCK, K.SLOT_LOCK)
 
     local pad = K.SLOT_WASH_PAD
-    Kit.Move(p.wash.top, -pad, -pad, w + 2 * pad, pad)
-    Kit.Move(p.wash.bottom, -pad, h, w + 2 * pad, pad)
-    Kit.Move(p.wash.left, -pad, 0, pad, h)
-    Kit.Move(p.wash.right, w, 0, pad, h)
+    if p.wash.top then
+        Kit.Move(p.wash.top, -pad, -pad, w + 2 * pad, pad)
+        Kit.Move(p.wash.bottom, -pad, h, w + 2 * pad, pad)
+        Kit.Move(p.wash.left, -pad, 0, pad, h)
+        Kit.Move(p.wash.right, w, 0, pad, h)
+    end
     Kit.SeatReticle(p.reticle, 0, 0, w, h, K.SLOT_RETICLE_PAD, K.SLOT_RETICLE_LEN)
 
     if p.bar then
@@ -335,7 +360,7 @@ local function BuildDrain(button, p)
     host:SetAllPoints(bar)
     host:EnableMouse(false)
     local front = host:CreateTexture(nil, "OVERLAY", nil, 2)
-    SetColour(front, C.cyan)
+    SetColour(front, p.iron and p.iron.glow or C.cyan)
     front:SetPoint("BOTTOMLEFT", scrim, "BOTTOMLEFT")
     front:SetPoint("BOTTOMRIGHT", scrim, "BOTTOMRIGHT")
     front:SetHeight(Kit.U(button, K.SLOT_COOLDOWN_FRONT))
@@ -367,6 +392,7 @@ end
 local function Build(button)
     local p = { w = 0, h = 0, iw = 0, ih = 0 }
     parts[button] = p -- marked first, so a failure part way is not retried into a second set of layers
+    p.iron = ItemSlotSkins.Iron()
 
     local step = ItemSlotSkins.steps[button] or CHAMFER
     local ring = Theme.Cut2ButtonSet(step)
@@ -378,9 +404,11 @@ local function Build(button)
     p.edge2:Hide()
 
     p.wash = {}
-    for _, side in ipairs({ "top", "bottom", "left", "right" }) do
-        p.wash[side] = Kit.Rect(button, 0, 0, 1, 1, C.cyan, K.SLOT_WASH_ALPHA, "BACKGROUND", -7)
-        p.wash[side]:Hide()
+    if not p.iron then   -- the iron plates have no wash: a soft cyan band outside the slot is the neon they leave out
+        for _, side in ipairs({ "top", "bottom", "left", "right" }) do
+            p.wash[side] = Kit.Rect(button, 0, 0, 1, 1, C.cyan, K.SLOT_WASH_ALPHA, "BACKGROUND", -7)
+            p.wash[side]:Hide()
+        end
     end
     p.led = Kit.Rect(button, 0, 0, K.SLOT_LED_W, K.SLOT_LED_H, Colour(1), 1, "OVERLAY", 3)
     p.glint = Kit.Glyph(button, GLINT, 0, 0, 1, 1, C.white, K.SLOT_GLINT_ALPHA, "OVERLAY", 4)
@@ -392,6 +420,7 @@ local function Build(button)
     p.hazard:Hide()
     p.lock:Hide()
     p.reticle = Kit.Reticle(button, "OVERLAY", 7)
+    if p.iron then Kit.PaintReticle(p.reticle, p.iron.glow, 1) end
     Kit.ShowReticle(p.reticle, false)
     p.built = true
 

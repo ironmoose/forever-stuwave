@@ -80,20 +80,29 @@ local KEYRING_ICON = "Interface\\Icons\\INV_Misc_Key_03"
 local EMPTY_BAG_ICON = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
 local ICON_L, ICON_R = 0.08, 0.92
 
-local PLATE = { 0.078, 0.039, 0.141, 0.95 }      -- #140a24
--- The slot's edge and accents are theme colours: a picked theme writes its own rgb into these in place at the swap (Synthwave
--- keeps the numbers). The plate stays: it is the colour the key cover next door is baked in.
+-- The slot's plate, edge and accents are theme colours: a picked theme writes its own rgb into these in place at the swap
+-- (Synthwave keeps the numbers).
 local function Bind(t, token)
     if type(Theme.bound) == "table" and type(Theme.Bind) == "function" then return Theme.Bind(t, token) end
     return t
 end
+local PLATE = Bind({ 0.078, 0.039, 0.141, 0.95 }, "COLOR_BAR_TRACK")      -- #140a24, the bar ink (its own alpha stays)
 local EDGE_EMPTY = Bind({ 0.29, 0.23, 0.455 }, "COLOR_BAR_BORDER")   -- #4a3a74, the mockup's empty-slot edge
 local SILHOUETTE_TINT = Bind({ 0.62, 0.52, 0.9 }, "COLOR_MUTED")
 local COLOR_CYAN = Theme.COLOR_POWER or { 0.133, 0.878, 1 }
 local COLOR_VIOLET = Bind({ 0.627, 0.424, 1 }, "COLOR_BORDER")        -- #a06cff, the bags' accent
 local COLOR_GREEN = Bind({ 0.224, 1, 0.078 }, "COLOR_CARET_HEALTH")   -- #39ff14, the reagent slot and the drop target
-local COLOR_AMBER = { 1, 0.69, 0.13 }
+local COLOR_AMBER = Bind({ 1, 0.69, 0.13 }, "COLOR_GOLD")             -- the keyring
 local COLOR_PINK = Theme.COLOR_HEALTH or { 1, 0.18, 0.592 }
+
+-- The iron themes' look (Viking, Runestone) as Core/ItemSlotSkins.lua answers it, { line, glow, text, ink, step }, or nil on
+-- every other theme (and without the shared slot layer). Asked when a slot is built, never at file scope: the theme is only
+-- known from ADDON_LOADED on. Every iron branch below hangs on it, so the other themes draw exactly what they drew.
+local function Iron()
+    local slots = FS.ItemSlotSkins
+    if slots and type(slots.Iron) == "function" then return slots.Iron() end
+    return nil
+end
 
 -- Cursor items that fit a bag slot: containers and quivers/ammo pouches (both ItemClass 11
 -- in Classic). INVTYPE_AMMO is the slot for the ammo itself, not a pouch, so it is left out.
@@ -406,18 +415,27 @@ local function ApplySlotState(slot)
     local hasItem = slot.hasItem
     local open, hover, pressed, locked, drag = slot.open, slot.hover, slot.pressed, slot.locked, slot.dragTarget
 
+    -- The iron themes carry every state in the rune glow (hover, open, pressed, the drop target) and the rest in the plate's line
+    -- colour; the neon accents are not theirs. Quality colours are item identity and stay.
+    local green, pink, emptyEdge = COLOR_GREEN, COLOR_PINK, EDGE_EMPTY
+    local iron = slot.iron
+    if iron then
+        green, pink, emptyEdge = iron.glow, iron.glow, iron.line
+        accent = (hover or open) and iron.glow or iron.line
+    end
+
     local qr, qg, qb
     if slot.quality and slot.quality >= 2 then qr, qg, qb = QualityEdgeColor(slot) end
 
     local er, eg, eb, ea
     if drag then
-        er, eg, eb, ea = COLOR_GREEN[1], COLOR_GREEN[2], COLOR_GREEN[3], 0.55 + 0.45 * pulse
+        er, eg, eb, ea = green[1], green[2], green[3], 0.55 + 0.45 * pulse
     elseif pressed then
-        er, eg, eb, ea = COLOR_PINK[1], COLOR_PINK[2], COLOR_PINK[3], 1
+        er, eg, eb, ea = pink[1], pink[2], pink[3], 1
     elseif hover or open then
         er, eg, eb, ea = accent[1], accent[2], accent[3], 1
     elseif isBag and not hasItem then
-        er, eg, eb, ea = EDGE_EMPTY[1], EDGE_EMPTY[2], EDGE_EMPTY[3], 0.55
+        er, eg, eb, ea = emptyEdge[1], emptyEdge[2], emptyEdge[3], 0.55
     elseif qr then
         er, eg, eb, ea = qr, qg, qb, 0.85
     else
@@ -425,18 +443,20 @@ local function ApplySlotState(slot)
     end
     slot.edge:SetVertexColor(er, eg, eb, ea)
 
-    if hover or open or drag then
-        local glowAlpha = drag and (0.35 + 0.5 * pulse) or (hover and 0.9 or 0.5)
-        slot.glow:SetVertexColor(er, eg, eb, glowAlpha)
-        slot.glow:Show()
-    else
-        slot.glow:Hide()
+    if slot.glow then
+        if hover or open or drag then
+            local glowAlpha = drag and (0.35 + 0.5 * pulse) or (hover and 0.9 or 0.5)
+            slot.glow:SetVertexColor(er, eg, eb, Theme.GlowScaled and Theme.GlowScaled(glowAlpha) or glowAlpha)
+            slot.glow:Show()
+        else
+            slot.glow:Hide()
+        end
     end
 
     local lr, lg, lb = accent[1], accent[2], accent[3]
     local la
     if drag then
-        lr, lg, lb, la = COLOR_GREEN[1], COLOR_GREEN[2], COLOR_GREEN[3], 0.45 + 0.55 * pulse
+        lr, lg, lb, la = green[1], green[2], green[3], 0.45 + 0.55 * pulse
     elseif open then
         la = 1
     elseif hover then
@@ -456,7 +476,7 @@ local function ApplySlotState(slot)
     else
         slot.icon:Hide()
         slot.silhouette:Show()
-        local tint = drag and COLOR_GREEN or SILHOUETTE_TINT
+        local tint = drag and green or SILHOUETTE_TINT
         slot.silhouette:SetVertexColor(tint[1], tint[2], tint[3], drag and 0.6 or (hover and 0.5 or 0.35))
     end
     if slot.glyph then slot.glyph:SetShown(hasItem and slot.glyphOnly == true) end
@@ -759,7 +779,13 @@ local function BuildSlot(def)
     button:RegisterForDrag("LeftButton")
     slot.button = button
 
-    local fill = Theme.AddCut2Texture(button, Theme.SLICE_CUT2_FILL_TEXTURE, PLATE, "BACKGROUND")
+    -- The iron themes: the small plate (a 2 pixel step, the gear slots') in the iron ink with its own stroke, and no glow or
+    -- soft LED; everything else draws what it always drew.
+    local iron = Iron()
+    slot.iron = iron
+    local mats = FS.ThemeMaterials
+    local fill = iron and mats and mats.IronFill and mats.IronFill(button, PLATE, nil, true) or nil
+    fill = fill or Theme.AddCut2Texture(button, Theme.SLICE_CUT2_FILL_TEXTURE, PLATE, "BACKGROUND")
     slot.fill = fill
 
     slot.silhouette = button:CreateTexture(nil, "ARTWORK", nil, 0)
@@ -784,22 +810,31 @@ local function BuildSlot(def)
         slot.glyph:SetText(def.kind == "backpack" and "B" or "K")
     end
 
-    slot.edge = Theme.AddCut2Texture(button, Theme.SLICE_CUT2_OUTLINE_TEXTURE, def.accent, "OVERLAY", 1)
+    slot.edge = iron and mats and mats.IronStroke and mats.IronStroke(button, iron.line, "OVERLAY", true) or nil
+    slot.edge = slot.edge or Theme.AddCut2Texture(button, Theme.SLICE_CUT2_OUTLINE_TEXTURE, def.accent, "OVERLAY", 1)
 
-    local glow = button:CreateTexture(nil, "OVERLAY", nil, 0)
-    glow:SetTexture(Theme.SLICE_GLOW_TEXTURE)
-    Theme.ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
-    glow:SetBlendMode("ADD")
-    glow:Hide()
-    slot.glow = glow
+    -- the soft glow only where the theme draws one (not the iron two, Minimalist or the Glow switch off); Shades thins it
+    if type(Theme.FxOn) ~= "function" or Theme.FxOn("glow") then
+        local glow = button:CreateTexture(nil, "OVERLAY", nil, 0)
+        glow:SetTexture(Theme.SLICE_GLOW_TEXTURE)
+        Theme.ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
+        glow:SetBlendMode("ADD")
+        glow:Hide()
+        slot.glow = glow
+    end
 
     local led = button:CreateTexture(nil, "OVERLAY", nil, 2)
-    led:SetTexture(LED_TEXTURE)
+    if iron then
+        led:SetColorTexture(1, 1, 1, 1)   -- a flat line: the iron plates carry no soft light
+    else
+        led:SetTexture(LED_TEXTURE)
+    end
     slot.led = led
 
     if def.kind == "backpack" then
         slot.count = button:CreateFontString(nil, "OVERLAY")
-        Theme.ApplyMono(slot.count, 10, COLOR_CYAN)
+        slot.countColour = iron and iron.text or COLOR_CYAN   -- the iron plates' text colour, the theme's power colour elsewhere
+        Theme.ApplyMono(slot.count, 10, slot.countColour)
     end
 
     button:HookScript("PostClick", function(_, mouseButton) OnSlotPostClick(slot, mouseButton) end)
@@ -884,20 +919,37 @@ local function SizeSlot(slot, size, scale)
     local chamfer = Theme.SLICE_CUT_MARGIN or 6
     slot.iconInset = math.max(2 * scale, chamfer * 0.5 + 0.5)
 
-    local pad = Theme.SLICE_GLOW_PAD or 4
-    slot.glow:ClearAllPoints()
-    slot.glow:SetPoint("TOPLEFT", button, "TOPLEFT", -pad, pad)
-    slot.glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
+    -- the iron plate: a 2 pixel stroke and a pixel clear inside it (3 pixels) for the icon, the LED line and the count; `ipx` is
+    -- one physical pixel in UI units
+    local iron = slot.iron
+    local ipx = iron and FS.ThemeMaterials.IronInset(button) / FS.ThemeMaterials.IRON_INSET_PX or nil
+    if ipx then slot.iconInset = math.max(2 * scale, 3 * ipx) end
+
+    if slot.glow then
+        local pad = Theme.SLICE_GLOW_PAD or 4
+        slot.glow:ClearAllPoints()
+        slot.glow:SetPoint("TOPLEFT", button, "TOPLEFT", -pad, pad)
+        slot.glow:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", pad, -pad)
+    end
 
     local ledW = size * 0.7
     slot.led:ClearAllPoints()
-    slot.led:SetSize(ledW, ledW / 4)
-    slot.led:SetPoint("BOTTOM", button, "BOTTOM", 0, 1.5 * scale)
+    if ipx then
+        slot.led:SetSize(ledW, 2 * ipx)
+        slot.led:SetPoint("BOTTOM", button, "BOTTOM", 0, 4 * ipx)
+    else
+        slot.led:SetSize(ledW, ledW / 4)
+        slot.led:SetPoint("BOTTOM", button, "BOTTOM", 0, 1.5 * scale)
+    end
 
     if slot.count then
         slot.count:ClearAllPoints()
-        slot.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -4 * scale, 5 * scale)
-        Theme.ApplyMono(slot.count, math.max(8, math.floor(10 * scale + 0.5)), COLOR_CYAN)
+        if ipx then
+            slot.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -5 * ipx, 7 * ipx)
+        else
+            slot.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -4 * scale, 5 * scale)
+        end
+        Theme.ApplyMono(slot.count, math.max(8, math.floor(10 * scale + 0.5)), slot.countColour or COLOR_CYAN)
     end
 end
 

@@ -125,6 +125,24 @@ local EMPTY_SLOT_ATLASES = { ["bags-item-slot64"] = true, ["warband-bank-slot"] 
 local HeldArt = FS.HeldArt
 local HoldRegion, HoldNormalTexture, HookNormalSetters = HeldArt.Hold, HeldArt.HoldNormal, HeldArt.HookSetters
 
+-- The iron themes' look (Viking, Runestone) as ItemSlotSkins.Iron answers it, { line, glow, text, ink, step }, or nil on every
+-- other theme (and without the shared slot layer). Asked when a piece is built or painted, never at file scope: the theme is
+-- only known from ADDON_LOADED on. Every iron branch below hangs on it, so the other themes draw exactly what they drew.
+local function Iron()
+    local slots = FS.ItemSlotSkins
+    if slots and type(slots.Iron) == "function" then return slots.Iron() end
+    return nil
+end
+
+-- A colour that a picked theme writes its own rgb into in place at the swap (Theme.Bind); Synthwave keeps the numbers. A copy,
+-- so the shared table the Theme holds is not the one bound.
+local function Bound(color, token)
+    local copy = { color[1], color[2], color[3], color[4] }
+    if type(FS.Theme.Bind) == "function" then FS.Theme.Bind(copy, token) end
+    return copy
+end
+local AMBER = Bound(FS.Theme.COLOR_AMBER or { 1, 0.71, 0.28 }, "COLOR_GOLD")   -- a quest item's ring and its "!" mark
+
 -- The slot's icon region by Blizzard's own lookup (GetItemButtonIconTexture in ItemButtonTemplate.lua): `Icon`, then `icon`, then
 -- the global `<name>IconTexture`. Only the ItemButton intrinsic's `icon` was read before, so a template that names it `Icon`
 -- (the other item button templates do) never had the empty-art clear or the corner and ring follow installed.
@@ -446,12 +464,11 @@ local function SyncQuestBang(button, starts)
         if not starts or type(button.CreateFontString) ~= "function" then return end
         bang = button:CreateFontString(nil, "OVERLAY", nil, 7)
         if type(FS.Theme.ApplyFontGeneric) == "function" then
-            FS.Theme.ApplyFontGeneric(bang, FS.Theme.FONT_MONO, 16, FS.Theme.COLOR_AMBER, "OUTLINE")
+            FS.Theme.ApplyFontGeneric(bang, FS.Theme.FONT_MONO, 16, AMBER, "OUTLINE")
         else
             bang:SetFont(FS.Theme.FONT_MONO, 16, "OUTLINE")
         end
-        local amber = FS.Theme.COLOR_AMBER or { 1, 0.71, 0.28 }
-        bang:SetTextColor(amber[1], amber[2], amber[3], 1)
+        bang:SetTextColor(AMBER[1], AMBER[2], AMBER[3], 1)
         bang:SetPoint("TOPLEFT", button, "TOPLEFT", 5, -3)
         bang:SetText("!")
         bangs[button] = bang
@@ -463,10 +480,7 @@ local function ReadSlotRing(button)
     local info = SlotItemInfo(button)
     local r, g, b = QualityRingColor(info and info.quality)
     local isQuest, starts = SlotQuestState(button)
-    if isQuest then
-        local amber = FS.Theme.COLOR_AMBER
-        if amber then r, g, b = amber[1], amber[2], amber[3] end
-    end
+    if isQuest then r, g, b = AMBER[1], AMBER[2], AMBER[3] end
     button.fsBagRingColor = r and { r, g, b } or nil
     SyncQuestBang(button, starts)
 end
@@ -477,7 +491,9 @@ local function SyncSlotRing(button)
     local ring = skin and skin.border and skin.border.ring
     if not ring then return end
     if not IconHoldsItem(button) then button.fsBagRingColor = nil end
-    local color = button.fsBagRingColor or FS.Theme.COLOR_BAG_RING or FS.Theme.COLOR_BORDER
+    -- an empty or Common slot wears the iron line colour under the iron themes, the dark violet (Theme.COLOR_BAG_RING) elsewhere
+    local iron = Iron()
+    local color = button.fsBagRingColor or (iron and iron.line) or FS.Theme.COLOR_BAG_RING or FS.Theme.COLOR_BORDER
     if color then ring:SetVertexColor(color[1], color[2], color[3], 1) end
 end
 
@@ -493,11 +509,22 @@ end
 local WELL_SUBLEVEL = -3
 
 local wellWarned = false
-local function AddWell(button)
+-- `step` (the iron themes' small plate, 2) draws the well at that stair, the shape of the plate under it.
+local function AddWell(button, step)
     if wells[button] ~= nil then return end   -- made, or failed once (false): never retried, so no orphan region per pass
     local Theme = FS.Theme
     if type(Theme.AddCut2Texture) ~= "function" or not Theme.SLICE_CUT2_BUTTON_TEXTURE then return end -- AddPlate logs it
-    local ok, well = pcall(Theme.AddCut2Texture, button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "OVERLAY", WELL_SUBLEVEL)
+    local ok, well
+    if step then
+        ok, well = pcall(function()
+            local t = Theme.AddSliceTexture(button, "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_button_c" .. step .. ".tga",
+                { 1, 1, 1, 1 }, "OVERLAY", WELL_SUBLEVEL)
+            Theme.ApplyNineSlice(t, step)
+            return t
+        end)
+    else
+        ok, well = pcall(Theme.AddCut2Texture, button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "OVERLAY", WELL_SUBLEVEL)
+    end
     if not ok then
         wells[button] = false
         if not wellWarned then
@@ -614,16 +641,23 @@ local function SkinItemButton(button, isBagSlot)
 
         HookNormalSetters(button, ART_SETTERS, SweepSlotArt)
         HookEmptyIcon(button)
-        AddPlate(button)
+        -- the iron themes' slot is the small plate (a 2 pixel step, the character window's gear slots): IronSlot draws the face and
+        -- answers the step for the ring; its icon sits inset in the shared slot layer, so no corner wedge is needed
+        local mats = FS.ThemeMaterials
+        local step = mats and mats.IronSlot and mats.IronSlot(button)
+        if not step then AddPlate(button) end
         if SkinCutButton then
-            SkinCutButton(button, { count = button.Count })
+            SkinCutButton(button, { count = button.Count, chamfer = step })
         end
-        AddIconCorners(button)
-        if isBagSlot then AddWell(button) end
+        if not step then AddIconCorners(button) end
+        if isBagSlot then AddWell(button, step) end
         HookIconState(button)
         DecorateSlot(button)
     end
-    if isBagSlot and wells[button] == nil then AddWell(button) end
+    if isBagSlot and wells[button] == nil then
+        local iron = Iron()
+        AddWell(button, iron and iron.step)
+    end
     ReadSlotRing(button)
     SyncSlot(button)
 end
@@ -684,23 +718,36 @@ local function EnsureHighlight(itemButton)
     local hl = itemButton.fsBagHighlight
     if hl or highlightFailed then return hl end
     local Theme = FS.Theme
-    local color = Theme.COLOR_HEALTH or { 1, 0.18, 0.592 }
+    -- the iron themes light the ring in the rune glow (their plates draw no neon), the others in the health colour
+    local iron = Iron()
+    local color = iron and iron.glow or Theme.COLOR_HEALTH or { 1, 0.18, 0.592 }
+    -- a theme that draws no glow (the iron two, Minimalist, the Glow switch off) lights the ring alone; Shades thins the glow
+    local glowOn = type(Theme.FxOn) ~= "function" or Theme.FxOn("glow")
     -- Each region is hidden the moment it exists, so a step that throws after it cannot leave a
     -- visible orphan on the slot. The ring is built here (what Theme.AddCut2Texture does) for the same reason.
     local ok, result = pcall(function()
-        local pad = Theme.SLICE_CUT2_GLOW_PAD
-        local glow = itemButton:CreateTexture(nil, "OVERLAY", nil, 2)
-        glow:Hide()
-        glow:SetTexture(Theme.SLICE_CUT2_GLOW_TEXTURE)
-        Theme.ApplyNineSlice(glow, Theme.SLICE_CUT2_GLOW_MARGIN)
-        glow:SetPoint("TOPLEFT", itemButton, "TOPLEFT", -pad, pad)
-        glow:SetPoint("BOTTOMRIGHT", itemButton, "BOTTOMRIGHT", pad, -pad)
-        glow:SetBlendMode("ADD")
-        glow:SetVertexColor(color[1], color[2], color[3], HIGHLIGHT_ALPHA_GLOW)
+        local glow
+        if glowOn then
+            local pad = Theme.SLICE_CUT2_GLOW_PAD
+            glow = itemButton:CreateTexture(nil, "OVERLAY", nil, 2)
+            glow:Hide()
+            glow:SetTexture(Theme.SLICE_CUT2_GLOW_TEXTURE)
+            Theme.ApplyNineSlice(glow, Theme.SLICE_CUT2_GLOW_MARGIN)
+            glow:SetPoint("TOPLEFT", itemButton, "TOPLEFT", -pad, pad)
+            glow:SetPoint("BOTTOMRIGHT", itemButton, "BOTTOMRIGHT", pad, -pad)
+            glow:SetBlendMode("ADD")
+            glow:SetVertexColor(color[1], color[2], color[3], Theme.GlowScaled and Theme.GlowScaled(HIGHLIGHT_ALPHA_GLOW) or HIGHLIGHT_ALPHA_GLOW)
+        end
         local ring = itemButton:CreateTexture(nil, "OVERLAY", nil, 3)
         ring:Hide()
-        ring:SetTexture(Theme.SLICE_CUT2_OUTLINE_TEXTURE)
-        Theme.ApplyNineSlice(ring, Theme.SLICE_CUT_MARGIN)
+        if iron then
+            -- the small plate's ring, at the step the slot's own ring wears
+            ring:SetTexture((Theme.Cut2ButtonSet(iron.step)))
+            Theme.ApplyNineSlice(ring, iron.step)
+        else
+            ring:SetTexture(Theme.SLICE_CUT2_OUTLINE_TEXTURE)
+            Theme.ApplyNineSlice(ring, Theme.SLICE_CUT_MARGIN)
+        end
         ring:SetPoint("TOPLEFT", itemButton, "TOPLEFT", 0, 0)
         ring:SetPoint("BOTTOMRIGHT", itemButton, "BOTTOMRIGHT", 0, 0)
         ring:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
@@ -725,7 +772,7 @@ local function SyncItemHighlight(itemButton, shown)
     if want and not hl then hl = EnsureHighlight(itemButton) end
     if not hl then return end
     hl.ring:SetShown(want and true or false)
-    hl.glow:SetShown(want and true or false)
+    if hl.glow then hl.glow:SetShown(want and true or false) end
 end
 
 local function ContainerShown(container)
@@ -838,10 +885,21 @@ end
 -- color)` call and the glow_round.tga disc, drawn ADD). They are file-local
 -- there and DataBar.lua loads after this file, so they cannot be read from it;
 -- bags-harness.py parses them out of DataBar.lua and fails if they drift.
-local COIN_GOLD   = { 1, 0.714, 0.282 }   -- --amber
+local COIN_GOLD   = Bound({ 1, 0.714, 0.282 }, "COLOR_GOLD")   -- --amber
 local COIN_SILVER = { 0.78, 0.93, 1 }     -- pale cyan-white
 local COIN_COPPER = { 1, 0.42, 0.55 }     -- warm pink
+-- A picked theme has no Synthwave cyan-white or pink to spend: its gold is the gold token, its silver the muted token lifted
+-- half way to white and its copper the health token half way to the gold, written in place at the swap (Synthwave keeps the
+-- numbers above, and the data bar next door keeps its own).
+if type(FS.Theme.OnRebind) == "function" then
+    FS.Theme.OnRebind(function()
+        local T = FS.Theme
+        if T.COLOR_MUTED then COIN_SILVER[1], COIN_SILVER[2], COIN_SILVER[3] = T.MixRgb(T.COLOR_MUTED, { 1, 1, 1 }, 0.5) end
+        if T.COLOR_HEALTH and T.COLOR_GOLD then COIN_COPPER[1], COIN_COPPER[2], COIN_COPPER[3] = T.MixRgb(T.COLOR_HEALTH, T.COLOR_GOLD, 0.5) end
+    end)
+end
 local COIN_SIZE = 9
+local COIN_FLAT = 4       -- the dot of a theme without glow: a flat square this many units across
 local COIN_TEXT_GAP = 2
 local COIN_FONT_SIZE = 11
 local COIN_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\glow_round.tga"
@@ -916,10 +974,21 @@ local function StyleCoinButton(button, color)
 
     if text and type(button.CreateTexture) == "function" then
         local dot = button:CreateTexture(nil, "OVERLAY")
-        dot:SetTexture(COIN_TEXTURE)
-        dot:SetBlendMode("ADD")
-        dot:SetVertexColor(color[1], color[2], color[3], 1)
-        dot:SetSize(COIN_SIZE, COIN_SIZE)
+        local theme = FS.Theme
+        if type(theme.FxOn) == "function" and not theme.FxOn("glow") then
+            -- a theme that draws no glow (the iron two, Minimalist, the Glow switch off) marks the coin with a flat square
+            dot:SetColorTexture(color[1], color[2], color[3], 1)
+            dot:SetSize(COIN_FLAT, COIN_FLAT)
+            if dot.SetSnapToPixelGrid then
+                pcall(dot.SetSnapToPixelGrid, dot, true)
+                if dot.SetTexelSnappingBias then pcall(dot.SetTexelSnappingBias, dot, 0) end
+            end
+        else
+            dot:SetTexture(COIN_TEXTURE)
+            dot:SetBlendMode("ADD")
+            dot:SetVertexColor(color[1], color[2], color[3], 1)
+            dot:SetSize(COIN_SIZE, COIN_SIZE)
+        end
         dot:SetPoint("RIGHT", text, "LEFT", -COIN_TEXT_GAP, 0)
         button.fsBagCoinDot = dot
         SyncCoinDot(button)
@@ -991,6 +1060,11 @@ local METRICS = {
     FONT = 11,           -- the footer's mono size, the data bar's
     TOKEN_H = 17,        -- the watched-currency strip under the footer (its stock height); only while Blizzard shows it
     TOKEN_PAD = 13,      -- the stock strip's padding right of its last token: tokens sit 17 from its edge, their icon 4 past that
+    -- The iron themes' plate has an inner frame line 3 pixels in and a 6 pixel stair at each corner, so content seats further in
+    -- (opts.iron): every margin is at least IRON_MARGIN_PX physical pixels (past the line and the stair), and the footer is
+    -- IRON_FOOT_PX under the grid so its text box ends 6 or more pixels above the bottom line instead of on it.
+    IRON_MARGIN_PX = 8,
+    IRON_FOOT_PX = 36,
 }
 
 -- The layout of one window in UI units, from the grid's size and the pixels per unit. Positions are from the chrome's top
@@ -1006,6 +1080,7 @@ local function ComputeLayout(gridWidth, gridHeight, es, opts)
         return n
     end
     local m, key = px(METRICS.MARGIN), even(METRICS.KEY)
+    if opts.iron then m = math.max(m, METRICS.IRON_MARGIN_PX) end
     local keyGap, searchGap, cell = px(METRICS.KEY_GAP), px(METRICS.SEARCH_GAP), even(METRICS.CELL)
     local gw, gh = math.max(1, px(gridWidth)), math.max(1, px(gridHeight))
 
@@ -1014,6 +1089,7 @@ local function ComputeLayout(gridWidth, gridHeight, es, opts)
     local width = gridRight + m
     local ruleY = gridBottom + px(METRICS.RULE_GAP)
     local footBottom = gridBottom + px(METRICS.FOOT_BELOW)
+    if opts.iron then footBottom = math.max(footBottom, gridBottom + METRICS.IRON_FOOT_PX) end
     local height = footBottom
     local bandTop = ruleY + 1
     local centre = math.floor((bandTop + footBottom) / 2 + 0.5)
@@ -1195,7 +1271,10 @@ local function PaintPlate(piece)
     local c = piece.colour
     local ring = piece.skin.border.ring
     local alpha = piece.ringAlpha
-    if piece.focusRing and (piece.state.focus or piece.state.hover) then alpha = piece.state.focus and 1 or 0.8 end
+    if piece.focusRing and (piece.state.focus or piece.state.hover) then
+        alpha = piece.state.focus and 1 or 0.8
+        c = piece.focusColour or c   -- the iron themes take the rune glow here
+    end
     ring:SetVertexColor(c[1], c[2], c[3], alpha)
     if piece.skin.glow then piece.skin.glow:SetVertexColor(c[1], c[2], c[3], state.halo) end
     for _, t in ipairs(piece.glyph) do
@@ -1327,11 +1406,17 @@ local function BuildWindow(frame)
         local cyan, violet, pink = Theme.COLOR_POWER or { 0.133, 0.878, 1, 1 }, Theme.COLOR_BORDER or { 0.659, 0.333, 0.969, 1 },
             Theme.COLOR_HEALTH or { 1, 0.18, 0.592, 1 }
         local muted = Theme.COLOR_MUTED or { 0.616, 0.577, 0.769, 1 }
+        -- The iron themes: every ring in the plate's line colour (violet is that token), the sort arrow, the X and the focus ring
+        -- in the rune glow, the slot count in the plate's text colour; the neon pair (cyan, pink) is not theirs.
+        local iron = Iron()
+        local searchRing, arrow, closeRing, closeGlyph, countColour = cyan, cyan, pink, pink, cyan
+        if iron then searchRing, arrow, closeRing, closeGlyph, countColour = violet, iron.glow, violet, iron.glow, iron.text end
 
-        win.search = NewPlate(chrome, cyan, METRICS.SEARCH_CHAMFER, 0.55, ink)
+        win.search = NewPlate(chrome, searchRing, METRICS.SEARCH_CHAMFER, 0.55, ink)
         win.search.focusRing = true
+        win.search.focusColour = iron and iron.glow or nil
         win.sort = NewPlate(chrome, violet, METRICS.KEY_CHAMFER, 1)
-        win.close = NewPlate(chrome, pink, METRICS.KEY_CHAMFER, 1)
+        win.close = NewPlate(chrome, closeRing, METRICS.KEY_CHAMFER, 1)
         win.tokens = NewPlate(chrome, violet, METRICS.SEARCH_CHAMFER, 0.55, ink)
         win.searchPlate, win.sortPlate, win.closePlate = win.search.frame, win.sort.frame, win.close.frame
         win.tokensPlate = win.tokens.frame
@@ -1341,16 +1426,16 @@ local function BuildWindow(frame)
         win.searchCell:SetPoint("TOPLEFT", win.searchPlate, "TOPLEFT", 0, 0)
 
         win.colours = {
-            search = { main = muted }, sort = { bars = violet, arrow = cyan, main = violet }, close = { main = pink },
+            search = { main = muted }, sort = { bars = violet, arrow = arrow, main = violet }, close = { main = closeGlyph },
         }
 
         win.rule = chrome:CreateTexture(nil, "ARTWORK")
-        win.rule:SetColorTexture(violet[1], violet[2], violet[3], 0.40)
+        win.rule:SetColorTexture(violet[1], violet[2], violet[3], iron and 0.55 or 0.40)
         Snap(win.rule)
         win.rule:Hide()
         if type(Theme.ApplyMono) == "function" then
             win.count = chrome:CreateFontString(nil, "OVERLAY")
-            Theme.ApplyMono(win.count, METRICS.FONT, cyan)
+            Theme.ApplyMono(win.count, METRICS.FONT, countColour)
             win.money = chrome:CreateFontString(nil, "OVERLAY")
             Theme.ApplyMono(win.money, METRICS.FONT, { 1, 1, 1 })
             win.count:Hide(); win.money:Hide()
@@ -1469,7 +1554,8 @@ local function ApplyWindow(frame, win)
     local hasSearch, hasSort = ControlOwned(searchBox, frame), ControlOwned(sortButton, frame)
     local tracker = _G["BackpackTokenFrame"]
     local hasTokens = ControlOwned(tracker, frame)
-    local lay = ComputeLayout(grid.right - grid.left, grid.top - grid.bottom, es, { search = hasSearch, sort = hasSort, tokens = hasTokens })
+    local lay = ComputeLayout(grid.right - grid.left, grid.top - grid.bottom, es,
+        { search = hasSearch, sort = hasSort, tokens = hasTokens, iron = Iron() ~= nil })
     win.layout = lay
     local chrome = win.chrome
 
@@ -1994,20 +2080,24 @@ do
 
             local cyan, violet, pink = Theme.COLOR_POWER or { 0.133, 0.878, 1, 1 }, Theme.COLOR_BORDER or { 0.659, 0.333, 0.969, 1 },
                 Theme.COLOR_HEALTH or { 1, 0.18, 0.592, 1 }
+            -- the iron themes: the ring in the plate's line colour, the X in the rune glow, the count in the plate's text colour
+            local iron = Iron()
+            local closeRing, closeGlyph, countColour = pink, pink, cyan
+            if iron then closeRing, closeGlyph, countColour = violet, iron.glow, iron.text end
             rec.title = frame:CreateFontString(nil, "OVERLAY")
             rec.count = frame:CreateFontString(nil, "OVERLAY")
             if type(Theme.ApplyMono) == "function" then
                 Theme.ApplyMono(rec.title, METRICS.FONT, WHITE)
-                Theme.ApplyMono(rec.count, METRICS.FONT, cyan)
+                Theme.ApplyMono(rec.count, METRICS.FONT, countColour)
             end
             rec.title:SetJustifyH("LEFT")
             rec.title:SetWordWrap(false)
             rec.rule = frame:CreateTexture(nil, "ARTWORK")
-            rec.rule:SetColorTexture(violet[1], violet[2], violet[3], 0.40)
+            rec.rule:SetColorTexture(violet[1], violet[2], violet[3], iron and 0.55 or 0.40)
             Snap(rec.rule)
 
-            rec.close = NewPlate(frame, pink, METRICS.KEY_CHAMFER, 1)
-            rec.closeColours = { main = pink }
+            rec.close = NewPlate(frame, closeRing, METRICS.KEY_CHAMFER, 1)
+            rec.closeColours = { main = closeGlyph }
             local key = CreateFrame("Button", nil, frame)
             key:SetScript("OnEnter", function() rec.close.state.hover = true; PaintPlate(rec.close) end)
             key:SetScript("OnLeave", function() rec.close.state.hover, rec.close.state.pressed = false, false; PaintPlate(rec.close) end)
@@ -2031,7 +2121,7 @@ do
         local frame = rec.frame
         local rows = math.ceil(n / COLUMNS)
         local gw, gh = COLUMNS * CELL + (COLUMNS - 1) * GAP, rows * CELL + (rows - 1) * GAP
-        local lay = ComputeLayout(gw, gh, es, {})
+        local lay = ComputeLayout(gw, gh, es, { iron = Iron() ~= nil })
         rec.layout, rec.grid, rec.n = lay, { w = gw, h = gh }, n
         frame:SetSize(lay.width, lay.height)
 
