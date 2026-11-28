@@ -396,10 +396,14 @@ local function Build(button)
 
     local step = ItemSlotSkins.steps[button] or CHAMFER
     local ring = Theme.Cut2ButtonSet(step)
+    -- both rings are sliced past the whole corner of the theme's art (Theme.RingMargin), or the stair's last column smears into a cap;
+    -- the inner one is the next smaller baked ring, and the smallest set when there is none (its file, not the 0 the snap answers)
     p.edge = Theme.AddSliceTexture(button, ring, C.white, "OVERLAY", 2)
-    Theme.ApplyNineSlice(p.edge, step)
-    p.edge2 = Theme.AddSliceTexture(button, Theme.Cut2ButtonSet(Theme.SnapCut(step - 1)), C.white, "OVERLAY", 2)
-    Theme.ApplyNineSlice(p.edge2, Theme.SnapCut(step - 1))
+    Theme.ApplyNineSlice(p.edge, Theme.RingMargin(step))
+    local inner = Theme.SnapCut(step - 1)
+    local innerRing, _, innerUsed = Theme.Cut2ButtonSet(inner)
+    p.edge2 = Theme.AddSliceTexture(button, innerRing, C.white, "OVERLAY", 2)
+    Theme.ApplyNineSlice(p.edge2, Theme.WideCorners() and Theme.RingMargin(innerUsed) or inner)
     p.edge:Hide()
     p.edge2:Hide()
 

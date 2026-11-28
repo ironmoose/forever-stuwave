@@ -663,6 +663,7 @@ FS = {
         COLOR_BUTTON_INK = { 0.090, 0.047, 0.165, 1 }, COLOR_BAR_TRACK = { 0.039, 0.016, 0.086, 1 },
         ApplyNineSlice = function(t, margin) t._slice = margin; return true end,
         SnapCut = function(c) return c end,
+        RingMargin = function(c) return c end,   -- Synthwave's: the ring is sliced at its chamfer
         SkinPanel = function(frame, opts)
             CALLS[#CALLS + 1] = { "SkinPanel", frame, opts }
             local fill = frame:CreateTexture(nil, "BACKGROUND", nil, -2)

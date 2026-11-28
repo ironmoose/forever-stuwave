@@ -339,7 +339,8 @@ local function Shape(frame, c, fill, ring, ringAlpha)
     if ring then
         local path = Theme.Cut2ButtonSet(c)
         sh.ring = Theme.AddSliceTexture(frame, path, { ring[1], ring[2], ring[3], ringAlpha or 1 }, "BORDER", 1)
-        Theme.ApplyNineSlice(sh.ring, c)
+        -- sliced past the whole corner of the theme's art (Theme.RingMargin): a stair that ends a column late smears into a cap
+        Theme.ApplyNineSlice(sh.ring, Theme.RingMargin(c))
     end
     return sh
 end

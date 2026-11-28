@@ -743,10 +743,10 @@ local function EnsureHighlight(itemButton)
         if iron then
             -- the small plate's ring, at the step the slot's own ring wears
             ring:SetTexture((Theme.Cut2ButtonSet(iron.step)))
-            Theme.ApplyNineSlice(ring, iron.step)
+            Theme.ApplyNineSlice(ring, Theme.RingMargin(iron.step))
         else
             ring:SetTexture(Theme.SLICE_CUT2_OUTLINE_TEXTURE)
-            Theme.ApplyNineSlice(ring, Theme.SLICE_CUT_MARGIN)
+            Theme.ApplyNineSlice(ring, Theme.RingMargin(Theme.SLICE_CUT_MARGIN))
         end
         ring:SetPoint("TOPLEFT", itemButton, "TOPLEFT", 0, 0)
         ring:SetPoint("BOTTOMRIGHT", itemButton, "BOTTOMRIGHT", 0, 0)
