@@ -44,11 +44,31 @@ local G = {
 
 local IsSecret = FS.IsSecret or function() return false end
 
+-- The word plate's fill: Synthwave's deep violet, a picked theme's bar track colour (written at the swap, its alpha kept).
+local PLATE_FILL = (Theme.Bind or function(t) return t end)({ 0.071, 0.039, 0.141, 0.92 }, "COLOR_BAR_TRACK")
+
+-- Whether a theme other than Synthwave is picked, and whether an iron theme (Viking, Runestone) is. Asked at build time.
+local function Picked()
+    local id = Theme.themeId
+    return type(id) == "string" and id ~= "synth"
+end
+
+local function Iron()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
+
+-- Whether the picked theme draws glows (Synthwave, Shades, Ice and Fire do; the iron two and Minimalist do not).
+local function GlowOn()
+    return not (Theme.FxOn and not Theme.FxOn("glow"))
+end
+
 local function TypeColor(locType)
     if type(locType) ~= "string" or IsSecret(locType) then return Theme.COLOR_HEALTH end
     if locType:find("FEAR") then return Theme.COLOR_BORDER end
     if locType:find("SILENCE") or locType:find("PACIFY") or locType == "SCHOOL_INTERRUPT" then return Theme.COLOR_POWER end
-    if locType == "ROOT" or locType == "DISARM" then return Theme.COLOR_AMBER end
+    -- amber is Synthwave's warm accent; a picked theme's own is its gold
+    if locType == "ROOT" or locType == "DISARM" then return Picked() and Theme.COLOR_GOLD or Theme.COLOR_AMBER end
     return Theme.COLOR_HEALTH
 end
 LOC.TypeColor = TypeColor
@@ -89,7 +109,7 @@ local function Flat(parent, layer, sub)
     return t
 end
 
-local function Tint(t, c, a) t:SetVertexColor(c[1], c[2], c[3], a or 1) end
+local function Tint(t, c, a) if t then t:SetVertexColor(c[1], c[2], c[3], a or 1) end end
 
 local function Region(...)
     local o = frame
@@ -216,16 +236,25 @@ local function Build()
     local well = CreateFrame("Frame", nil, plate)
     well:SetPoint("CENTER", frame, "CENTER", 0, G.ICON_Y)
     well:SetSize(G.WELL, G.WELL)
-    parts.wellFill = Theme.AddSliceTexture(well, Theme.SLICE_CUT_FILL_TEXTURE, Theme.COLOR_BAR_TRACK, "BACKGROUND", 1)
-    Theme.ApplyNineSlice(parts.wellFill, Theme.SLICE_CUT_MARGIN)
-    parts.wellRing = Theme.AddCutCornerOutline(well, Theme.COLOR_HEALTH, "BORDER", 1)
+    -- (the iron themes: a small iron plate, its fill in the bar track colour and one stroke in the iron line colour, no octagon ring)
+    local mats = Iron() and FS.ThemeMaterials or nil
+    if mats and mats.IronFill then
+        parts.wellFill = mats.IronFill(well, Theme.COLOR_BAR_TRACK, nil, true)
+        parts.wellIron = mats.IronStroke(well, Theme.COLOR_BORDER, "BORDER", true)
+    else
+        parts.wellFill = Theme.AddSliceTexture(well, Theme.SLICE_CUT_FILL_TEXTURE, Theme.COLOR_BAR_TRACK, "BACKGROUND", 1)
+        Theme.ApplyNineSlice(parts.wellFill, Theme.SLICE_CUT_MARGIN)
+        parts.wellRing = Theme.AddCutCornerOutline(well, Theme.COLOR_HEALTH, "BORDER", 1)
+    end
 
     -- the ring: sixteen copies of one glowing tick, turned into place, tick 0 at the top, clockwise
     parts.ticks = {}
+    -- (a theme that draws no glow gets the same bar without the blur baked round it)
+    local tickFile = GlowOn() and "loc_tick.tga" or "loc_tick_flat.tga"
     for i = 0, G.TICKS - 1 do
         local an = i / G.TICKS * 2 * math.pi
         local tick = plate:CreateTexture(nil, "ARTWORK", nil, 2)
-        tick:SetTexture(MEDIA .. "loc_tick.tga")
+        tick:SetTexture(MEDIA .. tickFile)
         tick:SetSize(G.TICK_BOX, G.TICK_BOX)
         tick:SetPoint("CENTER", frame, "CENTER", G.RING_R * math.sin(an), G.ICON_Y + G.RING_R * math.cos(an))
         if tick.SetRotation then tick:SetRotation(-an) end
@@ -238,8 +267,15 @@ local function Build()
     under:SetSize(G.PLATE_W, G.PLATE_H)
     parts.glow = Theme.AddCut2Texture(under, Theme.SLICE_CUT2_GLOW_TEXTURE, Theme.COLOR_HEALTH, "BACKGROUND", -8,
         -Theme.SLICE_CUT2_GLOW_PAD)
-    parts.fill = Theme.AddCut2Texture(under, Theme.SLICE_CUT2_FILL_TEXTURE, { 0.071, 0.039, 0.141, 0.92 }, "BACKGROUND", -6)
-    parts.edge = Theme.AddCut2Texture(under, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_HEALTH, "BORDER", 0)
+    if mats and mats.IronFill then
+        -- the iron themes: the small plate (fill and one stroke in the iron line colour); the effect colour stays on the brackets,
+        -- the ticks and the words
+        parts.fill = mats.IronFill(under, PLATE_FILL, nil, true)
+        parts.ironEdge = mats.IronStroke(under, Theme.COLOR_BORDER, "BORDER", true)
+    else
+        parts.fill = Theme.AddCut2Texture(under, Theme.SLICE_CUT2_FILL_TEXTURE, PLATE_FILL, "BACKGROUND", -6)
+        parts.edge = Theme.AddCut2Texture(under, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_HEALTH, "BORDER", 0)
+    end
 
     -- the snap in: the brackets come in from 1.25x and fade up, once per appearance
     if box.CreateAnimationGroup then
@@ -264,7 +300,7 @@ local function Paint()
         for _, arm in ipairs(parts.arms) do Tint(arm, col, 1) end
         for _, hair in ipairs(parts.hairs) do Tint(hair, col, 0.7) end
         Tint(parts.wellRing, col, 1)
-        Tint(parts.glow, col, 0.35)
+        Tint(parts.glow, col, Theme.GlowScaled and Theme.GlowScaled(0.35) or 0.35)
         Tint(parts.edge, col, 0.7)
         local name = frame.AbilityName
         local number, seconds = Region("TimeLeft", "NumberText"), Region("TimeLeft", "SecondsText")

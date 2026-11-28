@@ -454,9 +454,24 @@ end
 -- Tooltips
 -------------------------------------------------------------------------------
 
-local function Colors()
+-- The tab's two accents: the suspended window's amber (Synthwave's warm accent; a picked theme's own gold) and the regen's cyan
+-- (the theme's power colour; the iron themes' rune glow, their one lit hue). Asked at paint time, after the swap.
+local function Amber()
     local T = FS.Theme
-    return T.COLOR_AMBER, T.COLOR_POWER, T.COLOR_MUTED
+    local id = T.themeId
+    if type(id) == "string" and id ~= "synth" then return T.COLOR_GOLD end
+    return T.COLOR_AMBER
+end
+
+local function Cyan()
+    local T = FS.Theme
+    local m = FS.ThemeMaterials
+    if m and type(m.IsIron) == "function" and m.IsIron() and m.RUNES and m.RUNES[T.materialsId] then return m.RUNES[T.materialsId].glow end
+    return T.COLOR_POWER
+end
+
+local function Colors()
+    return Amber(), Cyan(), FS.Theme.COLOR_MUTED
 end
 
 -- The tooltip as lines { text, color, wrap }; pure data from the view, which the harness reads.
@@ -830,7 +845,7 @@ end
 -- The rim: the border ring and its glow, lit cyan under the mouse.
 local function PaintRim(tile, hover, color, colorA, glowColor, glowA)
     local skin = tile.fsSkin
-    local cyan = FS.Theme.COLOR_POWER
+    local cyan = Cyan()
     if hover then
         color, colorA, glowColor, glowA = cyan, 1, cyan, math.max(glowA, FT.CHROME.hoverGlow)
     end
@@ -891,7 +906,7 @@ local wordColor = { 0, 0, 0 }
 
 local function PaintCells(zone)
     local T = FS.Theme
-    local amber, cyan, muted, violet = T.COLOR_AMBER, T.COLOR_POWER, T.COLOR_MUTED, T.COLOR_BORDER
+    local amber, cyan, muted, violet = Amber(), Cyan(), T.COLOR_MUTED, T.COLOR_BORDER
     local v = view
     local susp = v.phase == "susp"
     local f = susp and 1 or v.fade
@@ -1024,7 +1039,7 @@ local HOLLOW_MIX = 0.25
 
 local function PaintRate(zone)
     local T = FS.Theme
-    local cyan, muted, violet = T.COLOR_POWER, T.COLOR_MUTED, T.COLOR_BORDER
+    local cyan, muted, violet = Cyan(), T.COLOR_MUTED, T.COLOR_BORDER
     local v = view
     local hover = zone.fsHover and true or false
     local idle = v.phase == "idle"
@@ -1240,6 +1255,7 @@ local function NewCell(parent, level)
         local gl = Crisp(frame:CreateTexture(nil, "ARTWORK", nil, 0))
         gl:SetTexture(MEDIA .. "led_segment_glow.tga")
         gl:SetBlendMode("ADD")
+        if FS.Theme.MuteGlow then FS.Theme.MuteGlow(gl) end    -- (a theme with no glow keeps the soft copies hidden)
         gl:SetTexCoord(l, l + FT.SEG_GLOW_W / FT.ATLAS, t, t + FT.SEG_GLOW_H / FT.ATLAS)
         gl:SetVertexColor(1, 1, 1, 0)
         cell.gl[n] = gl
@@ -1291,6 +1307,7 @@ local function BuildFace()
             local gl = Crisp(body:CreateTexture(nil, "ARTWORK", nil, -1))
             gl:SetTexture(MEDIA .. "led_glow.tga")
             gl:SetBlendMode("ADD")
+            if T.MuteGlow then T.MuteGlow(gl) end
             gl:SetVertexColor(1, 1, 1, 0)
             g.gl[i] = gl
             g.seg[i] = FlatTexture(body, "ARTWORK", 0)
@@ -1307,6 +1324,7 @@ local function BuildFace()
             local gl = Crisp(body:CreateTexture(nil, "ARTWORK", nil, 0))
             gl:SetTexture(MEDIA .. "led_segment_glow.tga")
             gl:SetBlendMode("ADD")
+            if T.MuteGlow then T.MuteGlow(gl) end
             local l, t = (FT.BLOCK_SLOT % 4) * 0.25, math.floor(FT.BLOCK_SLOT / 4) * 0.25
             gl:SetTexCoord(l, l + FT.BLOCK_GLOW / FT.ATLAS, t, t + FT.BLOCK_GLOW / FT.ATLAS)
             gl:SetVertexColor(1, 1, 1, 0)

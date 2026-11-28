@@ -218,17 +218,18 @@ end
 -------------------------------------------------------------------------------
 
 local looks            -- mode -> colours, built once the theme exists
-local GOLD = { 0xd9 / 255, 0xa5 / 255, 0x21 / 255 }        -- #d9a521 the chip gold
-local FG = { 0xe9 / 255, 0xe2 / 255, 1 }                   -- #e9e2ff the soft foreground
--- The dark ground colours below are Synthwave's near-black violets: a picked theme binds each to its bar track (rgb written in
--- place at the swap, the alpha kept), Synthwave keeps the numbers.
-local function Ground(t)
+-- Synthwave's colours below are numbers; a picked theme binds each to its own token (rgb written in place at the swap, the alpha
+-- kept), Synthwave keeps the numbers: the dark grounds to the bar track, the chip gold to the theme's gold.
+local function Bind(t, token)
     local T = FS.Theme
-    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, "COLOR_BAR_TRACK") end
+    if T and type(T.bound) == "table" and type(T.Bind) == "function" then return T.Bind(t, token) end
     return t
 end
+local function Ground(t) return Bind(t, "COLOR_BAR_TRACK") end
+local GOLD = Bind({ 0xd9 / 255, 0xa5 / 255, 0x21 / 255 }, "COLOR_GOLD")   -- #d9a521 the chip gold
+local FG = { 0xe9 / 255, 0xe2 / 255, 1 }                   -- #e9e2ff the soft foreground
 local BG = Ground({ 13 / 255, 6 / 255, 32 / 255 })                 -- #0d0620
-local GAP_FILL = { 0x1a / 255, 0x0f / 255, 0x2e / 255 }    -- #1a0f2e the dashes of the estimate underline
+local GAP_FILL = Ground({ 0x1a / 255, 0x0f / 255, 0x2e / 255 })    -- #1a0f2e the dashes of the estimate underline
 local WHITE = { 1, 1, 1 }
 local LABEL_PLATE = Ground({ 0.024, 0.012, 0.071, 0.78 })              -- rgba(6,3,18,.78) the label plate of the aura tiles
 
@@ -257,7 +258,13 @@ local function BuildLooks()
             chipFillA = 0.7, chipGlow = false, code = hollow, text = muted, textA = 1, line = muted, lineA = 0.55,
             icon = 0.6, desat = true },
     }
-    looks.cyan = { ring = T.COLOR_POWER, ringA = 1, glowA = 0.6 }
+    -- the pointer's lit ring: the theme's power colour; the iron themes' rune glow hue (their one lit accent)
+    local mats = FS.ThemeMaterials
+    local lit = T.COLOR_POWER
+    if mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.RUNES and mats.RUNES[T.materialsId] then
+        lit = mats.RUNES[T.materialsId].glow
+    end
+    looks.cyan = { ring = lit, ringA = 1, glowA = 0.6 }
     -- ENGINE MODE (PaintButton): exactly the MISSING look, except the red glow. The slot of a buff that is up covers
     -- the whole tile (an opaque plate, the lit icon and a neutral ring, see CoverSlot); the glow is an ADD blend that
     -- reaches outside the tile where nothing can cover it, so it stays off.

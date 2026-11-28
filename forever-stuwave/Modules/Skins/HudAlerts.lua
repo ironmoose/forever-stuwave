@@ -36,13 +36,46 @@ local TEXTURES = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local HAZARD, PROMPT = TEXTURES .. "ctl_hazard.tga", TEXTURES .. "ctl_prompt.tga"
 local HAZARD_SHEET = 64
 
+-- A copy of a token's colour, so a picked theme can write its own over it without touching the shared token.
+local function Copy(c) return { c[1], c[2], c[3], c[4] or 1 } end
+
 local C = {
-    ink = Theme.COLOR_CTRL_INK, cell = Theme.COLOR_CTRL_CELL, dim = Theme.COLOR_CTRL_DIM, sel = Theme.COLOR_CTRL_SEL,
-    text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, dis = Theme.COLOR_CTRL_DIS or { 0.36, 0.33, 0.5 },
-    cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER, gold = Theme.COLOR_GOLD,
-    violet = Theme.COLOR_BORDER, blue = (Theme.COLOR_TOTEM and Theme.COLOR_TOTEM.water) or { 0.29, 0.66, 1, 1 },
+    ink = Copy(Theme.COLOR_CTRL_INK), cell = Copy(Theme.COLOR_CTRL_CELL), dim = Copy(Theme.COLOR_CTRL_DIM),
+    sel = Copy(Theme.COLOR_CTRL_SEL),
+    text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, dis = Copy(Theme.COLOR_CTRL_DIS or { 0.36, 0.33, 0.5 }),
+    cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER), gold = Theme.COLOR_GOLD,
+    violet = Theme.COLOR_BORDER, blue = Copy((Theme.COLOR_TOTEM and Theme.COLOR_TOTEM.water) or { 0.29, 0.66, 1, 1 }),
     white = { 1, 1, 1, 1 },
 }
+
+-- The control kit's violets, Synthwave's amber and the water blue are Synthwave's; a picked theme writes its own colours over the
+-- copies at the swap: the ink the bar track, the idle edge and the unlit cells steps from its line colour toward it, the selected
+-- face a step of the track toward the line, the disabled mark its muted text half way to the plate, the amber its gold, the item
+-- toast's blue its line colour. Synthwave never runs this.
+if type(Theme.OnRebind) == "function" and Theme.MixRgb then
+    Theme.OnRebind(function()
+        local track, border, bg, muted, gold, mix = Theme.COLOR_BAR_TRACK, Theme.COLOR_BORDER, Theme.COLOR_BG, Theme.COLOR_MUTED, Theme.COLOR_GOLD, Theme.MixRgb
+        local function put(dst, r, g, b) dst[1], dst[2], dst[3] = r, g, b end
+        put(C.ink, track[1], track[2], track[3])
+        put(C.cell, mix(track, border, 0.25))
+        put(C.dim, mix(border, track, 0.55))
+        put(C.sel, mix(track, border, 0.2))
+        put(C.dis, mix(muted, bg, 0.5))
+        put(C.amber, gold[1], gold[2], gold[3])
+        put(C.blue, border[1], border[2], border[3])
+    end)
+end
+
+-- The plates are Core's cut plates (Kit.Plate); under the iron themes (Viking, Runestone) their rings are sliced one texel past the
+-- stair so the riser stays in the corner (Core/ThemeMaterials.lua SeatBorder). Asked at build time.
+local function SeatIron(plate)
+    local m = FS.ThemeMaterials
+    if plate and m and type(m.IsIron) == "function" and m.IsIron() and m.SeatBorder then
+        m.SeatBorder(plate.ring, plate.c)
+        plate.ring2 = nil   -- the iron stroke is two pixels already: no second ring beside it
+    end
+    return plate
+end
 
 -- Settings: each new visible part has an off switch (ConfigWindow.lua lists them under Panels).
 HA.SETTINGS = {
@@ -138,7 +171,7 @@ end
 
 local function AddPlate(host, c, l, t, r, b)
     local w, h = Kit.SizePx(host)
-    local plate = Kit.Plate(host, c, w or 200, h or 60)
+    local plate = SeatIron(Kit.Plate(host, c, w or 200, h or 60))
     plates[host] = { plate = plate, l = l, t = t, r = r, b = b }
     SeatPlate(host)
     return plate
@@ -383,6 +416,7 @@ local function SkinToast(f, kind)
     Kit.PaintPlate(rec.plate, C.ink, 0.94, spec.accent, 1, 2)
     rec.ring = Theme.AddSliceTexture(f, (Theme.Cut2ButtonSet(3)), { 1, 1, 1, 1 }, "BORDER", 3)
     Theme.ApplyNineSlice(rec.ring, Theme.SnapCut(3))
+    if FS.ThemeMaterials and FS.ThemeMaterials.SeatBorder then FS.ThemeMaterials.SeatBorder(rec.ring, 3) end
     SeatRing(rec, f)
     rec.track = Kit.Rect(f, 0, 0, 8, FUSE.H, C.dim, 0.8, "ARTWORK", 2)
     rec.fill = Kit.Rect(f, 0, 0, 8, FUSE.H, spec.accent, 1, "ARTWORK", 3)
@@ -482,7 +516,7 @@ local function SkinVehicleLeave(b)
     S.vehicle[b] = v
     HeldArt.HoldButton(b)
     local w, h = Kit.SizePx(b)
-    v.plate = Kit.Plate(b, VEH.C, w or 38, h or 38)
+    v.plate = SeatIron(Kit.Plate(b, VEH.C, w or 38, h or 38))
     v.top = Kit.Glyph(b, HAZARD, 0, 0, 8, VEH.BAND, C.pink, 0.55, "ARTWORK", 1)
     v.bottom = Kit.Glyph(b, HAZARD, 0, 0, 8, VEH.BAND, C.pink, 0.55, "ARTWORK", 1)
     v.glyph = Kit.Glyph(b, PROMPT, 0, 0, VEH.GLYPH, VEH.GLYPH, C.pink, 1, "OVERLAY", 2)

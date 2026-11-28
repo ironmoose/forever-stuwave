@@ -92,7 +92,12 @@ end
 function QT.Color(secs)
     local T = FS.Theme
     if secs < PINK_AT then return T.COLOR_HEALTH end
-    if secs < AMBER_AT then return T.COLOR_AMBER end
+    if secs < AMBER_AT then
+        -- amber is Synthwave's warm accent; a picked theme's own is its gold
+        local id = T.themeId
+        if type(id) == "string" and id ~= "synth" then return T.COLOR_GOLD end
+        return T.COLOR_AMBER
+    end
     return T.COLOR_POWER
 end
 
@@ -239,6 +244,7 @@ local function NewCell(parent)
         local gl = Crisp(parent:CreateTexture(nil, "ARTWORK", nil, 1))
         gl:SetTexture(MEDIA .. "led_segment_glow.tga")
         gl:SetBlendMode("ADD")
+        if FS.Theme.MuteGlow then FS.Theme.MuteGlow(gl) end    -- (a theme with no glow keeps the soft copy hidden)
         gl:SetTexCoord(l, l + GLOW_W / ATLAS, t, t + GLOW_H / ATLAS)
         cell.gl[n] = gl
         local tex = Crisp(parent:CreateTexture(nil, "ARTWORK", nil, 2))

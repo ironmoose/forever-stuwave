@@ -118,6 +118,20 @@ local function Metrics()
     return c
 end
 
+-- Whether the picked theme is an iron one (Viking, Runestone). Only true at build time, after the swap at ADDON_LOADED: asked
+-- from the frame builders and Geometry, never at file scope.
+local function IronOn()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
+
+-- Whether a theme other than Synthwave is picked: its tab plate is the same panel chrome every window gets (so Ice and Fire carry
+-- their materials on it, and every colour is the theme's own); Synthwave keeps the cut plate it always drew.
+local function Picked()
+    local id = FS.Theme and FS.Theme.themeId
+    return type(id) == "string" and id ~= "synth"
+end
+
 -------------------------------------------------------------------------------
 -- State
 -------------------------------------------------------------------------------
@@ -192,8 +206,7 @@ function ClassTabs.Geometry(look, w, h, s)
     elseif look == "buttons" then
         return { look = look, hs = 1, fw = keysW * s, fh = keysH * s, ox = -m.PAD * s, oy = -m.PB * s }
     end
-    local m2 = FS.ThemeMaterials
-    local e = (m2 and type(m2.IsIron) == "function" and m2.IsIron()) and C.IRON_PAD * s or 0
+    local e = IronOn() and C.IRON_PAD * s or 0
     return { look = "framed", hs = 1, fw = w * s + 2 * e, fh = h * s + 2 * e, ox = e, oy = e }
 end
 
@@ -218,6 +231,8 @@ local function PlateFill()
     local console = FS.Console
     local top = type(console) == "table" and console.FILL_TOP
     if type(top) == "table" and type(top[1]) == "number" then return top[1], top[2], top[3], 1 end
+    local bg = Picked() and FS.Theme and FS.Theme.COLOR_BG
+    if bg then return bg[1], bg[2], bg[3], 1 end
     return C.FILL[1], C.FILL[2], C.FILL[3], 1
 end
 
@@ -225,7 +240,15 @@ local function BuildArt(frame)
     local Theme = FS.Theme
     local art = {}
     local vr, vg, vb = Violet()
-    if Theme and Theme.AddCut2Texture and Theme.SLICE_CUT2_FILL_TEXTURE then
+    if Picked() and Theme and Theme.AddPanelChrome then
+        -- the theme's panel plate (fill, one stroke, the theme's materials; no glow where it has none) on a frame of its own, so the
+        -- mini strip and the buttons look hide it with one switch; the old cut outline is not drawn beside the stroke (a second
+        -- stair line under the iron themes)
+        local r, g, b = PlateFill()
+        art.iron = CreateFrame("Frame", nil, frame)
+        art.iron:SetAllPoints(frame)
+        art.plate, art.glow, art.outline = Theme.AddPanelChrome(art.iron, { fillColor = { r, g, b, 1 }, bg = "console" })
+    elseif Theme and Theme.AddCut2Texture and Theme.SLICE_CUT2_FILL_TEXTURE then
         local r, g, b = PlateFill()
         art.plate = Theme.AddCut2Texture(frame, Theme.SLICE_CUT2_FILL_TEXTURE, { r, g, b, 1 }, "BACKGROUND", -6)
         if Theme.BgTag then Theme.BgTag("console", art.plate) end
@@ -242,8 +265,11 @@ local function BuildArt(frame)
     -- the mini strip's one thin line and its soft copy
     art.line = frame:CreateTexture(nil, "BORDER", nil, 1)
     art.line:SetColorTexture(vr, vg, vb, C.LINE_ALPHA)
-    art.lineGlow = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
-    art.lineGlow:SetColorTexture(vr, vg, vb, 0.25)
+    -- (the soft copy is a glow: a theme with none, the iron two and Minimalist, does not draw it; Shades draws its thin one)
+    if not (Theme and Theme.FxOn and not Theme.FxOn("glow")) then
+        art.lineGlow = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+        art.lineGlow:SetColorTexture(vr, vg, vb, Theme and Theme.GlowScaled and Theme.GlowScaled(0.25) or 0.25)
+    end
     return art
 end
 
@@ -349,6 +375,7 @@ end
 local function PaintLook(rec)
     local art, look = rec.art, rec.look
     local framed = look == "framed"
+    if art.iron then art.iron:SetShown(framed) end
     if art.plate then art.plate:SetShown(framed) end
     if art.outline then art.outline:SetShown(framed) end
     if art.glow then art.glow:SetShown(framed) end

@@ -98,7 +98,7 @@ local function SkinKey(btn, spec)
     local P = KEY.SIZE
     local x, y = math.floor((bw - P) / 2), math.floor((bh - P) / 2)
     local k = { color = spec.color }
-    k.plate = Kit.Plate(btn, KEY.CUT, P, P)
+    k.plate = L.SeatIron and L.SeatIron(Kit.Plate(btn, KEY.CUT, P, P)) or Kit.Plate(btn, KEY.CUT, P, P)
     Kit.Place(k.plate.fill, btn, x, y, P, P)
     Kit.Place(k.plate.ring, btn, x, y, P, P)
     if k.plate.ring2 then Kit.Place(k.plate.ring2, btn, x + 1, y + 1, P - 2, P - 2) end

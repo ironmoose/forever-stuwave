@@ -29,7 +29,7 @@ local function Bind(t, token)
     return t
 end
 local C = {
-    cyan = Theme.COLOR_POWER, amber = Theme.COLOR_AMBER, pink = Theme.COLOR_HEALTH,
+    cyan = Theme.COLOR_POWER, amber = { Theme.COLOR_AMBER[1], Theme.COLOR_AMBER[2], Theme.COLOR_AMBER[3], 1 }, pink = Theme.COLOR_HEALTH,
     text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
     plate = Bind({ 0.043, 0.024, 0.094 }, "COLOR_BAR_TRACK"),   -- the minimap body's plate (#0b0618), the bar track for a picked theme
 }
@@ -37,6 +37,14 @@ local C = {
 -- Physical pixels: the plate stands 2 px inside the stock rect, cut like the body (6), the group size is 12 px mono.
 local G = { INSET = 2, CHAMFER = 6, FILL_ALPHA = 0.94, TEXT_PX = 12, FALLBACK_W = 42, FALLBACK_H = 44 }
 Banner.GEOM = G
+
+-- Amber (the heroic edge) is Synthwave's warm accent; a picked theme writes its own gold over the copy at the swap.
+if type(Theme.OnRebind) == "function" then
+    Theme.OnRebind(function()
+        local gold = Theme.COLOR_GOLD
+        if gold then C.amber[1], C.amber[2], C.amber[3] = gold[1], gold[2], gold[3] end
+    end)
+end
 
 local S = { plates = setmetatable({}, { __mode = "k" }), hooked = setmetatable({}, { __mode = "k" }), done = false }
 Banner.state = S
@@ -94,6 +102,9 @@ local function SkinFrame(root, frame)
     local w, h = Kit.SizePx(frame)
     local plate = Kit.Plate(frame, G.CHAMFER, (w or G.FALLBACK_W) - 2 * G.INSET, (h or G.FALLBACK_H) - 2 * G.INSET)
     Kit.Snap(plate.fill); Kit.Snap(plate.ring)
+    -- the iron themes slice the ring one texel past the stair so the riser stays in the corner
+    local mats = FS.ThemeMaterials
+    if mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.SeatBorder then mats.SeatBorder(plate.ring, plate.c) end
     S.plates[frame] = plate
     Seat(frame, plate)
     -- the group size, on the difficulty row of a guild banner or on the frame itself

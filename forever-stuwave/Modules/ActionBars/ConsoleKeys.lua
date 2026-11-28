@@ -296,6 +296,12 @@ if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then
     end)
 end
 
+-- Whether an iron theme (Viking, Runestone) is picked. Asked at build and paint time, never at file scope.
+local function IronOn()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
+
 -- DECK_DEFS: piece key, name, description, colour, glyph file. Order = key order (index 0 to 7).
 local DEFS = {
     { key = "you", n = "Your Cast", d = "Your cast bar and timer box", c = "cyan", g = "chev" },
@@ -414,22 +420,24 @@ end
 local function Look(k)
     local lit = k.phase ~= "off"
     local ga, gr, gg, gb   -- halo
+    -- the pointer's tone: the theme's health pink; the iron themes have no pink, their hover is the iron line colour
+    local hot = k.iron and COLORS.violet or COLORS.pink
     if k.down then
-        gr, gg, gb, ga = COLORS.pink[1], COLORS.pink[2], COLORS.pink[3], 0.5
+        gr, gg, gb, ga = hot[1], hot[2], hot[3], 0.5
     elseif k.hover then
-        gr, gg, gb, ga = COLORS.pink[1], COLORS.pink[2], COLORS.pink[3], 0.7
+        gr, gg, gb, ga = hot[1], hot[2], hot[3], 0.7
     else
         gr, gg, gb, ga = COLORS.cyan[1], COLORS.cyan[2], COLORS.cyan[3], lit and 0.34 or 0.18
     end
-    k.glow:SetVertexColor(gr, gg, gb, ga)
+    k.glow:SetVertexColor(gr, gg, gb, Theme.GlowScaled and Theme.GlowScaled(ga) or ga)
     k.edge:SetVertexColor(COLORS.cyan[1], COLORS.cyan[2], COLORS.cyan[3], lit and 0.95 or 0.45)
     local wash = k.down and 0.3 or (k.hover and 0.15 or 0)
-    k.wash:SetVertexColor(COLORS.pink[1], COLORS.pink[2], COLORS.pink[3], wash)
+    k.wash:SetVertexColor(hot[1], hot[2], hot[3], wash)
     local c = k.color
     if lit then
         local r, g, b = Mix(c, WHITE, 0.12)   -- color-mix(c 88%, white)
         k.glyph:SetVertexColor(r, g, b, 1)
-        k.glyphGlow:SetVertexColor(r, g, b, 0.5)
+        k.glyphGlow:SetVertexColor(r, g, b, Theme.GlowScaled and Theme.GlowScaled(0.5) or 0.5)
         k.led:SetVertexColor(c[1], c[2], c[3], 1)
     else
         k.glyph:SetVertexColor(GLYPH_OFF[1], GLYPH_OFF[2], GLYPH_OFF[3], 1)
@@ -447,6 +455,7 @@ local driverRunning = false
 local active = {}        -- key record -> true while its ring is live
 
 local function SetRingShown(k, shown)
+    if k.noRing then return end     -- the iron themes' keys stand still: no ring of arcs round a key
     if k.ringShown == shown then return end
     k.ringShown = shown
     if shown then k.ring:Show() else k.ring:Hide() end
@@ -651,7 +660,11 @@ local function BuildKey(i, def)
 
     local media = Theme.SLICE_CUT2_GLOW_TEXTURE
     local margin = Theme.SLICE_CUT_MARGIN or 6
+    k.iron = IronOn()
+    k.noRing = k.iron
+    -- (a theme that draws no glow, the iron two and Minimalist, keeps both soft copies hidden; the others draw them as always)
     k.glow = Cut2(art, media, "BACKGROUND", -2, -(Theme.SLICE_CUT2_GLOW_PAD or 4), Theme.SLICE_CUT2_GLOW_MARGIN or 10)
+    if Theme.MuteGlow then Theme.MuteGlow(k.glow) end
     k.body = Cut2(art, Theme.SLICE_CUT2_BUTTON_TEXTURE, "BACKGROUND", -1, 0, margin)
     k.body:SetVertexColor(1, 1, 1, 1)
     k.wash = Cut2(art, Theme.SLICE_CUT2_FILL_TEXTURE, "ARTWORK", -1, 0, margin)
@@ -662,6 +675,7 @@ local function BuildKey(i, def)
     k.glyphGlow = art:CreateTexture(nil, "ARTWORK", nil, 2)
     k.glyphGlow:SetTexture(path)
     k.glyphGlow:SetBlendMode("ADD")
+    if Theme.MuteGlow then Theme.MuteGlow(k.glyphGlow) end
     k.glyphGlow:SetSize(GLYPH_S * GLYPH_GLOW_SCALE, GLYPH_S * GLYPH_GLOW_SCALE)
     k.glyphGlow:SetPoint("CENTER", art, "TOPLEFT", GLYPH_X + GLYPH_S / 2, -(GLYPH_Y + GLYPH_S / 2))
     k.glyph = art:CreateTexture(nil, "ARTWORK", nil, 3)

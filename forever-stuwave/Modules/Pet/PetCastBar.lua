@@ -1158,6 +1158,7 @@ local function BuildGlow(parent)
     local glow = AddSliceTexture(parent, FS.Theme.SLICE_GLOW_TEXTURE, GLOW_COLOR, "BACKGROUND", -1, -pad)
     ApplyNineSlice(glow, FS.Theme.SLICE_GLOW_MARGIN)
     glow:SetBlendMode("ADD")
+    if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end    -- (a theme with no glow keeps the halo hidden)
     return glow
 end
 
@@ -1330,9 +1331,18 @@ local function Build()
     -- Chrome: the chamfered plate and outline. The outline is the engine's flareTarget (it
     -- eases back to the engine's flareBase, COLOR_BORDER). Alpha is the ghost/cast state,
     -- driven by GoIdle/BeginCast; vertex colour alpha stays 1.
-    plate = AddCut2Texture(barFrame, FS.Theme.SLICE_CUT2_FILL_TEXTURE,
-        { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 1 }, "BACKGROUND", 0)
-    outline = AddCut2Texture(barFrame, FS.Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_BORDER, "BORDER")
+    -- The iron themes (Viking, Runestone) draw the small plate (a 2 pixel step) in the iron line colour: the fill and one stroke, no
+    -- glow; every other theme keeps the chamfered cut plate it always drew.
+    local mats = FS.ThemeMaterials
+    plate = mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.IronFill
+        and mats.IronFill(barFrame, { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 1 }, nil, true) or nil
+    if plate then
+        outline = mats.IronStroke(barFrame, COLOR_BORDER, "BORDER", true)
+    else
+        plate = AddCut2Texture(barFrame, FS.Theme.SLICE_CUT2_FILL_TEXTURE,
+            { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 1 }, "BACKGROUND", 0)
+        outline = AddCut2Texture(barFrame, FS.Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_BORDER, "BORDER")
+    end
 
     -- The engine's own dedicated glow regions (see the header).
     glowBurst = BuildGlow(barFrame)
