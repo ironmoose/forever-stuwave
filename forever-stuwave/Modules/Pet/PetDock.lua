@@ -771,7 +771,9 @@ local function BuildFloat()
 
     -- The outline on its own frame so the inverse curve can fade it; it draws below every slot.
     local outline = NewLayer(root, level)
-    parts.float.outline = Theme.AddCut2Texture(outline, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_POWER, "BORDER")
+    local mats = FS.ThemeMaterials
+    local line = (mats and mats.IsIron and mats.IsIron() and Theme.COLOR_BORDER) or Theme.COLOR_POWER   -- the iron plates' line colour
+    parts.float.outline = Theme.AddCut2Texture(outline, Theme.SLICE_CUT2_OUTLINE_TEXTURE, line, "BORDER")
 
     -- Dark interior fill: a nine-sliced chamfer texture at inset 0 so it meets the stroke flush,
     -- BACKGROUND, behind every slot. COLOR_HUD_SCRIM is the Gunsight panel fill.
@@ -886,7 +888,9 @@ end
 -- nine-sliced textures BuildFloat draws (the COLOR_POWER outline, the scrim fill at inset 0), and the action button plate,
 -- on frames the caller owns. The caller retints the fill for Background opacity.
 function PetDock.NewPreviewChrome(panel)
-    local outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, Theme.COLOR_POWER, "BORDER")
+    local mats = FS.ThemeMaterials
+    local line = (mats and mats.IsIron and mats.IsIron() and Theme.COLOR_BORDER) or Theme.COLOR_POWER
+    local outline = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_OUTLINE_TEXTURE, line, "BORDER")
     local fill = Theme.AddCut2Texture(panel, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_HUD_SCRIM, "BACKGROUND", nil, 0)
     if Theme.BgTag then Theme.BgTag("pet", fill) end
     return { outline = outline, fill = fill }
@@ -1170,7 +1174,9 @@ end
 -- Back to the violet dock edge and the cyan float outline.
 function PetDock.ResetEdgeColor()
     if not built then return false end
-    local power = Theme.COLOR_POWER
+    -- the float outline's rest colour: the iron plates' line colour under the iron themes, else the cyan
+    local mats = FS.ThemeMaterials
+    local power = (mats and mats.IsIron and mats.IsIron() and Theme.COLOR_BORDER) or Theme.COLOR_POWER
     local ds, dh = DockAlphas()
     TintNormal(Theme.COLOR_BORDER, ds, dh, power, power[4] or 1)
     return true

@@ -467,7 +467,8 @@ def _theme_materials_dims() -> dict[str, tuple[int, int]]:
     viking = {"m_bracket": (16, 16), "m_bracket_hi": (16, 16), "m_frame2": (32, 32), "m_corner": (32, 32),
               "m_corner_hi": (32, 32), "m_runes": (512, 16),
               "m_runes_cut": (512, 16), "m_runes_glow_a": (512, 16), "m_runes_glow_b": (512, 16),
-              "m_runes_glow_c": (512, 16), "m_diag": (64, 64)}
+              "m_runes_glow_c": (512, 16), "m_diag": (64, 64),
+              "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
     sets = {"fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
             "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)}}
     return {f"{theme}__{name}": dims for theme, files in sets.items() for name, dims in files.items()}

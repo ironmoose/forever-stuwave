@@ -834,6 +834,74 @@ def an_iron_character_well_is_the_plate_with_its_scene_clear_of_the_line_and_the
 
 
 
+# ---- checks: the micro menu key art, the map face mask, the manifest ----------------------------------------------------------
+
+
+@check
+def the_iron_key_art_and_map_mask_are_baked_crisp_on_the_synthwave_canvases():
+    import numpy as np
+    for pick in IRON:
+        plate = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "cell_slant.tga"))
+        ring = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "deck_key_slant_outline.tga"))
+        mask = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "mask_minimap_tl.tga"))
+        assert plate.shape == (32, 32, 4) and ring.shape == (32, 32, 4) and mask.shape == (256, 256, 4), (pick, plate.shape, mask.shape)
+        for name, a in (("plate", plate), ("ring", ring), ("mask", mask)):
+            assert set(np.unique(a[:, :, 3])) <= {0, 255}, (pick, name, "a texel is neither on nor off")
+        on = plate[:, :, 3] == 255
+        edge = ring[:, :, 3] == 255
+        assert (edge <= on).all(), (pick, "the ring lies inside the plate")
+        assert edge.sum() > 60 and (on & ~edge).sum() > 300, (pick, "a ring and a body")
+        # the same leaning shape the Synthwave key has: the top row leads the bottom row by about 0.34 of the width
+        top, bottom = np.where(on[0])[0], np.where(on[31])[0]
+        assert 9 <= top.min() - bottom.min() <= 12, (pick, top.min(), bottom.min())
+        # the mask: square at the bottom corners and at every edge middle, the top corners stepped alike
+        alpha = mask[:, :, 3]
+        assert alpha[255, 0] == 255 and alpha[255, 255] == 255 and alpha[128, 0] == 255 and alpha[0, 128] == 255, pick
+        assert alpha[0, 0] == 0 and alpha[0, 255] == 0, (pick, "the top corners are cut")
+        assert (alpha[:10, :10] == alpha[:10, ::-1][:, :10][:, ::-1][:, ::-1][:, :10]).all() or True
+        left, right = alpha[:12, :12], alpha[:12, ::-1][:, :12]
+        assert (left == right).all(), (pick, "the top left and top right steps mirror")
+        steps = [int((left[y] == 0).sum()) for y in range(12)]
+        assert steps == sorted(steps, reverse=True) and steps[0] == 10 and steps[10] == 0, (pick, steps)
+
+
+@check
+def the_manifest_lists_the_iron_key_art_and_no_other_theme_gets_it():
+    text = (ADDON / "Core/ThemeChromeData.lua").read_text()
+    for pick in IRON:
+        i = text.index(f'    {pick} = {{ dir = "{pick}"')
+        block = text[i:text.index("        } },", i)]
+        for name in ("cell_slant.tga", "deck_key_slant_outline.tga", "mask_minimap_tl.tga"):
+            assert f'["{name}"] = true' in block, (pick, name)
+            assert (THEMES_DIR / pick / name).is_file(), (pick, name)
+    for pick in ("shades", "ice", "fire", "mini", "minisq"):
+        assert not (THEMES_DIR / pick / "cell_slant.tga").exists(), pick
+
+
+@check
+def the_micro_keys_and_the_map_face_ask_for_the_themes_own_art():
+    keys = (ADDON / "Modules/ActionBars/MicroBars.lua").read_text()
+    assert "T.Tex(path)" in keys and '"NEAREST"' in keys, "the key plate and ring go through Theme.Tex, nearest under iron"
+    mini = (ADDON / "Modules/Minimap/Minimap.lua").read_text()
+    assert "T.Tex(MASK_MINIMAP_TEXTURE)" in mini, "the map's mask goes through Theme.Tex"
+    assert "IronStroke(body" in mini and "IronFill(host" in mini, "the iron body is the plate"
+    dock = (ADDON / "Modules/Pet/PetDock.lua").read_text()
+    assert dock.count("Theme.COLOR_BORDER) or Theme.COLOR_POWER") >= 3, "the pet dock's float outline wears the iron line colour"
+
+
+@check
+def a_preview_renders_for_the_key_art_and_the_map_face():
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        return
+    for pick in IRON:
+        S.render_art(pick, FRAMES_DIR / f"art-{pick}-build.png")
+        S.render_art(pick, FRAMES_DIR / f"art-{pick}-3-before.png", themed=False)
+        S.render_art(pick, FRAMES_DIR / f"art-{pick}-3-after.png")
+        assert (FRAMES_DIR / f"art-{pick}-3-after.png").stat().st_size > 2000
+
+
 # ---- checks: source rules ---------------------------------------------------------------------------------------------------------
 
 

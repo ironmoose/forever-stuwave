@@ -1423,6 +1423,23 @@ local function BuildBody(bezel)
     -- The rule where the map meets the first row.
     p.rule = Flat(body, "BORDER", 1, BODY_RULE)
 
+    -- The iron themes: the body is the plate every iron frame wears (the stepped fill and the iron line stroke, all four corners),
+    -- not the two cut corners above. The fill sits on a frame under the map face (the body is over the map), the stroke on the
+    -- body over its edge, and the map's own mask steps its top two corners to match (mask_minimap_tl.tga of the theme folder).
+    -- The flat edge and plate pieces stay built (their seats and tints are shared) but never show.
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() and mats.IronFill then
+        local host = CreateFrame("Frame", nil, bezel)
+        host:SetFrameLevel(math.max(0, (Minimap.GetFrameLevel and Minimap:GetFrameLevel() or 1) - 1))
+        host:SetAllPoints(body)
+        mats.IronFill(host, BODY_PLATE, nil)
+        mats.IronStroke(body, Theme.COLOR_BORDER)
+        Body.iron, Body.fillHost = true, host
+        for _, key in ipairs({ "plate", "plateFoot", "plateCorner", "top", "bottom", "left", "right", "cutTL", "cutBR" }) do
+            p[key]:Hide()
+        end
+    end
+
     Body.frame, Body.pieces = body, p
     Minimap.fsBody = body
     return body
@@ -1506,6 +1523,12 @@ local function SeatBodyPieces(g)
     p.rule:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 0, 0)
     p.rule:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT", 0, 0)
     p.rule:SetHeight(t)
+
+    if Body.iron then
+        for _, key in ipairs({ "plate", "plateFoot", "plateCorner", "top", "bottom", "left", "right", "cutTL", "cutBR" }) do
+            p[key]:Hide()
+        end
+    end
 end
 
 -- The body ends at the last row: the tray's drawer while it is open, else the key row. A drawer that is not shown leaves the

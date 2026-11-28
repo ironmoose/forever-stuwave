@@ -874,3 +874,60 @@ def render_extras(pick: str, path: Path, toggles: dict | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path)
     return raid, pet, well
+
+
+# ---- the micro menu key art and the map face mask ----------------------------------------------------------------------------
+
+
+def read_tga_rgba(path):
+    """A baked 32 bit TGA (top to bottom or bottom to top) as a PIL RGBA image."""
+    from PIL import Image
+    data = Path(path).read_bytes()
+    import struct
+    w, h = struct.unpack_from("<HH", data, 12)
+    flags = data[17]
+    img = Image.frombuffer("RGBA", (w, h), data[18:18 + w * h * 4], "raw", "BGRA", 0, 1)
+    return img if flags & 0x20 else img.transpose(Image.FLIP_TOP_BOTTOM)
+
+
+def art_path(pick: str, name: str) -> Path:
+    """The theme's own baked file when it has one, else the Synthwave file of the same name (what Theme.Tex answers)."""
+    own = ADDON / "Media/Textures/themes" / pick / name
+    return own if own.is_file() else ADDON / "Media/Textures" / name
+
+
+def render_art(pick: str, path: Path, themed: bool = True):
+    """One sheet: the micro menu keys (the plate and its ring, a row of three nested at the key's 34 x 26 and its 0.34 lean) at 8x, a
+    pressed and a rest edge colour, and the map face at 1x in a 150 px square with its mask applied (the body's stroke drawn over it
+    as the iron stair). `themed` False draws the Synthwave files, what an iron theme drew before the art was baked."""
+    from PIL import Image
+    import numpy as np
+    iron_line = (141, 145, 153) if pick == "runestone" else (176, 142, 71)
+
+    def file(name):
+        return (art_path(pick, name) if themed else ADDON / "Media/Textures" / name)
+
+    plate = read_tga_rgba(file("cell_slant.tga")).resize((34, 26), Image.NEAREST if themed else Image.BILINEAR)
+    ring = read_tga_rgba(file("deck_key_slant_outline.tga")).resize((34, 26), Image.NEAREST if themed else Image.BILINEAR)
+    key = Image.new("RGBA", (34 * 3 - 22, 26), (0, 0, 0, 0))
+    for i in range(3):
+        for tex, col in ((plate, (28, 30, 36, 255)), (ring, iron_line + (255,))):
+            layer = Image.new("RGBA", tex.size, col)
+            layer.putalpha(tex.getchannel("A"))
+            cell = Image.new("RGBA", key.size, (0, 0, 0, 0))
+            cell.paste(layer, (i * 23, 0))
+            key = Image.alpha_composite(key, cell)
+    bg = Image.new("RGBA", key.size, (110, 70, 35, 255))
+    bg.alpha_composite(key)
+    keys = bg.resize((bg.size[0] * 8, bg.size[1] * 8), Image.NEAREST)
+
+    mask = read_tga_rgba(file("mask_minimap_tl.tga")).resize((150, 150), Image.NEAREST)
+    face = Image.new("RGBA", (150, 150), (60, 120, 70, 255))
+    world = Image.new("RGBA", (150, 150), (110, 70, 35, 255))
+    world.paste(face, (0, 0), mask.getchannel("A"))
+    mapimg = world.resize((600, 600), Image.NEAREST)
+    out = Image.new("RGBA", (max(keys.size[0], mapimg.size[0]), keys.size[1] + mapimg.size[1] + 8), (16, 12, 24, 255))
+    out.paste(keys, (0, 0))
+    out.paste(mapimg, (0, keys.size[1] + 8))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)

@@ -212,6 +212,10 @@ def square_top_left_themes_bake_the_totem_piece_and_the_minimap_mask():
         lua = pick("mini", square=True) if theme == "minisq" else pick(theme)
         for name in names:
             got = lua.eval('Theme.Tex("%s%s")' % (media.replace("\\", "\\\\"), name))
+            if theme == "viking" and name == "mask_minimap_tl.tga":
+                # the iron themes bake a stepped map mask of their own
+                assert "themes" in got and got.endswith(name), (theme, name, got)
+                continue
             if baked:
                 assert "themes" in got and got.endswith(name), (theme, name, got)
                 assert (ADDON / "Media/Textures/themes" / folder / name).exists(), (theme, name)

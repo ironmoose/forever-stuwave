@@ -411,6 +411,13 @@ local function ComputeVisual(f, accent, ledTint)
         end
     end
 
+    -- the iron themes: the key's one texel ring is the plate's line colour at full strength (a dim, accent coloured ring is
+    -- Synthwave's); a pressed key keeps its pink
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() and not f.pressed and FS.Theme and FS.Theme.COLOR_BORDER then
+        v.edgeColor, v.edgeA = FS.Theme.COLOR_BORDER, f.disabled and 0.5 or 1
+    end
+
     -- A pulse is the button asking to be opened; once it is open it stops.
     v.flash = (f.flash and not f.active) and true or false
     return v
@@ -779,8 +786,17 @@ local function PopulateKey(key, button, spec)
     local ov = key.ov
     ov:SetAllPoints(button)
 
+    -- the theme's own key art where it bakes one (the iron themes: the same leaning shape as one texel steps and a one texel ring,
+    -- drawn with the nearest filter so the stairs stay crisp); Synthwave and every other theme get the files they always got
+    local T = FS.Theme
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() or false
+    local function Art(path) return (T and T.Tex and T.Tex(path)) or path end
+    local function SetArt(tex, path)
+        if iron then tex:SetTexture(Art(path), nil, nil, "NEAREST") else tex:SetTexture(Art(path)) end
+    end
     key.plate = ov:CreateTexture(nil, "ARTWORK", nil, 0)
-    key.plate:SetTexture(TEX_PLATE)
+    SetArt(key.plate, TEX_PLATE)
     key.plate:SetAllPoints(ov)
 
     local fx = CreateFrame("Frame", nil, ov)
@@ -795,7 +811,7 @@ local function PopulateKey(key, button, spec)
     key.hoverGlow:SetBlendMode("ADD")
 
     key.edge = fx:CreateTexture(nil, "ARTWORK", nil, 0)
-    key.edge:SetTexture(TEX_EDGE)
+    SetArt(key.edge, TEX_EDGE)
     key.edge:SetAllPoints(ov)
 
     -- Under the edge (ARTWORK 0), so the key's ring still draws over the icon; the LED and pip stay above. The glyph

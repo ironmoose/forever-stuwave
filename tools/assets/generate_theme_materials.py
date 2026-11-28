@@ -51,9 +51,10 @@ NAMES = {
     "fire": ["m_heat", "m_char", "m_cracks_l", "m_cracks_m", "m_cracks_s", "m_glint", "m_ember"],
     "ice": ["m_mist", "m_rail", "m_icicle_l", "m_icicle_m", "m_icicle_s", "m_hagalaz", "m_snow"],
     "viking": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
-               "m_runes_glow_b", "m_runes_glow_c", "m_diag"],
+               "m_runes_glow_b", "m_runes_glow_c", "m_diag", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
     "runestone": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
-                  "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle"],
+                  "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle", "cell_slant", "deck_key_slant_outline",
+                  "mask_minimap_tl"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -556,9 +557,66 @@ def shades_foot():
     return out
 
 
+# ---- the micro menu keys and the map face under the iron themes --------------------------------------------------------------
+# The same names and canvases as the Synthwave pieces (cell_slant.tga 32x32, deck_key_slant_outline.tga 32x32, mask_minimap_tl.tga
+# 256x256), so Theme.Tex swaps them in and no layout number moves. Every texel is fully on or fully off: the lean is a stair, the
+# ring one texel, and the map's mask a hard square with the top two corners stepped (the plate's own stair, scaled to the mask).
+
+KEY_SIZE = 32
+KEY_LEAN = 0.34   # the Synthwave key's lean as a fraction of its width (generate_cell_slant.py SLANT)
+
+
+def key_shape():
+    """(32, 32) bool: the leaning parallelogram, one texel steps."""
+    slant = KEY_LEAN * KEY_SIZE
+    on = np.zeros((KEY_SIZE, KEY_SIZE), dtype=bool)
+    for y in range(KEY_SIZE):
+        shift = slant * (y + 0.5) / KEY_SIZE
+        for x in range(KEY_SIZE):
+            on[y, x] = (slant - shift) <= x + 0.5 <= (KEY_SIZE - shift)
+    return on
+
+
+def iron_cell_slant():
+    out = np.zeros((KEY_SIZE, KEY_SIZE, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    out[:, :, 3] = np.where(key_shape(), 255, 0)
+    return out
+
+
+def iron_key_outline():
+    """The one texel ring of that shape: every texel of it with a side neighbour (or the canvas edge) outside it."""
+    on = key_shape()
+    pad = np.pad(on, 1, constant_values=False)
+    edge = on & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+    out = np.zeros((KEY_SIZE, KEY_SIZE, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    out[:, :, 3] = np.where(edge, 255, 0)
+    return out
+
+
+def iron_mask_minimap():
+    """White square, alpha 255 inside: the top left and top right corners cut as the plate's 3 step stair (u = 5, d = 10 texels, a
+    little past the 6 px stair of the body's stroke so the mask's hard edge hides under it); the bottom corners are square, they
+    belong to the body's last row."""
+    size, u = 256, 5
+    d = 2 * u
+    on = np.ones((size, size), dtype=bool)
+    for y in range(d):
+        for x in range(d):
+            if (x < u and y < d) or (x < d and y < u):
+                on[y, x] = False
+                on[y, size - 1 - x] = False
+    out = np.zeros((size, size, 4), dtype=np.uint8)
+    out[:, :, :3] = 255
+    out[:, :, 3] = np.where(on, 255, 0)
+    return out
+
+
 # ---- main ---------------------------------------------------------------------------------------------------------------
 
 MAKERS = {
+    "cell_slant": iron_cell_slant, "deck_key_slant_outline": iron_key_outline, "mask_minimap_tl": iron_mask_minimap,
     "m_heat": fire_heat, "m_char": fire_char,
     "m_cracks_l": lambda: fire_cracks(256, 64, 8, 54, 31),
     "m_cracks_m": lambda: fire_cracks(256, 64, 5, 40, 32),
