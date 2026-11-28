@@ -693,7 +693,7 @@ local function ApplyBoxEdge(frame)
         TintDashes(box.dashes, r, g, b, BOX_DASH_ALPHA)
     else
         ring:SetVertexColor(r, g, b, 1)
-        glow:SetVertexColor(r, g, b, BOX_GLOW_ALPHA)
+        glow:SetVertexColor(r, g, b, FS.Theme.GlowScaled(BOX_GLOW_ALPHA))
     end
 end
 

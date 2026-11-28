@@ -106,7 +106,7 @@ FRAME_PINS = {
     ),
     "shades": (
         "fd78e97fa8af057f72bbd0c7fb7fe1d7093aafcd0842e6b465e7acd2b3af5560",
-        "7a2991add177c7497d13b5e44323fc344f38cab2de77f1fc9e9016f48e56fb99",   # moved on purpose: the row box glow and the rail bloom and spark take Shades' third
+        "c7e4adb53818ff7c948e57afac48d1ae50179d19778f5ca4832e0f09ad0d8a95",   # moved on purpose: the row box glow and the rail bloom and spark take Shades' third (the box glow of ApplyBoxEdge too, iron pass 11)
         "616fedaf4b134526b684b293eecccdaa4f9044d8a31c41f68f91baefa5db98fb",
         "c01934de7ec67593534c12c2c599f4703698508d4e9ab32ed164f5aae0be67b9",
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
