@@ -294,7 +294,7 @@ local function Restore(f, x)
         local tex = bar:GetStatusBarTexture()
         if tex then tex:SetAlpha(1) end
     end
-    local padX, padY = 6, Style.UNIT.PAD_Y
+    local padX, padY = Style.PadX(visual), Style.UNIT.PAD_Y
     f.nameRow:ClearAllPoints()
     f.nameRow:SetPoint("TOPLEFT", visual, "TOPLEFT", padX, -padY)
     f.nameRow:SetPoint("TOPRIGHT", visual, "TOPRIGHT", -padX, -padY)

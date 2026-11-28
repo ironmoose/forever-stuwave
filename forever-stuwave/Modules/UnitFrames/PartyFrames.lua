@@ -1113,7 +1113,7 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     local ink = iron and FS.Theme.COLOR_BORDER or COLOR_POWER
     if iron then mats.IronEdge(edge, ink, true) else SkinButton(edge, { chamfer = PET_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_POWER }) end
     edge.fsSkin.border.ring:SetVertexColor(ink[1], ink[2], ink[3], iron and 1 or PET_EDGE_ALPHA)
-    edge.fsSkin.glow:SetVertexColor(ink[1], ink[2], ink[3], BOX_GLOW_ALPHA)
+    edge.fsSkin.glow:SetVertexColor(ink[1], ink[2], ink[3], FS.Theme.GlowScaled(BOX_GLOW_ALPHA))
     f.ironEdge = iron
     f.edge = edge
 
@@ -1130,7 +1130,7 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
         self.edgeTargeted = targeted
         local color = targeted and FS.Theme.COLOR_TARGET or (self.ironEdge and FS.Theme.COLOR_BORDER) or COLOR_POWER
         self.edge.fsSkin.border.ring:SetVertexColor(color[1], color[2], color[3], self.ironEdge and 1 or PET_EDGE_ALPHA)
-        self.edge.fsSkin.glow:SetVertexColor(color[1], color[2], color[3], BOX_GLOW_ALPHA)
+        self.edge.fsSkin.glow:SetVertexColor(color[1], color[2], color[3], FS.Theme.GlowScaled(BOX_GLOW_ALPHA))
     end
 
     -- "PET", centred above the box. On the edge frame so the box glow cannot wash it; the
@@ -1351,7 +1351,7 @@ local function BuildRowBox(f, visual)
     red:SetFrameLevel(visual:GetFrameLevel())
     if iron then mats.IronEdge(red, COLOR_RED) else SkinButton(red, { chamfer = BOX_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_RED }) end
     red.fsSkin.border.ring:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], 1)
-    red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], BOX_GLOW_ALPHA)
+    red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], FS.Theme.GlowScaled(BOX_GLOW_ALPHA))
     red:SetAlpha(0)
 
     if fx and fx.BuildGroupAggro then
@@ -1494,7 +1494,7 @@ local function BuildRowHeader(f, nameRow)
     -- driver, see UpdateRowLowHealth) so no Show/Hide ever depends on secret health. Seated by
     -- UpdateRowLevel, which knows whether the level text takes room at the right edge.
     local lowTag = BuildCutPlate(nameRow, H.LOW_W, H.TAG_H, H.TAG_CHAMFER, H.TAG_FILL, COLOR_RED, 1)
-    lowTag.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], BOX_GLOW_ALPHA)
+    lowTag.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], FS.Theme.GlowScaled(BOX_GLOW_ALPHA))
     local lowText = lowTag:CreateFontString(nil, "OVERLAY")
     ApplyMono(lowText, 8, COLOR_RED)
     lowText:SetPoint("CENTER", lowTag, "CENTER", 0, 0)
@@ -2159,7 +2159,7 @@ local function UpdateRowAlerts(frame)
             local ring = alert.ring
             if skin and skin.border and skin.border.ring and skin.glow and ring then
                 skin.border.ring:SetVertexColor(ring[1], ring[2], ring[3], alert.ringAlpha)
-                skin.glow:SetVertexColor(ring[1], ring[2], ring[3], alert.glowAlpha)
+                skin.glow:SetVertexColor(ring[1], ring[2], ring[3], FS.Theme.GlowScaled(alert.glowAlpha))
             end
             -- A missing buff has no aura to look up (it carries missingText
             -- instead), so reset every tooltip key rather than leaving the
@@ -3116,7 +3116,7 @@ function PartyFrames.NewStylePreview(parent, index)
                 local skin = icon.fsSkin
                 if skin and skin.border and skin.border.ring and skin.glow then
                     skin.border.ring:SetVertexColor(ring[1], ring[2], ring[3], ringAlpha)
-                    skin.glow:SetVertexColor(ring[1], ring[2], ring[3], ringAlpha * 0.4)
+                    skin.glow:SetVertexColor(ring[1], ring[2], ring[3], FS.Theme.GlowScaled(ringAlpha * 0.4))
                 end
                 icon:Show()
             end

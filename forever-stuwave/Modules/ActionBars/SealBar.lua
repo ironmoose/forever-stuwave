@@ -317,13 +317,18 @@ local function StyleButton(button, size)
         button.fsSealPlate = FS.Theme.AddCut2Texture(
             button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
     end
-    FS.Theme.SkinCutButton(button, { borderColor = FS.Theme.COLOR_POWER, glowAlpha = SB.BORDER_ALPHA })
+    -- the iron themes' key: the small plate and the decorated corners (ThemeMaterials IronKey), nil for every other theme
+    local mats = FS.ThemeMaterials
+    local keyStep = mats and mats.IronKey and mats.IronKey(button, button.fsSealPlate)
+    FS.Theme.SkinCutButton(button, { borderColor = keyStep and FS.Theme.COLOR_BORDER or FS.Theme.COLOR_POWER,
+        glowAlpha = SB.BORDER_ALPHA, chamfer = keyStep })
 
     -- the aura row's active look: a cyan ADD wash over the face, hidden until the form is active
     if button.fsRow == "aura" and not button.fsActiveWash then
         local wash = button:CreateTexture(nil, "OVERLAY", nil, 2)
         wash:SetTexture(FS.Theme.SLICE_CUT2_FILL_TEXTURE)
         FS.Theme.ApplyNineSlice(wash, FS.Theme.SLICE_CUT_MARGIN)
+        if keyStep then mats.KeyShape(wash) end
         local c = FS.Theme.COLOR_POWER
         wash:SetVertexColor(c[1], c[2], c[3], SB.ACTIVE_ALPHA)
         wash:SetBlendMode("ADD")
@@ -401,7 +406,7 @@ local function PaintRing(button)
         glow = SB.GLOW_ACTIVE
     end
     if skin.border and skin.border.ring then skin.border.ring:SetVertexColor(r, g, b, 1) end
-    if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], glow) end
+    if skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], FS.Theme.GlowScaled(glow)) end
 end
 
 local function Tint(button, color)
@@ -529,7 +534,8 @@ local function ApplyRow(key, entries)
                 button.commandName = button.fsCommand
             end
             if entry.icon then FS.FrameHelpers.SetSpellIcon(button.icon, entry.icon) end
-            Tint(button, entry.color or FS.Theme.COLOR_POWER)
+            local mats = FS.ThemeMaterials
+            Tint(button, entry.color or (mats and mats.IsIron and mats.IsIron() and FS.Theme.COLOR_BORDER) or FS.Theme.COLOR_POWER)
             UpdateHotkey(button)
             SetActive(button, entry.active)
             UpdateCooldown(button)

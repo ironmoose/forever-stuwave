@@ -350,6 +350,7 @@ t.SkinButton=function(button,opts)
     return button.fsSkin
 end
 t.COLOR_RED={1,0.2314,0.3059,1}  -- #ff3b4e, Theme.lua's --red
+t.GlowScaled=function(alpha) return alpha end  -- Synthwave's answer: the alpha passes through
 t.AddOuterGlow=function(frame,r,g,b,size,alpha,radius) frame.glowRadius=radius end
 t.AddRoundedFill=function(frame,color,radius) frame.roundedRadius=radius frame.roundedColor=color end
 t.AddGradientBorder=function(frame,color,thickness,radius) frame.borderRadius=radius end

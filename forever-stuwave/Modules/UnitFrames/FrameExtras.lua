@@ -596,7 +596,7 @@ local function Tone(a, color)
     a.tone = color
     if skin and skin.border and skin.border.ring then skin.border.ring:SetVertexColor(color[1], color[2], color[3], 1) end
     for _, t in ipairs(a.thick or {}) do t:SetVertexColor(color[1], color[2], color[3], 1) end
-    if skin and skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], 0.5) end
+    if skin and skin.glow then skin.glow:SetVertexColor(color[1], color[2], color[3], FS.Theme.GlowScaled(0.5)) end
     a.pct:SetTextColor(color[1], color[2], color[3], 1)
 end
 

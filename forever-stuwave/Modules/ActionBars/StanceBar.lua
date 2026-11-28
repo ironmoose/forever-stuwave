@@ -227,6 +227,13 @@ local CHEV_PERIOD = 0.6                     -- seconds per 8 px chevron step (th
 local RAIL = { GAP = 4, H = 2, CAR_W = 28, CAR_H = 4, ALPHA = 0.35 }   -- physical px
 local rail                                  -- { frame, line, car, glow, x, v, target }
 
+-- The ring colour of an idle key: the cyan accent, or the plate line colour under the iron themes (Core/ThemeMaterials.lua IronKey).
+local function KeyInk()
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() then return FS.Theme.COLOR_BORDER end
+    return COLOR_POWER
+end
+
 local function Px(frame, n)
     local ppu = FS.FrameHelpers.PixelsPerUnit and FS.FrameHelpers.PixelsPerUnit(frame) or 1
     if type(ppu) ~= "number" or ppu <= 0 then ppu = 1 end
@@ -291,12 +298,12 @@ local function PaintActive(button)
             elseif not active and clip.march:IsPlaying() then clip.march:Stop() end
         end
     end
-    local skin, c = button.fsSkin, COLOR_POWER
+    local skin, c = button.fsSkin, KeyInk()
     if skin and c then
         if skin.border and skin.border.ring then
             if active then skin.border.ring:SetVertexColor(1, 1, 1, 1) else skin.border.ring:SetVertexColor(c[1], c[2], c[3], 1) end
         end
-        if skin.glow then skin.glow:SetVertexColor(c[1], c[2], c[3], active and GLOW_ACTIVE or GLOW_IDLE) end
+        if skin.glow then skin.glow:SetVertexColor(c[1], c[2], c[3], FS.Theme.GlowScaled(active and GLOW_ACTIVE or GLOW_IDLE)) end
     end
 end
 
@@ -328,7 +335,9 @@ local function UpdateRail()
         local line = f:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(FS.Theme.COLOR_BORDER[1], FS.Theme.COLOR_BORDER[2], FS.Theme.COLOR_BORDER[3], RAIL.ALPHA)
         local glow = f:CreateTexture(nil, "ARTWORK", nil, 1)
-        glow:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.3)
+        glow:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], FS.Theme.GlowScaled(0.3))
+        -- the carriage's halo: a theme with no glow (Minimalist, the iron themes) draws the carriage alone
+        if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
         local car = f:CreateTexture(nil, "ARTWORK", nil, 2)
         car:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
         glow:SetPoint("TOPLEFT", car, "TOPLEFT", -2, 2)
@@ -531,11 +540,15 @@ local function StyleButton(button, size, shouldered)
         button.fsStancePlate = FS.Theme.AddCut2Texture(
             button, FS.Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
     end
+    -- the iron themes' key: the small plate and the decorated corners (ThemeMaterials IronKey), nil for every other theme
+    local mats = FS.ThemeMaterials
+    local keyStep = mats and mats.IronKey and mats.IronKey(button, button.fsStancePlate)
 
     if SkinCutButton then
         SkinCutButton(button, {
-            borderColor = COLOR_POWER,
+            borderColor = KeyInk(),
             glowAlpha = 0.35,
+            chamfer = keyStep,
         })
     end
 
