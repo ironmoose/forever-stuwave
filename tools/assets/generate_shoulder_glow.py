@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates shoulder_glow.tga: the three pieces of the Paladin shoulder's halo that the Console's own
+"""Generates shoulder_glow.tga: the four pieces of the Paladin shoulder's halo that the Console's own
 glow texture cannot draw.
 
 The Gunsight mockup's default Console style bakes the Paladin shoulder (a 306.8 x 91.8 block standing on
@@ -11,10 +11,16 @@ console_glow_c14.tga; this file uses the very same profile (HALO below is a copy
 a stand-alone script that is run from a copy in a temp dir, so it cannot import a sibling). The straight
 runs of the shoulder (top, left and right sides) and its square top right corner are drawn with
 console_glow_c14.tga itself, UV for UV like the Console draws its own, so they are identical by
-construction. That texture has a 14 cut at the top left and bottom right and no foot, so three places are
+construction. That texture has a 14 cut at the top left and bottom right and no foot, so these places are
 baked here, each a piece of the halo of the SAME outline:
 
     TL     the halo around the top left cut 6 (LS_C): the block x, y in [-11, 6]
+    STAIR  the same block around the stair the stair themes (Viking, Runestone, Ice) step that corner in
+           in place of the diagonal: the outer edge of the baked stroke border_cut_c6_t1.tga, three steps
+           of three texels, (0, 6) (3, 6) (3, 3) (6, 3) (6, 0) in the plate's own texels. Pockets of the
+           stair that the diagonal's halo would leave bare, and the diagonal's lit triangles over the
+           stair's notch, are the reason it is a piece of its own. A square corner (Blade, Minimalist's
+           square option) needs no piece: the Console texture's own top right block, mirrored, is it
     FLARE  the halo of the right side's last stretch, the vertex and the 45 degree foot (LS_F = 10), out
            to where the foot stops mattering and the Console's top halo resumes: x in [0, 15] of the right
            edge (the foot ends 10.2071 out and its diagonal still outshines the chassis line above it for
@@ -31,6 +37,7 @@ the next piece or empty canvas. The pieces sit in a 64 x 64 canvas:
 
     piece   atlas rect (x, y, w, h) of the PIECE, margin excluded
     TL      (2, 2, 17, 17)     GLOW_PAD + CUT wide and tall
+    STAIR   (2, 30, 17, 17)    the same size, under TL
     FLARE   (26, 2, 15, 22)    FLARE_W wide, ABOVE + FLARE tall
     BL      (48, 2, 11, 11)    GLOW_PAD square
 
@@ -66,8 +73,14 @@ FAR = 60.0                   # "infinitely" far, for the outline's long runs
 
 # Atlas rects (x, y, w, h) of the pieces, margin excluded. PetDock.C.SHOULDER_GLOW mirrors them.
 TL = (2, 2, GLOW_PAD + CUT, GLOW_PAD + CUT)
+STAIR_PIECE = (2, 30, GLOW_PAD + CUT, GLOW_PAD + CUT)
 FLARE_PIECE = (26, 2, FLARE_W, ABOVE + FLARE)
 BL = (48, 2, GLOW_PAD, GLOW_PAD)
+
+# The outer edge of the stair stroke (border_cut_c6_t1.tga, the iron stair every stair theme bakes), from the left side down to the
+# top side, in the plate's own texels: the plate's row 6 starts at column 0 and runs to column 3, its column 3 rises to row 3, and so
+# on up to column 6, row 0. `STAIR_PIECE` measures its halo from this path the way TL measures from the diagonal.
+STAIR_EDGE = [(0.0, 6.0), (3.0, 6.0), (3.0, 3.0), (6.0, 3.0), (6.0, 0.0)]
 
 # cnBake's halo (see generate_console_chrome.py): [stroke half width extra, alpha] in image px.
 HALO = [(1.5, 0.26), (3.2, 0.17), (5.0, 0.10), (7.0, 0.055)]
@@ -121,6 +134,9 @@ def piece_fields():
     # TL: local origin = the block's top left, art (-11, -11); the chassis corner (0, 0) is at (g, g).
     tl = [(g, g + FAR), (g, g + c), (g + c, g), (g + FAR, g)]
     tl_field = outline_field(tl, [(g + FAR, g + FAR)])
+    # STAIR: the same block, the diagonal replaced by the stair's outer edge.
+    stair = [(g, g + FAR)] + [(g + x, g + y) for x, y in STAIR_EDGE] + [(g + FAR, g)]
+    stair_field = outline_field(stair, [(g + FAR, g + FAR)])
     # FLARE: local origin = the piece's top left, the right edge x = 0, the foot's vertex ABOVE down.
     drop = float(ABOVE)
     flare = [(0.0, -FAR), (0.0, drop - STROKE_OFF), (FLARE + STROKE_OFF, drop + FLARE), (FAR, drop + FLARE)]
@@ -128,7 +144,7 @@ def piece_fields():
     # BL: local origin = the block's top left, art (-11, H - 11); the concave corner (0, H) is at (g, g).
     bl = [(-FAR, g), (g, g), (g, -FAR)]
     bl_field = outline_field(bl, [(FAR, -FAR), (FAR, FAR), (-FAR, FAR)])
-    return {"TL": (TL, tl_field), "FLARE": (FLARE_PIECE, flare_field), "BL": (BL, bl_field)}
+    return {"TL": (TL, tl_field), "STAIR": (STAIR_PIECE, stair_field), "FLARE": (FLARE_PIECE, flare_field), "BL": (BL, bl_field)}
 
 
 def build_canvas():

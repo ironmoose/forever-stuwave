@@ -118,11 +118,14 @@ local C = {
     LINE_K = 10,         -- pet_dock_flare_line.tga
     GLOW_K = 7,          -- pet_dock_flare_glow.tga
     CUT_CANVAS = 16,     -- Theme's cut pieces: a 16 canvas, the piece at the top left
-    -- media/shoulder_glow.tga (media/generate_shoulder_glow.py): the three pieces of a chassis shoulder's halo
+    -- media/shoulder_glow.tga (media/generate_shoulder_glow.py): the pieces of a chassis shoulder's halo
     -- that the Console's own glow texture cannot draw, baked with the Console's stepped profile, one texel per
     -- design px. Rects are { x, y, w, h } texels of the 64 canvas, the piece itself (the 2 texel margin around
     -- it is more of the same field, for the bilinear filter). TL is the halo around the top left cut (CUT) and
-    -- its two arms, GLOW_PAD + CUT square; FLARE is the last stretch of the right side, the vertex and the foot
+    -- its two arms, GLOW_PAD + CUT square; STAIR is the same block around the stair that Viking, Runestone and
+    -- Ice step that corner in (the baked border_cut_c6_t1: three steps of three) instead of the diagonal, and a
+    -- square corner (Blade, Minimalist's square option) takes the Console texture's own square block instead
+    -- (BuildChassisHalo); FLARE is the last stretch of the right side, the vertex and the foot
     -- out to where it stops outshining the chassis line (15 wide: the foot ends 10.2 out and its diagonal
     -- still beats the line above it for 0.41 x the 9.5 px reach more), ABOVE px of the side above the
     -- vertex; BL is the concave corner where the left
@@ -133,6 +136,7 @@ local C = {
         PAD = 11,
         ABOVE = 12,
         TL = { 2, 2, 17, 17 },
+        STAIR = { 2, 30, 17, 17 },
         FLARE = { 26, 2, 15, 22 },
         BL = { 48, 2, 11, 11 },
     },
@@ -333,6 +337,13 @@ local function BuildDockHalo(art, W, H, frame, color, list, alpha)
     piece(Theme.GLOW_EDGE_TEXTURE, -r, leftFrom, r, H - leftFrom, 0, 1, 0, 1, 0, 0, 0, 0)  -- left
 end
 
+-- Where the chassis halo's top and left strips start, design px from the shoulder's corner: the plate's chamfer when the top left
+-- is cut or stepped (the corner piece covers the block up to it), else where the Console texture's square corner block ends.
+local function HaloStart(halo)
+    if TopLeftCut() > 0 then return C.CUT end
+    return halo.margin - halo.pad
+end
+
 -- The halo of a shoulder that is part of the Console's chassis: the Console's OWN baked halo, strip for strip,
 -- so the stepped profile (the mockup's four nested strokes composited, .546 at the edge down to nothing by 10 px)
 -- is the Console's by construction. `halo` is Console.GLOW { texture, size, pad, margin, mid0, mid1 }; the
@@ -366,12 +377,22 @@ local function BuildChassisHalo(art, W, H, frame, color, list, alpha, halo)
     end
     local corner = m - g                 -- how far the square corner block reaches in from the outline
     local sideEnd = H - f - atlas.ABOVE  -- where the right strip hands over to the flare piece
-    piece(SHOULDER_GLOW_TEXTURE, -g, -g, g + c, g + c, cell(atlas.TL))
-    piece(halo.texture, c, -g, W - corner - c, g, mid0, mid1, 0, g / n)
+    -- the top left corner is the halo of the corner the plate draws: the diagonal cut (the atlas' TL), the stair the stair themes
+    -- step it in (its STAIR), or a square corner (the Console texture's own top right block, mirrored). A halo baked for another
+    -- corner paints the plate's notch or its square fill (the lit triangle) and leaves the stair's pockets bare.
+    local first = HaloStart(halo)
+    if TopLeftCut() == 0 then
+        piece(halo.texture, -g, -g, m, m, 1, 1 - m / n, 0, m / n)
+    elseif Theme.shapeKind == "stair" then
+        piece(SHOULDER_GLOW_TEXTURE, -g, -g, g + c, g + c, cell(atlas.STAIR))
+    else
+        piece(SHOULDER_GLOW_TEXTURE, -g, -g, g + c, g + c, cell(atlas.TL))
+    end
+    piece(halo.texture, first, -g, W - corner - first, g, mid0, mid1, 0, g / n)
     piece(halo.texture, W - corner, -g, m, m, 1 - m / n, 1, 0, m / n)
     piece(halo.texture, W, corner, g, sideEnd - corner, 1 - g / n, 1, mid0, mid1)
     piece(SHOULDER_GLOW_TEXTURE, W, sideEnd, atlas.FLARE[3], atlas.FLARE[4], cell(atlas.FLARE))
-    piece(halo.texture, -g, c, g, H - g - c, 0, g / n, mid0, mid1)
+    piece(halo.texture, -g, first, g, H - g - first, 0, g / n, mid0, mid1)
     piece(SHOULDER_GLOW_TEXTURE, -g, H - g, g, g, cell(atlas.BL))
 end
 
@@ -696,7 +717,7 @@ function PetDock.NewShoulder(parent, W, H, opts)
             local halo = chassis.halo
             shoulder.fillTint = chassis.fill
             shoulder.rail = {
-                c = C.CUT, sc = StrokeCell(), line = C.LINE, g = halo.pad, hEnd = W - (halo.margin - halo.pad),
+                c = HaloStart(halo), sc = StrokeCell(), line = C.LINE, g = halo.pad, hEnd = W - (halo.margin - halo.pad),
                 haloTexture = halo.texture,
                 haloUV = { halo.mid0 / halo.size, halo.mid1 / halo.size, 0, halo.pad / halo.size },
                 stroke = shoulder.stroke[2], halo = shoulder.halo[2],

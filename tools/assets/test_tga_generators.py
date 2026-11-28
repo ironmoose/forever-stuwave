@@ -398,8 +398,8 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "scanline": (4, 4),
     "scanline_rgb": (4, 4),
     "scroll_rail": (32, 32),
-    # generate_shoulder_glow.py: the three pieces of the Paladin shoulder's halo that console_glow_c14
-    # cannot draw (top left cut 6, vertex and foot, concave corner), one 64 canvas.
+    # generate_shoulder_glow.py: the four pieces of the Paladin shoulder's halo that console_glow_c14
+    # cannot draw (top left cut 6, the stair that replaces it, vertex and foot, concave corner), one 64 canvas.
     "shoulder_glow": (64, 64),
     "slice_chrome": {
         "slice_fill": (32, 32),
@@ -2012,7 +2012,8 @@ def test_committed_console_textures_match_the_generator(console_outputs: Path) -
 # the square corner, shoulder_glow.tga the places it cannot.
 
 SHOULDER_GLOW_GENERATOR = GENERATOR_DIR / "generate_shoulder_glow.py"
-SG_PIECES = {"TL": (2, 2, 17, 17), "FLARE": (26, 2, 15, 22), "BL": (48, 2, 11, 11)}  # x, y, w, h
+SG_PIECES = {"TL": (2, 2, 17, 17), "STAIR": (2, 30, 17, 17), "FLARE": (26, 2, 15, 22), "BL": (48, 2, 11, 11)}  # x, y, w, h
+SG_STAIR_EDGE = [(0.0, 6.0), (3.0, 6.0), (3.0, 3.0), (6.0, 3.0), (6.0, 0.0)]   # the stair stroke's outer edge, plate texels
 SG_MARGIN = 2
 SG_PAD = 11           # texels from the Console glow's edge to its outline
 SG_CUT = 6.0          # LS_C
@@ -2034,6 +2035,8 @@ def _shoulder_piece_paths() -> dict[str, tuple[list, list]]:
     g, c, f = float(SG_PAD), SG_CUT, SG_FLARE
     return {
         "TL": ([(g, g + SG_FAR), (g, g + c), (g + c, g), (g + SG_FAR, g)], [(g + SG_FAR, g + SG_FAR)]),
+        "STAIR": ([(g, g + SG_FAR)] + [(g + x, g + y) for x, y in SG_STAIR_EDGE] + [(g + SG_FAR, g)],
+                  [(g + SG_FAR, g + SG_FAR)]),
         "FLARE": ([(0.0, -SG_FAR), (0.0, SG_ABOVE - SG_STROKE_OFF), (f + SG_STROKE_OFF, SG_ABOVE + f),
                    (SG_FAR, SG_ABOVE + f)], [(SG_FAR, SG_FAR), (-SG_FAR, SG_FAR), (-SG_FAR, -SG_FAR)]),
         "BL": ([(-SG_FAR, g), (g, g), (g, -SG_FAR)], [(SG_FAR, -SG_FAR), (SG_FAR, SG_FAR), (-SG_FAR, SG_FAR)]),
@@ -2053,7 +2056,7 @@ def _oracle_texel(path: list, closing: list, x0: int, y0: int) -> float:
     return total / 16
 
 
-def test_shoulder_glow_is_white_and_lights_only_its_three_pieces(shoulder_glow_outputs: Path) -> None:
+def test_shoulder_glow_is_white_and_lights_only_its_four_pieces(shoulder_glow_outputs: Path) -> None:
     path = shoulder_glow_outputs / "shoulder_glow.tga"
     assert _is_white(path)
     grid = _alpha_grid(path)
@@ -2124,9 +2127,26 @@ def test_shoulder_glow_pieces_agree_with_petdock_lua() -> None:
     body = block.group(1)
     for key, want in (("CANVAS", 64), ("PAD", SG_PAD), ("ABOVE", int(SG_ABOVE))):
         assert re.search(rf"\b{key} = {want},", body), key
-    for key, rect in (("TL", "TL"), ("FLARE", "FLARE"), ("BL", "BL")):
+    for key, rect in (("TL", "TL"), ("STAIR", "STAIR"), ("FLARE", "FLARE"), ("BL", "BL")):
         nums = tuple(int(n) for n in re.search(rf"\b{key} = \{{ ([\d, ]+) \}}", body).group(1).split(","))
         assert nums == SG_PIECES[rect], (key, nums)
+
+
+@pytest.mark.parametrize("theme", ("viking", "runestone", "ice"))
+def test_shoulder_glow_stair_edge_is_the_outer_edge_of_the_baked_stair_stroke(theme: str) -> None:
+    """The STAIR piece measures its halo from (0, 6) (3, 6) (3, 3) (6, 3) (6, 0): the outer boundary of the
+    stair stroke every stair theme bakes (border_cut_c6_t1). A texel outside that boundary is empty and the
+    texel just inside it, along every step, is lit, so a changed stair would fail here and not drift."""
+    art = _alpha_grid(MEDIA_DIR / "themes" / theme / "border_cut_c6_t1.tga")
+    for x in range(0, 7):
+        # walk the plate's top rows: the first lit texel of column x is the edge's row
+        first = next((y for y in range(0, 7) if art[y][x] > 0), None)
+        edge = 6 if x < 3 else 3 if x < 6 else 0
+        assert first == edge, (theme, "column", x, first, edge)
+    for y in range(0, 7):
+        first = next((x for x in range(0, 7) if art[y][x] > 0), None)
+        edge = 6 if y < 3 else 3 if y < 6 else 0
+        assert first == edge, (theme, "row", y, first, edge)
 
 
 def test_committed_shoulder_glow_matches_the_generator(shoulder_glow_outputs: Path) -> None:
