@@ -348,6 +348,7 @@ local function BuildChassisHalo(art, W, H, frame, color, list, alpha, halo)
         Tint(tex, color, alpha)
         tex:SetTexCoord(l, r, t, b)
         Place(art, tex, x, y, w, h)
+        if Theme.MuteGlow then Theme.MuteGlow(tex) end   -- gone with the glow switch, like the Console's own halo
         list[#list + 1] = tex
     end
     local function cell(rect)
