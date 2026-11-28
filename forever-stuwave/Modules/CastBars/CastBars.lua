@@ -388,35 +388,55 @@ local function BuildTab(S)
     local f = S.frame
     local top = not S.isTarget                     -- the player's tab hangs under the frame
     local tab = CreateFrame("Frame", nil, f)
-    tab:SetSize(TAB_SLANT * 2 + TAB_PAD * 2, TAB_H)
+
+    -- The iron themes (Viking, Runestone) draw the tab as the small iron plate the bar itself wears: one fill and one stroke in the
+    -- iron line colour, no lean (a slanted wedge has no stair), standing on the bar's own bottom or top line (a physical pixel
+    -- onto it, so the two lines are one). No other theme gets this: IronFill answers nil off the iron themes.
+    local mats = FS.ThemeMaterials
+    local track = { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 0.95 }
+    local plate = mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.IronFill
+        and mats.IronFill(tab, { track[1], track[2], track[3], 0.92 }, nil, true)
+    local slant = plate and 0 or TAB_SLANT
+    S.tabSlant = slant
+    tab:SetSize(slant * 2 + TAB_PAD * 2, TAB_H)
+    local lap = 0
+    if plate then
+        local helpers = FS.FrameHelpers
+        local ppu = helpers and helpers.PixelsPerUnit and helpers.PixelsPerUnit(f)
+        lap = (type(ppu) == "number" and ppu > 0) and 1 / ppu or 1
+    end
     if S.isTarget then
-        tab:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -TAB_EDGE_INSET, 0)
+        tab:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -TAB_EDGE_INSET, -lap)
     else
-        tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", TAB_EDGE_INSET, 0)
+        tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", TAB_EDGE_INSET, lap)
     end
 
-    local track = { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 0.95 }
     local parts = {}
-    parts.edgeL = TabCap(tab, "BACKGROUND", 0, COLOR_BORDER, false, top, 0)
-    parts.edgeR = TabCap(tab, "BACKGROUND", 0, COLOR_BORDER, true, top, 0)
-    parts.capL = TabCap(tab, "BACKGROUND", 1, track, false, top, STROKE_DX)
-    parts.capR = TabCap(tab, "BACKGROUND", 1, track, true, top, STROKE_DX)
-    local body = tab:CreateTexture(nil, "BACKGROUND", nil, 1)
-    body:SetColorTexture(track[1], track[2], track[3], track[4])
-    body:SetPoint("TOPLEFT", tab, "TOPLEFT", TAB_SLANT + STROKE_DX, 0)
-    body:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -(TAB_SLANT + STROKE_DX), 0)
-    parts.body = body
+    if plate then
+        parts.fill = plate
+        parts.stroke = mats.IronStroke(tab, COLOR_BORDER, "BORDER", true)
+    else
+        parts.edgeL = TabCap(tab, "BACKGROUND", 0, COLOR_BORDER, false, top, 0)
+        parts.edgeR = TabCap(tab, "BACKGROUND", 0, COLOR_BORDER, true, top, 0)
+        parts.capL = TabCap(tab, "BACKGROUND", 1, track, false, top, STROKE_DX)
+        parts.capR = TabCap(tab, "BACKGROUND", 1, track, true, top, STROKE_DX)
+        local body = tab:CreateTexture(nil, "BACKGROUND", nil, 1)
+        body:SetColorTexture(track[1], track[2], track[3], track[4])
+        body:SetPoint("TOPLEFT", tab, "TOPLEFT", TAB_SLANT + STROKE_DX, 0)
+        body:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -(TAB_SLANT + STROKE_DX), 0)
+        parts.body = body
 
-    local line = tab:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 1)
-    local edge = top and "BOTTOM" or "TOP"        -- the free edge: far from the frame
-    line:SetPoint(edge .. "LEFT", tab, edge .. "LEFT", TAB_SLANT, 0)
-    line:SetPoint(edge .. "RIGHT", tab, edge .. "RIGHT", -TAB_SLANT, 0)
-    line:SetHeight(1)
-    parts.line = line
+        local line = tab:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 1)
+        local edge = top and "BOTTOM" or "TOP"        -- the free edge: far from the frame
+        line:SetPoint(edge .. "LEFT", tab, edge .. "LEFT", TAB_SLANT, 0)
+        line:SetPoint(edge .. "RIGHT", tab, edge .. "RIGHT", -TAB_SLANT, 0)
+        line:SetHeight(1)
+        parts.line = line
+    end
 
     local name = tab:CreateFontString(nil, "OVERLAY")
-    name:SetPoint("LEFT", tab, "LEFT", TAB_SLANT + TAB_PAD, 0)
+    name:SetPoint("LEFT", tab, "LEFT", slant + TAB_PAD, 0)
     name:SetJustifyH("LEFT")
     if name.SetWordWrap then name:SetWordWrap(false) end
     ApplyMono(name, TAB_FONT_SIZE, COLOR_POWER)
@@ -840,7 +860,7 @@ local function SetTab(S, name)
     else
         S.tabTicks:Hide()
     end
-    S.tab:SetWidth(nameW + tickW + 2 * TAB_PAD + 2 * TAB_SLANT)
+    S.tab:SetWidth(nameW + tickW + 2 * TAB_PAD + 2 * (S.tabSlant or TAB_SLANT))
 end
 
 -- The OPT-IN idle row (FS.CastBars.SetIdleVisible, for the HUD): the engine's row of unlit

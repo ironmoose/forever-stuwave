@@ -543,12 +543,16 @@ def the_cast_bars_wear_the_small_iron_plate_with_one_stroke_and_no_cut_plate():
             lua, entries = scene(name, pick)[:2]
             names = [name_of(e) for e in shown(entries)]
             assert "slice_cut2_outline.tga" not in names and "slice_cut2_fill.tga" not in names, (pick, name, "the cut plate stays off")
+            # one stroke and one fill on the bar, and the same pair again on the CAST tab (a small iron plate of its own under the iron
+            # themes, a slanted wedge elsewhere), which the pet's bar has none of
+            plates = 2 if name == "cast" else 1
             strokes = [e for e in shown(entries) if name_of(e) == "slice_cut2_border_c2.tga"]
-            assert len(strokes) == 1, (pick, name, "one stroke on the bar", len(strokes))
-            assert rgb_eq(tint(strokes[0]), token(lua, "COLOR_BORDER")), (pick, name, tint(strokes[0]))
-            assert strokes[0]["slice"] == [3, 3, 3, 3], (pick, name, "the small plate's margin", strokes[0]["slice"])
+            assert len(strokes) == plates, (pick, name, "one stroke on the bar and one on the tab", len(strokes))
+            for stroke in strokes:
+                assert rgb_eq(tint(stroke), token(lua, "COLOR_BORDER")), (pick, name, tint(stroke))
+                assert stroke["slice"] == [3, 3, 3, 3], (pick, name, "the small plate's margin", stroke["slice"])
             fills = [e for e in shown(entries) if name_of(e) == "slice_cut2_fill_c2.tga"]
-            assert len(fills) == 1 and rgb_eq(tint(fills[0]), token(lua, "COLOR_BAR_TRACK")), (pick, name, [tint(f) for f in fills])
+            assert len(fills) == plates and all(rgb_eq(tint(f), token(lua, "COLOR_BAR_TRACK")) for f in fills), (pick, name, [tint(f) for f in fills])
     for name in ("cast", "petcast"):
         names = [name_of(e) for e in shown(scene(name, "synth")[1])]
         assert "slice_cut2_outline.tga" in names and not any(n.endswith("_c2.tga") for n in names), (name, "Synthwave keeps its cut plate")
