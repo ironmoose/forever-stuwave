@@ -18,7 +18,12 @@ compositor, one texel a pixel). Pins:
   * THE NAMEPLATE CORNERS: an iron plate wears the one pixel step (chamfer 2) so the bar's square fill never pokes out past
     the stroke, and the corner erase and the mid-plate bite (opaque track colour, shaped for the Synthwave cut) are not built:
     nothing is drawn outside the stroke at any corner, the plate is not holed, no track coloured pixel sits in the fill
-  * a preview PNG of the chat and of the nameplates per theme (debug/lanes-2026-11-27/) for a person to read
+  * THE FRAMES: under the iron themes the unit frame, the party row box, every Theme.AddPanelChrome / SkinPanel plate and the
+    Console wear the same crisp plate as the chat: the nine sliced stroke in the iron line colour (margin 7), no glow strips and
+    no gradient border, the frame line and the corner pieces over the fill, content seated clear of the line and of the 6 pixel
+    stair, the Console's square corners the chat's corner cells; every other theme's unit frame, party row, panels and Console
+    hash to what they drew before
+  * a preview PNG of the chat and of the nameplates per theme (debug/lanes-2026-11-27/) and of the frames (debug/iron-frames-2026-11-28/)
 
     python3 tools/themeiron-harness.py
 
@@ -37,6 +42,7 @@ ROOT = HERE.parent
 ADDON = ROOT / "forever-stuwave"
 THEMES_DIR = ADDON / "Media/Textures/themes"
 PREVIEW_DIR = ROOT / "debug" / "lanes-2026-11-27"
+FRAMES_DIR = ROOT / "debug" / "iron-frames-2026-11-28"
 
 
 def _load(name: str, file: str):
@@ -85,6 +91,52 @@ PLATE_PINS = {
     "mini-flat": "0ff0f38323a77fca6a9e4a361b900b8dd83d67f1fe2c74dd01b65504fbc0fe42",
     "minisq-grown": "74846b60e648c0ec00122170ba084d7c82601e8d2f6a555179c9eff44893a3f1",
     "minisq-flat": "5554f71c77607055743675b0b3f20aed3e972c89870a43ea2eead5e17f3e9358",
+}
+# What each other theme's unit frame (the Style tab preview), party row, skinned panel (Theme.SkinPanel with a title), bare plate
+# (Theme.AddPanelChrome) and Console drew before the iron frame work (themeiron_support.scene_sha / console_sha).
+FRAME_PINS = {
+    "synth": (
+        "b8e61c4f4cdb0d85e78e60458d0b35970d70bfb5d4a897b9bcc6970046e61039",
+        "9a653e027bd43172928de4744cde0cb3455da14e914f3346c3ca700549acdfa9",
+        "1c29281a7140a592ae177d0c80e803f3812fd0baa828edb4274b3df7c31f7e99",
+        "01a38a7a55d9274df0e27f3033878001116fbf8b0377f112eaa308c68cd6128b",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    "shades": (
+        "fd78e97fa8af057f72bbd0c7fb7fe1d7093aafcd0842e6b465e7acd2b3af5560",
+        "7b56e6f538b19c3f9f6ffe656a12160a1e2816ba8155a5d7c713c5d68c6e0405",
+        "616fedaf4b134526b684b293eecccdaa4f9044d8a31c41f68f91baefa5db98fb",
+        "c01934de7ec67593534c12c2c599f4703698508d4e9ab32ed164f5aae0be67b9",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    "ice": (
+        "2b87aecfc26cdb223859503efc3be229a8f143053c8c939b9a04ebb873f0ddc3",
+        "7eec4360ef99287e34803555da6883777646dde69260ef8d6c513f9844f6a923",
+        "9baf355ab8b6d287201fa2a9a498a25b0beb0ad9641abc26325a6ce9c8a1eaec",
+        "fe20fe08a801240c460e2cf251b7db36ccaa6fb55d0f8b1161c45f39b9a93548",
+        "37dbe4fce75f6fa06e10200c1f3040f9e6c177b62116a1f17bf84cd7ee17562d",
+    ),
+    "fire": (
+        "f74d75b0ff4d24a694ff260c6bb76bece28a5af6082f6a64df5a840e3b394ce7",
+        "d46b356961bfdd99a9993a9283e0cd125c956a594435d38b57ea64428883ca2a",
+        "aaa3700fba137e03099ad5f0f4981efcd7bb9d1b21aeb1ab39600a2053295aa1",
+        "c8bedd77a8fecba5551ce6b494d21e5a007da9e49a38ff2fbd38e8949e3bc623",
+        "5c6c7af6dd67981dad2a3caf2983c41a19db007326ae17309416ea7ea0b3a8ec",
+    ),
+    "mini": (
+        "369f05732d1308e386bf23beb214dddcf6e2e4824ee2a37a08daa3efb357c414",
+        "7986fe03ad035d7315729f2eb622c1e67163169b789f13da62e08422f2ce35c0",
+        "5659f94d1df77bab17e561eaa7809c5d5adbc2b22695aa06a778183e8608d59c",
+        "a0de86fb406ccf1bfaed000bd344ae2a00ef0e3b394ae862229f110a9bdb4fef",
+        "307c6a194e82f3e6e495f0e82cedd6a8883c8925f913a1fae89105b131eb6832",
+    ),
+    "minisq": (
+        "1379b62c38c322623ce655ed9f4afceb61707831d0c6e2d1e1175db13b06bd3c",
+        "0bbe512e2e665fc245d4111aa725c4af6cffacde7ebbf2f55d3ee6816def8265",
+        "d2ae9c9471ba6ea5d61c56a01353c2fa080ddf10a1794e1648ed987bfa96bc03",
+        "6f66f85c9816dab1b397bb82311a3362d18c3d8283505ce112a7e943c452558d",
+        "64f248e8ebd436171666a545a452ee2dc75efcdbc70b491398a820bc2aa5ee14",
+    ),
 }
 OTHER_PICKS = {"synth": ("synth", None), "shades": ("shades", None), "ice": ("ice", None), "fire": ("fire", None),
                "mini": ("mini", None), "minisq": ("mini", {"square": True})}
@@ -485,6 +537,190 @@ def the_nameplate_file_still_makes_the_calls_the_corner_scene_mirrors():
     assert "local PLATE_OUTER_PAD = 2" in text and "local POWER_BAR_GAP = 1" in text
 
 
+# ---- checks: the unit frame, the party row, the panels and the Console --------------------------------------------------------
+
+
+@check
+def other_themes_draw_the_frames_panels_and_console_they_drew_before():
+    for name, (pick, toggles) in OTHER_PICKS.items():
+        unit_pin, party_pin, panel_pin, plain_pin, console_pin = FRAME_PINS[name]
+        _, unit, party, _, _ = S.frames_scene(pick, toggles)
+        assert S.scene_sha(unit) == unit_pin, f"{name}: the unit frame scene moved ({S.scene_sha(unit)})"
+        assert S.scene_sha(party) == party_pin, f"{name}: the party row scene moved ({S.scene_sha(party)})"
+        _, panel, plain = S.panel_scene(pick, toggles)
+        assert S.scene_sha(panel) == panel_pin, f"{name}: the skinned panel scene moved ({S.scene_sha(panel)})"
+        assert S.scene_sha(plain) == plain_pin, f"{name}: the plain plate scene moved ({S.scene_sha(plain)})"
+        _, console = S.console_scene(pick, toggles)
+        assert S.console_sha(console) == console_pin, f"{name}: the Console scene moved ({S.console_sha(console)})"
+
+
+def stair_clear(rect, plate, ppu=1.0):
+    """True when `rect` (l, t, w, h in UI units) sits clear of an iron plate's inner frame line and of its 6 pixel stair: every
+    side at least 4 physical pixels in, and, inside a corner cell (12 pixels), past the stair's diagonal (13 pixels along the two)."""
+    pl, pt, pw, ph = plate
+    l, t, w, h = rect
+    gaps = {"left": (l - pl) * ppu, "right": (pl + pw - (l + w)) * ppu, "top": (t - pt) * ppu, "bottom": (pt + ph - (t + h)) * ppu}
+    if min(gaps.values()) < 4.0 - 1e-6:
+        return False, gaps
+    for dx, dy in ((gaps["left"], gaps["top"]), (gaps["right"], gaps["top"]), (gaps["left"], gaps["bottom"]), (gaps["right"], gaps["bottom"])):
+        if dx < 12 and dy < 12 and dx + dy < 13.0 - 1e-6:
+            return False, gaps
+    return True, gaps
+
+
+def plate_names(entries):
+    return {name_of(e) for e in entries if e["shown"]}
+
+
+GLOWY = ("glow_edge", "glow_corner", "slice_cut2_glow", "border_cut", "border_rail")
+
+
+@check
+def an_iron_unit_frame_draws_the_crisp_plate_and_no_glow_or_gradient_border():
+    for pick in IRON:
+        lua, unit, _, ur, _ = S.frames_scene(pick)
+        shown = [e for e in unit if e["shown"]]
+        names = plate_names(unit)
+        assert {"slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"} <= names, (pick, names)
+        outside = {name_of(e) for e in shown if name_of(e).startswith(GLOWY)
+                   and (e["l"] < ur[0] - EPS or e["t"] < ur[1] - EPS or e["l"] + e["w"] > ur[0] + ur[2] + EPS or e["t"] + e["h"] > ur[1] + ur[3] + EPS)}
+        assert not outside, (pick, "a glow strip outside the plate", sorted(outside))
+        assert not [e for e in shown if name_of(e).startswith(("border_cut", "border_rail")) and e["h"] >= 40], (pick, "the gradient border")
+        stroke = next(e for e in shown if name_of(e) == "slice_cut2_border_c6.tga")
+        assert all(round(m) == 7 for m in stroke["slice"][:4]), (pick, stroke["slice"])
+        assert rgb_eq(tint(stroke), token(lua, "COLOR_BORDER")), (pick, "the stroke is the iron line colour", tint(stroke))
+        assert abs(tint(stroke)[3] - 1.0) < EPS, "full strength, not the gradient border's fade"
+        fill = next(e for e in shown if name_of(e) == "slice_cut2_fill.tga")
+        assert (round(fill["l"]), round(fill["t"]), round(fill["w"]), round(fill["h"])) == ur, (pick, "the fill covers the frame")
+        # the frame line and its corners draw over the fill (a child frame draws over its parent's own textures)
+        ordered = sorted(shown, key=lambda e: (e["depth"], S.LAYER_ORDER.get(e["layer"], 2), e["sub"], e["order"]))
+        at = {name_of(e): i for i, e in enumerate(ordered) if name_of(e)}
+        assert at["slice_cut2_fill.tga"] < at["m_frame2.tga"] < at["m_corner.tga"] < at["m_corner_hi.tga"], (pick, "the frame line is over the fill")
+        for name in ("m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"):
+            e = next(e for e in shown if name_of(e) == name)
+            assert (e["l"], e["t"], e["w"], e["h"]) == ur, (pick, name, "over the plate rect")
+        assert lua.eval("UNIT.glowHost ~= nil and UNIT.fillHost ~= nil and UNIT.borderHost ~= nil"), "the three hosts stay for the settings"
+
+
+@check
+def an_iron_unit_frames_contents_sit_clear_of_the_frame_line_and_the_stair():
+    for pick in IRON:
+        for ppu in (1.0, 1.2):
+            lua, unit, _, ur, _ = S.frames_scene(pick, ppu=ppu)
+            for name in ("UNIT.health", "UNIT.power", "UNIT.classIcon", "UNIT.levelBadge"):
+                r = S.TM.py(lua.eval(f"__rectOf({name})"))
+                ok, gaps = stair_clear((r["l"], r["t"], r["w"], r["h"]), ur, ppu)
+                assert ok, (pick, ppu, name, gaps)
+
+
+@check
+def an_iron_party_row_draws_the_crisp_box_and_keeps_its_state_edges():
+    for pick in IRON:
+        lua, _, party, _, pr = S.frames_scene(pick)
+        shown = [e for e in party if e["shown"]]
+        names = plate_names(party)
+        assert {"slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"} <= names, (pick, names)
+        box = [e for e in shown if name_of(e) == "slice_cut2_border_c6.tga"]
+        assert len(box) == 1, (pick, "one live edge (the low health edge is a hidden layer)", len(box))
+        assert rgb_eq(tint(box[0]), token(lua, "COLOR_BORDER")), (pick, "a live row's edge is the iron line colour", tint(box[0]))
+        assert all(round(m) == 7 for m in box[0]["slice"][:4]), box[0]["slice"]
+        big = {name_of(e) for e in shown if name_of(e).startswith(GLOWY) and max(e["w"], e["h"]) >= 40}
+        assert not big, (pick, sorted(big))
+        # the edge keeps the shape the state code retints: a ring and a glow, the glow an empty hidden region
+        assert lua.eval("PARTY.box.edge.fsSkin.border.ring ~= nil and PARTY.box.edge.fsSkin.glow ~= nil")
+        assert float(lua.eval("PARTY.box.edge.fsSkin.glow.color[4]")) == 0, "the glow is an empty region"
+        lua.execute("PARTY.box.edge.fsSkin.border.ring:SetVertexColor(0.25, 0.5, 0.75, 1)")
+        assert abs(float(lua.eval("PARTY.box.edge.fsSkin.border.ring.vc[2]")) - 0.5) < EPS, "a target or dispel retint reaches the ring"
+        assert lua.eval("PARTY.boxRed.fsSkin.border.ring ~= nil"), "the low health edge keeps its ring"
+
+
+@check
+def an_iron_party_rows_rails_and_header_sit_clear_of_the_frame_line_and_the_stair():
+    for pick in IRON:
+        for ppu in (0.78, 1.0, 1.2):
+            lua, _, party, _, pr = S.frames_scene(pick, ppu=ppu)
+            box = next(e for e in party if e["shown"] and name_of(e) == "slice_cut2_border_c6.tga")
+            plate = (box["l"], box["t"], box["w"], box["h"])
+            rails = [e for e in party if e["shown"] and (e["file"] or "").endswith("WHITE8x8") and e["w"] > 20]
+            assert len(rails) >= 4, (pick, "the rails are built")
+            for e in rails:
+                ok, gaps = stair_clear((e["l"], e["t"], e["w"], e["h"]), plate, ppu)
+                assert ok, (pick, ppu, "a rail over the line or the stair", gaps)
+            assert float(lua.eval("PARTY.padX")) * ppu >= 8.0 - 1e-6, (pick, ppu)
+
+
+@check
+def every_other_theme_keeps_the_party_rows_own_seat():
+    for name, (pick, toggles) in OTHER_PICKS.items():
+        lua, _, _, _, _ = S.frames_scene(pick, toggles)
+        assert float(lua.eval("PARTY.padX")) == 2.0, (name, "PAD_X untouched")
+        assert lua.eval("PARTY.rowWidth") is None, (name, "no iron row width")
+
+
+@check
+def an_iron_panel_wears_the_iron_line_colour_and_seats_its_band_clear_of_the_frame_line():
+    for pick in IRON:
+        for ppu in (0.78, 1.0, 1.2):
+            lua, panel, plain = S.panel_scene(pick, ppu=ppu)
+            line = token(lua, "COLOR_BORDER")
+            for entries in (panel, plain):
+                shown = [e for e in entries if e["shown"]]
+                stroke = next(e for e in shown if name_of(e) == "slice_cut2_border_c6.tga")
+                assert rgb_eq(tint(stroke), line), (pick, "the stroke is the iron line colour whatever accent was passed", tint(stroke))
+                assert all(round(m) == 7 for m in stroke["slice"][:4])
+                assert not any(name_of(e).startswith(GLOWY) and tint(e)[3] > 0 for e in shown), (pick, "no glow strip")
+                assert {"m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"} <= plate_names(entries)
+            plate = (40, 40, 300, 150)
+            inset = 4.0 / ppu
+            band = [e for e in panel if e["shown"] and not e["file"] and e["kind"] == "Texture" and 100 < e["w"] < 300]
+            assert band, (pick, "the title band")
+            for e in band + [e for e in panel if e["shown"] and name_of(e) == "scanline.tga"]:
+                assert e["l"] >= plate[0] + inset - EPS and e["t"] >= plate[1] + inset - EPS, (pick, ppu, "a band or scanline over the frame line", e["l"], e["t"])
+                assert e["l"] + e["w"] <= plate[0] + plate[2] - inset + EPS, (pick, ppu, "right")
+
+
+@check
+def the_iron_console_wears_the_chats_corner_cells_on_its_square_corners():
+    for pick in IRON:
+        lua, entries = S.console_scene(pick)
+        shown = [e for e in entries if e["shown"]]
+        names = [name_of(e) for e in shown]
+        assert "m_bracket.tga" not in names and "m_bracket_hi.tga" not in names, (pick, "the fixed 16 px brackets are gone")
+        cells = [e for e in shown if name_of(e) in ("m_corner.tga", "m_corner_hi.tga")]
+        assert len(cells) == 4, (pick, "two corners, each its line and its lit edge", len(cells))
+        for e in cells:
+            assert (e["w"], e["h"]) == (12, 12), (pick, "the 12 texel cell of the chat's corner", e["w"], e["h"])
+        lay = S.TM.console_layout(8)
+        W, H = lay["w"], lay["h"]
+        top = lay["TH"] + 8
+        corners = sorted((round(e["l"]), round(e["t"])) for e in cells if name_of(e) == "m_corner.tga")
+        assert corners == sorted([(round(W - 12), round(-top)), (0, round(H - 12))]), (pick, corners)
+        flat = [e for e in shown if not e["file"]]
+        line = token(lua, "COLOR_BORDER")
+        diags = [e for e in shown if name_of(e) == "m_diag.tga" and rgb_eq(tint(e), line) and abs(tint(e)[3] - 1.0) < EPS]
+        assert len(diags) == 2, (pick, "the two cut corners are drawn again in the bracket colour", len(diags))
+        bottom = next(e for e in flat if abs(e["t"] - (H - 4)) < EPS and e["h"] == 1 and e["w"] > 100)
+        assert abs(bottom["l"] - 12) < EPS, (pick, "the bottom line starts at the corner cell", bottom["l"])
+        left = next(e for e in flat if abs(e["l"] - 3) < EPS and e["w"] == 1 and e["h"] > 20)
+        assert abs(left["t"] + left["h"] - (H - 12)) < EPS, (pick, "the left line ends at the corner cell", left["t"] + left["h"], H - 12)
+
+
+@check
+def a_preview_renders_for_the_iron_frames_and_synthwave():
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        print("      (Pillow missing: no previews)")
+        return
+    for pick in ("synth",) + IRON:
+        S.render_frames(pick, FRAMES_DIR / f"frames-{pick}-build.png")
+        S.render_panels(pick, FRAMES_DIR / f"panels-{pick}-build.png")
+        S.render_console(pick, FRAMES_DIR / f"console-{pick}-build.png")
+        for kind in ("frames", "panels", "console"):
+            path = FRAMES_DIR / f"{kind}-{pick}-build.png"
+            assert path.is_file() and path.stat().st_size > 2000, path
+
+
 # ---- checks: source rules ---------------------------------------------------------------------------------------------------------
 
 
@@ -492,7 +728,8 @@ def the_nameplate_file_still_makes_the_calls_the_corner_scene_mirrors():
 def no_dash_no_personal_name_and_neutral_client_text_in_the_changed_files():
     banned = [chr(0x2014), chr(0x2013)]
     files = [HERE / "themeiron-harness.py", HERE / "themeiron_support.py", HERE / "assets/generate_theme_materials.py",
-             ADDON / "Core/ThemeMaterials.lua", ADDON / "Core/Theme.lua", ADDON / "Modules/Nameplates/Nameplates.lua"]
+             ADDON / "Core/ThemeMaterials.lua", ADDON / "Core/Theme.lua", ADDON / "Modules/Nameplates/Nameplates.lua",
+             ADDON / "Modules/UnitFrames/UnitFrames.lua", ADDON / "Modules/UnitFrames/PartyFrames.lua"]
     files += sorted((ADDON / "Modules/Chat").glob("*.lua"))
     for path in files:
         text = path.read_text(encoding="utf-8")

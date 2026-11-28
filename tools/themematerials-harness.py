@@ -1012,8 +1012,11 @@ def draw_entries(canvas, entries, ox, oy, scale, particles_phase=True):
 
     def load(path):
         if path not in cache:
-            f = on_disk(path) if path.startswith("Interface") else None
-            cache[path] = Image.open(f).convert("RGBA") if f and f.is_file() else None
+            f = on_disk(path) if path.startswith("Interface") and "Textures\\" in path else None
+            if path.endswith("WHITE8x8"):
+                cache[path] = Image.new("RGBA", (8, 8), (255, 255, 255, 255))   # the client's own flat texture
+            else:
+                cache[path] = Image.open(f).convert("RGBA") if f and f.is_file() else None
         return cache[path]
 
     ordered = sorted(entries, key=lambda e: (e["depth"], LAYER_RANK.get(e["layer"], 2), e["sub"], e["order"]))

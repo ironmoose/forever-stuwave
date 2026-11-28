@@ -2326,6 +2326,10 @@ function Theme.AddPanelChrome(frame, opts)
     opts = opts or {}
     local fillColor = opts.fillColor or Theme.COLOR_BG
     local accent = opts.accent or Theme.COLOR_BORDER
+    -- the iron themes' plates all wear the one iron line colour (a nameplate, which retints its stroke itself, keeps its own)
+    if not opts.chamfer and FS.ThemeMaterials and FS.ThemeMaterials.IsIron and FS.ThemeMaterials.IsIron() then
+        accent = Theme.COLOR_BORDER
+    end
     local glowAlpha = (Theme.fx and Theme.fx.glow == false) and 0 or (opts.glowAlpha or 0.30)
     glowAlpha = Theme.GlowScaled(glowAlpha)
 
@@ -2394,6 +2398,9 @@ function Theme.SkinPanel(frame, opts)
     opts = opts or {}
 
     local accent = opts.accent or opts.borderColor or Theme.COLOR_BORDER
+    local materials = FS.ThemeMaterials
+    local iron = materials and materials.IsIron and materials.IsIron() or false
+    if iron then accent = Theme.COLOR_BORDER end
 
     if opts.strip ~= false then
         Theme.StripBlizzardChrome(frame, opts.preserveTexture)
@@ -2409,6 +2416,8 @@ function Theme.SkinPanel(frame, opts)
     -- BOTTOM-RIGHT corners land on the chamfer line instead of poking past the cut
     -- (c = 6 -> 3; the old 2 was a rounded-corner number). Under "round" it stays 2.
     local inset = Theme.PanelBandInset()
+    -- an iron plate's inner frame line sits 3 pixels in: the scanline, band and rule seat clear of it
+    if iron and materials.IronInset then inset = math.max(inset, materials.IronInset(frame)) end
 
     if opts.scanline ~= false then
         -- Tiled rather than stretched: a stretched scanline texture resamples

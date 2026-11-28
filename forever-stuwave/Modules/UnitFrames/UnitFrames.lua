@@ -399,6 +399,12 @@ local function SeatDataRow(f)
         f.levelText:SetShadowOffset(1.5, -1.5)
     end
 
+    -- An iron plate's 6 pixel stair cuts the corner: the icon and the level badge, the two pieces that stand in the top corners
+    -- (6 and 6 pixels in), move one pixel inward so their corners clear the stair's diagonal (Core/ThemeMaterials.lua).
+    local mats = FS.ThemeMaterials
+    local nudge = (mats and mats.IsIron and mats.IsIron()) and 1 or 0
+    iconX, levelX = iconX + (f.mirrored and -nudge or nudge), levelX + (f.mirrored and nudge or -nudge)
+
     icon:ClearAllPoints()
     marker:ClearAllPoints()
     badge:ClearAllPoints()
@@ -547,23 +553,37 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     -- the bars draws above them, as it did above the regions of `visual`): a frame's alpha is the Glow strength and the
     -- Background opacity settings, and Border glow off hides the glow frame. Built at alpha 1, the frame alpha is the
     -- value the pieces drew at before (0.38 and the fill's own 0.8), so the default frame is unchanged.
+    -- The iron themes (Viking, Runestone) draw the crisp plate of the chat window instead: no glow strips, one nine sliced fill and
+    -- one nine sliced stroke in the iron line colour at the plate's own stair, the frame line and its corner pieces over them
+    -- (Core/ThemeMaterials.lua). The three hosts stay, so every setting that shows, hides or dims them acts as before.
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() or false
     local glowHost = CreateFrame("Frame", nil, visual)
     glowHost:SetAllPoints(visual)
-    AddOuterGlow(glowHost, COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 8, 1, PANEL_RADIUS)
+    if not iron then AddOuterGlow(glowHost, COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 8, 1, PANEL_RADIUS) end
     f.glowHost = glowHost
 
     -- Cut-rect fill (flat rects + two corner triangles; discs under "round"). Not a
     -- MaskTexture: masking is unavailable on this client (confirmed in-game).
     local fillHost = CreateFrame("Frame", nil, visual)
     fillHost:SetAllPoints(visual)
-    AddRoundedFill(fillHost, { COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], 1 }, PANEL_RADIUS)
+    if iron then
+        mats.IronFill(fillHost, { COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], 1 })
+    else
+        AddRoundedFill(fillHost, { COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], 1 }, PANEL_RADIUS)
+    end
     f.fillHost = fillHost
     local borderHost = CreateFrame("Frame", nil, visual)
     borderHost:SetAllPoints(visual)
-    AddGradientBorder(borderHost, COLOR_BORDER, BORDER_THICK)
+    if iron then
+        mats.IronStroke(borderHost, COLOR_BORDER)
+    else
+        AddGradientBorder(borderHost, COLOR_BORDER, BORDER_THICK)
+    end
     f.borderHost = borderHost
-    -- the picked theme's materials over the plate (nothing for Synthwave)
-    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(visual, "unit", "unit") end
+    -- the picked theme's materials over the plate (nothing for Synthwave). On an iron plate they sit on the border host, a frame
+    -- above the fill: a child frame draws over its parent's own textures, so the frame line drawn on `visual` lay under the fill.
+    if FS.ThemeMaterials then FS.ThemeMaterials.Plate(iron and borderHost or visual, "unit", "unit") end
 
     -- Name row.
     local nameRow = CreateFrame("Frame", nil, visual)

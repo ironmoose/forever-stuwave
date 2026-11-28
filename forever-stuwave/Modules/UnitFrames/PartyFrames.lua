@@ -679,7 +679,7 @@ local function ApplyBoxEdge(frame)
         isTarget = ok and not IsSecret(same) and same == true
     end
     local color = frame.dispelColor or (isTarget and FS.Theme.COLOR_TARGET) or (down and COLOR_STEEL)
-        or COLOR_POWER
+        or (FS.ThemeMaterials and FS.ThemeMaterials.IsIron and FS.ThemeMaterials.IsIron() and FS.Theme.COLOR_BORDER) or COLOR_POWER
     local r, g, b = color[1], color[2], color[3]
     if box.edgeDown == down and box.edgeR == r and box.edgeG == g and box.edgeB == b then return end
     box.edgeDown, box.edgeR, box.edgeG, box.edgeB = down, r, g, b
@@ -1308,16 +1308,28 @@ local function BuildRowBox(f, visual)
     seat(box)
     box:SetFrameLevel(math.max(visual:GetFrameLevel() - 2, 0))
     local fx = FS.FrameExtras
+    -- The iron themes draw the chat window's crisp plate: a nine sliced fill and stroke at the plate's stair, the frame line and its
+    -- corner pieces on the box, no glow (Core/ThemeMaterials.lua). Everything below that retints or dims the box works on them.
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() or false
+    local function drawFill(panel, color)
+        if iron then mats.IronFill(panel, color, "party") else AddRoundedFill(panel, color, BOX_CHAMFER, "party") end
+    end
     if fx and fx.NewFill then
         -- the fill can change opacity (Background opacity): same recipe, kept per opacity
-        f.boxFill = fx.NewFill(box, function(panel, color) AddRoundedFill(panel, color, BOX_CHAMFER, "party") end, BOX_FILL)
+        f.boxFill = fx.NewFill(box, drawFill, BOX_FILL)
     else
-        AddRoundedFill(box, BOX_FILL, BOX_CHAMFER, "party")
+        drawFill(box, BOX_FILL)
     end
     local edge = CreateFrame("Frame", nil, visual)
     seat(edge)
     edge:SetFrameLevel(box:GetFrameLevel() + 1)
-    SkinButton(edge, { chamfer = BOX_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_POWER })
+    if iron then
+        mats.IronEdge(edge, FS.Theme.COLOR_BORDER)
+        mats.Plate(edge, "unit", "party")
+    else
+        SkinButton(edge, { chamfer = BOX_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_POWER })
+    end
     box.edge = edge
     local dashHost = CreateFrame("Frame", nil, box)
     dashHost:SetAllPoints(box)
@@ -1328,7 +1340,7 @@ local function BuildRowBox(f, visual)
     local red = CreateFrame("Frame", nil, visual)
     seat(red)
     red:SetFrameLevel(visual:GetFrameLevel())
-    SkinButton(red, { chamfer = BOX_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_RED })
+    if iron then mats.IronEdge(red, COLOR_RED) else SkinButton(red, { chamfer = BOX_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_RED }) end
     red.fsSkin.border.ring:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], 1)
     red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], BOX_GLOW_ALPHA)
     red:SetAlpha(0)
@@ -1552,8 +1564,14 @@ local function BuildPartyRow(unit, frameName, parent, preview)
     BuildRowBox(f, visual)
 
     local nameRow = CreateFrame("Frame", nil, visual)
-    nameRow:SetPoint("TOPLEFT", visual, "TOPLEFT", PAD_X, 0)
-    nameRow:SetPoint("TOPRIGHT", visual, "TOPRIGHT", -PAD_X, 0)
+    -- the header and the rails seat clear of an iron plate's inner frame line and its stair (Core/ThemeMaterials.lua IronPad, 8 pixels: the
+    -- rails start 6.7 below the box top, inside the diagonal of the corner; PAD_X anywhere else)
+    local mats = FS.ThemeMaterials
+    local padX = mats and mats.IronPad and mats.IronPad(visual, PAD_X, 8) or PAD_X
+    f.padX = padX
+    if padX ~= PAD_X then f.rowWidth = MEMBER_WIDTH - 2 * padX end
+    nameRow:SetPoint("TOPLEFT", visual, "TOPLEFT", padX, 0)
+    nameRow:SetPoint("TOPRIGHT", visual, "TOPRIGHT", -padX, 0)
     nameRow:SetHeight(NAME_ROW_HEIGHT)
 
     BuildRowHeader(f, nameRow)
@@ -2979,7 +2997,7 @@ function PartyFrames.SizeRow(row)
     row.widthNow, row.heightNow = want, wantHeight
     if widthChanged then
         row:SetWidth(want)
-        row.rowWidth = want - 2 * PAD_X
+        row.rowWidth = want - 2 * (row.padX or PAD_X)
     end
     if heightChanged then
         row:SetHeight(wantHeight)
