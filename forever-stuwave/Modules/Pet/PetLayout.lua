@@ -38,9 +38,10 @@ PetLayout.INSIDE_AT = 12      -- a health bar this tall carries the name on the 
 PetLayout.PAD = { l = 6, t = 5, r = 6, b = 4 }   -- the panel's insets (PetFrame.lua INSET_*)
 -- Under the iron themes the plate's 6 pixel stair turns a 12 pixel corner cell and its frame line runs 3 pixels in, so what stands in
 -- a corner (the portrait chip, the end buttons, the cast plate) needs 13 pixels along the two sides and 4 from every one: 7 along the
--- sides, 6 under the top and bottom edges. Design pixels, like PAD: the baked stair is the same few texels at any scale, and the
--- panel's dock chrome is built once at this size (PetDock.Build), so the pad is a fixed number and not read from the scale.
-PetLayout.IRON_PAD = { l = 7, t = 6, r = 7, b = 6 }
+-- sides, 6 under the top and bottom edges. PHYSICAL pixels, not design pixels: the baked stair is the same few texels at any scale
+-- (the engine draws a nine-sliced texel one physical pixel each), so Pad() turns these into design pixels for the screen it is asked
+-- on (ThemeMaterials.IronPad, like every other iron inset) and never gives less than PAD. They are the design pixels at 1440 high.
+PetLayout.IRON_PAD_PX = { l = 7, t = 6, r = 7, b = 6 }
 PetLayout.VERT_HDR = 10       -- the name above vertical bars
 PetLayout.VERT_FOOT = 8       -- the number under vertical bars
 PetLayout.VERT_MIN_LEN = 60
@@ -49,11 +50,20 @@ PetLayout.VERT_BAR_GAP = 3
 PetLayout.CHIP_GAP = 3        -- portrait chip to the bars
 PetLayout.NUM_BUTTONS = 10
 
--- The panel's insets in force: PAD, or IRON_PAD under Viking and Runestone (never a different table in any other theme).
+-- The panel's insets in force, design px: PAD (the same table every call) in every theme but Viking and Runestone, which get the
+-- physical pixels of IRON_PAD_PX in design pixels at the layout scale (a design pixel is physical height / 1440 of a pixel, so the
+-- same panel needs more of them on a shorter screen and fewer on a taller one) and never under PAD. Read when a panel is planned: the
+-- dock chrome (PetDock.Build) is made once at the size it answers then.
 function PetLayout.Pad()
     local mats = FS.ThemeMaterials
-    if mats and type(mats.IsIron) == "function" and mats.IsIron() then return PetLayout.IRON_PAD end
-    return PetLayout.PAD
+    if not (mats and type(mats.IsIron) == "function" and mats.IsIron() and type(mats.IronPad) == "function") then return PetLayout.PAD end
+    local scale = FS.Layout and FS.Layout.Scale and FS.Layout.Scale()
+    if type(scale) ~= "number" or scale ~= scale or scale <= 0 then scale = 1 end
+    local pad = {}
+    for side, plain in pairs(PetLayout.PAD) do
+        pad[side] = mats.IronPad(_G.UIParent, plain * scale, PetLayout.IRON_PAD_PX[side]) / scale
+    end
+    return pad
 end
 
 -- How much bigger the panel is than today's 348 x 68 for those insets: (0, 0) outside the iron themes. The dock chrome and the

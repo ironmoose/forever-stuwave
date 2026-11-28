@@ -77,7 +77,7 @@ local FONT_MONO = FS.Theme.FONT_MONO
 local INSET_TOP = 5
 local INSET_SIDE = 6
 local INSET_BOTTOM = 4
--- The insets in force (Plan sets plan.pad): these three, or PetLayout.IRON_PAD under the iron themes, whose stair and frame
+-- The insets in force (Plan sets plan.pad): these three, or PetLayout.IRON_PAD_PX in design pixels under the iron themes, whose stair and frame
 -- line the chip, the cast plate and the end buttons would otherwise stand on. Every seat below reads plan.pad, never a constant.
 local BASE_PAD = { l = INSET_SIDE, t = INSET_TOP, r = INSET_SIDE, b = INSET_BOTTOM }
 local GAP = 4

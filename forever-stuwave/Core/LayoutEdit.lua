@@ -397,6 +397,13 @@ local function SeatHandle(id)
     if not (handle and frame and L) then return end
     local scale = UnitScale(id)
     local w, h = L.w and L.w * scale, L.h and L.h * scale
+    -- the pet panel is bigger than its layout entry under the iron themes (the room their stair needs): until the panel has a size of
+    -- its own, the handle is the size the panel will be drawn at
+    local PL = id == "petcontainer" and FS.PetLayout
+    if PL and PL.Grow and w and h then
+        local growW, growH = PL.Grow()
+        w, h = w + growW * scale, h + growH * scale
+    end
     if L.noSize then
         local fw, fh = frame:GetWidth(), frame:GetHeight()
         if fw and fw > 0 and fh and fh > 0 then w, h = fw, fh end
