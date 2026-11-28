@@ -37,14 +37,45 @@ if not (Theme and HeldArt and Kit and PanelSkins and Char and G and PanelSkins.R
 local L = {}
 FS.LootSkin = L
 
+-- A copy of a token's colour, so a picked theme can write its own over it without touching the shared token.
+local function Copy(c) return { c[1], c[2], c[3], c[4] or 1 } end
+
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
-    muted = Theme.COLOR_MUTED, ink = Theme.COLOR_CTRL_INK, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
-    dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, gold = Theme.COLOR_GOLD or { 1, 0.824, 0.247 },
+    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER),
+    muted = Theme.COLOR_MUTED, ink = Copy(Theme.COLOR_CTRL_INK), text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
+    dim = Copy(Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }), gold = Theme.COLOR_GOLD or { 1, 0.824, 0.247 },
     line = { 0.227, 0.129, 0.408 }, off = { 0.165, 0.094, 0.275 }, well = { 0.110, 0.063, 0.188 },
     steel = { 0.553, 0.576, 0.651 }, green = { 0.224, 1, 0.078 }, white = { 1, 1, 1 },
 }
 L.C = C
+
+-- The violets above (the control kit's ink and edge, the row line, the dark steps, the amber) are Synthwave's; a picked theme
+-- writes its own colours over them at the swap: the ink the bar track, the edges and lines steps from its line colour toward that,
+-- the well and the off pips steps of the track toward the line colour, the amber its gold. Synthwave never runs this.
+if type(Theme.OnRebind) == "function" and Theme.MixRgb then
+    Theme.OnRebind(function()
+        local track, border, gold, mix = Theme.COLOR_BAR_TRACK, Theme.COLOR_BORDER, Theme.COLOR_GOLD, Theme.MixRgb
+        local function put(dst, r, g, b) dst[1], dst[2], dst[3] = r, g, b end
+        put(C.ink, track[1], track[2], track[3])
+        put(C.dim, mix(border, track, 0.55))
+        put(C.line, mix(border, track, 0.65))
+        put(C.off, mix(border, track, 0.8))
+        put(C.well, mix(track, border, 0.12))
+        put(C.amber, gold[1], gold[2], gold[3])
+    end)
+end
+
+-- Whether an iron theme (Viking, Runestone) is picked; its plates are sliced one texel past the stair so the riser stays in the
+-- corner (Core/ThemeMaterials.lua SeatBorder). Asked at build time.
+local function SeatIron(plate)
+    local m = FS.ThemeMaterials
+    if plate and m and type(m.IsIron) == "function" and m.IsIron() and m.SeatBorder then
+        m.SeatBorder(plate.ring, plate.c)
+        plate.ring2 = nil   -- the iron stroke is two pixels already: no second ring beside it
+    end
+    return plate
+end
+L.SeatIron = SeatIron
 
 -- Item quality as the mockup draws it (the rarity ladder): Poor grey, Common near white, Uncommon green, Rare blue, Epic violet,
 -- Legendary orange. Indexed by Enum.ItemQuality; anything above Legendary reads as Legendary.
@@ -141,7 +172,7 @@ end
 -- anchored to the host's corners, so it follows the host's size. Returns the plate (Kit.PaintPlate paints it).
 function L.Card(host, c)
     local w, h = Kit.SizePx(host)
-    return Kit.Plate(host, c or 4, w or 200, h or 46)
+    return SeatIron(Kit.Plate(host, c or 4, w or 200, h or 46))
 end
 
 local SLOT_ART = { "NormalTexture", "IconBorder", "IconOverlay", "IconOverlay2", "ItemSlotBackground", "Background" }

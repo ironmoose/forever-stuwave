@@ -12,7 +12,9 @@ texel a pixel). Pins:
   * NO NEON UNDER IRON: no glow region (an ADD blend, which the iron plates do not have) is drawn or left to be animated up, no
     pink, cyan or amber neon accent stays on a surface, every ring wears the iron line colour or the rune glow hue
   * ONE STROKE: a plate wears the iron stroke (or the old cut outline), never both
-  * a preview PNG per scene and theme (debug/iron-hud-2026-11-28/)
+  * the cast bars, the loss of control alert, the class tabs and the game menu wear the small iron plate under Viking and Runestone
+  * a picked theme that draws glows (Shades, Ice, Fire) keeps them at its own strength; Minimalist, Viking and Runestone draw none
+  * a preview PNG per scene and theme (debug/iron-hud-2026-11-28/<scene>-<theme>.png)
 
     python3 tools/ironhud-harness.py
 
@@ -73,6 +75,17 @@ SCENES = {
     "clap_cool": lambda p, t: H.clap_scene(p, "cool", t),
     "clap_rage": lambda p, t: H.clap_scene(p, "rage", t),
     "clap_stance": lambda p, t: H.clap_scene(p, "stance", t),
+    "loc_stun": lambda p, t: H.loc_scene(p, "STUN", t),
+    "loc_silence": lambda p, t: H.loc_scene(p, "SILENCE", t),
+    "loc_root": lambda p, t: H.loc_scene(p, "ROOT", t),
+    "buff_warn": lambda p, t: H.buff_scene(p, "warn", t),
+    "five_idle": lambda p, t: H.five_scene(p, "idle", t),
+    "five_susp": lambda p, t: H.five_scene(p, "suspended", t),
+    "loot": lambda p, t: H.loot_scene(p, t),
+    "hud": lambda p, t: H.hud_scene(p, t),
+    "banner": lambda p, t: H.banner_scene(p, t),
+    "cast": lambda p, t: H.cast_scene(p, t),
+    "petcast": lambda p, t: H.petcast_scene(p, t),
 }
 
 # What each other theme drew before the iron work (ironhud_support.sha of the recorded scene: every shown region in draw order,
@@ -175,6 +188,94 @@ PINS = {
         "mini": "17559cc513aa63499d149311f9b8c3f131ad9fa076f3d7dbbb12eb7ffe02e277",
         "minisq": "7138380f20c24c0cf7464626513194fbe2a26f5f85aa439f5f3e5a3983ed658b",
     },
+    "loc_stun": {
+        "synth": "0a1d5bf6490a190d6d57b110e7d9ded7e617fd5e913ac8a2a70b622428a2c35c",
+        "shades": "288ba36e81cd54a3662ad9cfecebaa15c17930a1bf7d402fe5fa6bbe060afdfc",
+        "ice": "8bc5776fe1984321c0d84b75752ca25a9e78586d135716a2eacb1733ed033dde",
+        "fire": "43ef7a22b4a464bd2bcd69019875f1ea554d7ed57971420ca7abdf94b8464615",
+        "mini": "97ee9d6d00dab6c0f265ce0514c29be9287d897b8c12346b652454d10c735a65",
+        "minisq": "e91c5873c274f9e242c0ce650f479904bd7606da3284490de91b50ced21975ce",
+    },
+    "loc_silence": {
+        "synth": "26880911edce853e865f22c1d2f78a1f0db539149de4671705d8e38ad7de2870",
+        "shades": "b2a88b73356cbaf1ab3e0d75fe3e2ff9a24f53a820f0481be2204004f1088152",
+        "ice": "3a600ae2ec5b312ee5a78d756e694f048bced92858b848cbf7e14d6c7346216e",
+        "fire": "cc7f12aea446c3e6c25c3ba66351c69ff3125832f2aece3e1a3a764ef87dec53",
+        "mini": "bec7cd8ccf7b59733b90374bd27be9a29e298f1c428abf9e11643b3e0c48dadc",
+        "minisq": "7cd92502110f487d29acfee6fa61ecd8a03c3a4a0d445fea8cd1770c99b41a14",
+    },
+    "loc_root": {
+        "synth": "3c0002b132c290bf3edc096f4e514eaa4693b169d5e4d4d6c2a497a87b9cf72f",
+        "shades": "6d8750f524949bb7476f13b43883f5937fc9adf33b951c41ee57cb4996cbc7c9",
+        "ice": "24d9db713f70317dbb0d78a4d7c1c35e7ff781b9ba58f3f4a3a65764accd9198",
+        "fire": "2558839bdf6716a7b3df36301c70f88504eb6badc9e6b033a4df535ae8075251",
+        "mini": "6ebe5eda3e53662849c32a2a1cf06292a5549dda27931427cf97d5afa3ed67c9",
+        "minisq": "58cd7b9ba83745972c07a721151986669ecfddd38d5ee3f2d0006d3b80b91f36",
+    },
+    "buff_warn": {
+        "synth": "a943b8dadc8b51e817893f874399bd5c22f29ba2745446f9e2099820782f94bd",
+        "shades": "790e4da4f6f246ed53ad38a23c2d3c414b0c7d448c19914e0d8f12d518c23bc8",
+        "ice": "650bb290e9ebbf16f3307c2a2389b0176e945a52f9d95bb887de58db4d34e78e",
+        "fire": "74ce0e792bf63b571a8b15022051388a0dbac8c81fb173e838be6cc6b8926e90",
+        "mini": "afe6a77ec11942479a64b1e823fac1ebb9143b376a273c3fa56590f472d448a4",
+        "minisq": "22c9cf0b6adf3bffe4841d9ea36fdb1f27b9b898e638be0ea84e32589a119990",
+    },
+    "five_idle": {
+        "synth": "89952fc16b820a5538380ce6a21038e910a8c58ab1ac4a7d4ef11799c4700c22",
+        "shades": "e048eb989505fe510d0973f501643605a185d6c4e8a3fe5875bb52e2c1e65936",
+        "ice": "42e0b5c43c52d6c09f973662768abea36fff854484c9f9c446be6689d26d7ad1",
+        "fire": "77f5e5e7af6e14bf267819fa9b2b723d5dd1c4a1befc6442d668fbfdeebe8729",
+        "mini": "605147a1ad20180c7655e2ffcc24d9e909c7a7b6e401d946dd2d98e3dbb459a6",
+        "minisq": "7c8f68d5a0762fb4f59aa20fafe471f8d9031d91df366b5dade27b0bd835b1d1",
+    },
+    "five_susp": {
+        "synth": "ecf47eedb2e52cb3f46470e71110400968a6ff28f2da9d61fff5919935f0e0e2",
+        "shades": "cb8d845b4e887c1f663ba91c04d531125a1af48ffa3a6795d633a6b1ea767dd1",
+        "ice": "58003c1b4ed7cb7fe2276ca0042c2b4849318198c4a315aac54a2d1d94e3bdb6",
+        "fire": "4a350ad9625e0f0e615c9f0baf5058c7809409636dee43305233ad6c6a1ce886",
+        "mini": "a403782333f11bb790442223290bfb2518f1e70c042f0eb27c8dbdef85c1d9ea",
+        "minisq": "6cab3d371079eff96cbc351c1c1f519d6fa71839eff26ea0cf2556fe5682a3a6",
+    },
+    "loot": {
+        "synth": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+        "shades": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+        "ice": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+        "fire": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+        "mini": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+        "minisq": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
+    },
+    "hud": {
+        "synth": "84da4b60f88b30e296217985ff88f709fbcaa71fea2ff82d68cb4ab5a20e5d95",
+        "shades": "3935c58a460531bea26b413949349a84ea01290a156c10f64e240bf3bb4530d2",
+        "ice": "0722844e6a85ae79c0d8eba6d4ff2626e26cdc368659efc93ad2ab6c3c683739",
+        "fire": "6d1f8adde0c5ee709097aefa8db7fc742ad7dfab1859069eafa5eec4ee40065b",
+        "mini": "934f98480ca5e878449f2f26d841527b2ba5bf154dd14b34c065a514bb3b67ba",
+        "minisq": "bea8383747df564a884c7e4a45858160d2936dfd2a0cabfde60c508e048a48d1",
+    },
+    "banner": {
+        "synth": "e0943701e20c92f871d8f1aef5afc1931ec7cc9abd72744a8075b057bfbc4389",
+        "shades": "d53c424cf3b344122f6b47cdcdc521f966eb19ac91464ece0a2144dbf0f03adc",
+        "ice": "cf84a67610b2fc3d92475f968b37239e0903366e08b47127910bc1c2e7331a12",
+        "fire": "e4fee09ff7c1e84a8ee84c2ee11f1a0dfa27b93a7ef6ad97a44683afdda0abe0",
+        "mini": "91bdf7c5403d0de20aca4dd64a2066e967707e8a216a5f7fd52ae87d8f01fa42",
+        "minisq": "b24f200dcb50f7527f71c2c1f6c44445bf898255c90d2396c453b1c5c3ed2aac",
+    },
+    "cast": {
+        "synth": "ca976d61d5fda2e205afac17f2b4406729b0d09ba8a3f4ac58a2e2421ec66291",
+        "shades": "cda79e64ef7e176519aaca14a56e6d68df6002b14eb0dbde8e8a8641b2b901e0",
+        "ice": "d8c508f5f4bcde97bc910778c3cca68e25023dce7f4ed64fffaa0114dcc07917",
+        "fire": "21a57e047fdc5591df32721e56e0a2f9d5c174707f0e67cf42da7c9e17b10392",
+        "mini": "69461aa6c79c7218e06270ef26a5cc1466b17dabfbc2537d88600bd0d7d52eba",
+        "minisq": "eee893d5b02b9e06edc0e4b0afb568726ed00a6771954b5e94a92af1f48deadc",
+    },
+    "petcast": {
+        "synth": "cb62aeac083d4b4f96538506915a337e6f9d185110275120b0f3de280e51f8d4",
+        "shades": "c4cf649a3e0594f23f4534c69e801473fadea45412b781496030039a141d97bd",
+        "ice": "63015660025c0479d8a28da40126954e29a8cbe4245fbcd45d5eae8f01072163",
+        "fire": "73be26504dddac8475e69bd4d3caa486fdaebaaf83e8abbe30e185954e01b643",
+        "mini": "2222686ae0a2d007f4b09542796972a4589a3385dbaa5ab221da92a82792a349",
+        "minisq": "21d84b13e2c1d0de07d48f009712693fbe2e5f40699dc0d903ccfc9f4e93ec77",
+    },
 }
 # PINS-END
 
@@ -232,7 +333,11 @@ def synthwave_draws_every_scene_it_drew_before():
 # What a picked theme must not keep from Synthwave: a colour a surface draws in a picked theme that is the very number it draws in
 # Synthwave is a literal that ignores the theme's tokens (the indigo button ink, a violet rail, a pink or cyan accent). Colours that
 # are the same in every theme on purpose (the danger red, whites and greys, the item and class colours) are not.
-CONSTANT = {(1.0, 0.231, 0.306), (1.0, 0.42, 0.42)}   # Theme.COLOR_RED and the raging icon's tint (a red wash, in every theme)
+CONSTANT = {
+    (1.0, 0.231, 0.306), (1.0, 0.42, 0.42),   # Theme.COLOR_RED and the raging icon's tint (a red wash, in every theme)
+    (1.0, 0.714, 0.282), (0.994, 0.746, 0.368),    # the procs and quests keys' amber, #ffb648 in every theme (themecov4 pins it: "amber
+                                                   # is not a theme colour"), and its lit glyph, 12% toward white
+}
 
 
 def saturated(c) -> bool:
@@ -378,17 +483,147 @@ def the_thunder_clap_tab_has_no_glow_ring_or_neon_under_iron():
         assert rgb_eq(tint(ring), token(lua, "COLOR_BORDER")), (pick, "a raging key keeps the iron line, the word says it", tint(ring))
 
 
-# ---- checks: source rules ---------------------------------------------------------------------------------------------------------
+# ---- checks: no glow on a surface of a theme that draws none ---------------------------------------------------------------------
+
+GLOWLESS = ("viking", "runestone", "mini")
+SOFT_FILES = ("glow", "loc_tick.tga", "soft", "halo", "bloom", "flash")     # baked blurs: a file with one of these in its name is a glow
+
+
+def soft_regions(entries) -> list:
+    """Shown regions sampled from a baked blur (a glow texture, the loss of control tick's halo) with a tint that is not clear."""
+    out = []
+    for e in shown(entries):
+        n = name_of(e).lower()
+        if n and any(word in n for word in SOFT_FILES) and tint(e)[3] * e.get("alpha", 1) > EPS:
+            out.append(e)
+    return out
+
+
+def washed_not_glowing(entries) -> list:
+    """The additive regions that are glows: not a flat hover wash (a fill file) nor a crisp ring (an outline file) lit by additive blend."""
+    return [e for e in glows(entries) if not any(word in name_of(e) for word in ("fill", "outline"))]
 
 
 @check
-def no_dash_no_personal_name_and_neutral_client_text_in_the_changed_files():
+def no_surface_draws_a_glow_under_a_theme_that_has_none():
+    bad = []
+    for pick_name in GLOWLESS:
+        pick, toggles = PICKED[pick_name]
+        for name in SCENES:
+            entries = scene(name, pick, toggles)[1]
+            found = washed_not_glowing(entries) + soft_regions(entries)
+            if found:
+                bad.append(f"{pick_name}/{name}: " + ", ".join(sorted({name_of(e) or e["kind"] for e in found})))
+    assert not bad, "a glow still drawn: " + "; ".join(bad[:14]) + f" ({len(bad)} scenes)"
+
+
+# ---- checks: the loss of control alert ----------------------------------------------------------------------------------------------
+
+
+@check
+def the_loss_of_control_plate_and_well_are_iron_plates_with_flat_ticks():
+    for pick in IRON:
+        lua, entries = H.loc_scene(pick, "STUN")[:2]
+        names =[name_of(e) for e in shown(entries)]
+        assert "loc_tick.tga" not in names and "loc_tick_flat.tga" in names, (pick, "flat ticks, no halo", sorted(set(names)))
+        assert "slice_cut2_outline.tga" not in names, (pick, "no cut outline beside the iron stroke")
+        strokes = [e for e in shown(entries) if name_of(e) == "slice_cut2_border_c2.tga"]
+        assert len(strokes) == 2, (pick, "the word plate and the icon well, one stroke each", len(strokes))
+        for stroke in strokes:
+            assert rgb_eq(tint(stroke), token(lua, "COLOR_BORDER")), (pick, tint(stroke))
+        fills = [e for e in shown(entries) if name_of(e) == "slice_cut2_fill_c2.tga"]
+        assert len(fills) == 2 and all(rgb_eq(tint(f), token(lua, "COLOR_BAR_TRACK")) for f in fills), (pick, [tint(f) for f in fills])
+
+
+# ---- checks: the cast bars, the quest timer, the popups' flashes --------------------------------------------------------------------
+
+
+@check
+def the_cast_bars_wear_the_small_iron_plate_with_one_stroke_and_no_cut_plate():
+    for pick in IRON:
+        for name in ("cast", "petcast"):
+            lua, entries = scene(name, pick)[:2]
+            names = [name_of(e) for e in shown(entries)]
+            assert "slice_cut2_outline.tga" not in names and "slice_cut2_fill.tga" not in names, (pick, name, "the cut plate stays off")
+            strokes = [e for e in shown(entries) if name_of(e) == "slice_cut2_border_c2.tga"]
+            assert len(strokes) == 1, (pick, name, "one stroke on the bar", len(strokes))
+            assert rgb_eq(tint(strokes[0]), token(lua, "COLOR_BORDER")), (pick, name, tint(strokes[0]))
+            assert strokes[0]["slice"] == [3, 3, 3, 3], (pick, name, "the small plate's margin", strokes[0]["slice"])
+            fills = [e for e in shown(entries) if name_of(e) == "slice_cut2_fill_c2.tga"]
+            assert len(fills) == 1 and rgb_eq(tint(fills[0]), token(lua, "COLOR_BAR_TRACK")), (pick, name, [tint(f) for f in fills])
+    for name in ("cast", "petcast"):
+        names = [name_of(e) for e in shown(scene(name, "synth")[1])]
+        assert "slice_cut2_outline.tga" in names and not any(n.endswith("_c2.tga") for n in names), (name, "Synthwave keeps its cut plate")
+
+
+@check
+def the_quest_timer_amber_is_the_picked_themes_gold():
+    for label, (pick, toggles) in {"synth": ("synth", None), **PICKED}.items():
+        w = H.World(pick, toggles)
+        assert not w.load(["Modules/Tracker/QuestTimer"]), label
+        w.swap()
+        want = "COLOR_AMBER" if label == "synth" else "COLOR_GOLD"
+        assert w.lua.eval(f"FS.QuestTimer.Color(40) == Theme.{want}"), (label, want)
+        assert w.lua.eval("FS.QuestTimer.Color(10) == Theme.COLOR_HEALTH") and w.lua.eval("FS.QuestTimer.Color(90) == Theme.COLOR_POWER"), label
+
+
+@check
+def the_popup_flashes_follow_the_glow_a_theme_draws():
+    """The toast's and the notice's flash and the tip arrow's glow are tinted clear under a theme with no glow, at the theme's glow
+    strength under one with (Shades draws about a third of it), and stay as they always were under Synthwave."""
+    for label, (pick, toggles) in {"synth": ("synth", None), **PICKED}.items():
+        lua, entries = scene("popups", pick, toggles)[:2]
+        scale = float(lua.eval("(Theme.fx and Theme.fx.glowScale) or 1"))
+        glowless = not bool(lua.eval('Theme.FxOn("glow")'))
+        flashes = [e for e in shown(entries) if name_of(e) in ("glow", "Glow")]
+        assert len(flashes) == 3, (label, "the toast flash, the notice flash and the arrow glow", len(flashes))
+        for e in flashes:
+            a = (e["vc"] or [1, 1, 1, 1])[3]
+            want = 0 if glowless else (0.5 if e["w"] < 100 else 1) * scale     # (the arrow's glow is the small one)
+            assert abs(a - want) < 1e-6, (label, e.get("file"), a, want)
+
+
+# ---- checks: the previews --------------------------------------------------------------------------------------------------------
+
+
+@check
+def a_preview_png_is_written_for_every_scene_and_theme():
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    for name in SCENES:
+        for label, (pick, toggles) in {"synth": ("synth", None), **PICKED}.items():
+            res = scene(name, pick, toggles)
+            entries = res[1]
+            rect = res[2] if len(res) > 2 else None
+            if rect is None:
+                sh = shown(entries)
+                x0, y0 = min(e["l"] for e in sh), min(e["t"] for e in sh)
+                rect = (x0 - 10, y0 - 10, max(e["l"] + e["w"] for e in sh) - x0 + 20, max(e["t"] + e["h"] for e in sh) - y0 + 20)
+            image = H.render(entries, tuple(int(v) for v in rect), 2).convert("RGB")
+            assert image.width > 0 and image.height > 0, (name, label)
+            image.save(PREVIEW_DIR / f"{name}-{label}.png")
+
+
+# ---- checks: source rules ---------------------------------------------------------------------------------------------------------
+
+CHANGED_LUA = [
+    "Modules/ActionBars/BuffTab", "Modules/ActionBars/ClassTabs", "Modules/ActionBars/ConsoleKeys", "Modules/ActionBars/FiveSecondTab",
+    "Modules/ActionBars/ThunderClapTab", "Modules/CastBars/CastBars", "Modules/Minimap/InstanceBanner", "Modules/Pet/PetCastBar",
+    "Modules/Skins/HudAlerts", "Modules/Skins/Loot", "Modules/Skins/LootRolls", "Modules/Skins/LossOfControl", "Modules/Skins/Popups",
+    "Modules/Tracker/QuestTimer", "Modules/Tracker/Tracker",
+]
+
+
+@check
+def no_dash_and_no_personal_name_in_the_changed_files():
     banned = [chr(0x2014), chr(0x2013)]
-    files = [HERE / "ironhud-harness.py", HERE / "ironhud_support.py"]
+    files = [HERE / "ironhud-harness.py", HERE / "ironhud_support.py", HERE / "assets" / "generate_loc_tick.py"]
+    files += [ADDON / (name + ".lua") for name in CHANGED_LUA]
+    names = re.compile(r"\b(" + "Par" + "ker|Pa" + "ul)\\b")     # (written in pieces so this file does not match itself)
     for path in files:
         text = path.read_text(encoding="utf-8")
         for b in banned:
             assert b not in text, f"a dash in {path.name}"
+        assert not names.search(text), f"a personal name in {path.name}"
 
 
 @check

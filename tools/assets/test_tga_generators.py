@@ -56,8 +56,8 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "druid_gunsight": {"druid_gunsight": (512, 512), "druid_slash_lit": (32, 64), "druid_slash_flare": (32, 64),
                        "druid_energy_fill": (256, 16), "druid_rage_fill": (256, 32), "druid_chip_sp": (32, 32),
                        "druid_chip_pb": (32, 32), "druid_chip_sm": (32, 32), "druid_thorns": (512, 512)},
-    # generate_loc_tick.py: one glowing tick of the loss of control ring, rotated in Lua.
-    "loc_tick": (64, 64),
+    # generate_loc_tick.py: one glowing tick of the loss of control ring, rotated in Lua, and the same bar with no glow.
+    "loc_tick": {"loc_tick": (64, 64), "loc_tick_flat": (64, 64)},
     # generate_combo_pips.py: the nameplate combo pip, rest and lit (white mask) diamonds and its soft glow.
     "combo_pips": {"combo_pip_rest": (16, 16), "combo_pip_lit": (16, 16), "combo_pip_glow": (32, 32)},
     # generate_skillup_chips.py: the profession skill up chips, one to three chevrons, one white mask atlas tinted in Lua.

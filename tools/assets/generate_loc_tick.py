@@ -58,22 +58,30 @@ def _blur(img):
     return out
 
 
-def main():
-    core = [[_core(x, y) for x in range(SIZE)] for y in range(SIZE)]
-    glow = _blur(core)
-    rows = bytearray()
-    for y in range(SIZE):
-        for x in range(SIZE):
-            c = core[y][x]
-            a = c + (1 - c) * min(1.0, glow[y][x] * 1.6) * 0.8
-            rows += bytes((255, 255, 255, int(round(max(0.0, min(1.0, a)) * 255))))
+def _write(name, rows):
     here = os.environ.get("FS_ASSET_OUTPUT_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "forever-stuwave", "Media", "Textures"))
-    path = os.path.join(here, "loc_tick.tga")
+    path = os.path.join(here, name)
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28)
     with open(path, "wb") as fh:
         fh.write(header)
         fh.write(rows)
     print(f"wrote {path} ({SIZE}x{SIZE}, {os.path.getsize(path)} bytes)")
+
+
+def main():
+    core = [[_core(x, y) for x in range(SIZE)] for y in range(SIZE)]
+    glow = _blur(core)
+    rows = bytearray()
+    flat = bytearray()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            c = core[y][x]
+            a = c + (1 - c) * min(1.0, glow[y][x] * 1.6) * 0.8
+            rows += bytes((255, 255, 255, int(round(max(0.0, min(1.0, a)) * 255))))
+            flat += bytes((255, 255, 255, int(round(c * 255))))
+    _write("loc_tick.tga", rows)
+    # the same bar with no glow round it, for a theme that draws none (the iron themes, Minimalist)
+    _write("loc_tick_flat.tga", flat)
 
 
 if __name__ == "__main__":

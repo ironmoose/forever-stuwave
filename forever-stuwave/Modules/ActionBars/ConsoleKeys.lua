@@ -288,14 +288,11 @@ local WHITE = Hex(0xf3, 0xfb, 0xff)
 local GLYPH_OFF = Hex(0x5a, 0x50, 0x70)
 local MUTED = Bind(Hex(0x9d, 0x93, 0xc4), "COLOR_MUTED")
 -- The off glyph is the muted text about half way to the plate (#9d93c4 to #1a1025 at .51 is Synthwave's #5a5070); a picked theme
--- writes the same mix from its own muted and plate colours at the swap. Amber (the procs and quests keys) is Synthwave's warm
--- accent, #ffb648, about a fifth of the way from its gold to its health pink; a picked theme writes that mix of its own two.
+-- writes the same mix from its own muted and plate colours at the swap.
 if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" then
     Theme.OnRebind(function()
         local muted, bg = Theme.COLOR_MUTED, Theme.COLOR_BG
         if muted and bg and Theme.MixRgb then GLYPH_OFF[1], GLYPH_OFF[2], GLYPH_OFF[3] = Theme.MixRgb(muted, bg, 0.51) end
-        local gold, health = Theme.COLOR_GOLD, Theme.COLOR_HEALTH
-        if gold and health and Theme.MixRgb then COLORS.amber[1], COLORS.amber[2], COLORS.amber[3] = Theme.MixRgb(gold, health, 0.2) end
     end)
 end
 
@@ -666,7 +663,8 @@ local function BuildKey(i, def)
     k.iron = IronOn()
     k.noRing = k.iron
     -- (a theme that draws no glow, the iron two and Minimalist, keeps both soft copies hidden; the others draw them as always)
-    k.glow = Theme.MuteGlow(Cut2(art, media, "BACKGROUND", -2, -(Theme.SLICE_CUT2_GLOW_PAD or 4), Theme.SLICE_CUT2_GLOW_MARGIN or 10))
+    k.glow = Cut2(art, media, "BACKGROUND", -2, -(Theme.SLICE_CUT2_GLOW_PAD or 4), Theme.SLICE_CUT2_GLOW_MARGIN or 10)
+    if Theme.MuteGlow then Theme.MuteGlow(k.glow) end
     k.body = Cut2(art, Theme.SLICE_CUT2_BUTTON_TEXTURE, "BACKGROUND", -1, 0, margin)
     k.body:SetVertexColor(1, 1, 1, 1)
     k.wash = Cut2(art, Theme.SLICE_CUT2_FILL_TEXTURE, "ARTWORK", -1, 0, margin)
@@ -677,7 +675,7 @@ local function BuildKey(i, def)
     k.glyphGlow = art:CreateTexture(nil, "ARTWORK", nil, 2)
     k.glyphGlow:SetTexture(path)
     k.glyphGlow:SetBlendMode("ADD")
-    Theme.MuteGlow(k.glyphGlow)
+    if Theme.MuteGlow then Theme.MuteGlow(k.glyphGlow) end
     k.glyphGlow:SetSize(GLYPH_S * GLYPH_GLOW_SCALE, GLYPH_S * GLYPH_GLOW_SCALE)
     k.glyphGlow:SetPoint("CENTER", art, "TOPLEFT", GLYPH_X + GLYPH_S / 2, -(GLYPH_Y + GLYPH_S / 2))
     k.glyph = art:CreateTexture(nil, "ARTWORK", nil, 3)

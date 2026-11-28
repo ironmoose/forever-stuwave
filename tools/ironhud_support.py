@@ -370,6 +370,178 @@ def classtab_scene(pick: str, look: str = "framed", toggles: dict | None = None,
     return w.lua, dump(w.lua, 'FS.ClassTabs.Loose("%s").frame' % key)
 
 
+# ---- scenes for the module files, one generic builder -----------------------------------------------------------------------
+
+
+def module_scene(pick: str, toggles: dict | None, files, pre: str, post: str, root: str, rect: tuple, after: str = "", ppu: float | None = None):
+    """A module file (or several) built over faked client frames: `pre` runs before the files load (the stand ins a file reads at
+    load), `post` after them (the Blizzard frames it restyles), then ADDON_LOADED swaps the pick in and the queued builds run;
+    `after` drives it (an event, a state). Returns (lua, entries of `root`, rect)."""
+    w = World(pick, toggles, ppu=ppu)
+    if pre:
+        w.lua.execute(pre)
+    w.load(files)
+    if post:
+        w.lua.execute(post)
+    w.swap()
+    assert not w.errors, w.errors
+    if after:
+        w.lua.execute(after)
+    return w.lua, dump(w.lua, root), rect
+
+
+# ---- scene: the loss of control alert (LossOfControl.lua) -------------------------------------------------------------------
+
+LOC_FRAME = r"""
+LossOfControlFrame = __fake("Frame", "LossOfControlFrame", UIParent, 1000, 500, 256, 58)
+LossOfControlFrame.Icon = LossOfControlFrame:CreateTexture(nil, "ARTWORK")
+function LossOfControlFrame.Icon:GetObjectType() return "Texture" end
+LossOfControlFrame.AbilityName = LossOfControlFrame:CreateFontString(nil, "ARTWORK") LossOfControlFrame.AbilityName:SetText("Stunned")
+LossOfControlFrame.TimeLeft = __fake("Frame", nil, LossOfControlFrame, 1000, 540, 100, 20)
+LossOfControlFrame.TimeLeft.NumberText = LossOfControlFrame.TimeLeft:CreateFontString(nil, "ARTWORK") LossOfControlFrame.TimeLeft.NumberText:SetText("2.0")
+LossOfControlFrame.TimeLeft.SecondsText = LossOfControlFrame.TimeLeft:CreateFontString(nil, "ARTWORK")
+for _, key in ipairs({ "blackBg", "RedLineTop", "RedLineBottom" }) do __stock(LossOfControlFrame, key, 256, 20) end
+"""
+
+
+def loc_scene(pick: str, kind: str = "STUN", toggles: dict | None = None, ppu: float | None = None):
+    """The jam: brackets, octagon well, tick ring and the word plate, for effect `kind` (STUN, FEAR, SILENCE, ROOT), 2 of 4 seconds left."""
+    pre = 'C_LossOfControl = { GetActiveLossOfControlData = function() return { locType = "%s", startTime = 98, duration = 4 } end }' % kind
+    return module_scene(pick, toggles, ["Modules/Skins/LossOfControl"], pre, LOC_FRAME, "LossOfControlFrame", (1028, 419, 200, 230), ppu=ppu)
+
+
+# ---- scene: the buff tab (BuffTab.lua) and the mana regen tab (FiveSecondTab.lua) ---------------------------------------------------
+
+SHAMAN = (TAB_STUBS.replace('return "Warrior", "WARRIOR"', 'return "Shaman", "SHAMAN"')
+          + 'FS.ClassShoulder.SlotPoint = function(host, row, col) return "BOTTOMLEFT", host, "BOTTOMLEFT", 6 + ((col or 1) - 1) * 42.8, 5 end\n')
+
+
+def buff_scene(pick: str, imbue: str = "warn", toggles: dict | None = None, ppu: float | None = None):
+    """The two shaman buff tiles (weapon imbue in `imbue` mode, Lightning Shield up), built by the real BuffTab.lua against stand ins for
+    the class shoulder seat and the buff reads. Returns (lua, entries, rect)."""
+    pre = SHAMAN + r"""
+    local view = { imbue = { mode = "%s", code = "RT", text = "IMBUE" }, shield = { mode = "on", code = "LS", text = "8m" } }
+    FS.ShamanBuffs = { Start = function() end, OnChange = function() end, Update = function() return view end, View = function() return view end }
+    """ % imbue
+    return module_scene(pick, toggles, ["Modules/ActionBars/BuffTab"], pre, "", "FSBuffTab", (30, 70, 130, 70), "__fire('PLAYER_LOGIN')", ppu=ppu)
+
+
+def five_scene(pick: str, state: str = "idle", toggles: dict | None = None, ppu: float | None = None):
+    """The mana regen tab in `state` (idle, suspended: a mana cast a moment ago), built by the real FiveSecondTab.lua. Returns (lua, entries, rect)."""
+    pre = SHAMAN + 'C_Spell.GetSpellPowerCost = function() return { { type = 0, cost = 50 } } end'
+    after = "__fire('PLAYER_LOGIN')"
+    if state == "suspended":
+        after += " FS.FiveSecondTab.OnCast(1, 100) FS.FiveSecondTab.Update(101) FS.FiveSecondTab.Paint()"
+    return module_scene(pick, toggles, ["Modules/ActionBars/FiveSecondTab"], pre, "", "FSFiveSecondTab", (30, 70, 130, 70), after, ppu=ppu)
+
+
+# ---- scene: loot rows and roll keys (Loot.lua, LootRolls.lua) ------------------------------------------------------------------
+
+LOOT_FILES = ["Modules/Skins/Character", "Modules/Skins/GroupKit", "Modules/Skins/Loot", "Modules/Skins/LootRolls"]
+
+
+def loot_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """A loot row card (the cut plate with its ring, at rest and under the pointer) and a roll key, built by the real Loot.lua and
+    LootRolls.lua helpers on plain frames. Returns (lua, entries, rect)."""
+    after = r"""
+    LOOT_ROOT = __fake("Frame", nil, nil, 0, 0, 340, 120)
+    local row = __fake("Frame", nil, LOOT_ROOT, 10, 10, 300, 40)
+    local card = FS.LootSkin.Card(row, 4)
+    local C = FS.LootSkin.C
+    Kit = FS.ControlKit
+    Kit.PaintPlate(card, C.ink, 1, C.line, 1, 1)
+    local row2 = __fake("Frame", nil, LOOT_ROOT, 10, 60, 300, 40)
+    local card2 = FS.LootSkin.Card(row2, 4)
+    Kit.PaintPlate(card2, C.ink, 1, C.cyan, 1, 1)
+    LOOT_ROOT.children[#LOOT_ROOT.children + 1] = row
+    LOOT_ROOT.children[#LOOT_ROOT.children + 1] = row2
+    local die = FS.LootSkin.Glyph(row2, "die", 240, 10, C.amber, "OVERLAY", 4)
+    """
+    return module_scene(pick, toggles, LOOT_FILES, "", "", "LOOT_ROOT", (0, 0, 340, 120), after, ppu=ppu)
+
+
+# ---- scene: the HUD alerts (HudAlerts.lua) --------------------------------------------------------------------------------------
+
+HUD_FRAMES = r"""
+function AlertFrame_ShowNewAlert(f) end
+function AlertFrame_PlayOutAnimation(f, delay) end
+function AlertFrame_PauseOutAnimation(f) end
+HUD_ROOT = __fake("Frame", nil, nil, 0, 0, 640, 150)
+-- an item toast of the money kind: Amount, Label, Icon and its border
+TOAST = __fake("Frame", "HudToast", UIParent, 10, 10, 250, 60)
+TOAST.Amount = TOAST:CreateFontString(nil, "ARTWORK") TOAST.Amount:SetText("12g 40s")
+TOAST.Label = TOAST:CreateFontString(nil, "ARTWORK") TOAST.Label:SetText("Money")
+TOAST.Icon = TOAST:CreateTexture(nil, "ARTWORK") TOAST.IconBorder = TOAST:CreateTexture(nil, "OVERLAY")
+function TOAST.Icon:GetObjectType() return "Texture" end
+function TOAST.IconBorder:GetObjectType() return "Texture" end
+-- a mirror timer
+TIMER = __fake("Frame", "HudTimer", UIParent, 280, 10, 206, 30)
+TIMER.timer = "BREATH"
+TIMER.StatusBar = __fake("StatusBar", nil, TIMER, 280, 10, 206, 30)
+function TIMER.StatusBar:GetValue() return 20 end
+function TIMER.StatusBar:GetMinMaxValues() return 0, 40 end
+TIMER.Text = TIMER:CreateFontString(nil, "ARTWORK") TIMER.Text:SetText("Breath")
+function TIMER.Setup() end
+MirrorTimerContainer = { mirrorTimers = { TIMER } }
+-- the vehicle exit key
+VEHICLE = __fake("Button", "MainMenuBarVehicleLeaveButton", UIParent, 520, 10, 38, 38)
+"""
+
+
+def hud_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """A money toast, a breath timer (half full) and the vehicle exit key, skinned by the real HudAlerts.lua. Returns (lua, entries, rect)."""
+    after = ("for _, f in ipairs({ TOAST, TIMER, VEHICLE }) do HUD_ROOT.children[#HUD_ROOT.children + 1] = f end "
+             "AlertFrame_ShowNewAlert(TOAST) FS.HudAlerts.state.mirror[TIMER] = FS.HudAlerts.state.mirror[TIMER]")
+    return module_scene(pick, toggles, ["Modules/Skins/HudAlerts"], "", HUD_FRAMES, "HUD_ROOT", (0, 0, 640, 80), after, ppu=ppu)
+
+
+# ---- scene: the instance banner (InstanceBanner.lua) -----------------------------------------------------------------------------
+
+
+def banner_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The difficulty banner of the minimap cluster (heroic), built by the real InstanceBanner.lua. Returns (lua, entries, rect)."""
+    post = r"""
+    BANNER_ROOT = __fake("Frame", nil, nil, 0, 0, 120, 70)
+    local root = __fake("Frame", "InstanceDifficulty", UIParent, 20, 10, 42, 44)
+    root.Default = __fake("Frame", nil, root, 20, 10, 42, 44)
+    root.Default.Background = root.Default:CreateTexture(nil, "BACKGROUND")
+    root.Default.Border = root.Default:CreateTexture(nil, "BORDER")
+    root.Default.HeroicTexture = root.Default:CreateTexture(nil, "ARTWORK")
+    root.Default.Text = root.Default:CreateFontString(nil, "ARTWORK") root.Default.Text:SetText("5")
+    function root.Default.HeroicTexture:IsShown() return true end
+    function root.Default.HeroicTexture:GetObjectType() return "Texture" end
+    function root:Update() end
+    function root:SetFlipped() end
+    MinimapCluster = { InstanceDifficulty = root }
+    BANNER_ROOT.children[#BANNER_ROOT.children + 1] = root.Default
+    """
+    return module_scene(pick, toggles, ["Modules/Minimap/InstanceBanner"], "", post, "BANNER_ROOT", (0, 0, 120, 70), "FS.InstanceBanner.Build()", ppu=ppu)
+
+
+# ---- scene: the player and target cast bars (CastBars.lua over the chevron engine) -------------------------------------------------
+
+CAST_PRE = r"""
+PlayerCastingBarFrame = __fake("Frame", "PlayerCastingBarFrame", UIParent, 0, 0, 200, 20)
+TargetFrameSpellBar = __fake("Frame", "TargetFrameSpellBar", UIParent, 0, 0, 200, 20)
+"""
+
+
+def cast_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The player cast bar at rest (the idle row of unlit chevrons with its tab), built by the real CastBars.lua over the real chevron
+    engine. Returns (lua, entries, rect)."""
+    after = "FS.CastBars.SetIdleHint('player', 'Cast') FS.CastBars.SetIdleHint('target', 'Target') FS.CastBars.SetIdleVisible(true)"
+    return module_scene(pick, toggles, ["Core/ChevronCastBar", "Modules/CastBars/CastBars"], CAST_PRE, "", "FS.playerCastBar.frame",
+                        (1140, 1038, 280, 52), after, ppu=ppu)
+
+
+def petcast_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The pet cast bar at rest (its idle row in the top slot of the pet panel), built by the real PetCastBar.lua over the real chevron
+    engine. Returns (lua, entries, rect)."""
+    pre = 'PET_SLOT = __fake("Frame", nil, UIParent, 400, 300, 200, 26) FS.PetFrame = { castSlot = PET_SLOT }'
+    return module_scene(pick, toggles, ["Core/ChevronCastBar", "Modules/Pet/PetCastBar"], pre, "", "PET_SLOT", (390, 290, 220, 46),
+                        "__fire('PLAYER_LOGIN')", ppu=ppu)
+
+
 # ---- the picked theme's own colours --------------------------------------------------------------------------------------------
 
 

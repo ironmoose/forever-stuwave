@@ -103,7 +103,16 @@ end
 
 local function Picked()
     local id = FS.Theme.themeId
-    return id ~= nil and id ~= "synth"
+    return type(id) == "string" and id ~= "synth"
+end
+
+-- The alpha a stock flash or halo (the tip arrow's glow, the toast's and the notice's flash) is tinted with: the strength the picked
+-- theme draws glows at, none when it draws none. An animation fades these regions in and out by their own alpha, so the tint alpha
+-- is what holds them clear; Synthwave keeps the number it always had.
+local function GlowAlpha(a)
+    local Theme = FS.Theme
+    if Theme.FxOn and not Theme.FxOn("glow") then return 0 end
+    return Theme.GlowScaled and Theme.GlowScaled(a) or a
 end
 
 local IRON_LABEL = { violet = "COLOR_MENU_TEXT", cyan = "COLOR_GOLD", pink = "COLOR_HEALTH" }
@@ -407,7 +416,7 @@ local function SkinTip(frame)
     local arrow = frame.Arrow
     if arrow then
         TintArrowPiece(arrow.Arrow, 1)
-        TintArrowPiece(arrow.Glow, 0.5)
+        TintArrowPiece(arrow.Glow, GlowAlpha(0.5))
     end
     if frame.Text and Theme.ApplyFontGeneric and frame.Text.GetFont then
         local path, size = frame.Text:GetFont()
@@ -471,7 +480,7 @@ local function SkinBNToast()
     if flash and flash.SetVertexColor then
         if flash.SetDesaturated then flash:SetDesaturated(true) end
         local c = Theme.COLOR_POWER
-        flash:SetVertexColor(c[1], c[2], c[3], 1)
+        flash:SetVertexColor(c[1], c[2], c[3], GlowAlpha(1))
     end
     local skins = FS.ButtonSkins
     if skins and skins.SkinCloseButton and frame.CloseButton then
@@ -544,7 +553,7 @@ local function SkinShardNotice()
     if flash and flash.SetVertexColor then
         if flash.SetDesaturated then flash:SetDesaturated(true) end
         local c = Theme.COLOR_POWER
-        flash:SetVertexColor(c[1], c[2], c[3], 1)
+        flash:SetVertexColor(c[1], c[2], c[3], GlowAlpha(1))
     end
     local text = _G.ShardTransferImminentFrameText
     if text and Theme.ApplyMono and text.GetFont then

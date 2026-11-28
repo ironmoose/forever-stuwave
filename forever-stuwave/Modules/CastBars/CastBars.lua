@@ -1192,8 +1192,18 @@ local function BuildBar(unit, frameName)
 
     -- Chrome: the chamfered plate and outline. The outline is the engine's flareTarget; it
     -- starts at the engine's flareBase (COLOR_BORDER), which is what the flare eases back to.
-    AddCut2Texture(f, Theme.SLICE_CUT2_FILL_TEXTURE, { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 0.92 }, "BACKGROUND", 0)
-    local outline = AddCut2Texture(f, Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_BORDER, "BORDER")
+    -- The iron themes (Viking, Runestone) draw the small plate (a 2 pixel step: the 6 pixel stair is wider than this bar's corner) in
+    -- the iron line colour, the fill and one stroke, no glow; every other theme keeps the chamfered cut plate it always drew.
+    local mats = FS.ThemeMaterials
+    local ironFill = mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.IronFill
+        and mats.IronFill(f, { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 0.92 }, nil, true)
+    local outline
+    if ironFill then
+        outline = mats.IronStroke(f, COLOR_BORDER, "BORDER", true)
+    else
+        AddCut2Texture(f, Theme.SLICE_CUT2_FILL_TEXTURE, { COLOR_BAR_TRACK[1], COLOR_BAR_TRACK[2], COLOR_BAR_TRACK[3], 0.92 }, "BACKGROUND", 0)
+        outline = AddCut2Texture(f, Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_BORDER, "BORDER")
+    end
     local glowBurst = BuildGlow(f)
     local holdGlow = BuildGlow(f)
     holdGlow:SetAlpha(0)

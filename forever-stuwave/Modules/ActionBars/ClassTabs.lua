@@ -129,7 +129,7 @@ end
 -- their materials on it, and every colour is the theme's own); Synthwave keeps the cut plate it always drew.
 local function Picked()
     local id = FS.Theme and FS.Theme.themeId
-    return id ~= nil and id ~= "synth"
+    return type(id) == "string" and id ~= "synth"
 end
 
 -------------------------------------------------------------------------------

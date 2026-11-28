@@ -53,6 +53,30 @@ local ApplyMono = Theme.ApplyMono
 local COLOR_POWER = Theme.COLOR_POWER -- cyan; header accent, matches Chat.lua's selected-tab tint
 local Kit = FS.ControlKit -- animation, pixel and hold helpers; every use below checks for it
 
+-- Whether a theme other than Synthwave is picked, and whether an iron one (Viking, Runestone) is. Asked when a colour or a plate is
+-- built or painted, after the swap, never at file scope.
+local function Picked()
+    local id = Theme.themeId
+    return type(id) == "string" and id ~= "synth"
+end
+
+local function IronMats()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() and m or nil
+end
+
+-- Synthwave's warm accent (amber); a picked theme's own is its gold.
+local function Amber()
+    if Picked() then return Theme.COLOR_GOLD end
+    return Theme.COLOR_AMBER
+end
+
+-- The button face ground: the indigo ink of Synthwave's buttons, a picked theme's bar track colour.
+local function Ink()
+    if Picked() then return Theme.COLOR_BAR_TRACK end
+    return Theme.COLOR_BUTTON_INK
+end
+
 -- Muted line color for body text: light enough to read against the tracker's
 -- dark backdrop without competing with the cyan header.
 local COLOR_LINE_MUTED = { 0.827, 0.827, 0.878, 1 } -- ~#d3d3e0
@@ -168,7 +192,7 @@ local MARKER_GAP = 8 -- panel edge to the quest markers
 local tickColors
 local function TickColor(state)
     if not tickColors then
-        local amber, pink = Theme.COLOR_AMBER, Theme.COLOR_HEALTH
+        local amber, pink = Amber(), Theme.COLOR_HEALTH
         tickColors = {
             open = { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.55 },
             ready = { amber[1], amber[2], amber[3], 1 },
@@ -592,7 +616,8 @@ local function BuildContainerChrome()
 
     -- the collapsed bar's LED, ticks are made on demand
     local led = backdrop:CreateTexture(nil, "OVERLAY")
-    led:SetColorTexture(Theme.COLOR_AMBER[1], Theme.COLOR_AMBER[2], Theme.COLOR_AMBER[3], 1)
+    local ledColor = Amber()
+    led:SetColorTexture(ledColor[1], ledColor[2], ledColor[3], 1)
     Snap(led)
     led:Hide()
 
@@ -883,10 +908,10 @@ local function PaintMarker(button)
         if PaintBlock and m.block then PaintBlock(m.block) end
         return
     end
-    local accent = (selected or kind == "fail") and Theme.COLOR_HEALTH or (kind == "ask" and Theme.COLOR_AMBER or COLOR_POWER)
+    local accent = (selected or kind == "fail") and Theme.COLOR_HEALTH or (kind == "ask" and Amber() or COLOR_POWER)
     local hover, pressed = m.hover, m.pressed
     local wash = pressed and 0.40 or (hover and 0.25 or (selected and 0.15 or 0))
-    local ink = Theme.COLOR_BUTTON_INK
+    local ink = Ink()
     m.fill:SetVertexColor(ink[1] + (accent[1] - ink[1]) * wash, ink[2] + (accent[2] - ink[2]) * wash,
         ink[3] + (accent[3] - ink[3]) * wash, 1)
     m.ring:SetVertexColor(accent[1], accent[2], accent[3], (hover or pressed or selected) and 1 or 0.75)
@@ -954,8 +979,15 @@ local function SkinMarker(button)
     local m = { frame = f, cells = {}, hover = false, pressed = false }
     m.glow = Theme.AddCut2Texture(f, Theme.SLICE_CUT2_GLOW_TEXTURE, COLOR_POWER, "BACKGROUND", 1,
         -Theme.SLICE_CUT2_GLOW_PAD)
-    m.fill = Theme.AddCut2Texture(f, Theme.SLICE_CUT2_FILL_TEXTURE, Theme.COLOR_BUTTON_INK, "ARTWORK", 1)
-    m.ring = Theme.AddCut2Texture(f, Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_POWER, "ARTWORK", 2)
+    local mats = IronMats()
+    if mats and mats.IronFill then
+        -- the iron themes: the small plate (a 2 pixel step), its fill and one stroke retinted by state like the cut plate's
+        m.fill = mats.IronFill(f, Ink(), nil, true)
+        m.ring = mats.IronStroke(f, COLOR_POWER, "ARTWORK", true)
+    else
+        m.fill = Theme.AddCut2Texture(f, Theme.SLICE_CUT2_FILL_TEXTURE, Ink(), "ARTWORK", 1)
+        m.ring = Theme.AddCut2Texture(f, Theme.SLICE_CUT2_OUTLINE_TEXTURE, COLOR_POWER, "ARTWORK", 2)
+    end
     poiSkins[button] = m
 
     local function set(field, value)
@@ -1120,7 +1152,7 @@ PaintBlock = function(block)
         return
     end
     local ready, failed, followed = kind == "ask", kind == "fail", m.selected == true
-    local accent = ready and Theme.COLOR_AMBER or (failed and Theme.COLOR_HEALTH or COLOR_POWER)
+    local accent = ready and Amber() or (failed and Theme.COLOR_HEALTH or COLOR_POWER)
     local inset = Theme.PanelBandInset()
     local last = type(block.lastRegion) == "table" and block.lastRegion or text
     local width = Whole(block, RAIL_THICK)
