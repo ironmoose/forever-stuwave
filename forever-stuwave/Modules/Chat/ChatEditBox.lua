@@ -370,9 +370,13 @@ function Chat.SeatEditBox(editBox, backdrop)
     if not editBox or not backdrop then return end
 
     local function Seat()
+        -- Read at every seating (the theme is applied at ADDON_LOADED, after this file ran). The iron plates draw a frame line
+        -- 3 px in, which the ">" at the box's left edge sat on at the usual 4 px margin: there the box starts where the
+        -- message text does, PAD_X in, so the prompt lines up with the lines above it and clears the frame.
+        local side = Chat.IsIron() and Chat.PAD_X or Chat.EDITBOX_MARGIN
         editBox:ClearAllPoints()
-        editBox:SetPoint("BOTTOMLEFT", backdrop, "BOTTOMLEFT", Chat.EDITBOX_MARGIN, Chat.EDITBOX_MARGIN)
-        editBox:SetPoint("BOTTOMRIGHT", backdrop, "BOTTOMRIGHT", -Chat.EDITBOX_MARGIN, Chat.EDITBOX_MARGIN)
+        editBox:SetPoint("BOTTOMLEFT", backdrop, "BOTTOMLEFT", side, Chat.EDITBOX_MARGIN)
+        editBox:SetPoint("BOTTOMRIGHT", backdrop, "BOTTOMRIGHT", -side, Chat.EDITBOX_MARGIN)
         editBox:SetHeight(Chat.EDITBOX_HEIGHT)
     end
 

@@ -199,17 +199,28 @@ function Chat.BuildTermBar()
     -- The bar itself, which is what makes the title read as a title bar rather
     -- than as text lying on the panel. BACKGROUND so the dots and the label
     -- (both ARTWORK) stay in front of it.
-    local wash = bar:CreateTexture(nil, "BACKGROUND")
-    wash:SetAllPoints(bar)
-    wash:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TERM_BAR_WASH)
-    bar.wash = wash
-    if FS.Theme and FS.Theme.BgTag then FS.Theme.BgTag("chat", wash) end
+    --
+    -- The iron plates (Viking, Runestone) draw no wash: the row is the plate's own fill between two lines, and a tinted
+    -- rectangle here would reach into the stair of the frame line's corner. Their rule and title wear the plate's colours.
+    local iron = Chat.IsIron()
+    if not iron then
+        local wash = bar:CreateTexture(nil, "BACKGROUND")
+        wash:SetAllPoints(bar)
+        wash:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TERM_BAR_WASH)
+        bar.wash = wash
+        if FS.Theme and FS.Theme.BgTag then FS.Theme.BgTag("chat", wash) end
+    end
 
     -- Closes the band at the bottom, the way the tab strip is already closed
     -- by its own 22% rule. Brighter than that one on purpose: the mock puts 30%
     -- here and 22% there, so the header reads as the stronger division.
     local rule = bar:CreateTexture(nil, "ARTWORK")
-    rule:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TERM_BAR_RULE)
+    if iron then
+        local edge = FS.Theme.COLOR_BAR_BORDER
+        rule:SetColorTexture(edge[1], edge[2], edge[3], Chat.IRON_LINE_ALPHA)
+    else
+        rule:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TERM_BAR_RULE)
+    end
     rule:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
     rule:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
     rule:SetHeight(1)
@@ -229,7 +240,7 @@ function Chat.BuildTermBar()
 
     local label = bar:CreateFontString(nil, "ARTWORK")
     label:SetPoint("LEFT", bar, "LEFT", 46, 0)
-    ApplyMono(label, 9, COLOR_POWER)
+    ApplyMono(label, 9, iron and FS.Theme.COLOR_MUTED or COLOR_POWER)
     -- Exact string from the mockup's terminal renderer
     -- (the design mockup: <div class="termbar">...stuwave://general).
     label:SetText("stuwave://general")
@@ -319,7 +330,8 @@ local function SkinTitleButton(button, index, iconTexture, tooltip)
     end
     icon:SetTexture(iconTexture)
     icon:SetAllPoints(button)
-    icon:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
+    local tint = Chat.IsIron() and FS.Theme.COLOR_MUTED or COLOR_POWER
+    icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
     icon:Show()
 
     button:SetParent(Chat.termBar)

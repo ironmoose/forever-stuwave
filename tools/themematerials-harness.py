@@ -651,19 +651,24 @@ def ice_plates_wear_rails_mist_icicles_and_the_chat_crystal():
 
 
 @check
-def viking_and_runestone_plates_wear_the_double_frame_and_four_brackets_and_no_wood_or_rivets():
+def viking_and_runestone_plates_wear_the_double_frame_and_its_corners_and_no_wood_or_rivets():
     for pick in ("viking", "runestone"):
         for kind in PLATE_SIZES:
             lua = mat_world(pick)
             entries, built = plate(lua, kind)
             names = files_of(entries)
-            assert {"m_frame2.tga", "m_bracket.tga", "m_bracket_hi.tga"} <= names, (pick, kind, names)
+            assert {"m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"} <= names, (pick, kind, names)
             assert (("m_speckle.tga" in names) == (pick == "runestone")), (pick, "speckle is Runestone's")
-            brackets = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_bracket.tga"]
-            assert len(brackets) == 4, "one bracket in each corner"
             W, H = PLATE_SIZES[kind]
-            corners = sorted((round(b["l"]), round(b["t"])) for b in brackets)
-            assert corners == sorted([(0, 0), (W - 16, 0), (0, H - 16), (W - 16, H - 16)]), corners
+            # the line and its corners are nine-sliced pieces over the whole plate: the engine puts the corner texels
+            # on the frame's own pixels at every size and UI scale (a fixed sprite stood a stair off the line)
+            for name, margin in (("m_frame2.tga", 10), ("m_corner.tga", 12), ("m_corner_hi.tga", 12)):
+                pieces = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == name]
+                assert len(pieces) == 1, (name, len(pieces))
+                piece = pieces[0]
+                assert (round(piece["l"]), round(piece["t"]), round(piece["w"]), round(piece["h"])) == (0, 0, W, H), (name, piece)
+                assert piece["slice"] and all(round(m) == margin for m in piece["slice"][:4]), (name, piece["slice"])
+            assert "m_bracket.tga" not in names and "m_bracket_hi.tga" not in names, "the fixed 16 px sprites are gone from plates"
             assert not any(n for n in names if "plank" in n or "rivet" in n or "knot" in n), names
             assert not any(e["groups"] for e in entries), "no particles or motion on an iron plate"
             assert lua.eval("#__degrades") == 0
@@ -1038,7 +1043,9 @@ def draw_entries(canvas, entries, ox, oy, scale, particles_phase=True):
         vc = e["vc"] or [1, 1, 1, 1]
         if e["color"]:
             c = e["color"]
-            tile = Image.new("RGBA", (pw, ph), (round(c[0] * 255), round(c[1] * 255), round(c[2] * 255), round(c[3] * 255 * alpha)))
+            # a vertex colour multiplies a colour texture too (a white plate tinted by SetVertexColor is the chat's tab body)
+            tile = Image.new("RGBA", (pw, ph), (round(c[0] * vc[0] * 255), round(c[1] * vc[1] * 255), round(c[2] * vc[2] * 255),
+                                                round(c[3] * 255 * alpha)))
         else:
             src = load(e["file"]) if e["file"] else None
             if src is None:

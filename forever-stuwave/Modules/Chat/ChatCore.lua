@@ -129,9 +129,32 @@ Chat.TERM_BAR_HEIGHT = TERM_BAR_HEIGHT
 -- the strip height keeps the padding.
 local PAD_TOP = TERM_BAR_HEIGHT + TERM_TABS_HEIGHT + PAD_X
 Chat.PAD_TOP = PAD_TOP
+Chat.PAD_X = PAD_X
 
 -- Collapsed height of the panel: the term bar and nothing else.
 local MIN_PANEL_EXTRA = 2
+
+-- How far inside the panel's edge the term bar and the tab strip are seated. 1 px (the stroke) on every theme but the two iron
+-- ones, whose plates draw a second frame line 3 px in (Core/ThemeMaterials.lua): there the rows start right inside that line,
+-- so no tab or rule runs over it. The iron inset is 4 physical pixels, so it is measured in `frame`'s own units (the pieces are
+-- baked, one texel per pixel at any UI scale). Read when the chrome is seated, never at file scope (the theme is applied at
+-- ADDON_LOADED).
+local CHROME_INSET = 1
+local function ChromeInset(frame)
+    local M = FS.ThemeMaterials
+    if M and M.IsIron and M.IsIron() and M.IronInset then return M.IronInset(frame) end
+    return CHROME_INSET
+end
+Chat.ChromeInset = ChromeInset
+-- The alpha of the iron plates' own lines (the inner frame line and the console's inner lines): the rules and tab edges of the
+-- terminal wear the same.
+Chat.IRON_LINE_ALPHA = 0.9
+
+-- Whether the iron plate is worn (see ChromeInset): the tab strip, the title row, the prompt and the corners take its lines.
+function Chat.IsIron()
+    local M = FS.ThemeMaterials
+    return (M and M.IsIron and M.IsIron()) and true or false
+end
 
 -------------------------------------------------------------------------------
 -- Draw order inside the terminal
@@ -401,7 +424,7 @@ function Chat.AnchorBackdrop(frame, backdrop)
         backdrop:ClearAllPoints()
         backdrop:SetPoint("BOTTOMLEFT", reference, "BOTTOMLEFT", -PAD_X, -PAD_BOTTOM)
         backdrop:SetPoint("BOTTOMRIGHT", reference, "BOTTOMRIGHT", PAD_X, -PAD_BOTTOM)
-        backdrop:SetHeight(TERM_BAR_HEIGHT + MIN_PANEL_EXTRA)
+        backdrop:SetHeight(TERM_BAR_HEIGHT + (Chat.IsIron() and 2 * ChromeInset(backdrop) or MIN_PANEL_EXTRA))
         return
     end
 
@@ -470,10 +493,11 @@ function Chat.SeatTerminalChrome(frame)
     local gone = Chat.windowState == "min" and type(key) == "table" and type(key.IsVisible) == "function"
         and key:IsVisible() == true
     if backdrop.SetAlpha then backdrop:SetAlpha(gone and 0 or 1) end
+    local inset = ChromeInset(backdrop)
     if Chat.termBar then
         Chat.termBar:ClearAllPoints()
-        Chat.termBar:SetPoint("TOPLEFT", backdrop, "TOPLEFT", 1, -1)
-        Chat.termBar:SetPoint("TOPRIGHT", backdrop, "TOPRIGHT", -1, -1)
+        Chat.termBar:SetPoint("TOPLEFT", backdrop, "TOPLEFT", inset, -inset)
+        Chat.termBar:SetPoint("TOPRIGHT", backdrop, "TOPRIGHT", -inset, -inset)
         Chat.termBar:SetShown(not gone)
     end
 
@@ -488,8 +512,8 @@ function Chat.SeatTerminalChrome(frame)
 
     if Chat.termTabs then
         Chat.termTabs:ClearAllPoints()
-        Chat.termTabs:SetPoint("TOPLEFT", backdrop, "TOPLEFT", 1, -(TERM_BAR_HEIGHT + 1))
-        Chat.termTabs:SetPoint("TOPRIGHT", backdrop, "TOPRIGHT", -1, -(TERM_BAR_HEIGHT + 1))
+        Chat.termTabs:SetPoint("TOPLEFT", backdrop, "TOPLEFT", inset, -(TERM_BAR_HEIGHT + inset))
+        Chat.termTabs:SetPoint("TOPRIGHT", backdrop, "TOPRIGHT", -inset, -(TERM_BAR_HEIGHT + inset))
         Chat.termTabs:SetShown(not minimised)
     end
 

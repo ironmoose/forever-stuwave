@@ -212,22 +212,53 @@ local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
 end
 
--- A corner bracket (and its 1 px highlight) at the plate corner (sx, sy are +1 on the left and top, -1 on the right and bottom).
-local function Bracket(host, sx, sy, line, hi)
-    local point = (sy > 0 and "TOP" or "BOTTOM") .. (sx > 0 and "LEFT" or "RIGHT")
-    local body = Tex(host, "ARTWORK", 3)
-    body:SetTexture(File("m_bracket"), "CLAMP", "CLAMP", "NEAREST")
-    body:SetSize(16, 16)
-    body:SetPoint(point, host, point, 0, 0)
-    CornerTexCoord(body, sx, sy)
-    body:SetVertexColor(line[1], line[2], line[3], 1)
-    local lit = Tex(host, "ARTWORK", 4)
-    lit:SetTexture(File("m_bracket_hi"), "CLAMP", "CLAMP", "NEAREST")
-    lit:SetSize(16, 16)
-    lit:SetPoint(point, host, point, 0, 0)
-    CornerTexCoord(lit, sx, sy)
-    lit:SetVertexColor(hi[1], hi[2], hi[3], 1)
-    return body, lit
+-- Whether the picked theme is one of the two iron ones (Viking, Runestone): the plates with the double frame line, which
+-- anything that seats content inside a plate (the chat's title row, tab strip and prompt) has to clear.
+function M.IsIron()
+    local id = Theme.materialsId
+    return id == "viking" or id == "runestone"
+end
+
+-- Physical pixels from an iron plate's edge to the first free pixel inside its inner frame line: the stroke is 2 px, one pixel
+-- is left clear and the line (m_frame2) is the pixel after that. A row, rule or strip seated this far in sits against the line
+-- and never over it.
+M.IRON_INSET_PX = 4
+
+-- That inset in the UI units of `frame`. The baked pieces are nine-sliced and the engine draws their texels one physical pixel
+-- each, whatever the UI scale, so the line is 3 pixels in at every scale and a seat measured in UI units would land on it
+-- (below one pixel per unit) or leave a gap (above). 4 units at one pixel per unit.
+function M.IronInset(frame)
+    local helpers = FS.FrameHelpers
+    local ok, ppu = false, nil
+    if helpers and helpers.PixelsPerUnit and frame then ok, ppu = pcall(helpers.PixelsPerUnit, frame) end
+    if not ok or type(ppu) ~= "number" or ppu ~= ppu or ppu <= 0 then ppu = 1 end
+    return M.IRON_INSET_PX / ppu
+end
+
+-- The nine-slice margins (texels) of the two plate pieces below (tools/assets/generate_theme_materials.py, FRAME_MARGIN and
+-- CORNER_MARGIN). The stair of the inner line ends in column 9 and row 9, so the frame's corner cell must be 10 or its last
+-- step sits in the stretched band and smears along the whole edge; the corner piece also keeps a short run of each side.
+M.FRAME_MARGIN = 10
+M.CORNER_MARGIN = 12
+
+-- The outer stroke of an iron plate (slice_cut2_border_c6.tga in the theme's folder) is nine-sliced by Theme.AddPanelChrome at
+-- Theme.SLICE_MARGIN (6), but its stair ends in column 6, the first column of the stretched band, which the engine smeared into a
+-- soft three pixel bar along each side from every corner. One more texel keeps the whole stair in the corner cell.
+M.BORDER_MARGIN = 7
+-- `chamfer` (optional) is the step of a smaller stroke (M.PlateChamfer): its stair ends one column past its step, so the margin
+-- is that one plus one.
+function M.SeatBorder(border, chamfer)
+    if M.IsIron() and border and Theme.ApplyNineSlice then Theme.ApplyNineSlice(border, chamfer and (chamfer + 1) or M.BORDER_MARGIN) end
+end
+
+-- The step of the stair on a plate too small for the iron one: a nameplate is 18 to 24 pixels tall, its fill is a plain rectangle
+-- one pixel inside the stroke, and the client cannot clip a bar to a stair, so under the 6 pixel stair every corner would leave a
+-- patch of fill (or of the opaque track colour that hides it) outside the stroke. A one pixel step is the biggest the bar's
+-- inset still clears: the fill's corner pixel lands on the stroke. Nothing (the default stair) for any other theme.
+M.PLATE_CHAMFER = 2
+function M.PlateChamfer()
+    if M.IsIron() then return M.PLATE_CHAMFER end
+    return nil
 end
 
 local function IronPlate(frame, kind, part)
@@ -240,17 +271,25 @@ local function IronPlate(frame, kind, part)
         Tile(t, speckle, true, true)
         Anchor2(t, frame, 1, 1, 1, 1)
     end
-    local inner = File("m_frame2")
-    if inner then
-        local t = Tex(frame, "ARTWORK", 2)
-        t:SetTexture(inner, "CLAMP", "CLAMP", "NEAREST")
-        if Theme.ApplyNineSlice then Theme.ApplyNineSlice(t, 9) end
+    -- A nameplate (Theme.AddPanelChrome, chamfer) is a bar a pixel inside its stroke: the frame line and its corners would sit under
+    -- the bars, and show only as bright blocks through the one pixel gap between the health bar and the power strip.
+    if kind == "plate" then return end
+    -- One nine-sliced piece over the whole plate: the corners keep their texels, the middle stretches.
+    local function Sliced(name, sub, margin, color, alpha)
+        local path = File(name)
+        if not path then return end
+        local t = Tex(frame, "ARTWORK", sub)
+        t:SetTexture(path, "CLAMP", "CLAMP", "NEAREST")
+        if Theme.ApplyNineSlice then Theme.ApplyNineSlice(t, margin) end
         Anchor2(t, frame, 0, 0, 0, 0)
-        t:SetVertexColor(edge[1], edge[2], edge[3], 0.9)
+        t:SetVertexColor(color[1], color[2], color[3], alpha)
     end
-    if File("m_bracket") then
-        for _, c in ipairs({ { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } }) do Bracket(frame, c[1], c[2], line, hi) end
-    end
+    Sliced("m_frame2", 2, M.FRAME_MARGIN, edge, 0.9)
+    -- The corners: the frame line's own corner texels in the bracket colour, and the lit edge of each in the accent. Nine-sliced
+    -- at the plate's own rect like the line itself, so the engine places both the same way and a corner is the frame's own
+    -- pixels at any size and UI scale (a fixed sprite laid at the corner stood a stair off the line wherever a unit is not a pixel).
+    Sliced("m_corner", 3, M.CORNER_MARGIN, line, 1)
+    Sliced("m_corner_hi", 4, M.CORNER_MARGIN, hi, 1)
 end
 
 local function FirePlate(frame, kind, part)

@@ -201,10 +201,65 @@ local function OrderedDockedFrames()
     return ordered
 end
 
--- One pill. A Button rather than a Frame because these are the click target
--- that replaces Blizzard's tabs, and Button gives the click handling for free.
-local function CreateTabPill(parent)
-    local pill = CreateFrame("Button", nil, parent)
+-- The iron themes (Viking, Runestone) draw the strip as the plate does: straight cells between 1 px lines in the plate's own
+-- colours, not the neon leaning plate below. The cells SHARE their lines with the strip: a cell's top edge is the title row's
+-- rule, its bottom edge the strip's rule, and the first cell's left edge is the frame line itself, so the strip reads as one
+-- ruled row and can never run over the frame. The live cell wears the plate's line colour, the others its edge colour.
+local IRON_PAD_X = 8   -- label padding inside a cell, edge to text
+local IRON_FILL_ALPHA = 0.12   -- the live cell's lift over the plate (its line colour)
+
+-- Four 1 px lines around `host` (white colour textures: the paint multiplies them). `noLeft` leaves the left one to the neighbour.
+local function IronEdges(host, noLeft)
+    local function line(corner1, corner2, w, h)
+        local t = host:CreateTexture(nil, "ARTWORK", nil, 2)
+        t:SetColorTexture(1, 1, 1, 1)
+        if w then t:SetWidth(w) end
+        if h then t:SetHeight(h) end
+        t:SetPoint(corner1, host, corner1, 0, 0)
+        t:SetPoint(corner2, host, corner2, 0, 0)
+        return t
+    end
+    local edges = {
+        top = line("TOPLEFT", "TOPRIGHT", nil, TAB_EDGE_LINE_H),
+        bottom = line("BOTTOMLEFT", "BOTTOMRIGHT", nil, TAB_EDGE_LINE_H),
+        right = line("TOPRIGHT", "BOTTOMRIGHT", TAB_EDGE_LINE_H, nil),
+    }
+    if not noLeft then edges.left = line("TOPLEFT", "BOTTOMLEFT", TAB_EDGE_LINE_H, nil) end
+    return edges
+end
+
+local function IronPillShape(pill)
+    -- one row taller than the strip: the cell reaches up onto the title row's rule and down onto the strip's own
+    pill:SetHeight(Chat.TERM_TABS_HEIGHT + 1)
+    -- the live cell's lift; follows the Background opacity setting like the rest of the plate's fill
+    local wash = pill:CreateTexture(nil, "BACKGROUND")
+    wash:SetColorTexture(1, 1, 1, 1)
+    wash:SetAllPoints(pill)
+    pill.wash = wash
+    if FS.Theme and FS.Theme.BgTag then FS.Theme.BgTag("chat", wash) end
+    pill.edges = IronEdges(pill)
+end
+
+local function PaintIronPill(pill, isActive)
+    local T = FS.Theme
+    local edge = isActive and T.COLOR_BORDER or T.COLOR_BAR_BORDER
+    local alpha = isActive and 1 or Chat.IRON_LINE_ALPHA
+    for _, line in pairs(pill.edges) do
+        line:Show()
+        line:SetVertexColor(edge[1], edge[2], edge[3], alpha)
+    end
+    local lift = T.COLOR_BORDER
+    pill.wash:Show()
+    pill.wash:SetVertexColor(lift[1], lift[2], lift[3], isActive and IRON_FILL_ALPHA or 0)
+    local ink = isActive and T.COLOR_MENU_TEXT or T.COLOR_MUTED
+    pill.label:SetTextColor(ink[1], ink[2], ink[3], 1)
+    -- the live cell's edges win where it meets its neighbour's
+    local strip = pill:GetParent()
+    if strip and strip.GetFrameLevel then pill:SetFrameLevel(strip:GetFrameLevel() + (isActive and 2 or 1)) end
+end
+
+-- The shape of a pill on every theme but the two iron ones (the leaning neon plate).
+local function NeonPillShape(pill)
     pill:SetHeight(Chat.TERM_TABS_HEIGHT - 1)
 
     -- Console-tab chrome: a LEANING plate, magenta edged and lit inward.
@@ -324,7 +379,15 @@ local function CreateTabPill(parent)
     rail:SetPoint("BOTTOMLEFT", pill, "BOTTOMLEFT", 0, 0)
     rail:SetPoint("BOTTOMRIGHT", mid, "BOTTOMRIGHT", 0, 0)
     pill.rail = rail
+end
 
+-- One pill. A Button rather than a Frame because these are the click target
+-- that replaces Blizzard's tabs, and Button gives the click handling for free.
+local function CreateTabPill(parent)
+    local pill = CreateFrame("Button", nil, parent)
+    -- Read once, when the pill is built (the theme is applied at ADDON_LOADED, before any pill exists).
+    pill.iron = Chat.IsIron()
+    if pill.iron then IronPillShape(pill) else NeonPillShape(pill) end
 
     local label = pill:CreateFontString(nil, "ARTWORK")
     ApplyMono(label, Chat.TAB_FONT_SIZE)
@@ -367,13 +430,20 @@ local function CreateTabPill(parent)
         if not self.isActive then
             -- Its own cyan, brought up to full. The idle tab is muted, so
             -- undimming it IS the hover -- no second accent colour needed.
-            self.label:SetTextColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1)
+            -- The iron cell lights to the plate's accent instead.
+            local c = self.iron and FS.Theme.COLOR_MENU_TEXT or COLOR_POWER
+            self.label:SetTextColor(c[1], c[2], c[3], 1)
         end
     end)
     pill:SetScript("OnLeave", function(self)
         if not self.isActive then
-            self.label:SetTextColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3],
-                TAB_IDLE_LINE_ALPHA)
+            if self.iron then
+                local c = FS.Theme.COLOR_MUTED
+                self.label:SetTextColor(c[1], c[2], c[3], 1)
+            else
+                self.label:SetTextColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3],
+                    TAB_IDLE_LINE_ALPHA)
+            end
         end
     end)
 
@@ -401,6 +471,7 @@ end
 -- also makes the strip read as a row of channels, all present, one powered,
 -- rather than as one decorated word among plain ones.
 local function PaintPill(pill, isActive)
+    if pill.iron then return PaintIronPill(pill, isActive) end
     local edge = isActive and COLOR_HEALTH or COLOR_POWER
     local lineAlpha = isActive and 1 or TAB_IDLE_LINE_ALPHA
     local glowAlpha = isActive and 0.95 or TAB_IDLE_GLOW_ALPHA
@@ -468,6 +539,11 @@ local SOCIAL_TEXT_ALPHA = 0.85
 -- Subtle on purpose: a raster you notice is a pattern, not a surface.
 local SOCIAL_RASTER_ALPHA = 0.16
 
+-- The iron friends cell's left padding: its glyph lines up with the message text's left edge (PAD_X from the panel's edge).
+function Chat.IronSocialPad(frame)
+    return Chat.PAD_X - Chat.ChromeInset(frame)
+end
+
 local function SocialCount()
     local total = 0
     if C_FriendList and C_FriendList.GetNumOnlineFriends then
@@ -490,26 +566,19 @@ local function LayoutSocialTab()
     -- Width follows the label, so 1, 2 and 3 digits all fit without the glyph
     -- shifting: "it can dynamically be sized to fix 2 or 3 digit numbers."
     local textWidth = tab.count:GetStringWidth() or 10
+    if tab.iron then
+        -- a straight cell: no slant to clear, a whole number of units wide so its right edge lands on a pixel, and the
+        -- glyph starts where the message text does
+        tab:SetWidth(math.ceil(Chat.IronSocialPad(tab) + SOCIAL_ICON_SIZE + SOCIAL_GAP + textWidth + SOCIAL_PAD_RIGHT) + 1)
+        return tab:GetWidth()
+    end
     tab:SetWidth(SOCIAL_PAD_LEFT + SOCIAL_ICON_SIZE + SOCIAL_GAP + textWidth
                  + SOCIAL_PAD_RIGHT + TAB_LEAN)
     return tab:GetWidth()
 end
 
-function Chat.BuildSocialTab()
-    if Chat.socialTab or not Chat.termTabs then return end
-
-    local tab = CreateFrame("Button", nil, Chat.termTabs)
-    tab:SetHeight(Chat.TERM_TABS_HEIGHT - 1)
-    tab:SetPoint("LEFT", Chat.termTabs, "LEFT", 0, 0)
-
-    local green = Chat.COLOR_TERM_GREEN
-
-    -- Declared up front because the regions register into them as they are
-    -- built, and they are not built in the order they are listed: the glows
-    -- come before the lines. Declaring these next to the first line that
-    -- appends would leave the glows indexing a nil.
-    local lines, glows, rasters = {}, {}, {}
-
+-- The friends tab's shape on every theme but the two iron ones: a plate with a straight leading edge and the neon slant.
+local function NeonSocialShape(tab, green, lines, glows, rasters)
     -- Body: straight on the left, so only ONE cap, on the trailing edge.
     local mid = tab:CreateTexture(nil, "BACKGROUND")
     mid:SetColorTexture(1, 1, 1, 1)
@@ -618,11 +687,45 @@ function Chat.BuildSocialTab()
     left:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 0, 0)
     lines[#lines + 1] = left
+end
+
+function Chat.BuildSocialTab()
+    if Chat.socialTab or not Chat.termTabs then return end
+
+    local iron = Chat.IsIron()
+    local tab = CreateFrame("Button", nil, Chat.termTabs)
+    tab.iron = iron
+    if iron then
+        -- a cell like the tabs': it reaches onto the rules above and below, and its left edge is the frame line itself
+        tab:SetHeight(Chat.TERM_TABS_HEIGHT + 1)
+        tab:SetPoint("TOPLEFT", Chat.termTabs, "TOPLEFT", 0, 1)
+    else
+        tab:SetHeight(Chat.TERM_TABS_HEIGHT - 1)
+        tab:SetPoint("LEFT", Chat.termTabs, "LEFT", 0, 0)
+    end
+
+    -- The icon and the count: the terminal green, or on the iron plates the plate's own muted ink.
+    local green = iron and FS.Theme.COLOR_MUTED or Chat.COLOR_TERM_GREEN
+
+    -- Declared up front because the regions register into them as they are
+    -- built, and they are not built in the order they are listed: the glows
+    -- come before the lines. Declaring these next to the first line that
+    -- appends would leave the glows indexing a nil.
+    local lines, glows, rasters = {}, {}, {}
+
+    if iron then
+        -- the straight cell: only its right edge (the divider before the first tab), the rules and the frame do the rest
+        tab.edges = IronEdges(tab, true)
+        local edge = FS.Theme.COLOR_BAR_BORDER
+        for _, line in pairs(tab.edges) do line:SetVertexColor(edge[1], edge[2], edge[3], Chat.IRON_LINE_ALPHA) end
+    else
+        NeonSocialShape(tab, green, lines, glows, rasters)
+    end
 
     local icon = tab:CreateTexture(nil, "ARTWORK", nil, 3)
     icon:SetTexture(ICON_SOCIAL_TEXTURE)
     icon:SetSize(SOCIAL_ICON_SIZE, SOCIAL_ICON_SIZE)
-    icon:SetPoint("LEFT", tab, "LEFT", SOCIAL_PAD_LEFT, 0)
+    icon:SetPoint("LEFT", tab, "LEFT", iron and Chat.IronSocialPad(tab) or SOCIAL_PAD_LEFT, 0)
     icon:SetVertexColor(green[1], green[2], green[3], SOCIAL_TEXT_ALPHA)
     tab.icon = icon
 
@@ -662,8 +765,10 @@ function Chat.BuildSocialTab()
         for _, raster in ipairs(rasters) do
             raster:SetVertexColor(green[1], green[2], green[3], rasterAlpha)
         end
-        tab.icon:SetVertexColor(green[1], green[2], green[3], textAlpha)
-        tab.count:SetTextColor(green[1], green[2], green[3], textAlpha)
+        -- an iron cell lights to the plate's accent, the way its tabs do
+        local ink = (iron and hovered) and FS.Theme.COLOR_MENU_TEXT or green
+        tab.icon:SetVertexColor(ink[1], ink[2], ink[3], textAlpha)
+        tab.count:SetTextColor(ink[1], ink[2], ink[3], textAlpha)
     end
 
     local function Passthrough(script)
@@ -852,9 +957,13 @@ function Chat.ApplyDockState()
 
     -- Start after the social tab, nesting into its trailing slant exactly the
     -- way the tabs nest into each other, so the row reads as one strip.
-    local x = TAB_PAD_X
+    --
+    -- The iron cells are straight: each starts ON the previous one's right edge (one line between them, not two), the
+    -- first on the friends cell's, and the strip starts at the frame line with no lead-in.
+    local iron = Chat.IsIron()
+    local x = iron and 0 or TAB_PAD_X
     if Chat.socialTab then
-        x = LayoutSocialTab() - TAB_LEAN
+        x = LayoutSocialTab() - (iron and 1 or TAB_LEAN)
     end
     for i, chatFrame in ipairs(frames) do
         local pill = Chat.termTabs.pills[i]
@@ -870,15 +979,23 @@ function Chat.ApplyDockState()
 
         -- Width follows the label, so a renamed window still fits its pill.
         local textWidth = pill.label:GetStringWidth() or 30
-        pill:SetWidth(textWidth + TAB_PAD_X * 2)
-        pill:ClearAllPoints()
-        pill:SetPoint("LEFT", Chat.termTabs, "LEFT", x, 0)
-        -- Advance by the width MINUS one lean, so each tab's trailing slant
-        -- and the next one's leading slant land on the same diagonal. They
-        -- are parallel by construction, so they meet as a single seam rather
-        -- than leaving a wedge of dead strip between every pair -- which is
-        -- where most of the gap was coming from, more than the padding.
-        x = x + pill:GetWidth() - TAB_LEAN
+        if pill.iron then
+            -- whole units, so every line lands on a pixel; one row up, onto the title row's rule
+            pill:SetWidth(math.ceil(textWidth) + IRON_PAD_X * 2 + 1)
+            pill:ClearAllPoints()
+            pill:SetPoint("TOPLEFT", Chat.termTabs, "TOPLEFT", x, 1)
+            x = x + pill:GetWidth() - 1
+        else
+            pill:SetWidth(textWidth + TAB_PAD_X * 2)
+            pill:ClearAllPoints()
+            pill:SetPoint("LEFT", Chat.termTabs, "LEFT", x, 0)
+            -- Advance by the width MINUS one lean, so each tab's trailing slant
+            -- and the next one's leading slant land on the same diagonal. They
+            -- are parallel by construction, so they meet as a single seam rather
+            -- than leaving a wedge of dead strip between every pair -- which is
+            -- where most of the gap was coming from, more than the padding.
+            x = x + pill:GetWidth() - TAB_LEAN
+        end
 
         PaintPill(pill, isActive)
         pill:Show()
@@ -930,7 +1047,13 @@ function Chat.BuildTermTabs()
     -- lives on the pill: lighting the whole strip lit tabs that are not
     -- selected, which is the opposite of what the rail is for.
     local rule = strip:CreateTexture(nil, "ARTWORK")
-    rule:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TAB_RULE_ALPHA)
+    if Chat.IsIron() then
+        -- the plate's own edge colour and line weight, like the frame line it runs into
+        local edge = FS.Theme.COLOR_BAR_BORDER
+        rule:SetColorTexture(edge[1], edge[2], edge[3], Chat.IRON_LINE_ALPHA)
+    else
+        rule:SetColorTexture(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], TAB_RULE_ALPHA)
+    end
     rule:SetPoint("BOTTOMLEFT", strip, "BOTTOMLEFT", 0, 0)
     rule:SetPoint("BOTTOMRIGHT", strip, "BOTTOMRIGHT", 0, 0)
     rule:SetHeight(1)

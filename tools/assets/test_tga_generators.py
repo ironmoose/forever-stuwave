@@ -464,7 +464,8 @@ def _theme_materials_dims() -> dict[str, tuple[int, int]]:
             "m_cracks_s": (128, 32), "m_glint": (16, 16), "m_ember": (32, 16)}
     ice = {"m_mist": (16, 16), "m_rail": (2, 1), "m_icicle_l": (128, 32), "m_icicle_m": (128, 32),
            "m_icicle_s": (128, 16), "m_hagalaz": (8, 8), "m_snow": (16, 8)}
-    viking = {"m_bracket": (16, 16), "m_bracket_hi": (16, 16), "m_frame2": (32, 32), "m_runes": (512, 16),
+    viking = {"m_bracket": (16, 16), "m_bracket_hi": (16, 16), "m_frame2": (32, 32), "m_corner": (32, 32),
+              "m_corner_hi": (32, 32), "m_runes": (512, 16),
               "m_runes_cut": (512, 16), "m_runes_glow_a": (512, 16), "m_runes_glow_b": (512, 16),
               "m_runes_glow_c": (512, 16), "m_diag": (64, 64)}
     sets = {"fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
