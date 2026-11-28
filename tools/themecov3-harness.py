@@ -112,8 +112,9 @@ def the_laser_rail_glows_follow_the_glow_gate():
     except LuaError as err:
         raise AssertionError("laser rail did not build in the harness world: %s" % err)
     assert synth == [0, 0, 0], synth
-    assert mini == [1, 1, 1], mini
-    assert off == [1, 1, 1], off
+    # the spark (third) is the laser head, the look itself: only the bloom follows the gate
+    assert mini == [1, 1, 0], mini
+    assert off == [1, 1, 0], off
 
 
 TOKEN_COPIES = {
@@ -167,7 +168,7 @@ def unit_frame_and_cast_bar_glows_and_the_threat_pulse_use_the_gates():
     assert "Theme.MuteGlow(glow)" in src(ADDON / "Modules/CastBars/CastBars.lua")
     assert 'Theme.MuteAnim(x.pulse, "anim")' in src(UF / "FrameParts.lua")
     helpers = src(ADDON / "Core/FrameHelpers.lua")
-    assert "Theme.MuteGlow(bloomTop)" in helpers and "Theme.MuteGlow(spark)" in helpers
+    assert "Theme.MuteGlow(bloomTop)" in helpers and "Theme.MuteGlow(spark)" not in helpers
 
 
 @check

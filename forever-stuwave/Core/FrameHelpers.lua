@@ -386,6 +386,12 @@ local function FillRadius(height, inset)
     return FillHeight(height, inset) / 2
 end
 
+-- True for a pill bar under the iron themes (Viking, Runestone), which wears the flat chrome (see WearIronPill below).
+local function IronPill(bar)
+    local mats = FS.ThemeMaterials
+    return bar.fsPillOpts ~= nil and mats ~= nil and mats.IsIron ~= nil and mats.IsIron() == true
+end
+
 local function IsCut()
     return Theme.CHROME_CORNERS == "cut"
 end
@@ -567,7 +573,7 @@ function Helpers.CreatePillBar(parent, opts)
                 self.fsChromeHost, self.fsBorderHost = BuildPillChrome(shell, self.fsPillOpts, height)
                 chromes[height] = { self.fsChromeHost, self.fsBorderHost }
             end
-            if self.fsLook and self.fsLook ~= "cut" then
+            if (self.fsLook and self.fsLook ~= "cut") or IronPill(self) then
                 -- another look wears flat chrome: the cut shell stays out of sight at every height
                 self.fsChromeHost:Hide()
                 if self.fsBorderHost then self.fsBorderHost:Hide() end
@@ -612,11 +618,25 @@ Helpers.ThemeFill = ThemeFill
 
 -- Called by both bar builders as the last step: a Theme "Bar look" other than Theme's own is worn by every bar, else the
 -- theme's own fill. A frame page that sets a look for its frame redraws the bar after this.
+-- Under the iron themes (Viking, Runestone) the cut pill shell wears the theme's stair at its corners, and at bar height
+-- that stair is only erase quads and corner pieces: dark notches and grey dots on the four ends of every bar. A pill bar
+-- there wears the flat chrome (square track, 1 unit border on all four sides) with the theme's own fill instead.
+
+local FlatChrome
+local function WearIronPill(bar)
+    if bar.fsChromeHost then bar.fsChromeHost:Hide() end
+    if bar.fsBorderHost then bar.fsBorderHost:Hide() end
+    if bar.cornerMask then bar.cornerMask:Hide() end
+    FlatChrome(bar):Show()
+end
+Helpers.IronPill, Helpers.WearIronPill = IronPill, WearIronPill
+
 function Helpers.ApplyThemeBar(bar)
     local look = Theme.barLook
     if look and look ~= "theme" and Helpers.SetBarLook then
         Helpers.SetBarLook(bar, look)
     elseif not bar.fsRail then
+        if Helpers.IronPill and Helpers.IronPill(bar) then Helpers.WearIronPill(bar) end
         ThemeFill(bar)
     end
 end
@@ -641,7 +661,7 @@ Helpers.BAR_LOOK_STOCK = "Interface\\TargetingFrame\\UI-StatusBar"
 
 -- The square track and 1 unit border of the looks that are not the cut pill or the laser rail, built once per bar on a
 -- frame under the fill.
-local function FlatChrome(bar)
+FlatChrome = function(bar)
     local chrome = bar.fsFlatChrome
     if chrome then return chrome end
     local shell = bar.shell
@@ -697,6 +717,7 @@ function Helpers.SetBarLook(bar, look)
         rail.trackRight:SetShown(own)
     end
     FlatChrome(bar):SetShown(not own)
+    if own and IronPill(bar) then WearIronPill(bar) end
     local tex = bar:GetStatusBarTexture()
     if tex then
         local tile = Helpers.BAR_LOOK_TILES[look]
@@ -1129,7 +1150,7 @@ function Helpers.CreateLaserRail(parent, spec)
     spark:SetSize(spec.sparkWidth, spec.sparkHeight)
     spark:SetPoint("CENTER", fill, "RIGHT", 0, 0)
     spark:SetBlendMode("ADD")
-    if Theme.MuteGlow then Theme.MuteGlow(bloomTop); Theme.MuteGlow(bloomBottom); Theme.MuteGlow(spark) end
+    if Theme.MuteGlow then Theme.MuteGlow(bloomTop); Theme.MuteGlow(bloomBottom) end   -- the spark is the laser head, the look itself: it stays
 
     bar.fsRail = {
         trackLeft = trackLeft, trackRight = trackRight, host = host,

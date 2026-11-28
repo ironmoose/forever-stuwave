@@ -127,14 +127,14 @@ FRAME_PINS = {
     ),
     "mini": (
         "369f05732d1308e386bf23beb214dddcf6e2e4824ee2a37a08daa3efb357c414",
-        "7986fe03ad035d7315729f2eb622c1e67163169b789f13da62e08422f2ce35c0",
+        "971e6a82eeca41a601a2e40a79c5d08847108c8aa5f6e6a4e36a321261d0fb5b",
         "5659f94d1df77bab17e561eaa7809c5d5adbc2b22695aa06a778183e8608d59c",
         "a0de86fb406ccf1bfaed000bd344ae2a00ef0e3b394ae862229f110a9bdb4fef",
         "307c6a194e82f3e6e495f0e82cedd6a8883c8925f913a1fae89105b131eb6832",
     ),
     "minisq": (
         "1379b62c38c322623ce655ed9f4afceb61707831d0c6e2d1e1175db13b06bd3c",
-        "0bbe512e2e665fc245d4111aa725c4af6cffacde7ebbf2f55d3ee6816def8265",
+        "d0cb3977341b6eabe63e34922f1ebc82017c5b23926db4de6387f15a75cda039",
         "d2ae9c9471ba6ea5d61c56a01353c2fa080ddf10a1794e1648ed987bfa96bc03",
         "6f66f85c9816dab1b397bb82311a3362d18c3d8283505ce112a7e943c452558d",
         "64f248e8ebd436171666a545a452ee2dc75efcdbc70b491398a820bc2aa5ee14",
@@ -164,12 +164,12 @@ EXTRA_PINS = {
         "7874df5bbf54b60c472fdcc252025a25b44ad9249ac684e302b9ecddee4f67e7",
     ),
     "mini": (
-        "2766ac156688f1dd35951ef3e68447ec1df20993279528d0796414514ca62a7c",
+        "454703f180d94714db4a86d4a3b931b7b5d665d1288675f22b2fa11823dac869",
         "a465926e98df9d4de672a51d5cfa684559c7bf792f29485d5c40541d142ff5f6",
         "a10d3b61ae65b4c804298a0a820d1b88b64c2e070cfb274a9fe8a4eade875031",
     ),
     "minisq": (
-        "53f16de4853a642ac6ded80b876a246f086b7259dfd63ba0c199e31e88343984",
+        "5424b3232ccc95f12cf20a9d6f3f464b2dd6ca402f3e3d7240de33bdc99f3bba",
         "2bb53f7a883761188aa9f76ebec64ca047c494cfe9a2539d5ad53303869f6804",
         "9659c57e2a14918ea7bc59373c1bfeaeba36d41f0dcd9806f0d0f1b2a21464dd",
     ),
@@ -785,7 +785,8 @@ def iron_raid_cells_draw_the_small_plate_with_no_corner_erase_glow_or_gradient()
         shown = [e for e in raid if e["shown"]]
         names = plate_names(raid)
         assert {"slice_cut2_fill_c2.tga", "slice_cut2_border_c2.tga"} <= names, (pick, sorted(names))
-        assert not any(n.startswith(SOFT) or n.endswith("_c6.tga") for n in names), (pick, "a soft or full stair piece", sorted(names))
+        # glow_round.tga is the health rail's spark, the laser head: the look itself, kept under every theme
+        assert not any((n.startswith(SOFT) and n != "glow_round.tga") or n.endswith("_c6.tga") for n in names), (pick, "a soft or full stair piece", sorted(names))
         fills = [e for e in shown if name_of(e) == "slice_cut2_fill_c2.tga"]
         strokes = [e for e in shown if name_of(e) == "slice_cut2_border_c2.tga"]
         assert len(fills) >= 6 and len(strokes) >= 6, (pick, len(fills), len(strokes))
