@@ -222,7 +222,7 @@ end
 -- Calendar
 -------------------------------------------------------------------------------
 
-local DAY = { PAD = 1, CUT = 4, RETICLE = 8, TODAY_FILL = { 0.04, 0.13, 0.17 } }
+local DAY = { PAD = 1, CUT = 4, RETICLE = 8, TODAY_FILL = Kit.InkBind({ 0.04, 0.13, 0.17 }, "COLOR_CTRL_INK", Kit.HOT, 0.14) }
 local DAY_COUNT = 42
 local EVENT_LINES = 4
 

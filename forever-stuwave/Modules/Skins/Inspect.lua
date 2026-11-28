@@ -37,9 +37,9 @@ local Insp = {}
 FS.InspectSkin = Insp
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, band = Theme.COLOR_CTRL_BAND or { 0.102, 0.051, 0.173 }, ink = Theme.COLOR_CTRL_INK,
-    panel = { 0.071, 0.039, 0.133, 0.96 },
+    panel = Kit.InkBind({ 0.071, 0.039, 0.133, 0.96 }, "COLOR_BG"),
 }
 
 local G = { HEAD_H = 44, CHIP_H = 20, CHIP_GAP = 8, FOOT_UP = 8, SIDE = 14, DELTA_H = 14, DELTA_X = -4, DELTA_Y = -4 }

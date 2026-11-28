@@ -206,7 +206,7 @@ end
 local function SkinResultRows()
     local G, box = FS.GroupSkin, _G.LFGBrowseFrameScrollBox
     if not (G and G.Card and G.Rows and type(box) == "table") then return end
-    G.Rows(box, function(row) G.Card(row, { accent = FS.Theme.COLOR_POWER }) end)
+    G.Rows(box, function(row) G.Card(row, { accent = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER }) end)
 end
 
 -------------------------------------------------------------------------------

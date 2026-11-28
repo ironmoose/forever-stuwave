@@ -40,10 +40,10 @@ local Q = {}
 FS.QuestSkin = Q
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
-    gold = Theme.COLOR_GOLD or { 1, 0.8235, 0.2471 }, grey = { 0.478, 0.439, 0.588 },
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
+    gold = Theme.COLOR_GOLD or { 1, 0.8235, 0.2471 }, grey = Kit.InkBind({ 0.478, 0.439, 0.588 }, "COLOR_MUTED", "COLOR_BAR_TRACK", 0.15),
     muted = Theme.COLOR_MUTED, ink = Theme.COLOR_CTRL_INK, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
-    dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, row = { 0.059, 0.031, 0.125 }, band = { 0.102, 0.051, 0.173 },
+    dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, row = Kit.InkBind({ 0.059, 0.031, 0.125 }, "COLOR_CTRL_INK", "COLOR_CTRL_BAND", 0.45), band = Kit.InkBind({ 0.102, 0.051, 0.173 }, "COLOR_CTRL_BAND"),
     hair = Theme.COLOR_CTRL_HAIR or { 0.227, 0.129, 0.408 }, well = Theme.COLOR_CTRL_WELL or { 0.11, 0.063, 0.188 },
     dis = Theme.COLOR_CTRL_DIS or { 0.361, 0.329, 0.502 }, disEdge = Theme.COLOR_CTRL_DISEDGE or { 0.165, 0.094, 0.275 },
 }

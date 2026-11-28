@@ -26,9 +26,9 @@ local Com = {}
 FS.CommerceSkin = Com
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Theme.COLOR_AMBER,
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Kit.ON, amber = Theme.COLOR_AMBER,
     muted = Theme.COLOR_MUTED, ink = Theme.COLOR_CTRL_INK, text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
-    dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, row = { 0.059, 0.031, 0.125 },
+    dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }, row = Kit.InkBind({ 0.059, 0.031, 0.125 }, "COLOR_CTRL_INK", "COLOR_CTRL_BAND", 0.45),
     gold = Theme.COLOR_GOLD or { 1, 0.824, 0.247 }, silver = { 0.784, 0.816, 0.863 }, copper = { 0.878, 0.565, 0.353 },
 }
 
@@ -357,7 +357,7 @@ end
 -- The slots, the money line and the window chrome are Bags.lua's. This adds what was still stock: the inset art and edge shadows
 -- of the panel, the tab rail, the sort key, the money box, the purchase and lock prompts and the clean up confirmation.
 
-C.band = { 0.102, 0.051, 0.173 }
+C.band = Kit.InkBind({ 0.102, 0.051, 0.173 }, "COLOR_CTRL_BAND")
 
 local function PaintBankTab(tab)
     local t = S.bankTabs[tab]

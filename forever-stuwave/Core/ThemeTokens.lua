@@ -499,6 +499,10 @@ function Tokens.Write(resolved)
     end
     -- the Console's own fill stops, read by its plate hook inside RebindColors
     Theme.consoleFill = resolved.consoleFill
+    -- the theme whose materials are drawn, set before the rebind hooks run: the controls kit's inks and accent roles
+    -- (Core/ControlKit.lua) are written by a hook for every picked theme, and ask FS.ThemeMaterials.IsIron() for the iron variant
+    Theme.chromeKey = resolved.chrome
+    Theme.materialsId = resolved.materials
     if resolved.id ~= "synth" and Theme.RebindColors then Theme.RebindColors() end
     Theme.fx = resolved.fx
     Theme.minimal = resolved.fx.minimal
@@ -506,8 +510,6 @@ function Tokens.Write(resolved)
     Theme.themeId = resolved.id
     Theme.shapeKind = resolved.look and resolved.look.shape and resolved.look.shape.kind or "cut"
     Theme.barLook = CleanLook(Setting("barlook"))
-    Theme.chromeKey = resolved.chrome
-    Theme.materialsId = resolved.materials
     Tokens.ApplyChrome(resolved.chrome)
     Theme.SCANLINE_ALPHA = resolved.fx.scan and (resolved.id == "synth" and SYNTH_SCAN or resolved.fx.scanAlpha) or 0
 end

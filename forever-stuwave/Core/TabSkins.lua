@@ -45,7 +45,7 @@ local CHEV4, CHEV3 = MEDIA .. "ctl_chevron_h4.tga", MEDIA .. "ctl_chevron_h3.tga
 local C = {
     ink = Theme.COLOR_CTRL_INK, dim = Theme.COLOR_CTRL_DIM, sel = Theme.COLOR_CTRL_SEL, cell = Theme.COLOR_CTRL_CELL,
     dis = Theme.COLOR_CTRL_DIS, disFill = Theme.COLOR_CTRL_DISFILL, disEdge = Theme.COLOR_CTRL_DISEDGE,
-    text = Theme.COLOR_CTRL_TEXT, pink = Theme.COLOR_HEALTH, cyan = Theme.COLOR_POWER, muted = Theme.COLOR_MUTED,
+    text = Theme.COLOR_CTRL_TEXT, pink = Kit.ON, cyan = Kit.HOT, muted = Theme.COLOR_MUTED,
     amber = Theme.COLOR_AMBER,
 }
 

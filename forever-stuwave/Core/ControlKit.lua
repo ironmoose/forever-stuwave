@@ -214,6 +214,95 @@ function Kit.Recolor(fs, color, alpha)
 end
 
 -------------------------------------------------------------------------------
+-- The accent roles and the picked themes' inks
+-------------------------------------------------------------------------------
+
+-- The two accents the kit's controls and the skins built on them draw with: HOT is the one a hovered edge, a focused field and
+-- a title take (Synthwave's cyan), ON the one a selected tab, a checked box and a primary action take (its pink). They are their
+-- own tables, copies of the power and health tokens at load, so a skin that holds one by reference follows it: a picked theme
+-- writes them from its power and health (Rebind below). The two iron themes (Viking, Runestone) keep bars for bars and chrome
+-- for chrome: HOT is their accent (the lit bronze or pale stone) and ON their rune glow, the pair the close button's ring and
+-- glyph already wear (Core/ButtonSkins.lua).
+Kit.HOT = { Theme.COLOR_POWER[1], Theme.COLOR_POWER[2], Theme.COLOR_POWER[3], 1 }
+Kit.ON = { Theme.COLOR_HEALTH[1], Theme.COLOR_HEALTH[2], Theme.COLOR_HEALTH[3], 1 }
+
+-- The controls kit's inks (Theme.COLOR_CTRL_*, Theme.COLOR_BUTTON_INK) are Synthwave's violets and are not among the thirteen
+-- tokens a picked theme writes, so under every other theme each control face, edge, band, well and label drawn from them stayed
+-- violet and lavender on a plate of another colour. Each is derived here from the palette the theme did write (plate, line,
+-- track, edge, accent, muted, health): { ink, token, other, amount } is that token's rgb mixed toward `other` (a token name or
+-- an { r, g, b }) by `amount`; the `iron` recipe replaces it under Viking and Runestone, whose selected face reads as bronze or
+-- stone and not as the health colour. Run on Synthwave's own palette the recipes land within a few steps of its violets, so a
+-- theme gets the same relationships in its own hues. The tables are written IN PLACE, so every skin that holds one by reference
+-- follows. The derivation runs from Theme.OnRebind, which only a picked theme triggers: Synthwave keeps Theme.lua's values.
+local WHITE = { 1, 1, 1 }
+local INKS = {
+    { "COLOR_CTRL_INK", "COLOR_BAR_TRACK" },
+    { "COLOR_CTRL_DIM", "COLOR_BAR_BORDER" },
+    { "COLOR_CTRL_SEL", "COLOR_BAR_TRACK", "COLOR_HEALTH", 0.14, iron = { "COLOR_BG", "COLOR_BORDER", 0.20 } },
+    { "COLOR_CTRL_CELL", "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", 0.45 },
+    { "COLOR_CTRL_DIS", "COLOR_MUTED", "COLOR_BAR_TRACK", 0.50 },
+    { "COLOR_CTRL_DISFILL", "COLOR_BAR_TRACK", "COLOR_BG", 0.40 },
+    { "COLOR_CTRL_DISEDGE", "COLOR_BAR_BORDER", "COLOR_BAR_TRACK", 0.55 },
+    { "COLOR_CTRL_WELL", "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", 0.20 },
+    { "COLOR_CTRL_BAND", "COLOR_BG", "COLOR_BORDER", 0.12 },
+    { "COLOR_CTRL_TEXT", "COLOR_MENU_TEXT", WHITE, 0.88 },
+    { "COLOR_CTRL_HAIR", "COLOR_BAR_BORDER", "COLOR_BAR_TRACK", 0.45 },
+    { "COLOR_CTRL_HINT", "COLOR_MUTED", "COLOR_BAR_TRACK", 0.35 },
+    { "COLOR_BUTTON_INK", "COLOR_BAR_TRACK", "COLOR_BG", 0.50 },
+}
+
+local function MixOf(token, other, amount)
+    local a = type(token) == "table" and token or Theme[token]
+    if type(a) ~= "table" then return nil end
+    local b = type(other) == "table" and other or other and Theme[other]
+    if type(b) ~= "table" then return a[1], a[2], a[3] end
+    return Theme.MixRgb(a, b, amount or 0.5)
+end
+
+local function Write(target, token, other, amount)
+    local r, g, b = MixOf(token, other, amount)
+    if type(target) == "table" and r then target[1], target[2], target[3] = r, g, b end
+end
+
+-- Colours a skin wrote out as numbers at file scope (its own row, band or panel violet): `tbl` is rewritten to the same kind of
+-- mix once the inks above are, for every picked theme (a plain copy of one token is Theme.Bind; a mix needs this). A table
+-- registered after a theme was applied is written at once. Returns `tbl`, so a table reads
+-- `row = Kit.InkBind({ 0.059, 0.031, 0.125 }, "COLOR_CTRL_INK", "COLOR_CTRL_BAND", 0.45)`; its own alpha is kept.
+local bound = {}
+local rebound = false
+function Kit.InkBind(tbl, token, other, amount)
+    bound[#bound + 1] = { tbl, token, other, amount }
+    if rebound then Write(tbl, token, other, amount) end
+    return tbl
+end
+
+local function Rebind()
+    local mats = FS.ThemeMaterials
+    local iron = mats and type(mats.IsIron) == "function" and mats.IsIron() or false
+    local hot, on = Theme.COLOR_POWER, Theme.COLOR_HEALTH
+    if iron then
+        hot = Theme.COLOR_MENU_TEXT or Theme.COLOR_BORDER
+        local rune = mats.RUNES and mats.RUNES[Theme.materialsId]
+        on = rune and rune.glow or Theme.COLOR_BORDER
+    end
+    Kit.HOT[1], Kit.HOT[2], Kit.HOT[3] = hot[1], hot[2], hot[3]
+    Kit.ON[1], Kit.ON[2], Kit.ON[3] = on[1], on[2], on[3]
+    rebound = true
+    for _, ink in ipairs(INKS) do
+        local recipe = iron and ink.iron
+        if recipe then
+            Write(Theme[ink[1]], recipe[1], recipe[2], recipe[3])
+        else
+            Write(Theme[ink[1]], ink[2], ink[3], ink[4])
+        end
+    end
+    for _, entry in ipairs(bound) do Write(entry[1], entry[2], entry[3], entry[4]) end
+end
+if type(Theme.bound) == "table" and type(Theme.OnRebind) == "function" and type(Theme.MixRgb) == "function" then
+    Theme.OnRebind(Rebind)
+end
+
+-------------------------------------------------------------------------------
 -- Cut plate
 -------------------------------------------------------------------------------
 
@@ -275,7 +364,7 @@ local RETICLE_BARS = { "tlH", "tlV", "trH", "trV", "brH", "brV", "blH", "blV" }
 function Kit.Reticle(parent, layer, sub)
     local r = { parent = parent }
     for _, key in ipairs(RETICLE_BARS) do
-        r[key] = Kit.Rect(parent, 0, 0, 1, 1, Theme.COLOR_POWER, 1, layer or "OVERLAY", sub or 0)
+        r[key] = Kit.Rect(parent, 0, 0, 1, 1, Kit.HOT, 1, layer or "OVERLAY", sub or 0)
     end
     return r
 end

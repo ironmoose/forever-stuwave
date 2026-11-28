@@ -143,17 +143,24 @@ end
 
 CW.D = S.Derive(S.WIN_W, S.WIN_H)   -- the live derived values; ConfigWindow.lua re-derives them on a resize
 
--- The colour map (what the old local C table held, plus the prototype's dim and amber).
+-- The colour map (what the old local C table held, plus the prototype's dim and amber). The two accents are the controls kit's
+-- roles and the ink and the knob are mixes of the picked theme's palette (Core/ControlKit.lua), so a theme other than
+-- Synthwave does not keep the window's violet; Synthwave's own values are drawn exactly as before.
+local Kit = FS.ControlKit
+local function Bound(tbl, token, other, amount) return Kit and Kit.InkBind and Kit.InkBind(tbl, token, other, amount) or tbl end
 CW.C = {
     text = { 0.886, 0.910, 0.941, 1 },
     muted = Theme.COLOR_MUTED,
-    cyan = Theme.COLOR_POWER,
+    cyan = Kit and Kit.HOT or Theme.COLOR_POWER,
     violet = Theme.COLOR_BORDER,
-    pink = Theme.COLOR_HEALTH,
+    pink = Kit and Kit.ON or Theme.COLOR_HEALTH,
     line = Theme.COLOR_BAR_BORDER,
     track = Theme.COLOR_BAR_TRACK,
     green = Theme.COLOR_CARET_HEALTH,
-    ink = { 0.090, 0.047, 0.165, 1 },
-    knob = { 0.357, 0.290, 0.541, 1 },
+    ink = Bound({ 0.090, 0.047, 0.165, 1 }, "COLOR_BUTTON_INK"),
+    knob = Bound({ 0.357, 0.290, 0.541, 1 }, "COLOR_MUTED", "COLOR_BAR_TRACK", 0.45),
     amber = { 1, 0.714, 0.282, 1 },
 }
+-- A colour a config file mixed out of the map at file scope: rewritten from the same mix when a theme other than Synthwave is
+-- applied (it is a plain table otherwise, as before).
+CW.Bound = Bound
