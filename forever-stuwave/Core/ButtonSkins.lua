@@ -34,6 +34,8 @@ local X = {
     -- default seat put the X right on it: the X sits IRON_SEAT_PX physical pixels in from the top and the right instead,
     -- clear of the line and its corner stair, with an iron ring (the theme's line colour), no halo and a rune coloured glyph.
     IRON_SEAT_PX = 7,
+    -- A text button this tall or shorter wears the small step plate under the stair themes (SkinTextButton).
+    SHORT_STAIR_H = 24,
 }
 ButtonSkins.X = X
 
@@ -500,6 +502,12 @@ function ButtonSkins.SkinTextButton(button, opts)
     p.fs = type(button.GetFontString) == "function" and button:GetFontString() or nil
 
     local chamfer = opts.chamfer or Theme.CutSize(height) or X.CHAMFER
+    -- the stair themes (Viking, Runestone, Ice) step every corner 6 pixels and a little past: on a button this short (the layout
+    -- editor's DONE, 18 to 24 tall) that is a notch the size of the button's corner, so it wears the small step plate they use for
+    -- every other short plate. Every other theme, and a caller that names its own chamfer, keeps what it had.
+    if not opts.chamfer and Theme.shapeKind == "stair" and height > 0 and height <= X.SHORT_STAIR_H and materials and materials.PLATE_CHAMFER then
+        chamfer = materials.PLATE_CHAMFER
+    end
     if chamfer < 2 then chamfer = Theme.CUT_SIZES[1] end
     local skin, face, flat = BuildPlate(button, ring, chamfer)
     p.face, p.flat, p.halo = face, flat, skin.glow
