@@ -1065,12 +1065,17 @@ local METRICS = {
     -- IRON_FOOT_PX under the grid so its text box ends 6 or more pixels above the bottom line instead of on it.
     IRON_MARGIN_PX = 8,
     IRON_FOOT_PX = 36,
+    -- Ice and Fire draw a band along the foot of every plate (Ice's frost dots end 12 units up, Fire's heat has faded to under
+    -- 40 % alpha by 19): the window grows by this many units below its footer (and the currency strip) so the count and money
+    -- sit above the band. UI units, as the band is; a theme not listed here has no such band.
+    FOOT_CLEAR = { ice = 12, fire = 18 },
 }
 
 -- The layout of one window in UI units, from the grid's size and the pixels per unit. Positions are from the chrome's top
 -- left corner (x right, y down). opts.search / opts.sort: whether the header row has them (a bag without them has the
 -- close key alone). opts.tokens: whether Blizzard's watched-currency strip is shown in this window (it gets a row of its
--- own under the footer). Pure: no frame is read or written.
+-- own under the footer). opts.foot: UI units of clearance added under the whole footer (METRICS.FOOT_CLEAR, for the plate
+-- band of Ice and Fire); nothing above it moves. Pure: no frame is read or written.
 local function ComputeLayout(gridWidth, gridHeight, es, opts)
     opts = opts or {}
     local function px(units) return math.floor(units * es + 0.5) end
@@ -1101,6 +1106,7 @@ local function ComputeLayout(gridWidth, gridHeight, es, opts)
         tokens = { x = gridLeft, y = footBottom, w = gw, h = px(METRICS.TOKEN_H), slack = px(METRICS.TOKEN_PAD) - m }
         height = footBottom + tokens.h + m
     end
+    height = height + px(opts.foot or 0)
 
     local closeX = gridRight - key
     local out = {
@@ -1134,6 +1140,12 @@ local function ComputeLayout(gridWidth, gridHeight, es, opts)
     end
     units(out)
     return out
+end
+
+-- The clearance (UI units) the picked theme's plate band asks under the footer, 0 for every theme without one. Asked when a window
+-- is laid out, never at file scope: the theme is only known from ADDON_LOADED on.
+local function FootClear()
+    return METRICS.FOOT_CLEAR[FS.Theme.materialsId or ""] or 0
 end
 
 -- The pixels per UI unit at `frame`; 1 when the client will not say.
@@ -1555,7 +1567,7 @@ local function ApplyWindow(frame, win)
     local tracker = _G["BackpackTokenFrame"]
     local hasTokens = ControlOwned(tracker, frame)
     local lay = ComputeLayout(grid.right - grid.left, grid.top - grid.bottom, es,
-        { search = hasSearch, sort = hasSort, tokens = hasTokens, iron = Iron() ~= nil })
+        { search = hasSearch, sort = hasSort, tokens = hasTokens, iron = Iron() ~= nil, foot = FootClear() })
     win.layout = lay
     local chrome = win.chrome
 
@@ -2121,7 +2133,7 @@ do
         local frame = rec.frame
         local rows = math.ceil(n / COLUMNS)
         local gw, gh = COLUMNS * CELL + (COLUMNS - 1) * GAP, rows * CELL + (rows - 1) * GAP
-        local lay = ComputeLayout(gw, gh, es, { iron = Iron() ~= nil })
+        local lay = ComputeLayout(gw, gh, es, { iron = Iron() ~= nil, foot = FootClear() })
         rec.layout, rec.grid, rec.n = lay, { w = gw, h = gh }, n
         frame:SetSize(lay.width, lay.height)
 

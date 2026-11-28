@@ -241,6 +241,51 @@ function __stockWindow(sizes, tokens)
     return f
 end
 
+-- the bank: BankFrame with its BankPanel (the pool of item buttons the way BankPanelMixin walks it, each with the `Background`
+-- art Blizzard re-points and the `itemInfo` it reads) and the panel's own money display. `rows[0]` = slot -> { quality, count }.
+function __bankFrame(rows)
+    local held = rows[0]
+    local n = 14
+    for slot in pairs(held) do n = math.max(n, slot) end
+    local count = math.ceil(n / %(columns)d)
+    local w, h = 8 + %(columns)d * %(pitch)d + 8, 48 + count * %(pitch)d + 40
+    local f = CreateFrame("Frame", "BankFrame", UIParent)
+    f.rect = { l = __origin[1], t = __origin[2], w = w, h = h }
+    f.shown = true
+    local p = CreateFrame("Frame", "BankPanel", f)
+    p.rect = f.rect
+    p.shown = true
+    p.buttons = {}
+    function p:EnumerateValidItems()
+        local i = 0
+        return function() i = i + 1 return self.buttons[i] end
+    end
+    function p:GenerateItemSlotsForSelectedTab() end
+    function p:RefreshAllItemsForSelectedTab() end
+    __items[6] = held
+    for i = 1, n do
+        local col, row = (i - 1) %% %(columns)d, math.floor((i - 1) / %(columns)d)
+        local b = __itemButton(p, 6, i, col, row)
+        b.Background = b:CreateTexture(nil, "BACKGROUND")
+        if held[i] then b.itemInfo = { quality = held[i].quality, iconFileID = 1000 + i } end
+        p.buttons[i] = b
+    end
+    p.MoneyFrame = CreateFrame("Frame", nil, p)
+    local display = CreateFrame("Frame", nil, p.MoneyFrame)
+    display.rect = { l = __origin[1] + 20, t = __origin[2] + h - 24, w = 120, h = 14 }
+    p.MoneyFrame.MoneyDisplay = display
+    for _, name in ipairs({ "GoldButton", "SilverButton", "CopperButton" }) do
+        local b = CreateFrame("Button", nil, display)
+        b.Text = b:CreateFontString(nil, "OVERLAY")
+        b.Text:SetPoint("RIGHT", b, "RIGHT", -16, 0)
+        b.Text:SetText(name == "GoldButton" and "123" or "45")
+        b.rect = { l = display.rect.l, t = display.rect.t, w = 40, h = 14 }
+        display[name] = b
+    end
+    BankPanel = p
+    return f
+end
+
 -- the stock bag bar buttons the bag bar's slots delegate their click to
 for _, name in ipairs({ "MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot",
     "CharacterReagentBag0Slot", "KeyRingButton" }) do
@@ -363,6 +408,27 @@ def window_scene(pick: str, toggles: dict | None = None, ppu: float | None = Non
     return lua, entries, rects(lua)
 
 
+# What the bank holds in its scene: Common, Uncommon, Rare, empty, an Epic stack, Legendary, Poor, empty, Uncommon, a Common stack
+# (14 slots, the rest of the grid empty).
+BANK_HELD = {1: {"quality": 1}, 2: {"quality": 2}, 3: {"quality": 3}, 5: {"quality": 4, "count": 5}, 6: {"quality": 5}, 7: {"quality": 0},
+             9: {"quality": 2}, 10: {"quality": 1, "count": 20}}
+
+
+def bank_scene(pick: str, toggles: dict | None = None, ppu: float | None = None, hover_slot: int | None = None):
+    """The bank (BankFrame, its panel's item buttons and money display) built the way Bags.lua skins it at load, over the stand-in
+    frames. `hover_slot` puts the pointer on bank slot n. Returns (lua, entries, rect of BankFrame)."""
+    lua = world(pick, toggles, ppu, ("Modules/Bags/Bags",))
+    lua.execute(f"__bankFrame({lua_table({0: BANK_HELD})})")
+    ready(lua)
+    if hover_slot is not None:
+        lua.execute(f"__script(BankPanel.buttons[{hover_slot}], 'OnEnter')")
+    return lua, S.dump(lua, "BankFrame"), rect_of(lua, "BankFrame")
+
+
+def bank_slot_rects(lua, n: int) -> list:
+    return [rect_of(lua, f"BankPanel.buttons[{i}]") for i in range(1, n + 1)]
+
+
 def rects(lua) -> dict:
     """The rect (left, top, width, height) of the stock window, our plate and every piece a check seats against it."""
     out = {"stock": rect_of(lua, "ContainerFrameCombinedBags")}
@@ -468,8 +534,9 @@ def pad_region(rect: tuple, n: int) -> tuple:
 
 
 def render_set(pick: str, out_dir: Path, prefix: str, toggles: dict | None = None):
-    """The four preview sheets of one theme: the combined window (pointer on slot 2), the window with the bag 1 hover and the
-    watched currency strip, the single bag window and the bag bar (every state). Returns the paths written."""
+    """The five preview sheets of one theme: the combined window (pointer on slot 2), the window with the bag 1 hover and the
+    watched currency strip, the single bag window, the bag bar (every state) and the bank (pointer on slot 2). Returns the paths
+    written."""
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
 
@@ -486,4 +553,6 @@ def render_set(pick: str, out_dir: Path, prefix: str, toggles: dict | None = Non
     save("solo", render_region(entries, pad_region(got["frame"], 14), 4))
     lua, entries, rect = bar_scene(pick, toggles)
     save("bar", render_region(entries, pad_region(rect, 10), 6))
+    lua, entries, rect = bank_scene(pick, toggles, hover_slot=2)
+    save("bank", render_region(entries, pad_region(rect, 14), 4))
     return paths

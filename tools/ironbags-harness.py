@@ -20,6 +20,10 @@ NOT the client; the stock bag frames are stand-ins), and composites the recorded
     of the scenes (item quality colours are item identity and stay)
   * THE BAG BAR: the small plate, the iron ink fill, the iron line colour for the idle ring, the rune glow for hover, open, drop
     target and pressed, a flat LED
+  * THE BANK: its item buttons wear the same small plate, ring and rune glow, its money line the theme's coins, and a picked
+    theme draws none of Synthwave's neon there
+  * ICE AND FIRE: the footer count and money (and the currency strip) sit above the band along the plate's foot, the frost dots
+    and the fire heat, so the text is not drawn over it; every other theme keeps the approved footer
   * a preview PNG per theme (debug/iron-bags-2026-11-28/)
 
     python3 tools/ironbags-harness.py          (--pins prints the pin table)
@@ -75,6 +79,8 @@ SCENES = {
     "lit": lambda pick, toggles: B.window_scene(pick, toggles, tokens=True, hover_bag=1, coins=True)[1],
     "solo": lambda pick, toggles: B.solo_scene(pick, toggles)[1],
     "bar": lambda pick, toggles: B.bar_scene(pick, toggles)[1],
+    "bank": lambda pick, toggles: B.bank_scene(pick, toggles)[1],
+    "bank_hover": lambda pick, toggles: B.bank_scene(pick, toggles, hover_slot=2)[1],
 }
 PINS = {
     "synth": {
@@ -83,6 +89,8 @@ PINS = {
         "lit": "732b6e21ac8712664e20e70b57af91ca64ff71ecbd0e2a0d63acd3d7f217c3b8",
         "solo": "5caac4849595535b3c618c3623ac7b11114b52aa767b802a280e7cf41b62546f",
         "bar": "012130157b08738c401b2013fab96910f6b4523ab5e9928ed05522e7452b213c",
+        "bank": "f73425aa156d7cc2209a3f955617a844a03dca649c81f63a961cd209af09bfcc",
+        "bank_hover": "fdb2a3479da28a571bd8c4649ccda2a214f4038456380eb599992971cbfc71b6",
     },
 }
 
@@ -285,6 +293,55 @@ def an_iron_single_bag_window_seats_clear_of_the_frame_line_and_the_stair():
             assert d["left"] >= 8 - EPS and d["bottom"] >= 6 - EPS, (pick, ppu, "count", d)
 
 
+# ---- checks: the footer of the Ice and Fire plates sits above the band at the plate's foot ---------------------------------------
+
+# Units from a plate's bottom edge to where its foot band ends (tools/assets/generate_theme_materials.py, Core/ThemeMaterials.lua):
+# Ice's frost mist is ten rows of dots laid 2 units up, so it ends 12 up; Fire's heat ramp has fallen under 40 % alpha 19 up.
+# (Fire's ember cracks climb 43 and are thin lines, so a footer under that height cannot clear them all.)
+FOOT_BAND = {"ice": 13, "fire": 19}
+
+
+@check
+def an_ice_or_fire_window_seats_its_footer_text_above_the_band_at_the_plate_foot():
+    for pick in ("ice", "fire"):
+        for ppu in PPUS:
+            lua, entries, got = B.window_scene(pick, ppu=ppu)
+            chrome = got["chrome"]
+            for label, e in (("count", count_text(entries)), ("money", money_text(entries))):
+                d = clear_px(text_box(e), chrome, ppu)
+                assert d["bottom"] / ppu >= FOOT_BAND[pick] - EPS, (pick, ppu, label, "the text sits in the foot band", d["bottom"] / ppu)
+            lua, entries, got = B.window_scene(pick, ppu=ppu, tokens=True)
+            chrome = got["chrome"]
+            d = clear_px(got["tokensPlate"], chrome, ppu)
+            assert d["bottom"] / ppu >= FOOT_BAND[pick] - EPS, (pick, ppu, "the currency strip sits in the foot band", d["bottom"] / ppu)
+            lua, entries, got = B.solo_scene(pick, ppu=ppu)
+            d = clear_px(text_box(count_text(entries)), got["frame"], ppu)
+            assert d["bottom"] / ppu >= FOOT_BAND[pick] - EPS, (pick, ppu, "solo count sits in the foot band", d["bottom"] / ppu)
+
+
+@check
+def a_theme_with_no_foot_band_keeps_the_approved_footer():
+    synth_lua, synth_entries, synth_got = B.window_scene("synth")
+    want = clear_px(text_box(count_text(synth_entries)), synth_got["chrome"], 1.0)["bottom"]
+    for pick in ("shades", "mini", "minisq"):
+        base, toggles = OTHER_PICKS[pick]
+        lua, entries, got = B.window_scene(base, toggles)
+        d = clear_px(text_box(count_text(entries)), got["chrome"], 1.0)["bottom"]
+        assert abs(d - want) <= EPS, (pick, "the footer sits where Synthwave's does", d, want)
+
+
+@check
+def the_layout_adds_a_foot_below_everything_and_moves_nothing_else():
+    lua = B.world("synth", files=("Modules/Bags/Bags",))
+    B.ready(lua)
+    for es in PPUS:
+        plain = TM.py(lua.eval(f"FS.BagsWindow.Layout(252, 100, {es}, {{ search = true, sort = true, tokens = true }})"))
+        foot = TM.py(lua.eval(f"FS.BagsWindow.Layout(252, 100, {es}, {{ search = true, sort = true, tokens = true, foot = 12 }})"))
+        assert abs((foot["height"] - plain["height"]) * es - round(12 * es)) <= EPS, (es, "the window grows by the foot", foot["height"], plain["height"])
+        for key in ("rule", "count", "money", "grid", "close", "tokens"):
+            assert foot[key] == plain[key], (es, key, "stays where it was", foot[key], plain[key])
+
+
 @check
 def the_layout_asks_for_the_iron_margins_only_when_told_to():
     lua = B.world("synth", files=("Modules/Bags/Bags",))
@@ -476,6 +533,48 @@ def an_iron_coin_dot_is_a_flat_square_and_not_an_additive_glow():
         dots = [e for e in within(entries, wide) if not e.get("file") and 3 <= e["w"] <= 6 and 3 <= e["h"] <= 6]
         assert len(dots) >= 3, (pick, "a flat dot per coin button", len(dots))
         assert all(e["blend"] != "ADD" for e in dots), pick
+
+
+# ---- checks: the bank ------------------------------------------------------------------------------------------------------------
+
+
+@check
+def an_iron_bank_wears_the_small_plate_the_iron_ring_the_rune_glow_and_no_neon():
+    for pick in IRON:
+        lua, entries, frame = B.bank_scene(pick, hover_slot=2)
+        glow, line = rune(lua), token(lua, "COLOR_BORDER")
+        rects = B.bank_slot_rects(lua, 14)
+        for i, rect in enumerate(rects, start=1):
+            names = {name_of(e) for e in at(entries, rect)}
+            assert "slice_cut2_button_c2.tga" in names and "slice_cut2_outline_c2.tga" in names, (pick, i, "the small plate", sorted(names))
+            for big in ("slice_cut2_button.tga", "slice_cut2_outline.tga", "slice_cut2_erase_c6.tga", "slice_cut2_glow.tga"):
+                assert big not in names, (pick, i, "the 6 pixel plate is not drawn", big)
+        for i in (1, 4, 8):   # Common, empty, empty: the iron line colour
+            ring = at(entries, rects[i - 1], "slice_cut2_outline_c2")
+            assert ring and rgb_eq(tint(ring[0]), line), (pick, i, "the idle ring", ring and tint(ring[0]))
+        edge = [e for e in at(entries, rects[1], "slice_cut2_outline_c2") if rgb_eq(tint(e), glow, 0.004)]
+        assert edge, (pick, "the pointer lights the ring in the rune glow")
+        assert not [e for e in visible(entries) if e["blend"] == "ADD" or "glow" in name_of(e)], (pick, "no additive glow")
+        bad = neon_in(lua, entries)
+        assert not bad, (pick, bad[:6])
+        dots = [e for e in shown(entries) if e.get("kind") == "Texture" and not e.get("file") and 3 <= e["w"] <= 6 and 3 <= e["h"] <= 6
+                and e["blend"] != "ADD"]
+        assert len(dots) >= 3, (pick, "a flat dot per coin button", len(dots))
+        gold = token(lua, "COLOR_GOLD")
+        assert any(e.get("kind") == "FontString" and e["text"] == "123" and rgb_eq(tint(e), gold, 0.004) for e in shown(entries)), (
+            pick, "the gold amount wears the gold token")
+
+
+@check
+def a_picked_theme_draws_no_synthwave_purple_pink_or_cyan_in_the_bank():
+    for pick in ("shades", "ice", "fire", "mini", "minisq"):
+        base, toggles = OTHER_PICKS[pick]
+        lua, entries, _ = B.bank_scene(base, toggles, hover_slot=2)
+        bad = synth_neon_in(lua, entries)
+        assert not bad, (pick, bad[:6])
+        if base == "mini":
+            add = [name_of(e) or e.get("kind") for e in visible(entries) if e["blend"] == "ADD"]
+            assert not add, (pick, "additive regions", add[:6])
 
 
 # ---- checks: the bag bar ---------------------------------------------------------------------------------------------------------
