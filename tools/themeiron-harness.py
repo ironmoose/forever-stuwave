@@ -138,6 +138,40 @@ FRAME_PINS = {
         "64f248e8ebd436171666a545a452ee2dc75efcdbc70b491398a820bc2aa5ee14",
     ),
 }
+# What each other theme's raid cells (the Style tab preview, one with a Wash and an aggro ring), party pet slot (with a pet and its
+# empty placeholder) and the character window's well with four gear slots drew before the second iron frame pass.
+EXTRA_PINS = {
+    "synth": (
+        "6f09cb5d7433f3831698d72bb9a7e2a7eec8e0893ae63602f48150ea0949f18f",
+        "8241fd9b84766ee14518c98c1e39e814c1d8a4bc4a0e5f6894cbd3addf3a8df8",
+        "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
+    ),
+    "shades": (
+        "67c574f1666dd7d314b9dac67c569e9d71b8dc8711ed4faff73688d76ce64a04",
+        "9d8cacabd525d099fcd31bc0731902f7ae34d975c62d69003ad0e67022152e1d",
+        "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
+    ),
+    "ice": (
+        "9105386c7d1756f2c7aea09e9dfb759c024a37f0e11df294e2145f578d13d2c5",
+        "68f8cb147f4ec8cb5582370a2d4d545b8311cfd74faa4380669b5626608e6638",
+        "9132d4e3e8967d091fb7509ce0884feb65f6d21e39d45211218cda011c638935",
+    ),
+    "fire": (
+        "85bf0752d3322d5805baa288eea56c4bc17b12ea16ffa54922f7f5b7956c8015",
+        "c7ea2ea70c91b0032a00d2b70b660f167ae2c7fbba6d2b979599475cadfb7fb8",
+        "921792027a17f0a067252729dd76aa401760da995fc10d088c02e830539b4ae1",
+    ),
+    "mini": (
+        "2766ac156688f1dd35951ef3e68447ec1df20993279528d0796414514ca62a7c",
+        "a465926e98df9d4de672a51d5cfa684559c7bf792f29485d5c40541d142ff5f6",
+        "a10d3b61ae65b4c804298a0a820d1b88b64c2e070cfb274a9fe8a4eade875031",
+    ),
+    "minisq": (
+        "53f16de4853a642ac6ded80b876a246f086b7259dfd63ba0c199e31e88343984",
+        "2bb53f7a883761188aa9f76ebec64ca047c494cfe9a2539d5ad53303869f6804",
+        "9659c57e2a14918ea7bc59373c1bfeaeba36d41f0dcd9806f0d0f1b2a21464dd",
+    ),
+}
 OTHER_PICKS = {"synth": ("synth", None), "shades": ("shades", None), "ice": ("ice", None), "fire": ("fire", None),
                "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 
@@ -719,6 +753,85 @@ def a_preview_renders_for_the_iron_frames_and_synthwave():
         for kind in ("frames", "panels", "console"):
             path = FRAMES_DIR / f"{kind}-{pick}-build.png"
             assert path.is_file() and path.stat().st_size > 2000, path
+
+
+# ---- checks: the raid cells, the pet slot, the character well and the gear slots ---------------------------------------------
+
+
+@check
+def other_themes_draw_the_raid_cells_pet_slot_and_character_well_they_drew_before():
+    for name, (pick, toggles) in OTHER_PICKS.items():
+        raid_pin, pet_pin, well_pin = EXTRA_PINS[name]
+        _, raid, _ = S.raid_scene(pick, toggles)
+        assert S.scene_sha(raid) == raid_pin, f"{name}: the raid cell scene moved ({S.scene_sha(raid)})"
+        _, pet = S.pet_scene(pick, toggles)
+        assert S.scene_sha(pet) == pet_pin, f"{name}: the pet slot scene moved ({S.scene_sha(pet)})"
+        _, well, _ = S.well_scene(pick, toggles)
+        assert S.scene_sha(well) == well_pin, f"{name}: the character well scene moved ({S.scene_sha(well)})"
+
+
+SOFT = ("anti_cut", "slice_cut2_erase", "fill_cut_c", "border_cut", "glow", "anti_corner", "fill_corner")
+
+
+@check
+def iron_raid_cells_draw_the_small_plate_with_no_corner_erase_glow_or_gradient():
+    for pick in IRON:
+        lua, raid, _ = S.raid_scene(pick)
+        shown = [e for e in raid if e["shown"]]
+        names = plate_names(raid)
+        assert {"slice_cut2_fill_c2.tga", "slice_cut2_border_c2.tga"} <= names, (pick, sorted(names))
+        assert not any(n.startswith(SOFT) or n.endswith("_c6.tga") for n in names), (pick, "a soft or full stair piece", sorted(names))
+        fills = [e for e in shown if name_of(e) == "slice_cut2_fill_c2.tga"]
+        strokes = [e for e in shown if name_of(e) == "slice_cut2_border_c2.tga"]
+        assert len(fills) >= 6 and len(strokes) >= 6, (pick, len(fills), len(strokes))
+        for e in strokes + fills:
+            assert all(round(m) in (2, 3) for m in e["slice"][:4]), (pick, e["slice"])
+        idle = [e for e in strokes if rgb_eq(tint(e), token(lua, "COLOR_BORDER"))]
+        assert idle and all(abs(tint(e)[3] - 1.0) < EPS for e in idle), (pick, "an idle cell's edge is the iron line colour at full strength")
+        # the wash and the aggro ring ride the same small plate
+        assert len([e for e in fills if tint(e)[:3] == [0.2, 0.6, 1]]) == 1, (pick, "one wash")
+        assert any(tint(e)[0] == 1 and tint(e)[1] < 0.3 for e in strokes), (pick, "the aggro ring is a stroke too")
+
+
+@check
+def an_iron_pet_slot_and_its_placeholder_draw_the_small_plate_and_dash_every_corner_in():
+    for pick in IRON:
+        lua, pet = S.pet_scene(pick)
+        shown = [e for e in pet if e["shown"]]
+        names = plate_names(pet)
+        assert {"slice_cut2_fill_c2.tga", "slice_cut2_border_c2.tga"} <= names, (pick, sorted(names))
+        assert not any(n.startswith(SOFT) for n in names), (pick, sorted(names))
+        stroke = next(e for e in shown if name_of(e) == "slice_cut2_border_c2.tga")
+        assert rgb_eq(tint(stroke), token(lua, "COLOR_BORDER")), (pick, tint(stroke))
+        dashes = [e for e in shown if (e["file"] or "").endswith("WHITE8x8") and min(e["w"], e["h"]) == 1 and 1 < max(e["w"], e["h"]) < 8]
+        assert dashes, (pick, "the placeholder is dashed")
+        # a dash run starts 2 pixels in from every corner, none on the corner pixels
+        left, top = 100, 40 + 17
+        assert not any(abs(e["l"] - left) < EPS and abs(e["t"] - top) < EPS for e in dashes), (pick, "a dash on the corner pixel")
+
+
+@check
+def an_iron_character_well_is_the_plate_with_its_scene_clear_of_the_line_and_the_gear_slots_wear_the_small_step():
+    for pick in IRON:
+        for ppu in (1.0, 1.25):
+            lua, entries, wr = S.well_scene(pick, ppu=ppu)
+            shown = [e for e in entries if e["shown"]]
+            names = plate_names(entries)
+            assert {"slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "m_frame2.tga", "m_corner.tga", "m_corner_hi.tga"} <= names, (pick, sorted(names))
+            stroke = next(e for e in shown if name_of(e) == "slice_cut2_border_c6.tga" and (e["l"], e["t"]) == (wr[0], wr[1]))
+            assert rgb_eq(tint(stroke), token(lua, "COLOR_BORDER")), (pick, tint(stroke))
+            scene = next(e for e in shown if not e["file"] and e["kind"] == "Texture" and e["w"] > 100 and e["h"] > 100 and e["layer"] == "BORDER")
+            inset = lua.eval("FS.ThemeMaterials.IRON_WELL_INSET_PX")
+            assert inset == 8
+            # the scene is 8 physical pixels in on every side (the well's own units are one pixel at ppu 1)
+            assert abs(scene["l"] - wr[0] - inset / 1.0) < EPS, (pick, scene["l"] - wr[0])
+            assert abs(scene["t"] - wr[1] - inset / 1.0) < EPS
+            slots = [e for e in shown if name_of(e) == "slice_cut2_button_c2.tga"]
+            assert len(slots) == 4, (pick, "four gear slots wear the small plate", len(slots))
+            assert not any(name_of(e) == "slice_cut2_button.tga" for e in shown), (pick, "no full stair slot plate")
+            rings = [e for e in shown if name_of(e) == "slice_cut2_outline_c2.tga"]
+            assert len(rings) >= 4, (pick, "the slot ring and its quality ring are the small step", len(rings))
+
 
 
 # ---- checks: source rules ---------------------------------------------------------------------------------------------------------

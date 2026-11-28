@@ -228,6 +228,7 @@ M.IRON_INSET_PX = 4
 -- each, whatever the UI scale, so the line is 3 pixels in at every scale and a seat measured in UI units would land on it
 -- (below one pixel per unit) or leave a gap (above). 4 units at one pixel per unit.
 function M.IronInset(frame)
+    frame = frame or _G.UIParent
     local helpers = FS.FrameHelpers
     local ok, ppu = false, nil
     if helpers and helpers.PixelsPerUnit and frame then ok, ppu = pcall(helpers.PixelsPerUnit, frame) end
@@ -255,25 +256,39 @@ end
 -- Theme.AddPanelChrome: one nine-sliced fill and one nine-sliced stroke at the plate's own stair, in the iron line colour, full
 -- strength (the host's own alpha, or the Background opacity tag, is the only dimming). They answer nil off the iron themes, so a
 -- caller keeps its own drawing there. `surface` is the Backgrounds part the fill belongs to (Core/Backgrounds.lua).
-function M.IronFill(panel, color, surface)
+-- `small` (optional, true or a step) asks for the small plate the nameplates wear (M.PLATE_CHAMFER, a 2 pixel step, the baked
+-- slice_cut2_fill_c2 / slice_cut2_border_c2 pair): the 6 pixel stair is wider than a raid cell's bars and a pet slot's whole
+-- corner. The small plate has no frame line or corner pieces (Plate kind "plate" draws none), only the fill and the stroke.
+local function SmallStep(small)
+    if small == true then return M.PLATE_CHAMFER end
+    return small
+end
+
+function M.IronFill(panel, color, surface, small)
     if not M.IsIron() or not panel or not Theme.AddSliceTexture then return nil end
-    local t = Theme.AddSliceTexture(panel, Theme.SLICE_FILL_TEXTURE, { color[1], color[2], color[3], color[4] or 1 }, "BACKGROUND", -2)
+    local step = SmallStep(small)
+    local path = step and (MEDIA .. "slice_cut2_fill_c" .. step .. ".tga") or Theme.SLICE_FILL_TEXTURE
+    local t = Theme.AddSliceTexture(panel, path, { color[1], color[2], color[3], color[4] or 1 }, "BACKGROUND", -2)
+    if step then Theme.ApplyNineSlice(t, step) end
     if surface and Theme.BgTag then Theme.BgTag(surface, t) end
     return t
 end
 
-function M.IronStroke(panel, color, layer)
+function M.IronStroke(panel, color, layer, small)
     if not M.IsIron() or not panel or not Theme.AddSliceTexture then return nil end
-    local t = Theme.AddSliceTexture(panel, Theme.SLICE_BORDER_TEXTURE, { color[1], color[2], color[3], color[4] or 1 }, layer or "BORDER", 0)
-    M.SeatBorder(t)
+    local step = SmallStep(small)
+    local path = step and (MEDIA .. "slice_cut2_border_c" .. step .. ".tga") or Theme.SLICE_BORDER_TEXTURE
+    local t = Theme.AddSliceTexture(panel, path, { color[1], color[2], color[3], color[4] or 1 }, layer or "BORDER", 0)
+    if step then Theme.ApplyNineSlice(t, step) end
+    M.SeatBorder(t, step)
     return t
 end
 
 -- A skinned edge in the shape Theme.SkinButton hands back (frame.fsSkin.border.ring and frame.fsSkin.glow), for a caller that
--- retints a ring by state (the party row's target, dispel and low health edges): the iron stroke is the ring, and the glow is an
--- empty hidden region, because the iron plates have none. nil off the iron themes.
-function M.IronEdge(frame, color)
-    local ring = M.IronStroke(frame, color)
+-- retints a ring by state (the party row's target, dispel and low health edges, a raid cell's, an aggro ring): the iron stroke is
+-- the ring, and the glow is an empty hidden region, because the iron plates have none. nil off the iron themes.
+function M.IronEdge(frame, color, small)
+    local ring = M.IronStroke(frame, color, nil, small)
     if not ring then return nil end
     local glow = frame:CreateTexture(nil, "BACKGROUND")
     glow:SetColorTexture(0, 0, 0, 0)
@@ -281,6 +296,32 @@ function M.IronEdge(frame, color)
     glow:Hide()
     frame.fsSkin = { border = { ring = ring }, glow = glow }
     return frame.fsSkin
+end
+
+-- The plate face of an item slot under the iron themes: the small plate's step (M.PLATE_CHAMFER) instead of the 6 pixel stair, so a
+-- 37 pixel gear slot is a crisp square with one step at each corner. Draws the face (slice_cut2_button_c2, nine-sliced at the step),
+-- lists the slot for Core/ItemSlotSkins.lua so its quality ring wears the same step, and answers the step for the caller's own
+-- ring (Theme.SkinCutButton chamfer). nil off the iron themes, and the caller draws the slot it always drew.
+function M.IronSlot(button)
+    if not M.IsIron() or not button or not Theme.AddSliceTexture then return nil end
+    local step = M.PLATE_CHAMFER
+    local slots = FS.ItemSlotSkins
+    if slots and slots.steps then slots.steps[button] = step end
+    local t = Theme.AddSliceTexture(button, MEDIA .. "slice_cut2_button_c" .. step .. ".tga", { 1, 1, 1, 1 }, "BACKGROUND", -8)
+    Theme.ApplyNineSlice(t, step)
+    return step
+end
+
+-- A well: the dark inset a scene or a model is seated in (the character window's model backdrop). Under the iron themes it is the
+-- plate itself, the fill and the stroke in the iron line colour with the frame line and the stepped corners over them; the scene
+-- inside stays IRON_WELL_INSET_PX clear of the line and the 6 pixel stair (8 + 8 is past the stair's 13). nil elsewhere.
+M.IRON_WELL_INSET_PX = 8
+function M.IronWell(frame, ink, alpha)
+    if not M.IsIron() or not frame then return nil end
+    local fill = M.IronFill(frame, { ink[1], ink[2], ink[3], alpha or 1 }, "panels")
+    local stroke = M.IronStroke(frame, Theme.COLOR_BORDER)
+    M.Plate(frame, nil, "panels")
+    return { fill = fill, stroke = stroke }
 end
 
 -- `pad` (UI units, a content row's own side or top padding) raised to clear the plate's inner frame line: the larger of it and `px`

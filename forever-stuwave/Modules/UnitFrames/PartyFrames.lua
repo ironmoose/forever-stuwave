@@ -639,7 +639,9 @@ local function BuildDashEdge(host, w, h, c, size, gap)
             dashes[#dashes + 1] = dash
         end
     end
-    if FS.Theme.CHROME_CORNERS == "cut" then
+    -- the iron plates step all four corners, so their runs start and end `c` in at every one (like round)
+    local mats = FS.ThemeMaterials
+    if FS.Theme.CHROME_CORNERS == "cut" and not (mats and mats.IsIron and mats.IsIron()) then
         dashRun("LEFT", c, h - 1)
         dashRun("RIGHT", 1, h - c)
         dashRun("TOP", c, w)
@@ -1047,7 +1049,12 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     -- fill, ring and the corner erase scale together (AddRoundedFill's unit-sized cut triangles only
     -- sit under the ring at one texel-to-pixel ratio, and this panel is scaled by Layout.Scale()).
     -- Round, or no slicing: the flat rects and triangles.
-    if not (FS.Theme.AddCutSliceFill and FS.Theme.AddCutSliceFill(box, PET_FILL, PET_CHAMFER, "party")) then
+    -- the iron themes: the small plate (Core/ThemeMaterials.lua IronFill / IronEdge), its square fill clear of the 2 pixel step
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() or false
+    if iron then
+        mats.IronFill(box, PET_FILL, "party", true)
+    elseif not (FS.Theme.AddCutSliceFill and FS.Theme.AddCutSliceFill(box, PET_FILL, PET_CHAMFER, "party")) then
         AddRoundedFill(box, PET_FILL, PET_CHAMFER, "party")
     end
     f.box = box
@@ -1064,7 +1071,7 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     health:SetValue(0)
 
     local petCornerHost
-    if type(FS.Theme.AddCornerMask) == "function" then
+    if not iron and type(FS.Theme.AddCornerMask) == "function" then
         local corners = CreateFrame("Frame", nil, visual)
         petCornerHost = corners
         corners:SetAllPoints(health)
@@ -1103,9 +1110,11 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     local edge = CreateFrame("Frame", nil, visual)
     edge:SetAllPoints(box)
     edge:SetFrameLevel((petCornerHost or health):GetFrameLevel() + 1)
-    SkinButton(edge, { chamfer = PET_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_POWER })
-    edge.fsSkin.border.ring:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], PET_EDGE_ALPHA)
-    edge.fsSkin.glow:SetVertexColor(COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], BOX_GLOW_ALPHA)
+    local ink = iron and FS.Theme.COLOR_BORDER or COLOR_POWER
+    if iron then mats.IronEdge(edge, ink, true) else SkinButton(edge, { chamfer = PET_CHAMFER, glowAlpha = BOX_GLOW_ALPHA, borderColor = COLOR_POWER }) end
+    edge.fsSkin.border.ring:SetVertexColor(ink[1], ink[2], ink[3], iron and 1 or PET_EDGE_ALPHA)
+    edge.fsSkin.glow:SetVertexColor(ink[1], ink[2], ink[3], BOX_GLOW_ALPHA)
+    f.ironEdge = iron
     f.edge = edge
 
     -- Targeted pet: the same purple as the member box (Theme.COLOR_TARGET) instead of cyan, at the
@@ -1119,8 +1128,8 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
         local targeted = ok and not IsSecret(same) and same == true
         if (self.edgeTargeted or false) == targeted then return end
         self.edgeTargeted = targeted
-        local color = targeted and FS.Theme.COLOR_TARGET or COLOR_POWER
-        self.edge.fsSkin.border.ring:SetVertexColor(color[1], color[2], color[3], PET_EDGE_ALPHA)
+        local color = targeted and FS.Theme.COLOR_TARGET or (self.ironEdge and FS.Theme.COLOR_BORDER) or COLOR_POWER
+        self.edge.fsSkin.border.ring:SetVertexColor(color[1], color[2], color[3], self.ironEdge and 1 or PET_EDGE_ALPHA)
         self.edge.fsSkin.glow:SetVertexColor(color[1], color[2], color[3], BOX_GLOW_ALPHA)
     end
 
@@ -1139,8 +1148,8 @@ local function BuildPetSlot(unit, frameName, parent, placeholderParent)
     placeholder:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -BOX_TOP)
     placeholder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     placeholder:SetAlpha(PET_EMPTY_ALPHA)
-    AddRoundedFill(placeholder, PET_EMPTY_FILL, PET_CHAMFER)
-    f.placeholderDashes = BuildDashEdge(placeholder, PET_WIDTH, BOX_HEIGHT, PET_CHAMFER, PET_DASH_SIZE, PET_DASH_GAP)
+    if iron then mats.IronFill(placeholder, PET_EMPTY_FILL, nil, true) else AddRoundedFill(placeholder, PET_EMPTY_FILL, PET_CHAMFER) end
+    f.placeholderDashes = BuildDashEdge(placeholder, PET_WIDTH, BOX_HEIGHT, iron and mats.PLATE_CHAMFER or PET_CHAMFER, PET_DASH_SIZE, PET_DASH_GAP)
     TintDashes(f.placeholderDashes, COLOR_STEEL[1], COLOR_STEEL[2], COLOR_STEEL[3], 1)
     f.placeholder = placeholder
     f:HookScript("OnShow", function() placeholder:Hide() end)
@@ -2617,7 +2626,7 @@ do
         for _, set in pairs(pet.placeholderSets) do for _, d in ipairs(set) do d:Hide() end end
         local set = pet.placeholderSets[boxHeight]
         if not set then
-            set = BuildDashEdge(pet.placeholder, PET_WIDTH, boxHeight, PET_CHAMFER, PET_DASH_SIZE, PET_DASH_GAP)
+            set = BuildDashEdge(pet.placeholder, PET_WIDTH, boxHeight, pet.ironEdge and FS.ThemeMaterials.PLATE_CHAMFER or PET_CHAMFER, PET_DASH_SIZE, PET_DASH_GAP)
             TintDashes(set, COLOR_STEEL[1], COLOR_STEEL[2], COLOR_STEEL[3], 1)
             pet.placeholderSets[boxHeight] = set
         end
@@ -3058,6 +3067,8 @@ PartyFrames.SAMPLE_NAMES = { "RIPLEY", "MARTY", "INDY", "SAMUS", "SNAKE" }
 -- A plain party row for the config window's Style tab, built by BuildPartyRow and filled with a sample member (no unit,
 -- no secret value). `index` picks the member's name from SAMPLE_NAMES (the first without it). Returns { frame, Restyle };
 -- the settings are read again on every Restyle.
+PartyFrames.BuildPetSlot = BuildPetSlot   -- the pet slot's own builder, for the harness that draws it
+
 function PartyFrames.NewStylePreview(parent, index)
     local row = BuildPartyRow(nil, nil, parent, true)
     local Style = FS.FrameStyle

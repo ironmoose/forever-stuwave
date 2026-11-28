@@ -75,7 +75,12 @@ for _, class in ipairs({ Frame, Tex }) do
     class.SetPoint = setPoint
     class.SetAllPoints = setAllPoints
     function class:SetFrameLevel(n) self.level = n end
-    function class:GetFrameLevel() return self.level or 1 end
+    function class:GetFrameLevel()
+        if self.level then return self.level end
+        if not __parentLevels then return 1 end
+        local p = self.parent
+        return (p and p.GetFrameLevel and p:GetFrameLevel() or 0) + 1
+    end
     function class:SetFrameStrata(s) self.strata = s end
     function class:GetFrameStrata() return self.strata or "LOW" end
     function class:GetObjectType() return self.kind end
@@ -154,7 +159,7 @@ end
 function __dump2(root)
     local out = {}
     local function walk(f, shown, outer, level)
-        local here = shown and f.shown
+        local here = shown and f.shown and not (__hideZeroAlpha and f.alpha == 0)
         local own = f.level or (level + 1)
         local clip = (f.clips and __rectOf(f)) or outer
         for _, t in ipairs(f.regions) do
@@ -618,7 +623,8 @@ FRAME_FILES = ("Core/FrameHelpers", "Modules/UnitFrames/FrameStyle", "Modules/Un
                "Modules/UnitFrames/FrameStyles", "Modules/UnitFrames/FrameOptions", "Modules/UnitFrames/FrameAuras",
                "Modules/UnitFrames/RaidCells", "Modules/UnitFrames/RaidLayouts", "Modules/UnitFrames/PartyStyles",
                "Modules/UnitFrames/FrameLink", "Modules/UnitFrames/FrameParts", "Modules/UnitFrames/UnitFrames",
-               "Modules/UnitFrames/FrameCast", "Modules/UnitFrames/FrameAurasEngine", "Modules/UnitFrames/PartyFrames")
+               "Modules/UnitFrames/FrameCast", "Modules/UnitFrames/FrameAurasEngine", "Modules/UnitFrames/PartyFrames",
+               "Modules/UnitFrames/RaidFrames")
 
 FRAME_STUBS = r"""
 FS.LogDegradeOnce = function() end
@@ -760,3 +766,111 @@ def render_console(pick: str, path: Path, toggles: dict | None = None):
     out.paste(bottom, (0, top.size[1] + 8))
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path)
+
+
+# ---- the raid cells, the party pet slot, the character well ---------------------------------------------------------------------
+
+RAID_ORIGIN = (40, 40)
+
+
+def raid_scene(pick: str, toggles: dict | None = None, ppu: float | None = None, extras: bool = True):
+    """The raid style preview (two groups of cells, one of them down) built under `pick`. With `extras` the second cell wears a
+    Wash and an aggro ring, the way a dispel or a mob on a member draws them. Returns (lua, entries, rect)."""
+    lua, errors = frames_world(pick, toggles)
+    if ppu is not None:
+        lua.execute("FS.FrameHelpers.PixelsPerUnit = function() return %r end" % ppu)
+    lua.execute("__hideZeroAlpha = true __parentLevels = true")
+    lua.execute("RP = FS.RaidFrames.NewStylePreview(UIParent) RP.frame.rect = { l = %d, t = %d, w = 300, h = 100 } RP.Restyle()" % RAID_ORIGIN)
+    if extras:
+        lua.execute(
+            """
+            FS.FrameStyle.Set("raid", "dispelLook", "wash")
+            local cells = RP.frame.children[1].children
+            local seen = 0
+            for _, c in ipairs(cells) do
+                if c.parts and c.parts.aggro then
+                    seen = seen + 1
+                    if seen == 2 then
+                        FS.GroupCells.Wash(c.parts, "raid", { 0.2, 0.6, 1, 1 }, c.parts.frame, c.parts.frame:GetFrameLevel(), 4, true)
+                        c.parts.wash:Show()
+                        FS.FrameExtras.PreviewGroupAggro(c.parts.aggro, "raid", "pink", "80%")
+                    end
+                end
+            end
+            """
+        )
+    return lua, dump(lua, "RP.frame"), (RAID_ORIGIN[0], RAID_ORIGIN[1], 300, 100)
+
+
+def pet_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The party pet slot with a pet (the slot itself) and without (its dashed placeholder), side by side."""
+    lua, errors = frames_world(pick, toggles)
+    if ppu is not None:
+        lua.execute("FS.FrameHelpers.PixelsPerUnit = function() return %r end" % ppu)
+    lua.execute("__hideZeroAlpha = true __parentLevels = true")
+    lua.execute(
+        """
+        PETHOLD = CreateFrame("Frame", nil, UIParent) PETHOLD.rect = { l = 40, t = 40, w = 120, h = 80 }
+        PET = FS.PartyFrames.BuildPetSlot("partypet1", nil, PETHOLD, PETHOLD)
+        PET.rect = { l = 40, t = 40, w = 24, h = 52 }
+        PET.placeholder:Hide()
+        PET2 = FS.PartyFrames.BuildPetSlot("partypet2", nil, PETHOLD, PETHOLD)
+        PET2.rect = { l = 100, t = 40, w = 24, h = 52 }
+        PET2:Hide()
+        """
+    )
+    return lua, dump(lua, "PETHOLD")
+
+
+def well_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
+    """The character window's model well (ThemeMaterials.IronWell where iron; the kit's cut plate stands for it elsewhere, as nothing
+    is drawn) with a stand in for its scene texture seated at the iron inset, and four gear slots (the iron small step plate and
+    ring, or the Synthwave slot). Returns (lua, entries, well rect)."""
+    lua = chat_world(pick, toggles)
+    if ppu is not None:
+        lua.execute("FS.FrameHelpers = { PixelsPerUnit = function() return %r end }" % ppu)
+    lua.execute(
+        """
+        HOLD = CreateFrame("Frame", nil, UIParent) HOLD.rect = { l = 30, t = 30, w = 330, h = 230 }
+        WELL = CreateFrame("Frame", nil, HOLD) WELL.rect = { l = 80, t = 40, w = 230, h = 210 }
+        local M = FS.ThemeMaterials
+        WELLPLATE = M.IronWell and M.IronWell(WELL, { 0.04, 0.03, 0.08 }, 0.9)
+        if not WELLPLATE then
+            -- the kit's cut plate (Kit.Plate): the cut fill and the outline ring in the violet edge
+            Theme.AddCutSliceFill(WELL, { 0.04, 0.03, 0.08, 0.9 }, 8)
+            local ring = Theme.AddSliceTexture(WELL, (Theme.Cut2ButtonSet(8)), { 0.66, 0.33, 0.97, 1 }, "BORDER", 1)
+            Theme.ApplyNineSlice(ring, 8)
+        end
+        local inset = WELLPLATE and M.IRON_WELL_INSET_PX or 5
+        SCENE = WELL:CreateTexture(nil, "BORDER", nil, -1)
+        SCENE:SetColorTexture(0.35, 0.25, 0.15, 1)
+        SCENE:SetPoint("TOPLEFT", WELL, "TOPLEFT", inset, -inset)
+        SCENE:SetPoint("BOTTOMRIGHT", WELL, "BOTTOMRIGHT", -inset, inset)
+        SLOTS = {}
+        for i = 1, 4 do
+            local b = CreateFrame("Button", nil, HOLD)
+            b.rect = { l = 36, t = 44 + (i - 1) * 50, w = 37, h = 37 }
+            local step = FS.ThemeMaterials.IronSlot and FS.ThemeMaterials.IronSlot(b)
+            if not step then Theme.AddCut2Texture(b, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8) end
+            Theme.SkinCutButton(b, { chamfer = step })
+            local q = Theme.AddSliceTexture(b, (Theme.Cut2ButtonSet(step or 6)), { 0.2 + 0.2 * i, 0.9 - 0.1 * i, 0.3, 1 }, "OVERLAY", 2)
+            Theme.ApplyNineSlice(q, step or 6)
+            SLOTS[i] = b
+        end
+        """
+    )
+    return lua, dump(lua, "HOLD"), (80, 40, 230, 210)
+
+
+def render_extras(pick: str, path: Path, toggles: dict | None = None):
+    """One sheet: the raid cells (4x), the party pet slot with and without a pet (8x), the character well with its gear slots (3x)."""
+    from PIL import Image
+    _, raid, rr = raid_scene(pick, toggles)
+    _, pet = pet_scene(pick, toggles)
+    _, well, wr = well_scene(pick, toggles)
+    tiles = [render_region(raid, (30, 30, 330, 120), 4), render_region(pet, (30, 30, 110, 70), 8),
+             render_region(well, (24, 24, 342, 242), 3)]
+    out = sheet(tiles, 2)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)
+    return raid, pet, well

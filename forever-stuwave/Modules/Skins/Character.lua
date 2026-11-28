@@ -276,11 +276,16 @@ function Char.SkinSlot(button, slotId, unit)
     SweepSlotArt(button)
     -- The bronze gear-slot ring (UI-Character-Info-GearSlot) lives on a BorderFrame child, out of reach of the region sweep.
     Kit.HoldFrame(button.BorderFrame)
-    if type(Theme.AddCut2Texture) == "function" and Theme.SLICE_CUT2_BUTTON_TEXTURE then
+    -- the iron themes' gear slots wear the small plate's step (2 pixels, the nameplates' and the raid cells'), plate and ring both
+    local mats = FS.ThemeMaterials
+    local small = mats and mats.IronSlot and mats.IronSlot(button)
+    if small then
+        -- drawn by IronSlot
+    elseif type(Theme.AddCut2Texture) == "function" and Theme.SLICE_CUT2_BUTTON_TEXTURE then
         pcall(Theme.AddCut2Texture, button, Theme.SLICE_CUT2_BUTTON_TEXTURE, { 1, 1, 1, 1 }, "BACKGROUND", -8)
     end
     local cut = Theme.SkinCutButton or Theme.SkinButton
-    if cut then pcall(cut, button, { count = button.Count }) end
+    if cut then pcall(cut, button, { count = button.Count, chamfer = small }) end
     local icon = IconOf(button)
     if icon and type(icon.SetTexCoord) == "function" then pcall(icon.SetTexCoord, icon, 0.07, 0.93, 0.07, 0.93) end
     local slotSkins = FS.ItemSlotSkins
@@ -1838,6 +1843,12 @@ local function BuildWell()
     frame:SetFrameLevel(math.max(0, (Plain(Try(scene.GetFrameLevel, scene)) or 1) - 1))
     local w = { frame = frame, plate = Kit.Plate(frame, WELL.CUT, 100, 100) }
     Kit.PaintPlate(w.plate, C.ink, 0.9, C.violet, 1, 1)
+    -- the iron themes: the plate's own fill, stroke and frame line in place of the cut plate (which stays, hidden, for its seats)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronWell and mats.IronWell(frame, C.ink, 0.9) then
+        w.plate.fill:Hide()
+        w.plate.ring:Hide()
+    end
     S.well = w
     Char.LayoutWell()
 end

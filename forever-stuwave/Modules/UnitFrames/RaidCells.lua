@@ -107,11 +107,14 @@ function Cells.PickDispel(key, cleansable, harmful)
     return nil
 end
 
-local function BuildWash(host, level, chamfer)
+local function BuildWash(host, level, chamfer, small)
     local panel = CreateFrame("Frame", nil, host)
     panel:SetAllPoints(host)
     panel:SetFrameLevel(level)
-    local tex = Theme and Theme.AddCutSliceFill and Theme.AddCutSliceFill(panel, { 1, 1, 1, 1 }, chamfer)
+    -- the iron themes: the plate's own fill (the small one on a raid cell), so the wash follows the stair
+    local mats = FS.ThemeMaterials
+    local tex = mats and mats.IronFill and mats.IronFill(panel, { 1, 1, 1, 1 }, nil, small and true or nil)
+    if not tex then tex = Theme and Theme.AddCutSliceFill and Theme.AddCutSliceFill(panel, { 1, 1, 1, 1 }, chamfer) end
     if not (tex and type(tex.SetVertexColor) == "function") then
         tex = panel:CreateTexture(nil, "BACKGROUND")
         tex:SetTexture(Theme and Theme.FLAT_TEXTURE or "Interface\\Buttons\\WHITE8X8")
@@ -124,7 +127,7 @@ end
 
 -- Paints the wash of one cell or row when its look is "wash" (true), clears it otherwise (false). `owner.wash` is the
 -- panel; `host`, `level` and `chamfer` build it the first time. A nil colour hides it.
-function Cells.Wash(owner, key, color, host, level, chamfer)
+function Cells.Wash(owner, key, color, host, level, chamfer, small)
     if Style.Get(key, "dispelLook") ~= "wash" then
         if owner.wash then owner.wash:Hide() end
         return false
@@ -132,7 +135,7 @@ function Cells.Wash(owner, key, color, host, level, chamfer)
     local panel = owner.wash
     if not panel then
         if not host then return true end
-        panel = BuildWash(host, level, chamfer)
+        panel = BuildWash(host, level, chamfer, small)
         owner.wash = panel
     end
     if color then

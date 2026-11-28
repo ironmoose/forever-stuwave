@@ -522,6 +522,21 @@ local function SkinHeader(window)
     header:SetAlpha(0)
     local barH = BarHeight(window)
     local c, tri = CutCorner()
+    -- the iron plates step all four corners and draw a frame line 4 pixels in: the wash sits 8 pixels in from the sides and 5 from
+    -- the top (past the 6 pixel stair, whose diagonal needs 13 along the two), a plain strip with no cut corner of its own
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() then
+        local px, py = mats.IronPad(window, 0, 8), mats.IronPad(window, 0, 5)
+        local wash = Edge(window, "BACKGROUND", 2, ACCENT, BAR_WASH)
+        wash:SetPoint("TOPLEFT", window, "TOPLEFT", px, -py)
+        wash:SetPoint("TOPRIGHT", window, "TOPRIGHT", -px, -py)
+        wash:SetHeight(barH - py)
+        local rule = Edge(window, "BACKGROUND", 3, ACCENT, BAR_RULE)
+        rule:SetPoint("TOPLEFT", wash, "BOTTOMLEFT", 0, 0)
+        rule:SetPoint("TOPRIGHT", wash, "BOTTOMRIGHT", 0, 0)
+        rule:SetHeight(1)
+        return
+    end
     if tri then
         local corner = window:CreateTexture(nil, "BACKGROUND", nil, 2)
         corner:SetTexture(tri)
@@ -662,7 +677,8 @@ local function SkinBody(container)
     local iron = Iron()
     local edge = iron and Theme.COLOR_BORDER or ACCENT
     Theme.AddPanelChrome(container, { fillColor = TERM_BG, accent = edge, glowAlpha = iron and 0 or nil })
-    if Theme.AddRoundedFill then
+    -- (the soft rounded inner wash is a cut shape piece; the iron plates have the fill and the scanlines only)
+    if Theme.AddRoundedFill and not iron then
         Theme.AddRoundedFill(container, { edge[1], edge[2], edge[3], INNER_WASH }, Theme.SLICE_MARGIN)
     end
     local c = CutCorner()
@@ -672,6 +688,24 @@ local function SkinBody(container)
         scan:SetTexture(SCANLINE, "REPEAT", "REPEAT")
         scan:SetAlpha(Theme.FxA and Theme.FxA("scan", SCANLINE_ALPHA) or SCANLINE_ALPHA)
         pieces[i] = scan
+    end
+    if iron then
+        -- one scrim 8 pixels in on every side: clear of the frame line and the stair at all four corners
+        local mats = FS.ThemeMaterials
+        local pad = mats.IronPad(container, 0, 8)
+        pieces[1]:Hide()
+        pieces[3]:Hide()
+        pieces[2]:SetPoint("TOPLEFT", container, "TOPLEFT", pad, -pad)
+        pieces[2]:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -pad, pad)
+        local function seat(self)
+            local w = self.GetWidth and self:GetWidth() or 0
+            local h = self.GetHeight and self:GetHeight() or 0
+            if IsSecret(w) or IsSecret(h) or type(w) ~= "number" or type(h) ~= "number" or w <= 2 * pad or h <= 2 * pad then return end
+            pieces[2]:SetTexCoord(0, (w - 2 * pad) / SCANLINE_TILE, 0, (h - 2 * pad) / SCANLINE_TILE)
+        end
+        seat(container)
+        if type(container.HookScript) == "function" then pcall(container.HookScript, container, "OnSizeChanged", seat) end
+        return
     end
     pieces[1]:SetPoint("TOPLEFT", container, "TOPLEFT", c, 0)
     pieces[1]:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0)

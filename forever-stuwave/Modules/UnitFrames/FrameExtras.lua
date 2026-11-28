@@ -575,9 +575,13 @@ end
 
 -- The aggro ring of a group frame: a skinned cut ring on `ring` (a frame seated on the box or cell by the caller, one
 -- level above its edge), pink when a mob is on them, amber when they are close to it, and the share of the mob's threat.
-function Extras.BuildGroupAggro(ring, chamfer)
+-- `small` is true on a cell the iron themes draw with the small plate (a raid cell): the ring is then that plate's stroke.
+function Extras.BuildGroupAggro(ring, chamfer, small)
     local a = { ring = ring }
-    if Theme and Theme.SkinButton then
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronEdge and mats.IronEdge(ring, PINK, small and true or nil) then
+        ring.fsSkin.ironStep = small and mats.PLATE_CHAMFER or Theme.SLICE_MARGIN
+    elseif Theme and Theme.SkinButton then
         Theme.SkinButton(ring, { chamfer = chamfer, glowAlpha = 0.5, borderColor = PINK })
     end
     ring:Hide()
@@ -615,7 +619,12 @@ local function SeatRings(a, key)
         local tone = a.tone or PINK
         for i = #list + 1, want do
             local path, margin
-            if skin.chamfer and type(Theme.Cut2ButtonSet) == "function" and type(Theme.SnapCut) == "function" then
+            if skin.ironStep then
+                -- an iron ring i pixels in is the next smaller baked stroke (never under the smallest), sliced one texel wider
+                local step = math.max(Theme.SnapCut(skin.ironStep - i), 2)
+                path = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_border_c" .. step .. ".tga"
+                margin = step + 1
+            elseif skin.chamfer and type(Theme.Cut2ButtonSet) == "function" and type(Theme.SnapCut) == "function" then
                 local _
                 path, _, margin = Theme.Cut2ButtonSet(Theme.SnapCut(skin.chamfer - i))
             else

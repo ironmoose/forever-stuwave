@@ -2390,7 +2390,12 @@ end
 -- 2 under "round". SkinPanel and every hand-built title band (XPBar tooltip, Professions,
 -- Tracker) use this one number.
 function Theme.PanelBandInset()
-    return CUT_PANEL and math.ceil(Theme.SLICE_MARGIN / 2) or 2
+    local base = CUT_PANEL and math.ceil(Theme.SLICE_MARGIN / 2) or 2
+    -- the iron plates draw their frame line 4 physical pixels in: every band, rule and scrim built from this one number sits
+    -- against it and not over it (the tracker, the professions window, the group popups and the XP tooltip all call this)
+    local m = FS.ThemeMaterials
+    if m and m.IsIron and m.IsIron() and m.IronInset then return math.max(base, m.IronInset()) end
+    return base
 end
 
 function Theme.SkinPanel(frame, opts)

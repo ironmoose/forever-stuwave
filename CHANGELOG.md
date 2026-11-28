@@ -17,6 +17,7 @@
 - Viking and Runestone chat prompt: the ">" caret sits inside the frame line with the same padding as the text, and the title bar rule and label take the iron colours.
 - Viking and Runestone nameplates: the black boxes at all four corners are gone. The plate takes a small 1 px step at each corner, so no fill pokes outside the stroke and the fill follows the stroke's inner corner. Synthwave and every other theme draw exactly as before.
 - Viking and Runestone unit frames, party rows, panels and the Console: the same crisp plate as the chat. The frame line is a solid iron stroke with stepped corners and no glow, contents sit clear of the line and the corner steps, and the Console's square corners take the chat's corner cells. Synthwave and every other theme draw exactly as before.
+- Viking and Runestone raid cells, the party pet slot, the character window (model well and gear slots), the damage meter header and scanlines, the XP tooltip, the data bar meters and every panel band: the same crisp plate. Small cells use the 2 pixel step with no corner erase, glow or soft border, dispel washes, aggro rings and down dashes follow it, and the model scene sits clear of the frame line. Synthwave and every other theme draw exactly as before.
 
 ## 1.0.0-beta.6 (2026-11-25)
 

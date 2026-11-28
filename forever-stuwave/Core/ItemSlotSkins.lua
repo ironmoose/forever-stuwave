@@ -42,6 +42,9 @@ local K = FS.Layout.Controls
 local TEXTURES = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local GLINT, HAZARD, LOCK = TEXTURES .. "ctl_glint.tga", TEXTURES .. "ctl_hazard.tga", TEXTURES .. "ctl_lock.tga"
 local CHAMFER = 6 -- the slot plate's cut (Bags.lua: slice_cut2_button at 6)
+-- A slot that wears another step (the character window's gear slots under the iron themes, Modules/Skins/Character.lua) is
+-- listed here before it is decorated; weak keyed, nothing is written on the button.
+ItemSlotSkins.steps = setmetatable({}, { __mode = "k" })
 
 local C = {
     ink = Theme.COLOR_CTRL_INK, disEdge = Theme.COLOR_CTRL_DISEDGE, cyan = Theme.COLOR_POWER, amber = Theme.COLOR_AMBER,
@@ -365,11 +368,12 @@ local function Build(button)
     local p = { w = 0, h = 0, iw = 0, ih = 0 }
     parts[button] = p -- marked first, so a failure part way is not retried into a second set of layers
 
-    local ring = Theme.Cut2ButtonSet(CHAMFER)
+    local step = ItemSlotSkins.steps[button] or CHAMFER
+    local ring = Theme.Cut2ButtonSet(step)
     p.edge = Theme.AddSliceTexture(button, ring, C.white, "OVERLAY", 2)
-    Theme.ApplyNineSlice(p.edge, CHAMFER)
-    p.edge2 = Theme.AddSliceTexture(button, Theme.Cut2ButtonSet(Theme.SnapCut(CHAMFER - 1)), C.white, "OVERLAY", 2)
-    Theme.ApplyNineSlice(p.edge2, Theme.SnapCut(CHAMFER - 1))
+    Theme.ApplyNineSlice(p.edge, step)
+    p.edge2 = Theme.AddSliceTexture(button, Theme.Cut2ButtonSet(Theme.SnapCut(step - 1)), C.white, "OVERLAY", 2)
+    Theme.ApplyNineSlice(p.edge2, Theme.SnapCut(step - 1))
     p.edge:Hide()
     p.edge2:Hide()
 

@@ -171,7 +171,10 @@ local function SeatTexture(well, mode)
     if mode == "off" then return Clear() end
     local pw, ph = well.wpx, well.hpx
     if type(pw) ~= "number" or type(ph) ~= "number" then return Clear() end
-    local iw, ih = pw - 2 * INSET, ph - 2 * INSET
+    -- the iron plates' stair is 6 pixels and their frame line sits at pixel 3: the scene stays 8 pixels in, clear of both
+    local mats = FS.ThemeMaterials
+    local inset = (mats and mats.IsIron and mats.IsIron()) and mats.IRON_WELL_INSET_PX or INSET
+    local iw, ih = pw - 2 * inset, ph - 2 * inset
     if iw < 8 or ih < 8 then return Clear() end
     local name, fam = M.Pick()
     if rec.file ~= name then
@@ -189,7 +192,7 @@ local function SeatTexture(well, mode)
         rec.u0, rec.u1 = x0 / SHEET, (x0 + vw) / SHEET
         rec.v0, rec.v1 = y0 / SHEET, (y0 + vh) / SHEET
         rec.scale = s
-        Kit.Place(rec.tex, well.frame, INSET, INSET, iw, ih)
+        Kit.Place(rec.tex, well.frame, inset, inset, iw, ih)
     end
     rec.on = true
     Show(mode == "animated" and frame or STILL_FRAME)

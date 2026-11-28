@@ -214,11 +214,17 @@ local function BuildEdges(parts, frame, level)
     local edge = CreateFrame("Frame", nil, frame)
     edge:SetAllPoints(frame)
     edge:SetFrameLevel(level)
-    Theme.SkinButton(edge, { chamfer = CHAMFER, glowAlpha = EDGE_LIT.glow, borderColor = COLOR_POWER })
+    -- the iron themes: the small plate's stroke (Core/ThemeMaterials.lua IronEdge) in the plate's line colour, no glow
+    local mats = FS.ThemeMaterials
+    if not (mats and mats.IronEdge and mats.IronEdge(edge, Theme.COLOR_BORDER, true)) then
+        Theme.SkinButton(edge, { chamfer = CHAMFER, glowAlpha = EDGE_LIT.glow, borderColor = COLOR_POWER })
+    end
     local red = CreateFrame("Frame", nil, frame)
     red:SetAllPoints(frame)
     red:SetFrameLevel(level + 1)
-    Theme.SkinButton(red, { chamfer = CHAMFER, glowAlpha = EDGE_LIT.glow, borderColor = COLOR_RED })
+    if not (mats and mats.IronEdge and mats.IronEdge(red, COLOR_RED, true)) then
+        Theme.SkinButton(red, { chamfer = CHAMFER, glowAlpha = EDGE_LIT.glow, borderColor = COLOR_RED })
+    end
     red.fsSkin.border.ring:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], EDGE_LIT.ring)
     red.fsSkin.glow:SetVertexColor(COLOR_RED[1], COLOR_RED[2], COLOR_RED[3], EDGE_LIT.glow)
     red:SetAlpha(0)
@@ -232,11 +238,13 @@ local function BuildEdges(parts, frame, level)
         local ring = CreateFrame("Frame", nil, frame)
         ring:SetAllPoints(frame)
         ring:SetFrameLevel(level + 2)
-        parts.aggro = Extras.BuildGroupAggro(ring, CHAMFER)
+        parts.aggro = Extras.BuildGroupAggro(ring, CHAMFER, true)
     end
 end
 
 local function BuildFill(frame, color)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronFill and mats.IronFill(frame, color, "party", true) then return end
     if not (Theme.AddCutSliceFill and Theme.AddCutSliceFill(frame, color, CHAMFER, "party")) then
         Theme.AddRoundedFill(frame, color, CHAMFER, "party")
     end
@@ -366,11 +374,15 @@ local function BuildLookC(cell)
     corners:SetFrameLevel(base + 2)
     local ink = { spec.fill[1], spec.fill[2], spec.fill[3], 1 }
     local erase
-    if Theme.CHROME_CORNERS == "cut" and type(Theme.AddCutFillErase) == "function" and corners.SetClipsChildren then
+    -- the iron themes' small plate is a 2 pixel step the square fill's corner pixel already clears: no erase to draw
+    local ironPlate = FS.ThemeMaterials and FS.ThemeMaterials.IsIron and FS.ThemeMaterials.IsIron()
+    if not ironPlate and Theme.CHROME_CORNERS == "cut" and type(Theme.AddCutFillErase) == "function" and corners.SetClipsChildren then
         erase = Theme.AddCutFillErase(corners, frame, ink, CHAMFER)
         if erase then corners:SetClipsChildren(true) end
     end
-    if not erase and type(Theme.AddCornerMask) == "function" then
+    if ironPlate then
+        erase = true
+    elseif not erase and type(Theme.AddCornerMask) == "function" then
         Theme.AddCornerMask(corners, health, ink, Theme.CHROME_CORNERS == "cut" and CHAMFER or CHAMFER - 1)
     end
 
@@ -446,10 +458,12 @@ local function ApplyEdge(cell)
     local down = cell.down and true or false
     local lit = cell.dispelColor
     -- Dispel look Wash: the cell tints and the border stays idle (the held colour in a fight, like the border's)
-    if GroupCells and GroupCells.Wash(parts, "raid", (not down) and lit or nil, parts.frame, parts.frame:GetFrameLevel(), CHAMFER) then lit = nil end
+    if GroupCells and GroupCells.Wash(parts, "raid", (not down) and lit or nil, parts.frame, parts.frame:GetFrameLevel(), CHAMFER, true) then lit = nil end
     -- in a fight the engine's edge strips are the signal; the held colour stays out while they draw it
     if lit and cell.engine and Extras and Extras.Engine and Extras.Engine.Covers(cell.engine, "edge") then lit = nil end
-    local color = (down and COLOR_STEEL) or lit or COLOR_POWER
+    local mats = FS.ThemeMaterials
+    local iron = mats and mats.IsIron and mats.IsIron() or false
+    local color = (down and COLOR_STEEL) or lit or (iron and Theme.COLOR_BORDER) or COLOR_POWER
     if parts.edgeDown == down and parts.edgeColor == color then return end
     parts.edgeDown, parts.edgeColor = down, color
     local ring, glow = parts.edge.fsSkin.border.ring, parts.edge.fsSkin.glow
@@ -465,7 +479,7 @@ local function ApplyEdge(cell)
             for _, run in pairs(parts.dashSets) do for _, d in ipairs(run) do d:Hide() end end
             local run = parts.dashSets[sizeKey]
             if not run then
-                run = BuildDashEdge(parts.dashHost, spec.w, spec.h, CHAMFER, DASH_SIZE, DASH_GAP)
+                run = BuildDashEdge(parts.dashHost, spec.w, spec.h, iron and mats.PLATE_CHAMFER or CHAMFER, DASH_SIZE, DASH_GAP)
                 parts.dashSets[sizeKey] = run
             end
             for _, d in ipairs(run) do d:Show() end
@@ -475,9 +489,9 @@ local function ApplyEdge(cell)
         return
     end
     local strength = lit and EDGE_LIT or parts.spec.idle
-    ring:SetVertexColor(color[1], color[2], color[3], strength.ring)
+    ring:SetVertexColor(color[1], color[2], color[3], iron and 1 or strength.ring)
     glow:SetVertexColor(color[1], color[2], color[3], strength.glow)
-    glow:SetShown(strength.glow > 0)
+    glow:SetShown(strength.glow > 0 and not iron)
 end
 
 -- The name colour: steel when down, else the class colour (A) or white (C).

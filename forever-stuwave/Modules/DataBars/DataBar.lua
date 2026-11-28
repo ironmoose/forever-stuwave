@@ -1469,8 +1469,14 @@ local function CreateSegment(bar, def)
         local chamfer = cut and FS.Theme.CutSize(METER_HEIGHT) or 0
         local themeTrack = FS.Theme.themeId ~= nil and FS.Theme.themeId ~= "synth" and FS.Theme.COLOR_BAR_TRACK
         if themeTrack then METER_TRACK_FILL[1], METER_TRACK_FILL[2], METER_TRACK_FILL[3] = themeTrack[1], themeTrack[2], themeTrack[3] end
-        AddRoundedFill(track, METER_TRACK_FILL, cut and chamfer or METER_RADIUS)
-        AddGradientBorder(track, METER_TRACK_BORDER, 1, cut and chamfer or METER_RADIUS)
+        -- the iron themes: the small plate's fill and one crisp stroke in the iron line colour, not the soft gradient border
+        local mats = FS.ThemeMaterials
+        if mats and mats.IronFill and mats.IronFill(track, METER_TRACK_FILL, nil, true) then
+            mats.IronStroke(track, FS.Theme.COLOR_BORDER, nil, true)
+        else
+            AddRoundedFill(track, METER_TRACK_FILL, cut and chamfer or METER_RADIUS)
+            AddGradientBorder(track, METER_TRACK_BORDER, 1, cut and chamfer or METER_RADIUS)
+        end
 
         local fill = CreateFrame("StatusBar", nil, track)
         local fillInset = METER_INSET + (cut and chamfer or METER_FILL_RADIUS)

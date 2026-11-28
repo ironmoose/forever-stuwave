@@ -387,18 +387,24 @@ local function BuildTooltip()
     tooltip:SetFrameStrata("TOOLTIP")
     tooltip:Hide()
 
-    FS.Theme.AddSliceTexture(tooltip, FS.Theme.SLICE_FILL_TEXTURE, TIP_BG, "BACKGROUND", -2)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() then
+        -- the iron themes: the one plate every panel wears (the fill, the iron line stroke, the frame line and stepped corners)
+        FS.Theme.AddPanelChrome(tooltip, { fillColor = TIP_BG, bg = false, glowAlpha = 0 })
+    else
+        FS.Theme.AddSliceTexture(tooltip, FS.Theme.SLICE_FILL_TEXTURE, TIP_BG, "BACKGROUND", -2)
 
-    local glow = FS.Theme.AddSliceTexture(
-        tooltip, FS.Theme.SLICE_GLOW_TEXTURE,
-        { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.30 },
-        "BACKGROUND", -1, -FS.Theme.SLICE_GLOW_PAD)
-    FS.Theme.ApplyNineSlice(glow, FS.Theme.SLICE_GLOW_MARGIN)
-    glow:SetBlendMode("ADD")
+        local glow = FS.Theme.AddSliceTexture(
+            tooltip, FS.Theme.SLICE_GLOW_TEXTURE,
+            { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 0.30 },
+            "BACKGROUND", -1, -FS.Theme.SLICE_GLOW_PAD)
+        FS.Theme.ApplyNineSlice(glow, FS.Theme.SLICE_GLOW_MARGIN)
+        glow:SetBlendMode("ADD")
 
-    FS.Theme.AddSliceTexture(
-        tooltip, FS.Theme.SLICE_BORDER_TEXTURE,
-        { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }, "BORDER", 0)
+        FS.Theme.AddSliceTexture(
+            tooltip, FS.Theme.SLICE_BORDER_TEXTURE,
+            { COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3], 1 }, "BORDER", 0)
+    end
 
     -- Header strip: a tinted band with the two status dots, same as the chat
     -- terminal's title bar.
