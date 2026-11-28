@@ -66,10 +66,12 @@ The other themes draw their own floor on the SAME plane: the same transform, the
 2048x256 canvas, the same horizon row, so the Console's geometry never moves with the
 theme. Only the surface changes (FLOORS below, one function per picture):
 
-  Viking       loose stones on dark ground, glowing gold runes on some (Hearth, the iron and
-               gold colourway; folder themes/viking/)
-  Runestone    the same floor with red runes (Viking's other colourway; its own
-               folder themes/runestone/, the same chrome as Viking)
+  Viking       carved Norse interlace on dark ground with Elder Futhark runes worked in, all glowing gold (Hearth, the iron
+               and gold colourway; folder themes/viking/). Three pictures, picked by VIKING_FLOOR: "rings" (the default: a
+               lattice of linked rings, a rune in each), "chain" (waves woven over and under across the floor, a rune in
+               every eye) and "band" (twisted rope near the horizon and near the viewer, a channel of big runes between)
+  Runestone    the same floor with red runes (Viking's other colourway; its own folder themes/runestone/, the same chrome as
+               Viking)
   Shades       Synthwave's grid with the volume down
   Ice          a frozen lake: cracks and a sheen
   Fire         lava: glowing cracks over heat
@@ -404,129 +406,300 @@ RUNES = [
 ]
 
 
-ROCK_SQUASH = 0.6         # a rock's height over its width on screen: seen from a low angle, but never a flat pancake
-
-
-def _stone_field(p, cell, seed):
-    """Scattered stones on the floor: each cell of a jittered field on the plane holds one stone, placed by the perspective
-    but DRAWN in screen space, so it keeps one shape everywhere (only its size follows the depth). Laid flat on the plane a
-    stone shears out to the sides and smears into a wide pancake near the bottom edge. Returns, per pixel, the nearest stone's
-    hash in [0, 1) (1.0 where no stone is near), the offset from its centre in cell units at its own scale (x, and y over
-    ROCK_SQUASH), None for the old border distance, and the distance to the centre in CSS px."""
-    theta = np.radians(ROTATE_X_DEG)
-    c, s = np.cos(theta), np.sin(theta)
-    a = HORIZON_FRAC * p.h
-    dd = PERSPECTIVE_OVER_HEIGHT * p.h
-    cell_px = cell * p.px
-    rng = np.random.default_rng(seed)
-    jit = 0.15 + 0.7 * rng.random((64, 64, 2))
-    rnd = rng.random((64, 64))
-    hid = np.ones(p.shape)
-    ou = np.zeros(p.shape)
-    ov = np.zeros(p.shape)
-    best = np.full(p.shape, 9e9)
-    rows, cols = p.shape
-    nu0, nu1 = int(np.floor(PLANE_LEFT * p.w / cell_px)) - 1, int(np.ceil(PLANE_RIGHT * p.w / cell_px)) + 1
-    for nv in range(0, int(np.ceil(PLANE_BOTTOM * p.h / cell_px)) + 1):
-        for nu in range(nu0, nu1):
-            if rnd[nu % 64, nv % 64] >= ROCK_SHARE:
-                continue
-            j = jit[nu % 64, nv % 64]
-            su, sv = (nu + j[0]) * cell_px, (nv + j[1]) * cell_px
-            if dd - sv * s <= 1e-6:
-                continue
-            k = dd / (dd - sv * s)
-            cx = 0.5 * p.w + (su - 0.5 * p.w) * k
-            cy = dd * (a + sv * c) / (dd - sv * s)
-            if cy <= a:
-                continue
-            unit = cell_px * k                                       # one cell at this stone's depth, in raster px
-            reach = 0.8 * unit                                        # the rock, its glow and its shadow fit in this
-            x0, x1 = max(int(cx - reach), 0), min(int(cx + reach) + 1, cols)
-            per_row = rows / p.h                                      # raster rows per display px (the texture is taller)
-            y0 = max(int((cy - reach * ROCK_SQUASH) * per_row), 0)
-            y1 = min(int((cy + reach * ROCK_SQUASH) * per_row) + 1, rows)
-            if x0 >= x1 or y0 >= y1:
-                continue
-            bx = (p.sx[y0:y1, x0:x1] - cx) / unit
-            by = (p.sy[y0:y1, x0:x1] - cy) / (unit * ROCK_SQUASH)
-            dist = np.sqrt(bx * bx + by * by)
-            win = dist < best[y0:y1, x0:x1]
-            best[y0:y1, x0:x1] = np.where(win, dist, best[y0:y1, x0:x1])
-            hid[y0:y1, x0:x1] = np.where(win, rnd[nu % 64, nv % 64], hid[y0:y1, x0:x1])
-            ou[y0:y1, x0:x1] = np.where(win, bx, ou[y0:y1, x0:x1])
-            ov[y0:y1, x0:x1] = np.where(win, by, ov[y0:y1, x0:x1])
-    return hid, ou, ov, None, np.minimum(best, 99.0) * cell
-
-
-def _rune_on_stones(p, hid, ou, ov, cell, width, share):
-    """One rune carved into roughly `share` of the stones, centred on the stone, a random glyph at a random tilt and size.
-    Returns the stroke coverage and a soft glow (width in CSS px)."""
-    carved = (hid < share) & p.on
-    k = np.floor((hid / max(share, 1e-6)) * 997).astype(int)
-    pick = k % len(RUNES)
-    tilt = ((k * 37) % 100 / 100.0 - 0.5) * 0.9                 # about +-25 degrees
-    size = 0.26 + ((k * 53) % 100) / 100.0 * 0.1                 # glyph height in cell units
-    ca, sa = np.cos(tilt), np.sin(tilt)
-    ru, rv = ou * ca - ov * sa, ou * sa + ov * ca
-    gx, gy = ru / (size * 0.62) + 0.5, rv / size + 0.5
-    inside = carved & (gx >= -0.8) & (gx <= 1.8) & (gy >= -0.8) & (gy <= 1.8)
-    d = np.full(p.shape, 9e9)
-    scale = cell                                                    # cell units to CSS px
-    for g, strokes in enumerate(RUNES):
-        at = np.nonzero(inside & (pick == g))
-        if not at[0].size:
-            continue
-        gxk, gyk, sk = gx[at], gy[at], size[at]
-        dk = np.full(gxk.shape, 9.0)
-        for (x0, y0), (x1, y1) in strokes:
-            dx, dy = x1 - x0, y1 - y0
-            t = np.clip(((gxk - x0) * dx + (gyk - y0) * dy) / (dx * dx + dy * dy), 0, 1)
-            dk = np.minimum(dk, np.hypot((gxk - (x0 + t * dx)) * 0.62, gyk - (y0 + t * dy)) * sk * scale)
-        d[at] = dk
-    core = np.clip((width * 0.5 - d) / 0.6 + 0.5, 0, 1)
-    glow = np.exp(-(d / (width * 2.4)) ** 2)
-    return core, glow
-
-
-# Viking: dark ground with loose rocks of uneven size, shape and tone scattered over it; a rune glows on some of them, each at
-# its own tilt. Runestone is red; Hearth, the iron and gold colourway, has the same floor with the runes and the horizon in
-# gold (the palette's #d9b45a), the ground's own glow warmed to match.
+# Viking and Runestone: carved Norse interlace laid on the floor plane. Each picture is one repeat of knotwork drawn in plane CSS px
+# (a strand is a polyline; every crossing is settled by naming the strand that passes over, which is laid again through a disc
+# around the crossing), then put on the perspective plane by sampling, so the knots recede to the horizon with the rest of the
+# floor. Runes are worked into the same repeat. Gold (Viking) and red (Runestone) share every pixel of geometry; only the look
+# dictionary differs.
 RUNES_RED = dict(under="#3a1012", glow="#b3262e", core="#ff6a5a", horizon="#b3262e", horizon_core="#ffb0a0")
 RUNES_GOLD = dict(under="#3a2a0e", glow="#d9b45a", core="#f3dc9a", horizon="#d9b45a", horizon_core="#f3dc9a")
-STONE_CELL = 78           # CSS px between rock centres on the plane
-ROCK_SHARE = 0.55         # share of cells that hold a rock
-RUNE_SHARE = 0.5          # share of rocks that carry a rune
+
+KNOT_RES = 5              # repeat pixels per CSS px
+KNOT_CASING = 1.7         # the dark outline each side of a strand, CSS px
+KNOT_DARK = "#060507"
 
 
-def floor_viking_runes(look):
+class _KnotTile:
+    """A canvas over [x0, x1] x [y0, y1] CSS px of the plane, drawn strand by strand, then cropped to one repeat."""
+
+    def __init__(self, x0, x1, y0, y1, look):
+        self.x0, self.y0 = x0, y0
+        self.nx, self.ny = int(round((x1 - x0) * KNOT_RES)), int(round((y1 - y0) * KNOT_RES))
+        xs = x0 + (np.arange(self.nx) + 0.5) / KNOT_RES
+        ys = y0 + (np.arange(self.ny) + 0.5) / KNOT_RES
+        self.X, self.Y = np.meshgrid(xs.astype(np.float32), ys.astype(np.float32))
+        self.rgb = np.zeros((self.ny, self.nx, 3), np.float32)      # premultiplied
+        self.a = np.zeros((self.ny, self.nx), np.float32)
+        self.halo = np.zeros((self.ny, self.nx), np.float32)
+        self.look = {k: np.array(_rgb(look[k]), np.float32) for k in ("under", "glow", "core")}
+
+    def _window(self, lo, hi):
+        """The pixel slice covering the CSS box [lo, hi], or None when it is off the canvas."""
+        xa, xb = max(int((lo[0] - self.x0) * KNOT_RES), 0), min(int((hi[0] - self.x0) * KNOT_RES) + 1, self.nx)
+        ya, yb = max(int((lo[1] - self.y0) * KNOT_RES), 0), min(int((hi[1] - self.y0) * KNOT_RES) + 1, self.ny)
+        return None if xa >= xb or ya >= yb else (slice(ya, yb), slice(xa, xb))
+
+    def _near(self, lines, reach):
+        """The pixel window around `lines` (a list of polylines) and the distance to the nearest of them in it."""
+        pts = np.concatenate(lines)
+        sl = self._window(pts.min(axis=0) - reach, pts.max(axis=0) + reach)
+        if sl is None:
+            return None
+        d = np.full((sl[0].stop - sl[0].start, sl[1].stop - sl[1].start), 1e9, np.float32)
+        for line in lines:
+            for i in range(0, len(line) - 1, 12):                    # a dozen segments at a time, over their own small window
+                part = line[i:i + 13]
+                sub = self._window(part.min(axis=0) - reach, part.max(axis=0) + reach)
+                if sub is None:
+                    continue
+                ys = slice(max(sub[0].start, sl[0].start), min(sub[0].stop, sl[0].stop))
+                xs = slice(max(sub[1].start, sl[1].start), min(sub[1].stop, sl[1].stop))
+                if ys.start >= ys.stop or xs.start >= xs.stop:
+                    continue
+                X, Y = self.X[ys, xs], self.Y[ys, xs]
+                dd = np.full(X.shape, 1e9, np.float32)
+                for (x0, y0), (x1, y1) in zip(part[:-1], part[1:]):
+                    dx, dy = x1 - x0, y1 - y0
+                    l2 = dx * dx + dy * dy
+                    if l2 == 0:
+                        continue
+                    t = np.clip(((X - x0) * dx + (Y - y0) * dy) / l2, 0, 1)
+                    np.minimum(dd, np.hypot(X - x0 - t * dx, Y - y0 - t * dy), out=dd)
+                tgt = d[ys.start - sl[0].start:ys.stop - sl[0].start, xs.start - sl[1].start:xs.stop - sl[1].start]
+                np.minimum(tgt, dd, out=tgt)
+        return sl, d
+
+    @staticmethod
+    def _over(rgb, a, cov, col):
+        """`col` at coverage `cov` over the premultiplied (rgb, a)."""
+        cov = np.clip(cov, 0, 1)
+        rgb[:] = rgb * (1 - cov[..., None]) + col * cov[..., None]
+        a[:] = a * (1 - cov) + cov
+
+    def strand(self, lines, hw, casing=KNOT_CASING, halo=3.0, halo_a=0.45, rune=False):
+        """One strand (or glyph) as a detached layer (window, rgb, a, halo): a dark casing, a body shaded like a rounded ridge and
+        a bright inlay down its middle. A glyph is the same with a bright body and a stronger halo."""
+        near = self._near(lines, hw + casing + halo * 2.2)
+        if near is None:
+            return None
+        sl, d = near
+        rgb = np.zeros(d.shape + (3,), np.float32)
+        a = np.zeros(d.shape, np.float32)
+        hl = np.exp(-(np.maximum(d - hw, 0) / halo) ** 2) * halo_a
+        self._over(rgb, a, (hw + casing - d) * KNOT_RES + 0.5, np.array(_rgb(KNOT_DARK), np.float32))
+        t = np.clip(d / hw, 0, 1)[..., None]
+        glow, core = self.look["glow"], self.look["core"]
+        if rune:
+            col = core + (glow - core) * t ** 2
+        else:
+            mid, edge = glow * 0.5, glow * 0.16
+            col = mid + (edge - mid) * t ** 2.2 + glow * 0.3 * np.exp(-((t - 0.8) / 0.12) ** 2)
+        self._over(rgb, a, (hw - d) * KNOT_RES + 0.5, col)
+        if not rune:
+            self._over(rgb, a, (0.2 * hw - d) * KNOT_RES + 0.5, core * 0.9)
+        return sl, rgb, a, hl
+
+    def put(self, layer, disc=None):
+        """Lays a strand over what is there; with `disc` = (x, y, radius), only inside that disc (the over-pass of a crossing)."""
+        if layer is None:
+            return
+        sl, rgb, a, hl = layer
+        if disc is not None:
+            cx, cy, r = disc
+            sub = self._window((cx - r - 1, cy - r - 1), (cx + r + 1, cy + r + 1))
+            if sub is None:
+                return
+            ys = slice(max(sub[0].start, sl[0].start), min(sub[0].stop, sl[0].stop))
+            xs = slice(max(sub[1].start, sl[1].start), min(sub[1].stop, sl[1].stop))
+            if ys.start >= ys.stop or xs.start >= xs.stop:
+                return
+            li = (slice(ys.start - sl[0].start, ys.stop - sl[0].start), slice(xs.start - sl[1].start, xs.stop - sl[1].start))
+            rgb, a, hl, sl = rgb[li], a[li], hl[li] * 0, (ys, xs)
+            m = np.clip((r - np.hypot(self.X[sl] - cx, self.Y[sl] - cy)) * KNOT_RES + 0.5, 0, 1)
+        else:
+            m = 1.0
+        am = a * m
+        self.rgb[sl] = self.rgb[sl] * (1 - am)[..., None] + rgb * (m if disc is None else m[..., None])
+        self.a[sl] = self.a[sl] * (1 - am) + am
+        self.halo[sl] = np.maximum(self.halo[sl], hl)
+
+    def glyph(self, idx, x, y, w, h, hw):
+        """Elder Futhark rune `idx` in the box (x, y, w, h), as a bright inlay."""
+        strokes = [np.array([[x + x0 * w, y + y0 * h], [x + x1 * w, y + y1 * h]]) for (x0, y0), (x1, y1) in RUNES[idx % len(RUNES)]]
+        self.put(self.strand(strokes, hw, casing=1.1, halo=2.6, halo_a=0.8, rune=True))
+
+    def crop(self, xa, xb, ya, yb):
+        """The finished repeat over [xa, xb) x [ya, yb): the glow under the strands, then the strands (premultiplied rgb, alpha)."""
+        i0, i1 = int(round((xa - self.x0) * KNOT_RES)), int(round((xb - self.x0) * KNOT_RES))
+        j0, j1 = int(round((ya - self.y0) * KNOT_RES)), int(round((yb - self.y0) * KNOT_RES))
+        rgb, a, hl = self.rgb[j0:j1, i0:i1], self.a[j0:j1, i0:i1], self.halo[j0:j1, i0:i1]
+        under = hl * 0.5
+        return rgb + self.look["glow"] * (under * (1 - a))[..., None], a + under * (1 - a)
+
+
+def _acute_reach(reach, angle):
+    """How far from a crossing the two strands still overlap: reach over the sine of half the acute angle between them."""
+    acute = angle if angle <= np.pi / 2 else np.pi - angle
+    return reach / max(np.sin(acute / 2), 0.3)
+
+
+def _wave_knot(tile, rows, period, pitch, amp, hw, x_range, y0=0.0, runes=None, box=(12, 18), rune_hw=1.5):
+    """Strands v = y0 + j*pitch + (-1)^j * amp * sin(2 pi u / period) for each j in `rows`. Neighbours cross twice a period and the
+    over-under alternates along every strand (the lower strand is over where cos > 0). pitch 0 is a plain two strand twist.
+    `runes(j, n)` names the glyph set in the lens of row pair j in period n."""
+    u = np.linspace(x_range[0], x_range[1], int((x_range[1] - x_range[0]) * 1.5))
+    k = 2 * np.pi / period
+    layers = {j: tile.strand([np.stack([u, y0 + j * pitch + (-1) ** j * amp * np.sin(k * u)], axis=1)], hw) for j in rows}
+    for j in rows:
+        tile.put(layers[j])
+    a = np.arcsin(min(pitch / (2 * amp), 1.0))
+    reach = (hw + KNOT_CASING) * 1.1
+    n0, n1 = int(np.floor(x_range[0] / period)) - 1, int(np.ceil(x_range[1] / period)) + 1
+    for j in rows:
+        if j + 1 not in layers:
+            continue
+        for n in range(n0, n1 + 1):
+            for th in ([a, np.pi - a] if j % 2 == 0 else [np.pi + a, 2 * np.pi - a]):
+                ux = (th + 2 * np.pi * n) / k
+                if x_range[0] < ux < x_range[1]:
+                    ang = 2 * np.arctan(abs(amp * k * np.cos(th)))
+                    yy = y0 + j * pitch + (-1) ** j * amp * np.sin(th)
+                    tile.put(layers[j if np.cos(th) > 0 else j + 1], (ux, yy, _acute_reach(reach, ang)))
+        if runes is not None:
+            for n in range(n0, n1 + 1):
+                cx = period * (n + (0.25 if j % 2 == 0 else 0.75))
+                if x_range[0] + period * 0.3 < cx < x_range[1] - period * 0.3:
+                    tile.glyph(runes(j, n), cx - box[0] / 2, y0 + (j + 0.5) * pitch - box[1] / 2, box[0], box[1], rune_hw)
+
+
+def _ring_knot(tile, pitch, radius, hw, cells, runes=None, box=(14, 24), rune_hw=1.7):
+    """A lattice of rings `pitch` apart, each linked to its four neighbours. Round a ring the crossings alternate over, under
+    (sin 4t is the height), so every pair of neighbours is hooked through one another. `cells` is the (i, j) of each ring;
+    `runes(i, j)` names the glyph in its middle."""
+    th0 = np.arccos(pitch / (2 * radius))
+    t = np.linspace(0, 2 * np.pi, 180)
+    layers = {}
+    for i, j in cells:
+        layers[(i, j)] = tile.strand([np.stack([i * pitch + radius * np.cos(t), j * pitch + radius * np.sin(t)], axis=1)], hw)
+        tile.put(layers[(i, j)])
+    reach = (hw + KNOT_CASING) * 1.1
+    for i, j in cells:
+        for q in range(4):
+            phi = q * np.pi / 2 + th0                                # the over side of each of the four links
+            px_, py_ = i * pitch + radius * np.cos(phi), j * pitch + radius * np.sin(phi)
+            nx_, ny_ = i * pitch + pitch * np.cos(q * np.pi / 2), j * pitch + pitch * np.sin(q * np.pi / 2)
+            phi2 = np.arctan2(py_ - ny_, px_ - nx_)
+            dot = abs(-np.sin(phi) * -np.sin(phi2) + np.cos(phi) * np.cos(phi2))
+            tile.put(layers[(i, j)], (px_, py_, _acute_reach(reach, np.arccos(min(dot, 1.0)))))
+        if runes is not None:
+            w, h = box
+            tile.glyph(runes(i, j), i * pitch - w / 2, j * pitch - h / 2, w, h, rune_hw)
+
+
+def _rail(tile, x_range, y, hw):
+    return tile.put(tile.strand([np.array([[x_range[0], y], [x_range[1], y]])], hw, halo=2.0, halo_a=0.3))
+
+
+@functools.lru_cache(maxsize=8)
+def _tile_chain(look_key):
+    """Variant A, Kells chain: waves woven across the whole floor, a rune glowing in every eye."""
+    look = dict(look_key)
+    period, pitch = 84.0, 46.0
+    tile = _KnotTile(-110, 370, -72, 165, look)
+    ids = [0, 3, 5, 1, 6, 9]
+    _wave_knot(tile, range(-3, 5), period, pitch, 0.85 * pitch, 4.0, (-100, 360),
+               runes=lambda j, n: ids[(j % 2) * 3 + n % 3], box=(12, 19), rune_hw=1.5)
+    return tile.crop(0, 3 * period, 0, 2 * pitch) + (3 * period, 2 * pitch)
+
+
+@functools.lru_cache(maxsize=8)
+def _tile_rings(look_key):
+    """Variant C, linked rings: a lattice of hooked circles, a large rune in the middle of each."""
+    look = dict(look_key)
+    pitch = 60.0
+    tile = _KnotTile(-100, 290, -100, 220, look)
+    ids = [0, 3, 5, 1, 6, 9]
+    cells = [(i, j) for i in range(-2, 6) for j in range(-2, 5)]
+    _ring_knot(tile, pitch, 0.66 * pitch, 3.8, cells, runes=lambda i, j: ids[(j % 2) * 3 + i % 3], box=(15, 25), rune_hw=1.8)
+    return tile.crop(0, 3 * pitch, 0, 2 * pitch) + (3 * pitch, 2 * pitch)
+
+
+@functools.lru_cache(maxsize=8)
+def _tile_band(look_key):
+    """Variant B, rope bands and a rune channel: a twisted rope near the horizon and one near the viewer, a carved channel of
+    big runes between them, a stud at every join."""
+    look = dict(look_key)
+    period, rune_w = 56.0, 56.0
+    xr = (-60, 620)
+    tile = _KnotTile(xr[0], xr[1], 0, 190, look)
+    for y in (32.0, 142.0):
+        _wave_knot(tile, range(0, 2), period, 0.0, 9.5, 3.0, (xr[0] + 5, xr[1] - 5), y0=y)
+    for y in (57.0, 119.0):
+        _rail(tile, xr, y, 1.6)
+    ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    for k in range(-1, 12):
+        cx = k * rune_w + rune_w / 2
+        tile.glyph(ids[k % 10], cx - 11, 88 - 20, 22, 40, 2.1)
+        sx = k * rune_w
+        diamond = np.array([[sx, 88 - 7], [sx + 4.5, 88], [sx, 88 + 7], [sx - 4.5, 88], [sx, 88 - 7]])
+        tile.put(tile.strand([diamond], 1.1, halo=2.0, halo_a=0.4))
+    return tile.crop(0, 560, 0, 190) + (560.0, 190.0)
+
+
+KNOT_FLARE = 0.4          # how much of the plane's sideways flare the knots keep (1 = the true plane, which shears them at the edges)
+
+
+def _knot_floor(look, make, wrap_v, u_off=0.0, v_off=0.0, flare=KNOT_FLARE):
+    """The floor: dark ground, the repeat from `make` sampled onto the plane (wrapping across, and down if `wrap_v`), faded in
+    from the horizon, a glowing horizon on top."""
     c = _Canvas()
     p = c.p
-    c.wash(_rgb("#0b0b0d"), _rgb("#141417"), 0.8, glow=_rgb(look["under"]), glow_a=0.25)
-    hid, ou, ov, edge, centre = _stone_field(p, STONE_CELL, 5)
-    rock_h = hid / ROCK_SHARE                                      # [0, 1) on cells that hold a rock
-    has = (hid < ROCK_SHARE) & p.below
-    radius = STONE_CELL * (0.2 + 0.16 * ((rock_h * 7.31) % 1.0))   # rocks vary in size
-    lumpy = radius * (1 + 0.18 * np.sin(np.arctan2(ov, ou) * 3 + rock_h * 40))   # and are not round
-    shape = lumpy - centre
-    stone = np.where(has, np.clip(shape / 1.5, 0, 1), 0.0)
-    tone = 0.7 + 0.6 * ((rock_h * 3.7) % 1.0)
-    base = _rgb("#34343a")
-    cov = stone * p.fade
-    for ch in range(3):
-        c.rgb[..., ch] = c.rgb[..., ch] * (1 - cov) + base[ch] * tone * cov
-    c.a = c.a * (1 - cov) + cov
-    rim = np.where(has, np.exp(-((shape - 2.0) / 1.6) ** 2) * (ov < 0), 0.0)     # a lit far edge on each rock
-    c.over(rim * p.fade * 0.3, _rgb("#55555e"))
-    shade = np.where(has, np.exp(-((shape - 2.0) / 1.6) ** 2) * (ov > 0), 0.0)   # a dark near edge
-    c.over(shade * p.fade * 0.4, _rgb("#050506"))
-    core, glow = _rune_on_stones(p, np.where(has, rock_h, 1.0), ou, ov, STONE_CELL, 2.6, RUNE_SHARE)
-    core = core * np.clip(shape / 3.0, 0, 1)
-    glow = glow * np.clip((shape + 8.0) / 8.0, 0, 1)               # the glow stays on and just around its rock
-    c.over(glow * p.fade * 0.5, _rgb(look["glow"]))
-    c.over(core * p.fade, _rgb(look["core"]))
+    c.wash(_rgb("#0b0b0d"), _rgb("#141417"), 0.7, glow=_rgb(look["under"]), glow_a=0.25)
+    rgb, a, w_css, h_css = make(tuple(sorted(look.items())))
+    ny, nx = a.shape
+    theta = np.radians(ROTATE_X_DEG)
+    scale = 1.0 / (1.0 - p.dv * np.sin(theta) / (PERSPECTIVE_OVER_HEIGHT * p.h))      # the plane's sideways magnification here
+    tx = (((p.sx - 0.5 * p.w) / scale ** flare) / p.px + u_off) * KNOT_RES - 0.5
+    ty = (p.dv / p.px + v_off) * KNOT_RES - 0.5
+    x0, y0 = np.floor(tx).astype(np.int64), np.floor(ty).astype(np.int64)
+    fx, fy = (tx - x0).astype(np.float32), (ty - y0).astype(np.float32)
+    xi = (x0 % nx, (x0 + 1) % nx)
+    yi = ((y0 % ny, (y0 + 1) % ny) if wrap_v else (np.clip(y0, 0, ny - 1), np.clip(y0 + 1, 0, ny - 1)))
+    sa = np.zeros(p.shape, np.float32)
+    srgb = np.zeros(p.shape + (3,), np.float32)
+    for dy, wy in ((0, 1 - fy), (1, fy)):
+        for dx, wx in ((0, 1 - fx), (1, fx)):
+            wgt = wy * wx
+            sa += a[yi[dy], xi[dx]] * wgt
+            srgb += rgb[yi[dy], xi[dx]] * wgt[..., None]
+    f = (p.fade * (p.on & p.below)).astype(np.float32)
+    c.rgb = c.rgb * (1 - sa * f)[..., None] + srgb * f[..., None]
+    c.a = c.a * (1 - sa * f) + sa * f
     c.horizon(_rgb(look["horizon"]), core=_rgb(look["horizon_core"]), inner=10, outer=26, ki=0.6, ko=0.35)
     return c.bgra()
+
+
+def floor_viking_chain(look):
+    """Kells chain: two rows of waves woven over and under across the whole floor, a rune in every eye."""
+    return _knot_floor(look, _tile_chain, True, v_off=14.0)
+
+
+def floor_viking_band(look):
+    """Rope bands and a rune channel: twisted rope near the horizon and near the viewer, big runes between, studs at the joins."""
+    return _knot_floor(look, _tile_band, False)
+
+
+def floor_viking_rings(look):
+    """Linked rings: a lattice of hooked circles, a large rune in the middle of each."""
+    return _knot_floor(look, _tile_rings, True, v_off=10.0)
+
+
+VIKING_FLOORS = {"chain": floor_viking_chain, "band": floor_viking_band, "rings": floor_viking_rings}
+VIKING_FLOOR = "rings"        # the one Viking and Runestone wear; the others stay selectable here
+
+
+def floor_viking_runes(look, variant=None):
+    return VIKING_FLOORS[variant or VIKING_FLOOR](look)
 
 
 def floor_shades_quiet():

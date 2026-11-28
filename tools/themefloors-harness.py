@@ -284,11 +284,17 @@ def viking_answers_the_gold_rune_floor_and_runestone_the_red_one():
 
 
 def horizon_row(a) -> float:
-    """The mean of the rows that are solid across the whole width: the horizon core every floor draws (no wash or line is)."""
+    """The mean of the first run of rows that are solid across the whole width: the horizon core every floor draws. Only the
+    topmost run counts: a floor of knotwork can have a strand running the full width further down, which is no horizon."""
     import numpy as np
     solid = np.nonzero(a[..., 3].min(axis=1) > 250)[0]
     assert len(solid), "no row is solid across the width"
-    return float(solid.mean())
+    run = [int(solid[0])]
+    for row in solid[1:]:
+        if row != run[-1] + 1:
+            break
+        run.append(int(row))
+    return float(np.mean(run))
 
 
 @check
