@@ -217,9 +217,32 @@ end
 -- The key
 -------------------------------------------------------------------------------
 
+-- The iron themes (Viking, Runestone): their plates have no glow and no cyan neon, so the shockwaves, the ready ping and the arrive
+-- ring are not drawn, and the cyan of a ready key is the rune glow hue. Asked at build and paint time, never at file scope.
+local function Iron()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
+
+local function IronAccent()
+    local m, t = FS.ThemeMaterials, FS.Theme
+    local rune = m and t and m.RUNES and m.RUNES[t.materialsId]
+    return rune and rune.glow and { rune.glow[1], rune.glow[2], rune.glow[3], 1 } or nil
+end
+
 local function Color(name, fallback)
     local theme = FS.Theme
+    if name == "COLOR_POWER" and Iron() then
+        local accent = IronAccent()
+        if accent then return accent end
+    end
     return (theme and theme[name]) or fallback
+end
+
+-- A glow region the iron themes do not draw: hidden for good (its setters keep it hidden), so the animations that fade it up show nothing.
+local function Unlit(tex)
+    if Iron() and FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(tex) end
+    return tex
 end
 
 -- The word band's ground is Synthwave's near-black violet: a picked theme binds it to its bar track (rgb written in place at
@@ -252,6 +275,7 @@ local function NewWave(parent, color, delay, time, toScale, fromAlpha)
     local ringPath = theme.Cut2ButtonSet and theme.Cut2ButtonSet(theme.SLICE_CUT_MARGIN) or theme.SLICE_BORDER_TEXTURE
     local tex = theme.AddCut2Texture(frame, ringPath, color, "OVERLAY", 6)
     tex:SetBlendMode("ADD")
+    Unlit(tex)
     tex:SetAlpha(0)
     local group = NewGroup(tex)
     if group then
@@ -308,7 +332,7 @@ local function BuildKey()
 
     -- the arrive flash: a white ring over the key's ring, fading into the cyan below it
     local white = theme.Cut2ButtonSet and theme.Cut2ButtonSet(theme.SLICE_CUT_MARGIN) or theme.SLICE_BORDER_TEXTURE
-    local arrive = theme.AddCut2Texture(over, white, { 1, 1, 1, 1 }, "OVERLAY", 3)
+    local arrive = Unlit(theme.AddCut2Texture(over, white, { 1, 1, 1, 1 }, "OVERLAY", 3))
     arrive:SetAlpha(0)
     key.fsArrive = arrive
     local ag = NewGroup(arrive)
@@ -436,7 +460,8 @@ end
 local LOOKS = {
     ready = { ring = "COLOR_POWER", glow = TC.GLOW_READY, ul = "COLOR_POWER", icon = { 1, 1, 1 } },
     cool = { ring = "COLOR_BORDER", glow = TC.GLOW_IDLE, ul = "COLOR_BORDER", icon = { TC.COOL_DIM, TC.COOL_DIM, TC.COOL_DIM } },
-    rage = { ring = "COLOR_RED", glow = TC.GLOW_IDLE, ul = "COLOR_RED", icon = { 1, 0.42, 0.42 }, word = "RAGE" },
+    -- (ironRing: the iron themes keep the quiet iron line on the key, the red word and underline say it)
+    rage = { ring = "COLOR_RED", ironRing = "COLOR_BORDER", glow = TC.GLOW_IDLE, ul = "COLOR_RED", icon = { 1, 0.42, 0.42 }, word = "RAGE" },
     stance = { ring = "COLOR_MUTED", glow = 0, ul = nil, icon = { TC.STANCE_DIM, TC.STANCE_DIM, TC.STANCE_DIM },
         desat = true, ringA = 0.45, word = "STANCE" },
     unusable = { ring = "COLOR_MUTED", glow = 0, ul = nil, icon = { TC.STANCE_DIM, TC.STANCE_DIM, TC.STANCE_DIM },
@@ -463,7 +488,7 @@ local function PaintState(state)
     if not (key and look) then return end
     local was = TC.state
     TC.state = state
-    local ring = Color(look.ring, { 1, 1, 1, 1 })
+    local ring = Color((Iron() and look.ironRing) or look.ring, { 1, 1, 1, 1 })
     local skin = key.fsSkin
     if skin and skin.border and skin.border.ring then
         skin.border.ring:SetVertexColor(ring[1], ring[2], ring[3], look.ringA or 1)
@@ -481,7 +506,7 @@ local function PaintState(state)
         ul:Hide()
     end
     if look.word then
-        local c = state == "rage" and ring or Color("COLOR_MUTED", ring)
+        local c = state == "rage" and Color(look.ring, ring) or Color("COLOR_MUTED", ring)
         key.fsWord:SetText(look.word)
         key.fsWord:SetTextColor(c[1], c[2], c[3], 1)
         key.fsWord:Show()
