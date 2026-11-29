@@ -341,10 +341,11 @@ end
 -- The step of the stair on a plate too small for the iron one: a nameplate is 18 to 24 pixels tall, its fill is a plain rectangle
 -- one pixel inside the stroke, and the client cannot clip a bar to a stair, so under the 6 pixel stair every corner would leave a
 -- patch of fill (or of the opaque track colour that hides it) outside the stroke. A one pixel step is the biggest the bar's
--- inset still clears: the fill's corner pixel lands on the stroke. Nothing (the default stair) for any other theme.
+-- inset still clears: the fill's corner pixel lands on the stroke. Ice steps all four corners in a stair too (6 pixels), so its
+-- nameplates wear the same one pixel step. Nothing (the default stair) for any other theme.
 M.PLATE_CHAMFER = 2
 function M.PlateChamfer()
-    if M.IsIron() then return M.PLATE_CHAMFER end
+    if M.IsIron() or Theme.materialsId == "ice" then return M.PLATE_CHAMFER end
     return nil
 end
 
@@ -503,8 +504,31 @@ local function FirePlate(frame, kind, part)
     return pool
 end
 
+-- How big the Ice plates keep their materials. The icicles hang outside the plate's foot, so on a small frame they would be as
+-- long as the frame is tall: none under ICICLE_MIN units of height, the small sprite (16) under ICICLE_FULL, the class's own
+-- (32 for the chat and a panel) from there, which is never more than 45 percent of the plate. The frost band (MIST units, tiled
+-- from 2 units above the foot) is cut to the plate. The snow starts 4 units under the top and falls 50 to 70 units (a fall is
+-- cut to the plate, and a plate that cannot hold a fall of the length it was built for hides its snow), so it needs SNOW_MIN_H
+-- of height and SNOW_MIN_W of width. A nameplate (kind "plate", 18 to 31 units tall and crowded with its neighbours) wears
+-- neither icicles nor snow. A frame that cannot say its size yet (the client answers 0 while it anchors itself) gets the class's
+-- own icicles and its snow when it is resized (OnSizeChanged); where the frame cannot be hooked the snow is built at the class's
+-- own measures.
+M.ICE = { ICICLE_MIN = 36, ICICLE_FULL = 72, SNOW_MIN_H = 40, SNOW_MIN_W = 48, MIST = 16 }
+
+-- The plain width or height of a frame: nil while it is unknown (0, a secret value, a client without the call).
+local function PlainSize(frame, method)
+    local call = frame[method]
+    if type(call) ~= "function" then return nil end
+    local ok, v = pcall(call, frame)
+    if not ok or type(v) ~= "number" or (FS.IsSecret and FS.IsSecret(v)) then return nil end
+    if v ~= v or v <= 0 then return nil end
+    return v
+end
+
 local function IcePlate(frame, kind, part)
     local class = CLASS[kind] or CLASS.panel
+    local ice = M.ICE
+    local nameplate = kind == "plate"
     local rail = File("m_rail")
     if rail then
         local cr, cg, cb = Rgb("COLOR_BORDER", { 1, 1, 1 })
@@ -523,21 +547,19 @@ local function IcePlate(frame, kind, part)
             head:SetVertexColor(cr, cg, cb, 1)
         end
     end
-    local mist = File("m_mist")
-    if mist then
-        local t = Fill(part, Tex(frame, "BACKGROUND", 1))
-        Tile(t, mist, true, false, "NEAREST")
-        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 3, 2)
-        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
-        t:SetHeight(16)
+    local mist
+    if File("m_mist") then
+        mist = Fill(part, Tex(frame, "BACKGROUND", 1))
+        Tile(mist, File("m_mist"), true, false, "NEAREST")
+        mist:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 3, 2)
+        mist:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
+        mist:SetHeight(ice.MIST)
     end
-    local icicle = File(class.icicle)
-    if icicle then
-        local t = Tex(frame, "ARTWORK", 1)
-        Tile(t, icicle, true, false, "NEAREST")
-        t:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 4, 1)
-        t:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -4, 1)
-        t:SetHeight(class.icicleH)
+    local icicle
+    if not nameplate and File(class.icicle) then
+        icicle = Tex(frame, "ARTWORK", 1)
+        icicle:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 4, 1)
+        icicle:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -4, 1)
     end
     if kind == "chat" then
         local c = Tex(frame, "ARTWORK", 4)
@@ -546,11 +568,78 @@ local function IcePlate(frame, kind, part)
         c:SetSize(32, 32)
         c:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -34, -10)
     end
-    local pool
-    if On("snow") and File("m_snow") then
-        pool = Emit(frame, Copy(SNOW, { file = File("m_snow"), count = class.snow, x0 = 8, x1 = class.w - 8, y = 4,
-            seed = 23 + class.w, color = { 0.78, 0.98, 1 } }))
+
+    -- the snow is one pool, built the first time the plate has room for it
+    local snow = not nameplate and On("snow") and File("m_snow") and true or false
+    local pool, poolDef, poolNeed, poolOn, icicleFile, hooked, mistGone, icicleGone
+    local function SnowOn(on)
+        if poolOn == on then return end
+        poolOn = on
+        for _, p in ipairs(pool) do
+            p.tex:SetShown(on)
+            if p.group then
+                if on then p.group:Play() else p.group:Stop() end
+            end
+        end
     end
+
+    -- Seats the materials that depend on the plate's size: when the plate is built and whenever it is resized.
+    local function Fit()
+        local h, w = PlainSize(frame, "GetHeight"), PlainSize(frame, "GetWidth")
+        if mist then
+            local tall = h and (math.floor(h) - 4) or ice.MIST
+            if tall > ice.MIST then tall = ice.MIST end
+            if tall >= 2 then
+                mist:SetHeight(tall)
+                if mistGone then mistGone = false mist:Show() end
+            elseif not mistGone then
+                mistGone = true
+                mist:Hide()
+            end
+        end
+        if icicle then
+            local file, tall
+            if not h or h >= ice.ICICLE_FULL then
+                file, tall = File(class.icicle), class.icicleH
+            elseif h >= ice.ICICLE_MIN then
+                file, tall = File("m_icicle_s"), math.min(16, class.icicleH)
+            end
+            if file then
+                if file ~= icicleFile then
+                    Tile(icicle, file, true, false, "NEAREST")
+                    icicleFile = file
+                end
+                icicle:SetHeight(tall)
+                if icicleGone then icicleGone = false icicle:Show() end
+            elseif not icicleGone then
+                icicleGone = true
+                icicle:Hide()
+            end
+        end
+        if not snow then return end
+        local room = not (h and h < ice.SNOW_MIN_H) and not (w and w < ice.SNOW_MIN_W)
+        if room and not pool and not h and hooked then room = false end   -- the first resize builds it, at the real height
+        if room and pool and h and h < poolNeed then room = false end
+        local span = math.min(class.w, w or class.w) - 8
+        if room and not pool then
+            local def = Copy(SNOW, { file = File("m_snow"), count = class.snow, x0 = 8, x1 = span, y = 4, seed = 23 + class.w,
+                color = { 0.78, 0.98, 1 } })
+            if h then def.rise = { math.min(SNOW.rise[1], h - 2), math.min(SNOW.rise[2], h - 2) } end   -- ends at most 2 under the foot
+            pool, poolDef, poolNeed, poolOn = Emit(frame, def), def, def.rise[2] + 2, true
+        elseif room and span ~= poolDef.x1 then
+            poolDef.x1 = span
+            Respan(frame, pool, poolDef)
+        end
+        if pool then SnowOn(room) end
+    end
+    local function Safe()
+        local ok, err = pcall(Fit)
+        if not ok and FS.LogDegradeOnce then
+            FS.LogDegradeOnce("thememat_ice_fit", "|cffff4488Forever STUwave|r: theme materials: " .. tostring(err))
+        end
+    end
+    if type(frame.HookScript) == "function" then hooked = pcall(frame.HookScript, frame, "OnSizeChanged", Safe) end
+    Fit()
     return pool
 end
 

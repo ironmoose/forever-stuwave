@@ -225,6 +225,8 @@ def pinned_scenes() -> dict:
 
 
 # What every scene drew before this pass, built regions included (F.built_sha: kind, file, tint, colour, layer, seat, size, margins).
+# (The three Ice bags scenes moved on purpose, Ice review 2026-11-29: the snow of an Ice plate is laid over the plate's own width,
+# 261 here, not the 300 a plate is taken to be before it is sized, so no flake starts past the window's right edge.)
 BUILT_PINS = {
     ("combat hud", "synth"): "51a5d657c87a8fb729b0373bc63654fab09e5b99b832c42424111802d72b9aef",
     ("combat hud", "shades"): "b9efb26cad5dd3df63ae57f024760e949408a128ecc465b1a3485f9f1e87681b",
@@ -274,19 +276,19 @@ BUILT_PINS = {
     ("bags window", "synth"): "8d18ad297b7694f63f1218ae89efb12815ce41efaba6ded6ebc7c0204c77b843",
     ("bags window", "viking"): "5f068b84af5bf2159895fb1e507a7bbbe787ae83f392df4c5dcf5cfbe1fc134a",
     ("bags window", "runestone"): "71e5ca9998c29456c764b3df75e81b84670026f976039905a985e0e9c1284e8e",
-    ("bags window", "ice"): "e1d032d18d98b510021600439245cca97df529b279d1646ccf6617df147cf2d3",
+    ("bags window", "ice"): "14bee383d2e4ce58c7e7afb5951e5bf5069e702ec4ef633b6ca06e1ceb500653",
     ("bags window", "fire"): "fb2edac1926a457c73a3c53b3ffc5dad842e4461a5bdac3a24536f6bfe747025",
     ("bags window", "mini"): "0f4d9f048fe4e6881d0f55f9c7c7b5f0c0079a231977408c2c1576e990d697b0",
     ("bags hover", "synth"): "3c0a86fa940b51eb6c5793cd6608a7c1daa5cade59e386a1dcf76d393adb7ed2",
     ("bags hover", "viking"): "6bfadf12d1effd2ddafce042c95c9aeabeff4049d1075ce9e734229d0d806e40",
     ("bags hover", "runestone"): "4f85daa89ad59a5a1832483a3be340a0855136e900793a7d2667e797fccbf14c",
-    ("bags hover", "ice"): "4b4216326e02c58546711652968a77dac3b0355aad7c4194c1c72644e61895a6",
+    ("bags hover", "ice"): "c704b84d90333fda7022328e69372817c2e3bbdef54ec7d6131d78b6a6e02de0",
     ("bags hover", "fire"): "fa1df6399b5b3037a5d1f24cb169185df8ccf85d516677456c2b1ad5177ed51e",
     ("bags hover", "mini"): "adf3cb5b5331bb8cc600b40e4a9c68b32906c32421d412bb7afb172d631a722c",
     ("bags lit", "synth"): "a6163f59d40365030466f1f93a2e853607523a2fa55ba53bd5e30683e8c7037a",
     ("bags lit", "viking"): "94b09676a8d83af195b6349ae1b7ca307cdf10b863c90f47ab69354099cbd33f",
     ("bags lit", "runestone"): "e7c4924f39b52b81467169a62cfa4161f3e5c40d1c0c17d7306d5a56bd5b4969",
-    ("bags lit", "ice"): "fc9562c04baf5c576f8274adcadaee3539f367c0f34f04c551d713ecbfffae99",
+    ("bags lit", "ice"): "ca897a71abeba0dba8343c05e1acf5acdbe910934f9adb5703d8c8bae372bcd1",
     ("bags lit", "fire"): "e0d791f82d7179fe7eda798027e4cc94c7ad50b9ee2ee65d0bb0864d214a406e",
     ("bags lit", "mini"): "cea32987675c02edecf3f2e8df4bb456b4f01f1f746103fcfa2b2eadcf6e12d4",
     ("bags solo", "synth"): "424dec2827dbab10adc3d33d51dea12a8cb0701d26b5a1164e30229711c0c879",

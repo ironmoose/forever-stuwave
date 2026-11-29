@@ -83,8 +83,9 @@ PLATE_PINS = {
     "synth-flat": "36503fcb143fb8346871007d672829c2488cece7c450c74514b9c606377c8e44",
     "shades-grown": "8f825d44ee98c31af614fd8afab214d641beb4250a377e8f576a975044d213bb",
     "shades-flat": "77a4a4a741533cdc5942fd1842a00ae1d00f26b7104e0d315725d158c808ec22",
-    "ice-grown": "724984d3daa0766a9f3e9589b6ab0a2a3236b6a7cd3d4b9a1ae29090771f6327",
-    "ice-flat": "e61e4902f1deebc4bc6436b752c6626614fa5b6eb7037ec0b08ba4e586046e81",
+    # moved on purpose (Ice review 2026-11-29): an Ice nameplate wears the one pixel step like the iron ones (no corner erase boxes), no icicles or snow
+    "ice-grown": "1d20593097fc0029c859345a0b0874b166185b82392902a65a9563dba017b2fb",
+    "ice-flat": "5b6b6b7175c90617e3e9c93a8e69c04a21e1342ed7a08fac56f94828abd68331",
     "fire-grown": "22245097026b3aa0127ab2356d5851788d775d968d48f83d679c1e09492c9066",
     "fire-flat": "f5206bb86622ac250fabeca4e5ebe13ad04bf380bc9b5ad9db8821fb2ef5fb6c",
     "mini-grown": "acd6f757f1184bddb4ecce69ed206e9901c2d739e05357a239d496832f731288",
