@@ -101,7 +101,7 @@ local COLOR_POWER_ENERGY = { 1, 0.882, 0.302, 1 }  -- #ffe14d
 -- is the precedent -- its neutral/hostile hexes differ from these, since this
 -- is a separate palette for the nameplate mockup, not a shared token).
 local COLOR_REACTION_NEUTRAL = { 1, 0.714, 0.282, 1 }  -- #ffb648
-local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_CARET_HEALTH")  -- #39ff14, as the unit frames' friendly reaction
+local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_FRIEND")  -- #39ff14, as the unit frames' friendly reaction
 
 -- Quest marker tint: amber, same hex as COLOR_REACTION_NEUTRAL above -- aliased
 -- rather than duplicated so the two stay one source of truth for the color,
@@ -394,6 +394,7 @@ local function ApplyBackdrop(root)
     local _, glow, border = FS.Theme.AddPanelChrome(root, {
         accent = FS.Theme.COLOR_BORDER,
         glowAlpha = GLOW_ALPHA_DEFAULT,
+        kind = "plate",   -- the nameplate's own size class of the theme's materials (a bar of a few units: small heat, no embers)
         bg = "plates",   -- follows the global Background opacity only (Core/Backgrounds.lua): the plate has no page row of its own
         chamfer = materials and materials.PlateChamfer and materials.PlateChamfer() or nil,  -- the iron themes' one pixel step
     })

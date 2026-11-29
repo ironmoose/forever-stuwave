@@ -206,7 +206,7 @@ PINNED = [
     ("Modules/Minimap/InstanceBanner.lua", "plate", 0, TRACK, (0.043, 0.024, 0.094)),
     ("Modules/Minimap/Minimap.lua", "BODY_PLATE", 0, TRACK, (0.043, 0.024, 0.094, 0.94)),
     ("Modules/Nameplates/Nameplates.lua", "COLOR_BAR_SOLID", 0, LINE, (0.486, 0.227, 0.929, 1)),
-    ("Modules/Nameplates/Nameplates.lua", "COLOR_REACTION_FRIEND", 0, "COLOR_CARET_HEALTH", (0.224, 1, 0.078, 1)),
+    ("Modules/Nameplates/Nameplates.lua", "COLOR_REACTION_FRIEND", 0, "COLOR_FRIEND", (0.224, 1, 0.078, 1)),
     ("Modules/Pet/PetActionBar.lua", "AB_PLATE", 0, TRACK, (0.024, 0.012, 0.071, 0.78)),
     ("Modules/Skins/DamageMeter.lua", "GREEN", 0, "COLOR_CARET_HEALTH", (0.22, 1, 0.08, 1)),
     ("Modules/UnitFrames/FrameParts.lua", "TRACK", 0, TRACK, (0.039, 0.016, 0.086)),

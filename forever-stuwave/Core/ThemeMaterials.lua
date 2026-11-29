@@ -200,13 +200,21 @@ end
 -------------------------------------------------------------------------------
 
 -- The size class of a plate: how tall its cracks and heat are, how many particles it carries and how wide it is taken to be
--- for them (a frame that anchors itself reports no width yet when it is built).
+-- for them (a frame that anchors itself reports no width yet when it is built). Fire's cracks are dimmed (`crackA`) and kept to a
+-- short band on the plates that carry text; "plate" is the nameplate: a bar of about 25 units, so its heat and cracks are a few
+-- units tall and it carries no embers (Ice reads the same numbers there as for a panel, as it always did).
 local CLASS = {
-    chat = { w = 510, heat = 120, cracks = "m_cracks_m", crackH = 64, embers = 14, snow = 12, icicle = "m_icicle_m", icicleH = 32 },
-    unit = { w = 240, heat = 36, cracks = "m_cracks_s", crackH = 32, embers = 8, snow = 8, icicle = "m_icicle_s", icicleH = 16 },
-    panel = { w = 300, heat = 80, cracks = "m_cracks_m", crackH = 64, embers = 6, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
+    chat = { w = 510, heat = 120, cracks = "m_cracks_s", crackH = 24, crackA = 0.4, embers = 14, snow = 12, icicle = "m_icicle_m", icicleH = 32 },
+    unit = { w = 240, heat = 36, cracks = "m_cracks_s", crackH = 32, crackA = 0.6, embers = 8, snow = 8, icicle = "m_icicle_s", icicleH = 16 },
+    panel = { w = 300, heat = 80, cracks = "m_cracks_s", crackH = 24, crackA = 0.45, embers = 6, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
+    plate = { w = 300, heat = 10, cracks = "m_cracks_s", crackH = 12, crackA = 0.7, embers = 0, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
 }
 M.CLASS = CLASS
+
+-- Fire's numbers that are not per class: a plate shows its 16 px corner glints only from this size up (smaller plates, the
+-- tooltip and the unit frames among them, read them as stray dots); the Console's cracks keep to its foot at this alpha; and the
+-- colour the heat reaches at the foot of the Console (the corner cell the heat does not cover is tinted with it).
+M.FIRE = { glintW = 200, glintH = 100, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
 
 local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
@@ -459,6 +467,23 @@ local function IronPlate(frame, kind, part)
     Sliced("m_corner_hi", 4, M.CORNER_MARGIN, hi, 1)
 end
 
+-- A frame's width or height in its own units, nil when the client has none to give yet (a frame sized after its chrome is built
+-- reports 0), when it is secret or when the call throws.
+local function Extent(frame, method)
+    local fn = frame[method]
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, frame)
+    if not ok or type(v) ~= "number" then return nil end
+    if FS.IsSecret and FS.IsSecret(v) then return nil end
+    if v ~= v or v <= 0 then return nil end
+    return v
+end
+
+-- Runs `fn` after every size the frame takes (a post-hook, so nothing of the frame's own is replaced).
+local function OnSize(frame, fn)
+    if type(frame.HookScript) == "function" then pcall(frame.HookScript, frame, "OnSizeChanged", fn) end
+end
+
 local function FirePlate(frame, kind, part)
     local class = CLASS[kind] or CLASS.panel
     local c = Theme.SLICE_MARGIN or 6
@@ -468,35 +493,50 @@ local function FirePlate(frame, kind, part)
         Tile(t, char, true, true)
         Anchor2(t, frame, 1, 1, 1, 1)
     end
-    local heat = File("m_heat")
-    if heat then
-        local t = Fill(part, Tex(frame, "BACKGROUND", 1))
-        t:SetTexture(heat)
-        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
-        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
-        t:SetHeight(class.heat)
+    local heat, cracks
+    local heatFile = File("m_heat")
+    if heatFile then
+        heat = Fill(part, Tex(frame, "BACKGROUND", 1))
+        heat:SetTexture(heatFile)
+        heat:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
+        heat:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
     end
-    local cracks = File(class.cracks)
-    if cracks then
-        local t = Fill(part, Tex(frame, "BACKGROUND", 2))
-        Tile(t, cracks, true, false)
-        t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
-        t:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
-        t:SetHeight(class.crackH)
+    local cracksFile = File(class.cracks)
+    if cracksFile then
+        cracks = Fill(part, Tex(frame, "BACKGROUND", 2))
+        Tile(cracks, cracksFile, true, false)
+        -- dimmed with the vertex alpha (the Background opacity tag owns the texture's own alpha)
+        cracks:SetVertexColor(1, 1, 1, class.crackA or 1)
+        cracks:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
+        cracks:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
     end
+    -- the blade corners: the top right and bottom left are the cut ones
+    local glints = {}
     local glint = File("m_glint")
     if glint then
-        -- the blade corners: the top right and bottom left are the cut ones
         for _, corner in ipairs({ { "TOPRIGHT", -c / 2, -c / 2 }, { "BOTTOMLEFT", c / 2, c / 2 } }) do
             local t = Tex(frame, "ARTWORK", 5)
             t:SetTexture(glint)
             t:SetBlendMode("ADD")
             t:SetSize(16, 16)
             t:SetPoint("CENTER", frame, corner[1], corner[2], corner[3])
+            glints[#glints + 1] = t
         end
     end
+    -- The foot pieces never rise past the frame under them (its height less a unit of stroke at each end), and the glints are
+    -- there for the plates big enough to carry them: seated now and again at every size the frame takes.
+    local function Fit()
+        local w, h = Extent(frame, "GetWidth"), Extent(frame, "GetHeight")
+        local room = h and math.max(1, h - 2)
+        if heat then heat:SetHeight(room and math.min(class.heat, room) or class.heat) end
+        if cracks then cracks:SetHeight(room and math.min(class.crackH, room) or class.crackH) end
+        local big = w ~= nil and h ~= nil and w >= M.FIRE.glintW and h >= M.FIRE.glintH
+        for _, t in ipairs(glints) do t:SetShown(big) end
+    end
+    Fit()
+    OnSize(frame, Fit)
     local pool
-    if On("ember") and File("m_ember") then
+    if class.embers > 0 and On("ember") and File("m_ember") then
         pool = Emit(frame, Copy(EMBER, { file = File("m_ember"), count = class.embers, x0 = 8, x1 = class.w - 8, y = 2,
             seed = 11 + class.w, color = { 1, 1, 1 } }))
     end
@@ -843,6 +883,11 @@ end
 
 local function FireConsole(art, parts, L, top)
     local W, H, cut, tx = L.w, L.h, L.cut, L.tx
+    -- no screws: the dark slash of the bottom left one read as a notch cut into the corner
+    for _, s in ipairs(parts.screws or {}) do
+        s.disc:Hide()
+        s.slash:Hide()
+    end
     local char = File("m_char")
     if char then
         local body = Piece(art, "char", "BACKGROUND", -6)
@@ -862,12 +907,27 @@ local function FireConsole(art, parts, L, top)
         side:SetTexture(heat)
         side:SetTexCoord(0, 1, 0, (H - cut - y0) / (H - y0))
         PutOn(art, side, W - cut, y0, cut, H - cut - y0)
+        -- The bottom right cut corner is the chassis fill's own cell, which the Console tints with its near black foot colour; the
+        -- heat that lights the rest of the foot stops at the cut, so the cell read as a black triangle. It takes the colour the
+        -- heat has at that height over the chassis foot.
+        local base = (Theme.consoleFill and Theme.consoleFill.bottom) or (FS.Console and FS.Console.FILL_BOT)
+        if parts.fillBR and base then
+            local hf = M.FIRE.heatFoot
+            local a = hf[4]
+            parts.fillBR:SetVertexColor(hf[1] * a + base[1] * (1 - a), hf[2] * a + base[2] * (1 - a), hf[3] * a + base[3] * (1 - a), base[4] or 1)
+        end
     end
-    local cracks = File("m_cracks_l")
+    -- The cracks keep to the foot under the last row of keys (a band as tall as the strip below the field), dimmed: they ran up
+    -- through the empty slots of the bottom row.
+    local cracks = File(M.FIRE.consoleCracks)
     if cracks then
+        local field = L.field
+        local foot = field and (H - (field.y + field.h)) or 15
+        foot = math.max(8, math.min(foot, 32))
         local t = Piece(art, "cracks", "BACKGROUND", -4)
         Tile(t, cracks, true, false)
-        PutOn(art, t, 0, H - 64, W - cut, 64)
+        t:SetVertexColor(1, 1, 1, M.FIRE.consoleCrackA)
+        PutOn(art, t, 0, H - foot, W - cut, foot)
     end
     local glint = File("m_glint")
     if glint then
@@ -995,8 +1055,8 @@ function M.SeatConsole(L, art, parts)
     local fx = Theme.fx or {}
     local id = Theme.materialsId or ""
     for _, piece in pairs(state.pieces) do piece:Hide() end
-    -- the halo: gone with the glow switch, a third of itself for a theme that asks for it (Shades)
-    local scale = fx.glowScale
+    -- the halo: gone with the glow switch, a fraction of itself for a theme that asks for it (Shades thins every glow, Fire only this one)
+    local scale = fx.haloScale or fx.glowScale
     if fx.glow == false or scale then
         local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
         for _, key in ipairs(HALO) do

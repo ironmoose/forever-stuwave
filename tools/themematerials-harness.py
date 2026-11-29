@@ -175,6 +175,16 @@ function Frame:CreateTexture(name, layer, template, sub)
     return t
 end
 function Frame:SetClipsChildren(v) self.clips = v end
+-- A post-hook on a script (the client keeps every hook, in order); __resize plays what the engine does when a frame is sized.
+function Frame:HookScript(name, fn)
+    self.hooks = self.hooks or {}
+    self.hooks[name] = self.hooks[name] or {}
+    self.hooks[name][#self.hooks[name] + 1] = fn
+end
+function __resize(f, w, h)
+    f.rect = { l = f.rect and f.rect.l or 0, t = f.rect and f.rect.t or 0, w = w, h = h }
+    for _, fn in ipairs((f.hooks and f.hooks.OnSizeChanged) or {}) do fn(f, w, h) end
+end
 
 function __newFrame(w, h, parent)
     local f = setmetatable({ kind = "Frame", parent = parent, points = {}, groups = {}, regions = {}, children = {}, shown = true,
@@ -218,9 +228,13 @@ end
 
 -- A part of the Console the materials may touch: it counts every call made to it.
 function __probe()
-    local p = { calls = {} }
+    local p = { calls = {}, argcalls = {} }
     return setmetatable(p, { __index = function(t, name)
-        return function(self, ...) t.calls[#t.calls + 1] = name return self end
+        return function(self, ...)
+            t.calls[#t.calls + 1] = name
+            t.argcalls[#t.argcalls + 1] = { name = name, ... }
+            return self
+        end
     end })
 end
 """
@@ -361,13 +375,13 @@ def plate(lua, kind: str):
 def seat_console(lua, lay: dict):
     """Runs M.SeatConsole over a recording `art` frame and recording parts, as Console.lua does at the end of a seating."""
     L = {k: v for k, v in lay.items() if not isinstance(v, (list, dict)) or k in ("field",)}
-    lua.globals().L_src = lua.table_from(L)
+    lua.globals().L_src = lua.table_from(L, recursive=True)
     lua.execute(
         """
         L = L_src
         __art = __newFrame(L.w, L.h)
-        __parts = { foot = __probe(), lineTabTop = __probe(), screws = { { disc = __probe(), slash = __probe() },
-            { disc = __probe(), slash = __probe() } } }
+        __parts = { foot = __probe(), lineTabTop = __probe(), fillTL = __probe(), fillBR = __probe(),
+            screws = { { disc = __probe(), slash = __probe() }, { disc = __probe(), slash = __probe() } } }
         for _, key in ipairs({ "haloTL", "haloTop", "haloTop2", "gapHalo", "haloTabTop", "haloTR", "haloRight", "haloBR",
             "haloBottom", "haloBL", "haloLeft" }) do __parts[key] = __probe() end
         Mats.SeatConsole(L, __art, __parts)
@@ -614,13 +628,12 @@ def files_of(entries) -> set:
 
 @check
 def fire_plates_wear_the_char_heat_cracks_and_glints():
-    lua = mat_world("fire")
-    for kind, cracks in (("chat", "m_cracks_m.tga"), ("unit", "m_cracks_s.tga"), ("panel", "m_cracks_m.tga")):
+    for kind in PLATE_SIZES:
         lua = mat_world("fire")
         entries, built = plate(lua, kind)
         assert built
         names = files_of(entries)
-        assert {"m_char.tga", "m_heat.tga", cracks, "m_glint.tga", "m_ember.tga"} <= names, (kind, names)
+        assert {"m_char.tga", "m_heat.tga", "m_cracks_s.tga", "m_glint.tga", "m_ember.tga"} <= names, (kind, names)
         char = next(e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_char.tga")
         assert char["htile"] and char["vtile"], "the charred tile repeats both ways"
         heat = next(e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_heat.tga")
@@ -630,6 +643,9 @@ def fire_plates_wear_the_char_heat_cracks_and_glints():
         assert len(glints) == 2 and all(g["blend"] == "ADD" for g in glints), "two blade corners glint"
         cx = sorted(round(g["l"] + g["w"] / 2) for g in glints)
         assert cx[0] < W / 2 < cx[1], "one glint each side of the plate (the top right and bottom left corners)"
+        # a corner glint is a 16 px blade on a big plate only: the 64 px unit plate keeps none showing
+        shown = [g for g in glints if g["shown"]]
+        assert len(shown) == (0 if kind == "unit" else 2), (kind, len(shown))
         assert lua.eval("#__degrades") == 0
 
 
@@ -1185,6 +1201,12 @@ def render_preview(name: str) -> Path | None:
             gd.line([(0, y), (canvas.size[0], y)], fill=col + (255,))
         canvas.paste(grad, (0, 0), mask)
         dd = ImageDraw.Draw(canvas)
+        # the bottom right cut corner is a cell of its own in the Console; a theme that tints it (Fire) says so through the part
+        tints = [c for c in py(lua.eval("__parts.fillBR.argcalls")) if isinstance(c, dict) and c.get("name") == "SetVertexColor"]
+        if tints:
+            t = tints[-1]
+            dd.polygon([(ox + (W - cut) * scale, oy + (H - cut) * scale), (ox + W * scale, oy + (H - cut) * scale),
+                        (ox + (W - cut) * scale, oy + H * scale)], fill=(round(t[1] * 255), round(t[2] * 255), round(t[3] * 255), 255))
         dd.line(pts + [pts[0]], fill=rgba255(line_c, 0.72), width=max(1, round(scale)))
         # buttons: the two halves of the field
         s = scale

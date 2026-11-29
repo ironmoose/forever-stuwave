@@ -52,6 +52,9 @@ Theme.COLOR_POWER      = { 0.133, 0.878, 1, 1 }        -- #22e0ff
 -- these tokens.
 Theme.COLOR_CARET_HEALTH = { 0.224, 1, 0.078, 1 }      -- #39ff14
 Theme.COLOR_CARET_POWER  = { 1, 0.302, 0.847, 1 }      -- #ff4dd8
+-- The fill of a friendly unit's bar (the unit frames and the nameplates). It is its own token, not the health caret: a theme's
+-- caret is any light colour (cream under Fire, white under Ice) and a friendly bar must read green in every theme.
+Theme.COLOR_FRIEND = { 0.224, 1, 0.078, 1 }            -- #39ff14
 
 -- Incoming-heal overlay color (UnitFrames.lua). Aliases COLOR_CARET_HEALTH
 -- (same #39ff14 the mockup's --green uses), no new hex.

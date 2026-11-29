@@ -51,7 +51,7 @@ local DimBlizzardFrame = FS.FrameHelpers.DimBlizzardFrame
 -- Palette (locked mockup values)
 -------------------------------------------------------------------------------
 
-local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_CARET_HEALTH")        -- #39ff14
+local COLOR_REACTION_FRIEND  = Bind({ 0.224, 1, 0.078, 1 }, "COLOR_FRIEND")        -- #39ff14
 local COLOR_REACTION_NEUTRAL = { 0.918, 1, 0, 1 }            -- #eaff00
 local COLOR_REACTION_HOSTILE = { 1, 0.027, 0.227, 1 }        -- #ff073a
 -- Solid bright green (was translucent 0.35) per the player's in-game review:
