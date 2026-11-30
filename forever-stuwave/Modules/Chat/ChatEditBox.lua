@@ -262,7 +262,7 @@ function Chat.StyleEditBox(editBox)
     local header = editBox.GetName and _G[editBox:GetName() .. "Header"]
     if header and ApplyMono then
         local _, headerSize = header:GetFont()
-        ApplyMono(header, headerSize or 12, FS.Theme.COLOR_POWER)
+        ApplyMono(header, headerSize or 12, FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER)
     end
 
     editBox.fsChatCaret, editBox.fsChatCaretGlow = AddPromptCaret(editBox)

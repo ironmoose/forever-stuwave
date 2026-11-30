@@ -37,7 +37,7 @@ if type(hooksecurefunc) ~= "function" then return end
 
 local FONT = Theme.FONT_MONO
 local FLAT = Theme.FLAT_TEXTURE
-local ACCENT = Theme.COLOR_POWER          -- cyan: band, rule, type name, ticks
+local ACCENT = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER          -- cyan: band, rule, type name, ticks (the iron themes' own accent)
 local PINK = Theme.COLOR_HEALTH or ACCENT
 local COLOR_BG = Theme.COLOR_BG
 local LINE = Theme.COLOR_BAR_BORDER

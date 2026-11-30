@@ -40,7 +40,7 @@ local ApplyFontGeneric = FS.Theme.ApplyFontGeneric
 local ApplyMono = FS.Theme.ApplyMono
 local COLOR_BORDER = FS.Theme.COLOR_BORDER
 local COLOR_HEALTH = FS.Theme.COLOR_HEALTH
-local COLOR_POWER = FS.Theme.COLOR_POWER
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- the kit's accent: the power colour, but the iron themes' own accent (the bars keep the mana blue)
 local COLOR_TEXT_WHITE = FS.Theme.COLOR_TEXT_WHITE
 local FONT_ORBITRON = FS.Theme.FONT_ORBITRON
 

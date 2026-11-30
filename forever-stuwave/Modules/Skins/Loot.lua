@@ -41,7 +41,7 @@ FS.LootSkin = L
 local function Copy(c) return { c[1], c[2], c[3], c[4] or 1 } end
 
 local C = {
-    violet = Theme.COLOR_BORDER, cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER),
+    violet = Theme.COLOR_BORDER, cyan = Kit.HOT, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER),
     muted = Theme.COLOR_MUTED, ink = Copy(Theme.COLOR_CTRL_INK), text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
     dim = Copy(Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 }), gold = Theme.COLOR_GOLD or { 1, 0.824, 0.247 },
     line = { 0.227, 0.129, 0.408 }, off = { 0.165, 0.094, 0.275 }, well = { 0.110, 0.063, 0.188 },

@@ -161,6 +161,7 @@ local gapReclaimed = false         -- the gap came back in combat: the owner's s
 local patchKept = false            -- the owner's gap takes the pet panel's span in and its patch covers only that: keep driving it
 
 local dockShoulder              -- the NewShoulder object the pet's dock chrome is (nil when the dock failed to build)
+local edgeTint = nil                -- the normal edge's last retint { color, strokeAlpha, haloAlpha } (a rebuilt dock chrome wears it again)
 local fillAlpha = nil             -- the pet page's Background opacity, 0 to 1 (nil: each fill keeps the alpha it was built with)
 local frames = {}               -- frames.float, frames.dock: the chrome roots (the only things Shown / Hidden)
 local edges = {}                -- edges.float, edges.dock: { host, pulseFrame, group, normal, base }
@@ -797,6 +798,20 @@ local function TryBuildDock()
     return false
 end
 
+-- The docked panel's size in design px as it is right now: the Layout entry's own plus what the iron stair needs (PetLayout.Grow,
+-- which answers for the screen it is asked on: the same call PetFrame seats the container with). nil without a Layout entry.
+local function DockSize()
+    local layout = FS.Layout and FS.Layout.petcontainer
+    if not (type(layout) == "table" and type(layout.w) == "number" and type(layout.h) == "number") then return nil end
+    local w, h = layout.w, layout.h
+    local PL = FS.PetLayout
+    if PL and PL.Grow then
+        local growW, growH = PL.Grow()
+        w, h = w + growW, h + growH
+    end
+    return w, h
+end
+
 -------------------------------------------------------------------------------
 -- Float chrome: exactly what PetFrame built before the move
 -------------------------------------------------------------------------------
@@ -929,6 +944,32 @@ function PetDock.GetFillAlpha()
     return fillAlpha
 end
 
+-- The dock chrome is built once at the panel's size of that moment. Under the iron themes that size follows the screen (the stair's
+-- pixels are physical, PetLayout.Pad), so a resolution or UI scale change leaves the chrome at the old size while the container is
+-- seated at the new: a rim short of the panel or past it. Rebuilds the chrome at the size the panel is now, keeping the mode, the
+-- fill alpha, the edge's retint and the low health layer. Nothing happens when the size did not change (every theme but the iron
+-- ones, whose Grow is 0), and not in combat (the container is protected: the caller's regen replay runs this again). Returns true
+-- when the chrome was rebuilt. The old art is hidden, not freed: a frame cannot be.
+local function Regrow()
+    if not (built and dockShoulder and container) or InCombatLockdown() then return false end
+    local w, h = DockSize()
+    if not w or (math.abs(w - C.W) < 0.01 and math.abs(h - C.H) < 0.01) then return false end
+    local oldW, oldH, old = C.W, C.H, dockShoulder
+    C.W, C.H = w, h
+    local ok, err = pcall(BuildDock)
+    if not ok then
+        C.W, C.H = oldW, oldH   -- BuildDock keeps the old shoulder in place until the new one is built
+        FS.LogDegradeOnce("petdock_dock_regrow",
+            "|cffff4488Forever STUwave|r: resizing the pet dock chrome failed (" .. tostring(err) .. "); it keeps its old size.")
+        return false
+    end
+    pcall(old.art.Hide, old.art)
+    if edgeTint then dockShoulder:SetEdge(edgeTint[1], edgeTint[2], edgeTint[3]) end
+    ApplyFillAlpha()
+    Apply()
+    return true
+end
+
 -- The Pet bar page's preview wears the float panel's art without the live layers, edges or events: the same two
 -- nine-sliced textures BuildFloat draws (the COLOR_POWER outline, the scrim fill at inset 0), and the action button plate,
 -- on frames the caller owns. The caller retints the fill for Background opacity.
@@ -1015,6 +1056,7 @@ local function RefreshBody(force)
     local pet = FS.PetFrame
     if not CanSeat(pet) then return false end
     pendingDock = false
+    if Regrow() then force = true end   -- a chrome of a new size changes the seat and the Console's gap
     if gapReclaimed then
         gapReclaimed = false
         gapOpen = true   -- what the Console holds is the old owner's span: ask again, or close it
@@ -1167,7 +1209,7 @@ end
 -- The docked panel's right edge (its body, the flare not counted), console-local design px: what a class shoulder
 -- seated beside the pet panel measures from.
 function PetDock.DockRight()
-    return C.DOCK_X + C.W
+    return C.DOCK_X + ((DockSize()) or C.W)   -- live: a class shoulder seated beside it follows a new screen before the chrome is rebuilt
 end
 
 function PetDock.ReclaimGap(owner)
@@ -1204,6 +1246,7 @@ local function DockAlphas()
 end
 
 local function TintNormal(color, strokeAlpha, haloAlpha, floatColor, floatAlpha)
+    edgeTint = { color, strokeAlpha, haloAlpha }
     if dockShoulder then dockShoulder:SetEdge(color, strokeAlpha, haloAlpha) end
     if parts.float.outline then
         Tint(parts.float.outline, floatColor, floatAlpha)
@@ -1245,16 +1288,9 @@ end
 function PetDock.Build(frame)
     if built then return end
     container = frame
-    local layout = FS.Layout and FS.Layout.petcontainer
-    if type(layout) == "table" and type(layout.w) == "number" and type(layout.h) == "number" then
-        C.W, C.H = layout.w, layout.h
-        -- the iron themes' panel is bigger by the room their stair needs (PetLayout.Pad): the dock chrome is the panel's size
-        local PL = FS.PetLayout
-        if PL and PL.Grow then
-            local growW, growH = PL.Grow()
-            C.W, C.H = C.W + growW, C.H + growH
-        end
-    end
+    -- the iron themes' panel is bigger by the room their stair needs (PetLayout.Pad): the dock chrome is the panel's size
+    local w, h = DockSize()
+    if w then C.W, C.H = w, h end
     BuildFloat()
     TryBuildDock()
     if not frames.dock then mode = "float" end   -- a "dock" remembered before the build cannot be honoured
@@ -1268,6 +1304,7 @@ function PetDock.Build(frame)
     -- and the two must agree).
     local function Rescale()
         pendingScale = false
+        Regrow()   -- the panel's iron insets follow the screen: a new resolution or scale needs a chrome of the new size
         dockShoulder:Rescale()
     end
     if FS.Layout.OnRescale then

@@ -91,7 +91,7 @@ end
 
 -- One segment of the band, built once for a key and seated by Seat every render.
 local function NewSegment(rec, key)
-    local cyan = Theme.COLOR_POWER
+    local cyan = FS.ControlKit and FS.ControlKit.HOT or Theme.COLOR_POWER   -- the iron themes' own accent, as the bar itself
     local frame = CreateFrame("Frame", nil, rec.bar)
     if frame.SetClipsChildren then frame:SetClipsChildren(true) end
     local seg = { frame = frame, coins = {} }
@@ -273,7 +273,7 @@ local function BuildBand(content, rec)
     Fill(bar, STAGE_FILL, "BACKGROUND"):SetAllPoints(bar)
     local bg = Theme.COLOR_BG
     Fill(bar, bg, "BACKGROUND", 1):SetAllPoints(bar)
-    local cyan = Theme.COLOR_POWER
+    local cyan = FS.ControlKit and FS.ControlKit.HOT or Theme.COLOR_POWER   -- the iron themes' own accent, as the bar itself
     for _, edge in ipairs({ "TOP", "BOTTOM" }) do
         local rail = Fill(bar, { cyan[1], cyan[2], cyan[3], RAIL_ALPHA }, "BORDER")
         rail:SetPoint(edge .. "LEFT", bar, edge .. "LEFT", 0, 0)

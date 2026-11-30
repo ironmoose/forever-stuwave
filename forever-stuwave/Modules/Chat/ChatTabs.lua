@@ -12,7 +12,7 @@ local Chat = FS.Chat
 -------------------------------------------------------------------------------
 
 local ApplyMono = FS.Theme.ApplyMono
-local COLOR_POWER = FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
 local COLOR_HEALTH = FS.Theme.COLOR_HEALTH -- #ff2e97; matches the mock's .termbar pink status dot
 
 -- The tab strip's own chrome; see media/generate_tab_plate.py. TAB_SLICE_MARGIN

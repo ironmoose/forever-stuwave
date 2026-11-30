@@ -15,7 +15,7 @@ local Chat = FS.Chat
 local SkinButton = FS.Theme.SkinButton
 local StripBlizzardChrome = FS.Theme.StripBlizzardChrome
 local ApplyMono = FS.Theme.ApplyMono
-local COLOR_POWER = FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
 local COLOR_HEALTH = FS.Theme.COLOR_HEALTH -- #ff2e97; matches the mock's .termbar pink status dot
 
 local ICON_CHAT_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\icon_chat.tga"

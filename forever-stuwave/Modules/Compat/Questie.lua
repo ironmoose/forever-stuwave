@@ -195,11 +195,16 @@ local function Minimized()
     return type(header) == "table" and type(header.IsShown) == "function" and header:IsShown() == true
 end
 
+-- The panel's accent: the power colour, and the iron themes' own (the kit's HOT role), as the STUwave tracker panel wears it
+local function Accent()
+    return FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER
+end
+
 -- The panel's edge: cyan, or pink while the minimized bar is hovered through its header button.
 local function PaintEdge()
     local Theme = FS.Theme
     if not (skin and skin.border and Theme) then return end
-    local c = (skin.minimized and skin.hover and Theme.COLOR_HEALTH) or Theme.COLOR_POWER
+    local c = (skin.minimized and skin.hover and Theme.COLOR_HEALTH) or Accent()
     skin.border:SetVertexColor(c[1], c[2], c[3], 1)
 end
 
@@ -256,7 +261,7 @@ local function ShowWash(line)
     local frame = skin.frame
     if not skin.wash then
         skin.wash = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
-        local c = FS.Theme.COLOR_POWER
+        local c = Accent()
         skin.wash:SetColorTexture(c[1], c[2], c[3], WASH_ALPHA)
     end
     local dl, dr = 0, 0
@@ -324,7 +329,7 @@ local function SkinTracker()
     built = true
 
     -- The same cut panel chrome as the STUwave tracker panel: fill, additive glow, 1px border, header band and rule.
-    local accent = Theme.COLOR_POWER
+    local accent = Accent()
     local inset = Theme.PanelBandInset()
     local fill, glow, border = Theme.AddPanelChrome(frame, { fillColor = Theme.COLOR_BG, accent = accent, bg = "tracker" })
 

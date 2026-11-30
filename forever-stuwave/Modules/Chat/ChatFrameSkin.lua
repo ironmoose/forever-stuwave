@@ -12,7 +12,7 @@ local Chat = FS.Chat
 
 local SkinPanel = FS.Theme.SkinPanel
 local AddRoundedFill = FS.Theme.AddRoundedFill
-local COLOR_POWER = FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan accent; the mock's "neon border" color for chat
 
 -- Texels the message container is grown past the chat frame on each side so
 -- ascenders and descenders are not clipped. ElvUI uses 3; our panel padding is

@@ -29,7 +29,7 @@ local function Bind(t, token)
     return t
 end
 local C = {
-    cyan = Theme.COLOR_POWER, amber = { Theme.COLOR_AMBER[1], Theme.COLOR_AMBER[2], Theme.COLOR_AMBER[3], 1 }, pink = Theme.COLOR_HEALTH,
+    cyan = Kit and Kit.HOT or Theme.COLOR_POWER, amber = { Theme.COLOR_AMBER[1], Theme.COLOR_AMBER[2], Theme.COLOR_AMBER[3], 1 }, pink = Theme.COLOR_HEALTH,
     text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 },
     plate = Bind({ 0.043, 0.024, 0.094 }, "COLOR_BAR_TRACK"),   -- the minimap body's plate (#0b0618), the bar track for a picked theme
 }

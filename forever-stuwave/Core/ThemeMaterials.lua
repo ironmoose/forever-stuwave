@@ -227,6 +227,14 @@ function M.IsIron()
     return id == "viking" or id == "runestone"
 end
 
+-- A small decorative bloom (an LED's soft copy, a heal tip, a tick halo) the iron plates draw none of: muted under Viking and
+-- Runestone, handed back untouched everywhere else (Theme.MuteGlow alone would also take Minimalist's and a Glow-off pick's, whose
+-- blooms are not this pass's to change). A state mark (a dispel halo, a pet toggle's wash, a hover wash) is not routed here.
+function M.MuteIronGlow(tex)
+    if tex and M.IsIron() and Theme.MuteGlow then Theme.MuteGlow(tex) end
+    return tex
+end
+
 -- Physical pixels from an iron plate's edge to the first free pixel inside its inner frame line: the stroke is 2 px, one pixel
 -- is left clear and the line (m_frame2) is the pixel after that. A row, rule or strip seated this far in sits against the line
 -- and never over it.

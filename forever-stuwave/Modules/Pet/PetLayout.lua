@@ -53,7 +53,7 @@ PetLayout.NUM_BUTTONS = 10
 -- The panel's insets in force, design px: PAD (the same table every call) in every theme but Viking and Runestone, which get the
 -- physical pixels of IRON_PAD_PX in design pixels at the layout scale (a design pixel is physical height / 1440 of a pixel, so the
 -- same panel needs more of them on a shorter screen and fewer on a taller one) and never under PAD. Read when a panel is planned: the
--- dock chrome (PetDock.Build) is made once at the size it answers then.
+-- dock chrome (PetDock.Build) is made at the size it answers then and made again when the answer changes (PetDock Regrow, on a rescale).
 function PetLayout.Pad()
     local mats = FS.ThemeMaterials
     if not (mats and type(mats.IsIron) == "function" and mats.IsIron() and type(mats.IronPad) == "function") then return PetLayout.PAD end
