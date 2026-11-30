@@ -3576,11 +3576,23 @@ local function Init()
     local moduleEvents = CreateFrame("Frame")
     moduleEvents:RegisterEvent("GROUP_ROSTER_UPDATE")
     moduleEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
+    -- The threat LIST event names the mob whose list changed, never the member, so the rows' own unit filtered
+    -- registration of it never fires and the share sat still through a fight (live 2026-11-29). Heard here for the target.
+    pcall(moduleEvents.RegisterEvent, moduleEvents, "UNIT_THREAT_LIST_UPDATE")
     pcall(moduleEvents.RegisterEvent, moduleEvents, "PLAYER_ROLES_ASSIGNED")
     local function ApplyPetTargetEdge(row)
         if row.petFrame then row.petFrame:ApplyTargetEdge() end
     end
-    moduleEvents:SetScript("OnEvent", function(_, event)
+    moduleEvents:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_THREAT_LIST_UPDATE" then
+            if unit ~= "target" then return end
+            for _, row in ipairs(rows) do
+                if FS.FrameExtras and FS.FrameExtras.UpdateGroupRow and UnitExists(row.unit) then
+                    TryStep(row, "aggro", FS.FrameExtras.UpdateGroupRow)
+                end
+            end
+            return
+        end
         if event == "PLAYER_TARGET_CHANGED" then
             -- Only the target purple on the member and pet box edges depends on it; no full repaint.
             for _, row in ipairs(rows) do

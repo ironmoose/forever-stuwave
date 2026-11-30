@@ -854,7 +854,9 @@ local function UpdateHealthBar(frame)
     -- free), this file's health bar color is fixed at construction and never
     -- reassigned elsewhere, so it has to be explicitly restored here.
     SetBarDesaturated(bar, false)
-    if bar.cornerMask and (bar.fsLook == nil or bar.fsLook == "cut") then bar.cornerMask:Show() end
+    -- (not on an iron plate: its pill wears the flat chrome and the erase quads read as black corners, live 2026-11-29)
+    local ironPill = FS.FrameHelpers and FS.FrameHelpers.IronPill and FS.FrameHelpers.IronPill(bar)
+    if bar.cornerMask and not ironPill and (bar.fsLook == nil or bar.fsLook == "cut") then bar.cornerMask:Show() end
     bar:SetStatusBarColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], COLOR_HEALTH[4] or 1)
     if FS.FrameOptions then FS.FrameOptions.OnHealth(frame) end
     frame.name:SetAlpha(1)

@@ -1695,9 +1695,16 @@ local function Init()
         events:RegisterEvent(event)
     end
     -- Not confirmed on every build; RegisterEvent throws on a name the client does not know.
-    FS.FrameHelpers.RegisterEvents(events, { "PLAYER_ROLES_ASSIGNED", "EDIT_MODE_LAYOUTS_UPDATED" })
-    events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then
+    -- (the threat LIST event names the mob, never the member: heard here for the target, see PartyFrames.lua)
+    FS.FrameHelpers.RegisterEvents(events, { "PLAYER_ROLES_ASSIGNED", "EDIT_MODE_LAYOUTS_UPDATED", "UNIT_THREAT_LIST_UPDATE" })
+    events:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_THREAT_LIST_UPDATE" then
+            if unit ~= "target" or not flags.active or not Extras then return end
+            for i = 1, state.n do
+                local cell = cells[i]
+                if cell.parts and UnitExists(cell.unit) then TryStep(cell, "aggro", Extras.UpdateGroupRow) end
+            end
+        elseif event == "PLAYER_REGEN_DISABLED" then
             Preview.Hide()   -- nothing protected: its own frames and the real grid's alpha
         elseif event == "PLAYER_REGEN_ENABLED" then
             local reflowed = flags.owed

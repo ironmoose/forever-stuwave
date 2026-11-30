@@ -559,11 +559,13 @@ def a_laser_rails_bloom_and_spark_follow_the_glow_scale():
     for pick in ALL:
         lua, _, party, _, _ = B.frames_scene(pick)
         scale = lua.eval("(FS.Theme.fx and FS.Theme.fx.glowScale) or 1")
+        if pick in ("viking", "runestone"):
+            scale = 0   # the iron plates draw no blooms: the rail's tip read as a white blob on Viking (live 2026-11-29)
         for e in shown(party):
             name = file_name(e)
             if name == "glow_round.tga" and e["layer"] == "OVERLAY" and e["w"] == 16:
                 assert abs(e["vc"][3] - 0.9 * scale) < 1e-6, (pick, "spark alpha", e["vc"][3])
-            if name == "glow_edge.tga" and e["h"] == 4 and e["vc"] and abs(e["vc"][3] - 0.45) < 1e-6 + 0.45 * (1 - scale):
+            if name == "glow_edge.tga" and e["h"] == 4 and e["vc"] and abs(e["vc"][3] - 0.45) < 1e-6 + 0.45 * (1 - scale) + (1e-6 if scale == 0 else 0):
                 assert abs(e["vc"][3] - 0.45 * scale) < 1e-6, (pick, "bloom alpha", e["vc"][3])
 
 

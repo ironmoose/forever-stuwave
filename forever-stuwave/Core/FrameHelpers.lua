@@ -1073,6 +1073,10 @@ function Helpers.SetLaserRailColor(bar, r, g, b)
     local scaled = Theme.GlowScaled
     local bloom = scaled and scaled(rail.bloomAlpha) or rail.bloomAlpha
     local spark = scaled and scaled(rail.sparkAlpha) or rail.sparkAlpha
+    -- the iron plates draw no blooms (Core/ThemeMaterials.lua MuteIronGlow): on Viking the tip read as a white blob on the
+    -- party rail (live 2026-11-29)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IsIron and mats.IsIron() then bloom, spark = 0, 0 end
     rail.bloomTop:SetVertexColor(r, g, b, bloom)
     rail.bloomBottom:SetVertexColor(r, g, b, bloom)
     rail.spark:SetVertexColor(r, g, b, spark)
