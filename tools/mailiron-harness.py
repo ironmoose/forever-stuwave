@@ -147,7 +147,11 @@ def windows(entries: list) -> dict:
     out = {}
     for e in entries:
         if e["kind"] == "Texture" and e["owner"] in ("MailFrame", "OpenMailFrame") and file_of(e) == "slice_cut2_fill.tga":
-            out[e["owner"]] = (e["l"], e["t"], e["r"], e["b"])
+            # the largest one: Fire also cuts its heat into the plate's corner with a few units of the same shape
+            rect = (e["l"], e["t"], e["r"], e["b"])
+            old = out.get(e["owner"])
+            if not old or (rect[2] - rect[0]) * (rect[3] - rect[1]) > (old[2] - old[0]) * (old[3] - old[1]):
+                out[e["owner"]] = rect
     return out
 
 

@@ -635,9 +635,24 @@ def fire_plates_wear_the_char_heat_and_cracks_and_no_glints():
         names = files_of(entries)
         assert {"m_char.tga", "m_heat.tga", "m_cracks_s.tga", "m_ember.tga"} <= names, (kind, names)
         assert "m_glint.tga" not in names, "no plate wears corner glints (live 2026-11-29: stray dots)"
-        char = next(e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_char.tga")
-        assert char["htile"] and char["vtile"], "the charred tile repeats both ways"
         W, H = PLATE_SIZES[kind]
+        # The char is three REPEAT pieces that keep out of the two cut corners (live 2026-11-29: one tile spilled a dark wedge
+        # past the diagonal); each piece's texcoords are its rect over 128 units from one shared origin, so they tile seamlessly.
+        chars = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_char.tga"]
+        assert len(chars) == 3, (kind, len(chars))
+        ox = {round(e["tc"][0] * 128 - e["l"], 6) for e in chars}
+        oy = {round(e["tc"][2] * 128 - e["t"], 6) for e in chars}
+        assert len(ox) == 1 and len(oy) == 1, ("the char pieces do not share one tiling origin", ox, oy)
+        x0, y0 = min(e["l"] for e in chars) - 1, min(e["t"] for e in chars) - 1
+        c = 6
+        for e in chars:
+            assert e["wrapH"] == "REPEAT"
+            l, t, r, b = e["l"] - x0, e["t"] - y0, e["l"] - x0 + e["w"], e["t"] - y0 + e["h"]
+            assert not (r > W - c + 1e-6 and t < c - 1e-6), ("a char piece reaches into the cut top right corner", e)
+            assert not (l < c - 1e-6 and b > H - c + 1e-6), ("a char piece reaches into the cut bottom left corner", e)
+        corner = [e for e in entries if file_of(e) and file_of(e).endswith("slice_cut2_fill.tga") and e["layer"] == "BACKGROUND"
+                  and e["sub"] == 1]
+        assert len(corner) == 1 and abs(corner[0]["w"] - (c - 1)) < 1e-6, "the heat carries on into the cut bottom left corner"
         heat = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_heat.tga"]
         assert any(abs(e["t"] + e["h"] - (H - 1)) < 1e-6 for e in heat), "heat rises from the plate foot"
         assert lua.eval("#__degrades") == 0
@@ -652,7 +667,7 @@ def ice_plates_wear_rails_mist_icicles_and_the_chat_crystal():
         assert {"m_rail.tga", "m_mist.tga", "m_snow.tga"} <= names, (kind, names)
         assert {"m_icicle_m.tga" if kind != "unit" else "m_icicle_s.tga"} <= names, (kind, names)
         rails = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_rail.tga"]
-        assert len(rails) == (2 if kind == "chat" else 1), "a dotted rail at the foot, and under the chat header"
+        assert len(rails) == 1, "a dotted rail at the foot only (no head rail on the chat)"
         crystal = [e for e in entries if file_of(e) and file_of(e).endswith("mage_fingers.tga")]
         assert len(crystal) == (1 if kind == "chat" else 0), "the Fingers of Frost cluster only on the chat header"
         for r in rails:

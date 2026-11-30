@@ -217,7 +217,7 @@ M.CLASS = CLASS
 -- tooltip and the unit frames among them, read them as stray dots); the Console's cracks keep to its foot at this alpha; and the
 -- colour the heat reaches at the foot of the Console (the corner cell the heat does not cover is tinted with it).
 -- charA: the charred tile's strength on a plate (at full strength its blotches read as bubbles behind text, live 2026-11-29)
-M.FIRE = { charA = 0.3, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
+M.FIRE = { charA = 0.3, slantGlowA = 0.8, heatRow = { 1, 137 / 255, 42 / 255, 156 / 255 }, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
 
 local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
@@ -501,11 +501,23 @@ local function FirePlate(frame, kind, part)
     local class = CLASS[kind] or CLASS.panel
     local c = Theme.SLICE_MARGIN or 6
     local char = File("m_char")
+    -- The char is three pieces that leave out the two cut corners (top right, bottom left): one tile over the whole plate spilled
+    -- a dark wedge past the stroke's diagonal (live 2026-11-29). Each piece's texcoords are its rect in the frame over the
+    -- texture's 128 units (set in Fit), so the three read as one tiling at the native size, with no seam.
+    local charPieces = {}
     if char then
-        local t = Fill(part, Tex(frame, "BACKGROUND", 0))
-        Tile(t, char, true, true)
-        t:SetVertexColor(1, 1, 1, M.FIRE.charA)
-        Anchor2(t, frame, 1, 1, 1, 1)
+        local function CharPiece(rel1, x1, y1, rel2, x2, y2, rect)
+            local t = Fill(part, Tex(frame, "BACKGROUND", 0))
+            t:SetTexture(char, "REPEAT", "REPEAT")
+            t:SetVertexColor(1, 1, 1, M.FIRE.charA)
+            t:SetPoint("TOPLEFT", frame, rel1, x1, y1)
+            t:SetPoint("BOTTOMRIGHT", frame, rel2, x2, y2)
+            charPieces[#charPieces + 1] = { t = t, rect = rect }
+        end
+        -- rect(w, h) = left, top, right, bottom in frame units from the top left
+        CharPiece("TOPLEFT", 1, -c, "BOTTOMRIGHT", -1, c, function(w, h) return 1, c, w - 1, h - c end)
+        CharPiece("TOPLEFT", 1, -1, "TOPRIGHT", -c, -c, function(w) return 1, 1, w - c, c end)
+        CharPiece("BOTTOMLEFT", c, c, "BOTTOMRIGHT", -1, 1, function(w, h) return c, h - c, w - 1, h - 1 end)
     end
     local heat, cracks, heatFoot
     local heatFile = File("m_heat")
@@ -524,6 +536,19 @@ local function FirePlate(frame, kind, part)
         heatFoot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
         heatFoot:SetHeight(c - 1)
         heatFoot:SetTexCoord(0, 1, 1 - 1 / 64, 1)   -- the hottest row of the wash, the one its foot ends on
+        -- The cut bottom left corner: the plate fill's own corner texels (columns 1 to 5, rows 26 to 30 of the 32 texel shape,
+        -- inside its one texel stroke) in the colour of that hottest row, so the wash runs into the chamfer instead of leaving a
+        -- dark square there (live 2026-11-29).
+        local shape = Theme.SLICE_CUT2_FILL_TEXTURE and (Theme.Tex and Theme.Tex(Theme.SLICE_CUT2_FILL_TEXTURE) or Theme.SLICE_CUT2_FILL_TEXTURE)
+        if shape then
+            local hf = M.FIRE.heatRow
+            local t = Fill(part, Tex(frame, "BACKGROUND", 1))
+            t:SetTexture(shape, "CLAMP", "CLAMP", "NEAREST")
+            t:SetTexCoord(1 / 32, (c) / 32, 1 - c / 32, 31 / 32)
+            t:SetVertexColor(hf[1], hf[2], hf[3], hf[4] * (class.heatA or 1))
+            t:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+            t:SetSize(c - 1, c - 1)
+        end
     end
     local cracksFile = File(class.cracks)
     if cracksFile then
@@ -542,6 +567,13 @@ local function FirePlate(frame, kind, part)
         local room = h and math.max(1, h - 2)
         if heat then heat:SetHeight(math.max(1, (room and math.min(class.heat, room) or class.heat) - c + 1)) end
         if cracks then cracks:SetHeight(room and math.min(class.crackH, room) or class.crackH) end
+        local w = Extent(frame, "GetWidth")
+        if h and w then
+            for _, piece in ipairs(charPieces) do
+                local l, t, r, b = piece.rect(w, h)
+                piece.t:SetTexCoord(l / 128, r / 128, t / 128, b / 128)
+            end
+        end
     end
     Fit()
     OnSize(frame, Fit)
@@ -587,14 +619,8 @@ local function IcePlate(frame, kind, part)
         bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 3)
         bottom:SetHeight(1)
         bottom:SetVertexColor(cr, cg, cb, 1)
-        if kind == "chat" then
-            local head = Tex(frame, "ARTWORK", 2)
-            Tile(head, rail, true, false, "NEAREST")
-            head:SetPoint("TOPLEFT", frame, "TOPLEFT", 6, -40)
-            head:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -40)
-            head:SetHeight(1)
-            head:SetVertexColor(cr, cg, cb, 1)
-        end
+        -- (no head rail on the chat: a dotted rail 40 down ran on from the tab strip to the right edge and read as a stray line,
+        -- live 2026-11-29)
     end
     local mist
     if File("m_mist") then
@@ -985,6 +1011,23 @@ local function FireConsole(art, parts, L, top)
     for _, s in ipairs(parts.screws or {}) do
         s.disc:Hide()
         s.slash:Hide()
+    end
+    -- The tab's slant: the baked foot carries only the plain thin halo, so beside the Fire rim it read as unlit (live
+    -- 2026-11-29). A copy of the foot added on in the rim's colour lights it, and flickers with the rim below.
+    local foot = parts.foot
+    local footFile = FS.Console and FS.Console.TEX and FS.Console.TEX.foot
+    if L.hasTab and foot and foot:IsShown() and footFile then
+        local t = Piece(art, "slantGlow", "BACKGROUND", -8)
+        t:SetTexture(Theme.Tex and Theme.Tex(footFile) or footFile)
+        t:SetBlendMode("ADD")
+        local g = (Theme.fx and Theme.fx.glowColor) or { 1, 0.416, 0.122 }
+        t:SetVertexColor(g[1], g[2], g[3], M.FIRE.slantGlowA)
+        t:ClearAllPoints()
+        t:SetAllPoints(foot)
+        t:Show()
+        if On("flick") and not state.groups.flickSlant then
+            state.groups.flickSlant = AlphaLoop(t, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
+        end
     end
     local char = File("m_char")
     if char then
