@@ -15,7 +15,8 @@ local PIECE_LABELS = {
     shard = "Soul shards", prc = "Proc posts", buff = "Buff reminders",
 }
 local AREA_LABELS = {
-    debuffsH = "Target Debuffs Horizontal", debuffsV = "Target Debuffs Vertical", class = "Class Module", empty = "Empty",
+    debuffsH = "Target Debuffs Horizontal", debuffsV = "Target Debuffs Vertical", class = "Class Module", cooldowns = "Cooldowns",
+    empty = "Empty",
 }
 local MASTER_LABEL = "Gunsight HUD"
 
@@ -67,7 +68,8 @@ local tabs = {
         if not (Gunsight and Gunsight.PIECES) then return end
         UI.Section(content, {
             title = "Target side",
-            tip = "Target debuffs shows only the debuffs you applied. Class Module shows your class's own resource: soul shards, seals, combo points.",
+            tip = "Target debuffs shows only the debuffs you applied. Class Module shows your class's own resource: soul shards, seals, combo points. "
+                .. "Cooldowns shows your spells that are cooling.",
         })
         AreaDropdown(content, "Upper area", "upper")
         AreaDropdown(content, "Lower area", "lower")
@@ -77,6 +79,23 @@ local tabs = {
                 label = "Keep fallen-off debuffs as a reapply reminder", key = Dots.SETTINGS.keepFallen.key,
                 tip = "When a debuff you applied runs out on your target during a fight, its row or chip stays with a red outline "
                     .. "as a reminder to apply it again. It clears when you reapply it, change target, or the fight ends.",
+            })
+        end
+        local Cds = FS.GunsightCooldowns
+        if Cds and Cds.SETTINGS then
+            local S = Cds.SETTINGS
+            UI.Section(content, {
+                title = "Cooldowns area",
+                tip = "Cooldowns lists your spells that are cooling, soonest back first, and the ones that just came back "
+                    .. "in a strip on top. In combat the times are estimates from your own casts.",
+            })
+            UI.Slider(content, {
+                label = "Shortest cooldown listed", key = S.min.key, min = S.min.min, max = S.min.max, step = S.min.step,
+                fmt = "%d s", tip = "Spells with a shorter cooldown than this are left out.",
+            })
+            UI.Toggle(content, {
+                label = "Flash a spell that comes back", key = S.flash.key,
+                tip = "A short white flash on a spell's icon when it is ready again.",
             })
         end
         local Tags = FS.GunsightTags

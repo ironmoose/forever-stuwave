@@ -765,7 +765,7 @@ check(Gs.GetArea("upper") == "debuffsH", "an unknown upper value reads as the de
 check(Gs.GetArea("lower") == "class", "a non string lower value reads as the default")
 check(Gs.GetArea("middle") == nil, "an unknown area reads nil")
 local ids = table.concat(Gs.AREA_IDS, ",")
-check(ids == "debuffsH,debuffsV,class,empty", "the module ids in menu order: " .. ids)
+check(ids == "debuffsH,debuffsV,class,cooldowns,empty", "the module ids in menu order: " .. ids)
 """)
 
 case("set_area_swaps_with_the_other_area")(r"""

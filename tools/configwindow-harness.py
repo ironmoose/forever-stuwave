@@ -1992,13 +1992,13 @@ function T.the_tags_group_is_absent_without_the_tags_module()
     yes(row("Upper area") and row("Next cast"), "the other groups still build")
 end
 
-function T.the_area_dropdowns_show_the_default_labels_and_list_the_four_modules_in_order()
+function T.the_area_dropdowns_show_the_default_labels_and_list_the_five_modules_in_order()
     local W = boot({ preWindow = withTags })
     openOld(W, "gunsight")
     eq(row("Upper area").control.fsLabel:GetText(), "Target Debuffs Horizontal")
     eq(row("Lower area").control.fsLabel:GetText(), "Class Module")
     openMenu("Upper area")
-    eq(menuTexts(), "Target Debuffs Horizontal,Target Debuffs Vertical,Class Module,Empty")
+    eq(menuTexts(), "Target Debuffs Horizontal,Target Debuffs Vertical,Class Module,Cooldowns,Empty")
 end
 
 function T.picking_in_an_area_dropdown_writes_the_key_and_swaps_with_the_other_area()

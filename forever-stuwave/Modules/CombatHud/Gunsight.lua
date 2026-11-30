@@ -583,7 +583,7 @@ end
 -- Target side areas
 -------------------------------------------------------------------------------
 
-local AREA_IDS = { "debuffsH", "debuffsV", "class", "empty" }
+local AREA_IDS = { "debuffsH", "debuffsV", "class", "cooldowns", "empty" }
 local AREA_FAMILY = { debuffsH = "debuffs", debuffsV = "debuffs", class = "class" }
 local AREA_KEYS = { upper = "gunsight.target.upper", lower = "gunsight.target.lower" }
 local AREA_DEFAULTS = { upper = "debuffsH", lower = "class" }

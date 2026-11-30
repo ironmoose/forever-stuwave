@@ -1,7 +1,7 @@
 -- Forever STUwave: Gunsight target side areas (the dot piece) and the module registry that fills them.
 --
 -- Two host frames, upper and lower, hang off the dot piece frame at the areaU and areaL rects.
--- Modules register under "debuffsH", "debuffsV", "class" or "classSoon" (the class module is chosen by class token)
+-- Modules register under "debuffsH", "debuffsV", "class", "classSoon" or "cooldowns" (the class module is chosen by class token)
 -- and are built on first use. "classSoon" is the fallback for "class": the area shows it when the player's class has
 -- no class module, so a class that later registers one stops showing it with no further change. A Target Debuffs
 -- host follows FS.TargetTakesDots. VISIBILITY RULE: everything in these areas sits on the target side, so with no target
@@ -17,7 +17,7 @@
 -- (Theme.AddRoundedFill), and the cyan COLOR_POWER ring with its 0.5 glow (Theme.SkinButton). The fill, ring and glow
 -- are textures of the plate frame itself, no child frame, so the ring and glow draw below every module frame too. It is
 -- the host's own child at the host's frame level, below every module frame, sized to the area rect plus PLATE_PAD
--- image px on each side, and shown only while a real "class" module (not the coming soon plate, which has its own
+-- image px on each side, and shown only while a real "class" module or "cooldowns" (not the coming soon plate, which has its own
 -- look, and not Target Debuffs) is the occupant, so it hides with the host (no target, the dot piece off). Its
 -- opacity is the Config setting SETTINGS.background (0 to 100 percent, 0 hides it): the plate frame's alpha, applied
 -- live from Config.OnChange, so a change or a profile switch needs no reload and nothing here is protected.
@@ -61,12 +61,13 @@ Areas.ALERT_SCALE_KEY = SETTINGS.alertScale.key
 if FS.Config and FS.Config.RegisterDefault then
     for _, def in pairs(SETTINGS) do FS.Config.RegisterDefault(def.key, def.default) end
 end
-local MODULE_IDS = { debuffsH = true, debuffsV = true, class = true, classSoon = true }
+local MODULE_IDS = { debuffsH = true, debuffsV = true, class = true, classSoon = true, cooldowns = true }
 local GATED = { debuffsH = true, debuffsV = true }     -- hidden while FS.TargetTakesDots() is false
-local NEEDS_TARGET = { class = true, classSoon = true }  -- hidden while FS.HasTarget() is false; onShow / onHide fire on the edge
+local NEEDS_TARGET = { class = true, classSoon = true, cooldowns = true }  -- hidden while FS.HasTarget() is false; onShow / onHide fire on the edge
+local PLATED = { class = true, cooldowns = true }      -- the occupants that sit on the backing plate
 local AREA_NAMES = { "upper", "lower" }
 
-local records = {}        -- id -> record, for debuffsH, debuffsV and classSoon
+local records = {}        -- id -> record, for debuffsH, debuffsV, classSoon and cooldowns
 local classRecords = {}   -- one record per class spec
 local hosts = {}          -- area -> host frame (nil until built)
 local rects = {}          -- area -> { x, y, w, h } in image px, one table reused for every seat call
@@ -202,7 +203,7 @@ local function ApplyPlates()
         local plate = plates[area]
         if plate then
             local record = occupant[area]
-            local want = opacity > 0 and record ~= nil and record.id == "class" and (bgOn or borderOn)
+            local want = opacity > 0 and record ~= nil and PLATED[record.id] == true and (bgOn or borderOn)
             if want then
                 plate:SetAlpha(opacity)
                 if fillOn[area] ~= bgOn then

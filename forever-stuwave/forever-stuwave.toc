@@ -138,6 +138,8 @@ Modules/CombatHud/GunsightAreas.lua
 Modules/CombatHud/TargetDebuffs.lua
 Modules/CombatHud/ShamanTotems.lua
 Modules/CombatHud/GunsightDots.lua
+Modules/CombatHud/CooldownData.lua
+Modules/CombatHud/GunsightCooldowns.lua
 Modules/CombatHud/PaladinArt.lua
 Modules/CombatHud/GunsightSeals.lua
 Modules/CombatHud/WarlockArt.lua
