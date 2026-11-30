@@ -103,6 +103,20 @@ function Chat.FxA(name, a)
     if T and T.FxA then return T.FxA(name, a) end
     return a
 end
+-- A glow alpha through the theme's glow strength (Shades draws a third of it); Synthwave answers the value unchanged.
+function Chat.GlowA(a)
+    local T = FS.Theme
+    if T and T.GlowScaled then return T.GlowScaled(a) end
+    return a
+end
+-- The social tab's neon raster (a scanline drawn lit): Minimalist keeps none, and Shades, which draws its scanlines thin, draws it
+-- at that strength; every other theme answers the value unchanged, so its tab is as it always was.
+function Chat.RasterA(a)
+    local T = FS.Theme
+    if T and T.minimal then return 0 end
+    if T and T.fx and T.fx.glowScale and T.FxA then return T.FxA("scan", a) end
+    return a
+end
 Chat.SCANLINE_TEXTURE = SCANLINE_TEXTURE
 Chat.SCANLINE_ALPHA = SCANLINE_ALPHA
 Chat.SCANLINE_TILE_PX = SCANLINE_TILE_PX

@@ -173,6 +173,12 @@ local function ApplyOrbitron(fontString, size, color)
     ApplyFontGeneric(fontString, FONT_ORBITRON, size, color)
 end
 
+-- A glow alpha through the theme's glow strength (Shades draws a third of it); every other theme answers the value unchanged.
+local function GlowA(a)
+    local scaled = FS.Theme.GlowScaled
+    return scaled and scaled(a) or a
+end
+
 -- Radial glow primitive for small ROUND elements only (class icon, level
 -- badge) -- a glow_round.tga texture, ADD blend, tinted (r,g,b,alpha),
 -- anchored to `region` inset NEGATIVE by `inset` on all sides so it blooms
@@ -191,7 +197,7 @@ local function AddSoftGlow(region, r, g, b, alpha, inset)
     glow:SetPoint("TOPLEFT", region, "TOPLEFT", -inset, inset)
     glow:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", inset, -inset)
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(r, g, b, alpha)
+    glow:SetVertexColor(r, g, b, GlowA(alpha))
     if FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     return glow
 end
@@ -660,7 +666,9 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     healGlow:SetSize(6, health:GetHeight())
     healGlow:ClearAllPoints()
     healGlow:SetPoint("CENTER", health.healOverlay:GetStatusBarTexture(), "RIGHT", 0, 0)
-    healGlow:SetVertexColor(COLOR_HEAL[1], COLOR_HEAL[2], COLOR_HEAL[3], 0.6)
+    healGlow:SetVertexColor(COLOR_HEAL[1], COLOR_HEAL[2], COLOR_HEAL[3], GlowA(0.6))
+    -- Minimalist draws the incoming heal as the flat overlay fill alone: no lit edge at its tip
+    if FS.Theme.MuteMinimal then FS.Theme.MuteMinimal(healGlow) end
     health.healOverlay.glow = healGlow
 
     if HAS_TOTAL_ABSORBS then
@@ -1170,9 +1178,9 @@ local function UpdateClassIcon(frame)
 
     local classColor = HAS_RAID_CLASS_COLORS and classFile and RAID_CLASS_COLORS[classFile]
     if classColor then
-        frame.classGlow:SetVertexColor(classColor.r, classColor.g, classColor.b, 0.45)
+        frame.classGlow:SetVertexColor(classColor.r, classColor.g, classColor.b, GlowA(0.45))
     else
-        frame.classGlow:SetVertexColor(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 0.45)
+        frame.classGlow:SetVertexColor(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], GlowA(0.45))
     end
 
     frame.classIcon:Show()

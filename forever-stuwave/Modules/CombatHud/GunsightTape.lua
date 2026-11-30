@@ -216,7 +216,10 @@ end
 local function BuildGlow(parent, color)
     local Theme = FS.Theme
     local pad = Theme.SLICE_GLOW_PAD
-    local glow = Theme.AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, color, "BACKGROUND", -1, -pad)
+    -- the halo at the theme's glow strength (Shades draws about a third; every other theme passes through untouched)
+    local tint = { color[1], color[2], color[3], color[4] or 1 }
+    if Theme.GlowScaled then tint[4] = Theme.GlowScaled(tint[4]) end
+    local glow = Theme.AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, tint, "BACKGROUND", -1, -pad)
     Theme.ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
     glow:SetBlendMode("ADD")
     -- the lock-in burst and the hold halo are glows: a theme without glow keeps them hidden
