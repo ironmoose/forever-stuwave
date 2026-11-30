@@ -63,13 +63,13 @@ EPS = 1e-6
 
 def small_plate(kind: str, w: float, h: float, toggles: dict | None = None, hooked: bool = False, blind: bool = False):
     """Ice's materials on one recording plate of w x h: (runtime, entries). `hooked` gives the frame a HookScript that keeps the
-    OnSizeChanged function in __plate.hooks; `blind` makes it answer 0 for its size, as a frame that anchors itself does."""
+    OnSizeChanged function in __plate.hooks, and without it the frame has none (the recording stub now carries one); `blind` makes it answer 0 for its size, as a frame that anchors itself does."""
     lua = TM.mat_world("ice", toggles)
     lua.execute(
         f"""
         __plate = __newFrame({w}, {h})
         __plate.hooks = {{}}
-        {"function __plate:HookScript(name, fn) self.hooks[name] = fn end" if hooked else ""}
+        {"function __plate:HookScript(name, fn) self.hooks[name] = fn end" if hooked else "function __plate:HookScript() error('no hooks on this frame') end"}
         {"function __plate:GetHeight() return 0 end function __plate:GetWidth() return 0 end" if blind else ""}
         Mats.Plate(__plate, '{kind}')
         """
