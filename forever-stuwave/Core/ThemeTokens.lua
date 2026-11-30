@@ -7,7 +7,8 @@
 --
 -- Two things a module can read:
 --   FS.Theme.fx / FS.Theme.FxOn(name): what the theme keeps lit (glow, scan, caret, march, glint, blink, rune, ember, snow,
---     flick, shine; Theme.fx.anim is the master, glowScale thins the glow). Minimalist keeps none; FS.Theme.minimal is true for it.
+--     flick, shine; Theme.fx.anim is the master, glowScale thins every glow, haloScale only the Console halo). Minimalist keeps
+--     none; FS.Theme.minimal is true for it.
 --   FS.Theme.look: the shape, fill and rune band the theme asks for; FS.Theme.materialsId is the theme whose materials
 --     (Core/ThemeMaterials.lua) are drawn; FS.Theme.consoleFill the Console's own two fill stops (nil: the plate recipe).
 
@@ -22,7 +23,7 @@ FS.ThemeTokens = Tokens
 local TOKENS = {
     "COLOR_BG", "COLOR_BORDER", "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", "COLOR_HEALTH", "COLOR_POWER",
     "COLOR_CARET_HEALTH", "COLOR_CARET_POWER", "COLOR_TARGET", "COLOR_GOLD", "COLOR_MUTED", "COLOR_MENU_TEXT",
-    "COLOR_CAST_INTERRUPTIBLE",
+    "COLOR_CAST_INTERRUPTIBLE", "COLOR_FRIEND",
 }
 Tokens.TOKENS = TOKENS
 
@@ -31,7 +32,7 @@ local SLOT = {
     COLOR_BG = "plate", COLOR_BORDER = "line", COLOR_BAR_TRACK = "track", COLOR_BAR_BORDER = "edge",
     COLOR_HEALTH = "hp", COLOR_POWER = "mp", COLOR_CARET_HEALTH = "caretH", COLOR_CARET_POWER = "caretP",
     COLOR_TARGET = "tgt", COLOR_GOLD = "gold", COLOR_MUTED = "mut", COLOR_MENU_TEXT = "acc",
-    COLOR_CAST_INTERRUPTIBLE = "cast",
+    COLOR_CAST_INTERRUPTIBLE = "cast", COLOR_FRIEND = "friend",
 }
 Tokens.SLOT = SLOT
 
@@ -108,7 +109,7 @@ local THEMES = {
         name = "Synthwave", short = "The look STUwave ships today.",
         hex = { plate = { "#1a1025", 0.80 }, line = "#a855f7", track = "#0a0416", edge = "#3a2168", acc = "#22e0ff",
             hp = "#ff2e97", mp = "#22e0ff", caretH = "#39ff14", caretP = "#ff4dd8", tgt = "#6a4cff", gold = "#ffd23f",
-            mut = "#9d93c4", cast = "#22e0ff" },
+            mut = "#9d93c4", cast = "#22e0ff", friend = "#39ff14" },
         fx = { glowSize = 6, glowColor = { 0.659, 0.333, 0.969, 0.55 }, textGlow = true, scanAlpha = 0.25,
             caret = true, march = true, glint = true, blink = true, caretT = 1.2, marchT = 0.9 },
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "laser" },
@@ -117,7 +118,7 @@ local THEMES = {
         name = "Viking", short = "Hearth iron: soot plates, a thin bronze double line and corner brackets, runes carved on the console tab.",
         hex = { plate = { "#0f0e0d", 0.94 }, line = "#a07a44", track = "#0c0b0a", edge = "#6e5330", acc = "#caa06a",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
-            mut = "#a89678", cast = "#c9a24a" },
+            mut = "#a89678", cast = "#c9a24a", friend = "#6fae6a" },
         console = { top = "#0f0e0d", bottom = "#0f0e0d" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
@@ -127,7 +128,7 @@ local THEMES = {
         name = "Runestone", short = "The Viking layout in charcoal stone: pale engraved lines, runes painted red and glowing softly.",
         hex = { plate = { "#1d1e22", 0.94 }, line = "#8d9199", track = "#0c0b0a", edge = "#6b6f78", acc = "#c9ccd2",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
-            mut = "#9aa0aa", cast = "#c9a24a" },
+            mut = "#9aa0aa", cast = "#c9a24a", friend = "#6fae6a" },
         console = { top = "#1d1e22", bottom = "#1d1e22" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
@@ -137,7 +138,7 @@ local THEMES = {
         name = "Shades", short = "Synthwave with the volume turned down: the same shapes, glow and motion in muted colors.",
         hex = { plate = { "#181226", 0.84 }, line = "#8a6bb5", track = "#0b0816", edge = "#2f2850", acc = "#62aebd",
             hp = "#c26a92", mp = "#5aa3b3", caretH = "#86b880", caretP = "#b87aa8", tgt = "#7a6cc0", gold = "#c4ae6e",
-            mut = "#8b84a6", cast = "#62aebd" },
+            mut = "#8b84a6", cast = "#62aebd", friend = "#86b880" },
         console = { top = "#261e3e", bottom = "#0d0a18" },
         fx = { glowSize = 2, glowColor = { 0.541, 0.420, 0.710, 0.18 }, glowScale = 0.33, textGlow = true, scanAlpha = 0.08,
             caret = true, march = true, glint = true, blink = true, caretT = 1.2, marchT = 0.9 },
@@ -147,7 +148,7 @@ local THEMES = {
         name = "Ice", short = "Crisp 1 px frost on deep navy: dotted rails, icicles, ice crystals and falling snow.",
         hex = { plate = { "#06122a", 0.88 }, line = "#9ff0ff", track = "#050d1b", edge = "#2a5a8a", acc = "#c8faff",
             hp = "#9ff0ff", mp = "#4d7dff", caretH = "#ffffff", caretP = "#d9e8ff", tgt = "#7fa8ff", gold = "#e6f7ff",
-            mut = "#8fb0cc", cast = "#c8faff" },
+            mut = "#8fb0cc", cast = "#c8faff", friend = "#5de6a0" },
         console = { top = "#0a1a38", bottom = "#040a18" },
         fx = { glowSize = 5, glowColor = { 0.624, 0.941, 1, 0.45 }, textGlow = true, scanAlpha = 0, snow = true,
             shine = true, march = true, marchT = 2.2 },
@@ -157,18 +158,18 @@ local THEMES = {
         name = "Fire", short = "Charred plates with ember cracks, heat rising from every foot, blade corners and drifting embers.",
         hex = { plate = { "#1c0a06", 0.90 }, line = "#ff6a1f", track = "#120503", edge = "#6b2410", acc = "#ffb648",
             hp = "#ff3d1f", mp = "#ffd23f", caretH = "#fff1b0", caretP = "#fff1b0", tgt = "#ffd23f", gold = "#ffd23f",
-            mut = "#c09070", cast = "#ff8a2a" },
+            mut = "#c09070", cast = "#ff8a2a", friend = "#8be04e" },
         console = { top = "#1c0c08", bottom = "#0c0403" },
-        fx = { glowSize = 6, glowColor = { 1, 0.416, 0.122, 0.5 }, textGlow = true, scanAlpha = 0, ember = true, flick = true,
-            march = true, caretT = 0.5, marchT = 0.55 },
+        fx = { glowSize = 4, glowColor = { 1, 0.416, 0.122, 0.3 }, haloScale = 0.5, textGlow = true, scanAlpha = 0, ember = true,
+            flick = true, march = true, caretT = 0.5, marchT = 0.55 },
         look = { shape = { kind = "blade", p = 8, b = 3, k = 5, bw = 1 }, cast = "flame", fill = "heat",
-            emberWash = true },
+            emberWash = true, chatEdge = "line", presetColors = { "amber", "red" } },
     },
     mini = {
         name = "Minimalist", short = "Tokyo Night colors, flat and 1 px with cut corners. No glow, no scanline, no motion.",
         hex = { plate = { "#1a1b26", 1 }, line = "#565f89", track = "#16161e", edge = "#292e42", acc = "#7dcfff",
             hp = "#f7768e", mp = "#7aa2f7", caretH = "#9ece6a", caretP = "#bb9af7", tgt = "#9d7cd8", gold = "#e0af68",
-            mut = "#737aa2", cast = "#7aa2f7" },
+            mut = "#737aa2", cast = "#7aa2f7", friend = "#9ece6a" },
         console = { top = "#1a1b26", bottom = "#1a1b26" },
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, minimal = true },
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "solid", fill = "solid",
@@ -262,6 +263,7 @@ local function CustomHex(c)
         edge = Mix(c.chrome, bg, 0.62), acc = c.accent, hp = c.health, mp = c.power,
         caretH = Mix(c.health, "#ffffff", 0.7), caretP = Mix(c.power, "#ffffff", 0.7),
         tgt = Mix(c.accent, c.chrome, 0.5), cast = c.accent, gold = Mix(c.accent, "#ffd23f", 0.5),
+        friend = light and "#2f9e44" or "#4fdc6a",   -- a friendly bar is green on any ground; none of the five colours is one
     }
     local fg = light and "#14101c" or Mix("#ffffff", c.accent, 0.12)
     hex.mut = Mix(fg, bg, 0.45)
@@ -316,6 +318,7 @@ function Tokens.Resolve(id, base, custom, toggles)
         anim = animOn,
         glowSize = sfx.glowSize, glowColor = Copy(sfx.glowColor), textGlow = sfx.textGlow == true and toggles.glow ~= false,
         scanAlpha = sfx.scanAlpha, caretT = sfx.caretT or 1.2, marchT = sfx.marchT or 1, glowScale = sfx.glowScale,
+        haloScale = sfx.haloScale,
     }
     for _, name in ipairs(ANIMS) do fx[name] = animOn and sfx[name] == true end
     for _, name in ipairs(EFFECT_KEYS) do

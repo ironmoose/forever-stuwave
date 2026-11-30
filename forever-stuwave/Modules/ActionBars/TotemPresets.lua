@@ -4,9 +4,11 @@
 -- (stored as the rank 1 spell id, the identity TotemBar.lua keeps for every totem) and a DROP ORDER. A character has
 -- exactly TWO preset slots, Preset 1 and Preset 2, each with an OUTLINE COLOUR picked from P.COLORS (cyan, pink, violet,
 -- amber, green, red, white), saved in ForeverSTUwaveDB.totemPresets[guid] =
---     { slots = { [1] = preset|nil, [2] = preset|nil }, colors = { n1, n2 }, retired = { preset... } }
--- The colour belongs to the cell, not to the preset: clearing a preset keeps it, and a bad or missing colour reads as the
--- slot's default (cyan for Preset 1, pink for Preset 2).
+--     { slots = { [1] = preset|nil, [2] = preset|nil }, colors = { n1, n2 }, picked = { b1, b2 }, retired = { preset... } }
+-- The colour belongs to the cell, not to the preset: clearing a preset keeps it. A colour the player never picked is the slot's
+-- default: the picked theme's own pair when it names one (Theme.look.presetColors, Fire's amber and red), else cyan for Preset 1
+-- and pink for Preset 2. `picked` says a slot's colour was chosen, so a pick (cyan under Fire included) stays whatever the theme
+-- is; a file from before the flag counts a colour that is not the old default as picked. A bad colour reads as the default.
 --
 --   * Each slot has a cell on the totem tab (FSTotemButton7 for Preset 1, FSTotemButton8 for Preset 2; TotemDial.lua draws
 --     them). A click drops the next totem of that slot's preset and nothing is ever switched: both cells are secure buttons
@@ -241,7 +243,7 @@ local function CleanColor(value, slot)
 end
 
 local function EmptyStore()
-    return { slots = {}, colors = { P.DEFAULT_COLOR[1], P.DEFAULT_COLOR[2] }, retired = {} }
+    return { slots = {}, colors = { P.DEFAULT_COLOR[1], P.DEFAULT_COLOR[2] }, picked = { false, false }, retired = {} }
 end
 
 -- Moves a file written by the build with the dial (store.list, store.active, store.gnarly) into the two slots; see the
@@ -300,6 +302,15 @@ local function Store()
         store.slots = slots
         local colors = type(store.colors) == "table" and store.colors or {}
         store.colors = { CleanColor(colors[1], 1), CleanColor(colors[2], 2) }
+        local before = type(store.picked) == "table" and store.picked or nil
+        store.picked = {}
+        for slot = 1, P.SLOTS do
+            if before then
+                store.picked[slot] = before[slot] == true
+            else
+                store.picked[slot] = store.colors[slot] ~= P.DEFAULT_COLOR[slot]
+            end
+        end
         local retired = {}
         for _, entry in ipairs(type(store.retired) == "table" and store.retired or {}) do
             local preset = Sanitize(entry)
@@ -331,10 +342,29 @@ function PS.SlotOf(cell)
     return P.CELL[cell]
 end
 
--- The colour index of a slot (a whole number into P.COLORS); a bad value reads as the slot's default.
+-- The index into P.COLORS of the colour the picked theme gives a slot nobody picked a colour for: the theme names its pair by key
+-- (Theme.look.presetColors), and a theme that names none (Synthwave) gives the default pair, cyan and pink.
+local function ThemeDefault(slot)
+    local look = FS.Theme and FS.Theme.look
+    local keys = type(look) == "table" and look.presetColors
+    local key = type(keys) == "table" and keys[slot]
+    if type(key) == "string" then
+        for index, color in ipairs(P.COLORS) do
+            if color.key == key then return index end
+        end
+    end
+    return P.DEFAULT_COLOR[slot]
+end
+
+-- The colour index of a slot (a whole number into P.COLORS): the player's pick, else the theme's own default for the slot; a bad
+-- saved value reads as that default too.
 function PS.Color(slot)
     if not ValidSlot(slot) then return nil end
-    return CleanColor(Store().colors[slot], slot)
+    local store = Store()
+    local value = store.colors[slot]
+    local picked = type(store.picked) == "table" and store.picked[slot] == true
+    if picked and type(value) == "number" and value == math.floor(value) and value >= 1 and value <= #P.COLORS then return value end
+    return ThemeDefault(slot)
 end
 
 -- The colour of a slot as { r, g, b, 1 }.
@@ -582,7 +612,11 @@ function PS.SetColor(slot, index)
     if why then return false, why end
     if not ValidSlot(slot) then return false, "no such preset" end
     if CleanColor(index, 0) == nil then return false, "no such colour" end
-    Save(function(store) store.colors[slot] = index end)
+    Save(function(store)
+        store.colors[slot] = index
+        store.picked = type(store.picked) == "table" and store.picked or {}
+        store.picked[slot] = true
+    end)
     Notify("edited", slot)
     return true
 end

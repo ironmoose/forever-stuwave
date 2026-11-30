@@ -484,7 +484,7 @@ function __plate(grown, opts)
     local materials = FS.ThemeMaterials
     local chamfer = materials and materials.PlateChamfer and materials.PlateChamfer() or nil
     local _, glow, border = theme.AddPanelChrome(root, {
-        accent = opts.accent or theme.COLOR_BORDER, glowAlpha = 0.30, bg = "plates", chamfer = chamfer })
+        accent = opts.accent or theme.COLOR_BORDER, glowAlpha = 0.30, kind = "plate", bg = "plates", chamfer = chamfer })
     root.fsGlow, root.fsBorder = glow, border
     local units = theme.SLICE_GLOW_PAD or 0
     glow:ClearAllPoints()

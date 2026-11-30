@@ -108,6 +108,9 @@ SYNTH_PINS = {
     "combo": "946aa840343bc80dbad7e7c5e4916e2d265a0519b16bb0031757f88db809fdca",
     "plates": "67fe3b48f9c702e867fa6215029d49ce277d983a4e7430b0f417eceff9e650e1",
 }
+# Moved on purpose by the Fire review: "plates" (the friendly nameplate green is its own token, so Viking, Runestone, Ice and Fire
+# changed; Shades and Minimalist already drew that green) and Fire's "bugreport" (the Fire plate's dimmer short cracks, glints on big
+# plates only).
 PICK_PINS = {
     "minimap": {
         "viking": "e5372555435599e832c2bd3f501a54a3d73f53f7d259ce08c59e473f600fe192",
@@ -150,7 +153,7 @@ PICK_PINS = {
         "runestone": "49b7d01aa609e0975bcf1722c97183ed6f6e49b2cca5374a98a3f3e59445504e",
         "shades": "8db306ef60d1a1e76b0479df5d7dd42482189c3e50fd39782cd7231e1d04ee9f",
         "ice": "975f2a53eb7ecc2ac247351e248653fb9c6da6e3c5406b91f88680a0e64f6d91",
-        "fire": "43ebd33a3b9fdf571636f622f64a4eb4950fe6c99686df586318a3ac3d7b107e",
+        "fire": "d542d55c83e9030360e6b51b189d99fb9c3053b6a8c48cdce4976ba162a5f419",
         "mini": "53c2bf3a7a3f9cc94a90f3649015203a8a71e6f2c0d86fb01a37a8c846678442",
         "minisq": "e87a2d62b49c10394ec84d752ce613d5939e52d289e70a7ad66e9fcc81681df5",
     },
@@ -164,11 +167,11 @@ PICK_PINS = {
         "minisq": "cef689298b21e48ca5e34466ece4cb8b7146a324075e13081b572ced36d2e5d2",
     },
     "plates": {
-        "viking": "d66d04c2cd44cc56451da81ae11090ece82a8f6393c5f986b9dd4a354b1350ea",
-        "runestone": "a1f1e178646873703ecf911567326670939b3817b01e513d23e19978bb7bfaa7",
+        "viking": "c80bf89ca9c9f9fe2e5be4ca9d08df1fbf86bcb5f253eb61bf706a05613c923a",
+        "runestone": "9cef541b77a89c8c35a7f9ef4053c1c058a32273d458d4e8591d791caf2e4bce",
         "shades": "919ef4ef8f0bceff70b4df8e014d7a5602fd7bed3cdea91dd95f5c871c6a3f06",
-        "ice": "027e64287c0e0da88d836ee229aa64b8a0feb41ba0b1581b2a987364a868c185",
-        "fire": "cf52936cf0ddc1e499fd9b518618608de1cfe6d3f47ff1182b43a40098ce7428",
+        "ice": "01953d8e68f28ee10f518474c89517193078f39a23a0b1572c305812ff619ffb",
+        "fire": "9e8c42ea00b67010178b1739f88fe5ba1a57aa9511309d2035242218d27893db",
         "mini": "593cfd8445c6bfa0fd1efb6be5ae924ee8931b808fd8ac65d4953a14551fccd9",
         "minisq": "593cfd8445c6bfa0fd1efb6be5ae924ee8931b808fd8ac65d4953a14551fccd9",
     },

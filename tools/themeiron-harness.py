@@ -74,7 +74,7 @@ CHAT_PINS = {
     "synth": "46d61ab143ea97b2a4b59f30563a0062a1c32e0efb5f97276174041e4ac49fb4",
     "shades": "a9accd2110ad3ceb90684cce9cd4fa1503f8a8175af25b92fbc6f2e87879d2c2",
     "ice": "da1c17aacbf020c17311b1e1a98570faa2ebc5a3c01ad526f6a28cd36c94db41",
-    "fire": "828954da2182ae2b052fcae985b0b8cb92b1860e1456a64017f8a569ad030acf",
+    "fire": "5d19c1685781d85013618934f3ada3c50f8a3531753d397d32a48ab3777b122a",   # moved on purpose: the Fire chat chrome: dimmer short cracks, glints on big plates only, the chat edge on the theme line
     "mini": "086d812d8f254c52c5d3bea1731cb27aa74e9b989b008602e451f391ec567c01",
     "minisq": "0cffecc07dfb4353596663f9783b39e47f769fb76b0b8f276b3d1bcae4813d07",
 }
@@ -86,8 +86,8 @@ PLATE_PINS = {
     # moved on purpose (Ice review 2026-11-29): an Ice nameplate wears the one pixel step like the iron ones (no corner erase boxes), no icicles or snow
     "ice-grown": "1d20593097fc0029c859345a0b0874b166185b82392902a65a9563dba017b2fb",
     "ice-flat": "5b6b6b7175c90617e3e9c93a8e69c04a21e1342ed7a08fac56f94828abd68331",
-    "fire-grown": "22245097026b3aa0127ab2356d5851788d775d968d48f83d679c1e09492c9066",
-    "fire-flat": "f5206bb86622ac250fabeca4e5ebe13ad04bf380bc9b5ad9db8821fb2ef5fb6c",
+    "fire-grown": "59b5e62757eeccae6609472256d2592e860a56a1b81f1fb9745d0e9453a3d8ff",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
+    "fire-flat": "c3d272f857ff1ae3d329224390855f160458d68cbf516f5b115004a6505e2aa8",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
     "mini-grown": "acd6f757f1184bddb4ecce69ed206e9901c2d739e05357a239d496832f731288",
     "mini-flat": "0ff0f38323a77fca6a9e4a361b900b8dd83d67f1fe2c74dd01b65504fbc0fe42",
     "minisq-grown": "74846b60e648c0ec00122170ba084d7c82601e8d2f6a555179c9eff44893a3f1",
@@ -120,11 +120,11 @@ FRAME_PINS = {
         "37dbe4fce75f6fa06e10200c1f3040f9e6c177b62116a1f17bf84cd7ee17562d",
     ),
     "fire": (
-        "f74d75b0ff4d24a694ff260c6bb76bece28a5af6082f6a64df5a840e3b394ce7",
+        "b65266ed262351eb6502518eb3e0f28c358e82aeeaad567b8b3a2260daea63ce",   # moved on purpose: Fire's dimmer short cracks, no corner glints on a plate this small
         "53e0a61d1a548edbaf6d8c35cfb59e6b4c713065121463b87a3e6f9d620919d7",
-        "0bc5ef08b5f170dacffd0c0cbb562f3923596d7a1440410e913086f90c60cb91",
-        "ea640bbba09b8d3eca66c36968d9ac95986793c4b5276f3a9ff81d6c6b0fb23d",
-        "5c6c7af6dd67981dad2a3caf2983c41a19db007326ae17309416ea7ea0b3a8ec",
+        "6fa4572a43aced4bf29090c952ab708da0e6ce15b3bbfcc44837a7e1de046164",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
+        "5c83686faf1ef27af50310b2a9681192c8863236bd2d1dbbcbf47b5e799b99d9",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
+        "1f0031027284ac880d94e64389911be409daa16884273f58e1aee07a2f1abd23",   # moved on purpose: the Fire Console: no screws, a heat tinted corner, cracks kept to the foot, the halo at half strength
     ),
     "mini": (
         "369f05732d1308e386bf23beb214dddcf6e2e4824ee2a37a08daa3efb357c414",
@@ -562,6 +562,7 @@ def the_nameplate_file_still_makes_the_calls_the_corner_scene_mirrors():
     for needle in (
         "FS.Theme.AddPanelChrome(root, {",
         'bg = "plates"',
+        'kind = "plate"',
         "theme.AddCutFillErase(cornerMask, root, theme.COLOR_BAR_TRACK)",
         "pcall(theme.AddGatedCutCorner, cornerMask, bar, theme.COLOR_BAR_TRACK, radius)",
         "theme.AddFillCorners(cornerMask, bar, theme.COLOR_BAR_TRACK, radius)",

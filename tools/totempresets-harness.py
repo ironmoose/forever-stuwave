@@ -677,6 +677,50 @@ def check_the_outline_colour_is_a_cell_setting_saved_per_slot_and_kept_when_a_pr
     assert P.Color(1) == 1
 
 
+def check_an_unpicked_colour_follows_the_theme_and_a_pick_stays():
+    # Synthwave names no pair: cyan and pink exactly, as before
+    lua = boot()
+    P = PS(lua)
+    assert (P.Color(1), P.Color(2)) == (1, 2)
+    # Fire names amber and red (Theme.look.presetColors): a cell nobody picked for wears them, in the editor's selection too
+    run(lua, 'FS.Theme.look = { presetColors = { "amber", "red" } }')
+    assert (P.Color(1), P.Color(2)) == (4, 6), "an unpicked colour did not follow the theme"
+    amber = P.ColorRgb(1)
+    close((float(amber[1]), float(amber[2]), float(amber[3])), hex_rgb("ffb648"), "Preset 1 under Fire")
+    # a pick stays, even the default's own index (cyan chosen on purpose under Fire), and the other slot still follows
+    assert P.SetColor(1, 1) is True and P.Color(1) == 1 and P.Color(2) == 6
+    assert [bool(x) for x in seq(saved(lua).picked)] == [True, False]
+    make(lua)
+    assert P.Clear(1) is True and P.Color(1) == 1, "CLEAR changed a pick"
+    # the card's swatches mark the colour the cell wears
+    assert P.SetColor(2, 3) is True and P.Color(2) == 3
+    # a theme that names none gives the pair back
+    run(lua, "FS.Theme.look = {}")
+    assert P.Color(1) == 1 and P.Color(2) == 3
+    # a name that is no swatch reads as the default pair
+    run(lua, 'FS.Theme.look = { presetColors = { "teal", 9 } }')
+    lua2 = boot()
+    run(lua2, 'FS.Theme.look = { presetColors = { "teal", 9 } }')
+    assert (PS(lua2).Color(1), PS(lua2).Color(2)) == (1, 2)
+
+
+def check_a_file_from_before_the_picked_flag_keeps_a_colour_that_is_not_the_old_default():
+    legacy = (f'ForeverSTUwaveDB = {{ totemPresets = {{ [{GUID!r}] = {{ colors = {{ 1, 5 }}, slots = {{'
+              f' [1] = {{ name = "x", picks = {{}}, order = {{}} }} }} }} }} }}')
+    lua = boot(pre_login=legacy)
+    P = PS(lua)
+    run(lua, 'FS.Theme.look = { presetColors = { "amber", "red" } }')
+    assert P.Color(1) == 4, "a default saved before the flag did not follow the theme"
+    assert P.Color(2) == 5, "a colour that was picked before the flag was lost"
+    assert [bool(x) for x in seq(saved(lua).picked)] == [False, True]
+    # a saved flag is trusted as it is
+    flagged = (f'ForeverSTUwaveDB = {{ totemPresets = {{ [{GUID!r}] = {{ colors = {{ 1, 2 }}, picked = {{ true, false }},'
+               f' slots = {{}} }} }} }}')
+    lua = boot(pre_login=flagged)
+    run(lua, 'FS.Theme.look = { presetColors = { "amber", "red" } }')
+    assert (PS(lua).Color(1), PS(lua).Color(2)) == (1, 6)
+
+
 def check_clear_empties_a_preset_keeps_its_colour_and_resets_only_its_own_step():
     lua = boot()
     P = PS(lua)
@@ -2969,6 +3013,8 @@ CHECKS = [
     check_the_first_totem_picked_on_an_unset_slot_makes_the_preset_named_for_its_number,
     check_every_edit_is_refused_in_combat_and_the_editor_will_not_open,
     check_the_outline_colour_is_a_cell_setting_saved_per_slot_and_kept_when_a_preset_is_cleared,
+    check_an_unpicked_colour_follows_the_theme_and_a_pick_stays,
+    check_a_file_from_before_the_picked_flag_keeps_a_colour_that_is_not_the_old_default,
     check_clear_empties_a_preset_keeps_its_colour_and_resets_only_its_own_step,
     check_a_totem_not_learned_yet_is_skipped_and_stays_locked,
     check_the_script_behind_the_click_is_a_cast_sequence_that_restarts_with_combat_and_idle,

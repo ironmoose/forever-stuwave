@@ -292,7 +292,11 @@ function Chat.SkinChatFrame(frame, index)
         -- The iron plates carry their own colours (the plate's line colour for the stroke, no glow), not the power colour the
         -- Synthwave terminal borrows for its neon edge.
         local iron = Chat.IsIron()
-        local edge = iron and FS.Theme.COLOR_BORDER or COLOR_POWER
+        -- A theme that asks for it (Fire: its power colour is a yellow, its line the orange of every other plate) draws the chat's
+        -- border in its line colour too.
+        local look = FS.Theme.look
+        local line = iron or (look and look.chatEdge == "line")
+        local edge = line and FS.Theme.COLOR_BORDER or COLOR_POWER
         local chrome = SkinPanel(backdrop, {
             -- Our own frame, built empty a few lines up: there is no Blizzard
             -- art on it to strip, and it draws its own scanline and term bar

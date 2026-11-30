@@ -123,7 +123,7 @@ TOKEN_COPIES = {
     "FrameExtras.lua": [("PINK", "COLOR_HEALTH")],
     "FrameAuras.lua": [("OWN", "COLOR_CARET_POWER")],
     "FrameAurasEngine.lua": [("OWN_COLOR", "COLOR_CARET_POWER")],
-    "UnitFrames.lua": [("COLOR_REACTION_FRIEND", "COLOR_CARET_HEALTH")],
+    "UnitFrames.lua": [("COLOR_REACTION_FRIEND", "COLOR_FRIEND")],
 }
 
 
