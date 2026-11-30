@@ -672,10 +672,17 @@ local function SeatScanlines(pieces, frame, c)
     pieces[3]:SetTexCoord(0, (w - c) / T, (h - c) / T, h / T)
 end
 
+-- The stroke takes the plate line on the iron themes and on a theme whose look asks for it (Fire: its power colour is a yellow,
+-- its line the orange of every other plate), like the chat window.
+local function LineEdge()
+    local look = Theme.look
+    return Iron() or (look and look.chatEdge == "line") or false
+end
+
 local function SkinBody(container)
     Hold(container.Background)
     local iron = Iron()
-    local edge = iron and Theme.COLOR_BORDER or ACCENT
+    local edge = LineEdge() and Theme.COLOR_BORDER or ACCENT
     Theme.AddPanelChrome(container, { fillColor = TERM_BG, accent = edge, glowAlpha = iron and 0 or nil })
     -- (the soft rounded inner wash is a cut shape piece; the iron plates have the fill and the scanlines only)
     if Theme.AddRoundedFill and not iron then
@@ -730,7 +737,7 @@ local function SkinSourceWindow(source)
         Theme.ApplyNineSlice(bg, Theme.SLICE_MARGIN)
         bg:SetVertexColor(COLOR_BG[1], COLOR_BG[2], COLOR_BG[3], 1)
     end
-    local fill = Theme.AddPanelChrome(source, { fillColor = COLOR_BG, accent = Iron() and Theme.COLOR_BORDER or ACCENT,
+    local fill = Theme.AddPanelChrome(source, { fillColor = COLOR_BG, accent = LineEdge() and Theme.COLOR_BORDER or ACCENT,
         glowAlpha = Iron() and 0 or nil })
     if fill then fill:Hide() end
     SkinEntriesOf(source)

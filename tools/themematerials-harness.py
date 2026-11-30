@@ -627,25 +627,19 @@ def files_of(entries) -> set:
 
 
 @check
-def fire_plates_wear_the_char_heat_cracks_and_glints():
+def fire_plates_wear_the_char_heat_and_cracks_and_no_glints():
     for kind in PLATE_SIZES:
         lua = mat_world("fire")
         entries, built = plate(lua, kind)
         assert built
         names = files_of(entries)
-        assert {"m_char.tga", "m_heat.tga", "m_cracks_s.tga", "m_glint.tga", "m_ember.tga"} <= names, (kind, names)
+        assert {"m_char.tga", "m_heat.tga", "m_cracks_s.tga", "m_ember.tga"} <= names, (kind, names)
+        assert "m_glint.tga" not in names, "no plate wears corner glints (live 2026-11-29: stray dots)"
         char = next(e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_char.tga")
         assert char["htile"] and char["vtile"], "the charred tile repeats both ways"
-        heat = next(e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_heat.tga")
         W, H = PLATE_SIZES[kind]
-        assert abs(heat["t"] + heat["h"] - (H - 1)) < 1e-6, "heat rises from the plate foot"
-        glints = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_glint.tga"]
-        assert len(glints) == 2 and all(g["blend"] == "ADD" for g in glints), "two blade corners glint"
-        cx = sorted(round(g["l"] + g["w"] / 2) for g in glints)
-        assert cx[0] < W / 2 < cx[1], "one glint each side of the plate (the top right and bottom left corners)"
-        # a corner glint is a 16 px blade on a big plate only: the 64 px unit plate keeps none showing
-        shown = [g for g in glints if g["shown"]]
-        assert len(shown) == (0 if kind == "unit" else 2), (kind, len(shown))
+        heat = [e for e in entries if Path(file_of(e).replace("\\", "/")).name == "m_heat.tga"]
+        assert any(abs(e["t"] + e["h"] - (H - 1)) < 1e-6 for e in heat), "heat rises from the plate foot"
         assert lua.eval("#__degrades") == 0
 
 
@@ -730,7 +724,7 @@ def flicker_and_the_glint_sweep_have_no_animation_with_their_switch_off():
     fire = mat_world("fire")
     seat_console(fire, lay)
     flicks = fire.eval("(function() local n = 0 for k, g in pairs(Mats.state.groups) do if tostring(k):find('^flick') then n = n + 1 end end return n end)()")
-    assert flicks == 11, "the rim flickers on every halo piece"
+    assert flicks == 10, "the rim flickers on every halo piece but the gap patch, whose alpha the Console owns"
     for toggles in ({"flick": False}, {"anim": False}):
         lua = mat_world("fire", toggles)
         seat_console(lua, lay)

@@ -74,7 +74,7 @@ CHAT_PINS = {
     "synth": "46d61ab143ea97b2a4b59f30563a0062a1c32e0efb5f97276174041e4ac49fb4",
     "shades": "156729034125cd26659495572ed52b3af9820c07f1e46ff316ab1144aa87ed3a",   # moved on purpose: the tab glows and the prompt caret glow take Shades' third (shades review)
     "ice": "da1c17aacbf020c17311b1e1a98570faa2ebc5a3c01ad526f6a28cd36c94db41",
-    "fire": "5d19c1685781d85013618934f3ada3c50f8a3531753d397d32a48ab3777b122a",   # moved on purpose: the Fire chat chrome: dimmer short cracks, glints on big plates only, the chat edge on the theme line
+    "fire": "ccbe6fd653934af08cca39173e7abb63e5b5d7772791c36cc6597b603f42a42d",   # moved on purpose: the Fire chat chrome: dimmer short cracks, glints on big plates only, the chat edge on the theme line
     "mini": "b50b89ffd1379dd787d094bb1e5bbf808d7ad5817a56f07f26b634ba1ef22d72",   # moved on purpose: the social tab keeps no lit raster under Minimalist (shades review)
     "minisq": "63104772f997ba6f9a044e2e83e089bb324535756a2119b8cd4dd0747be59ee2",   # moved on purpose: the social tab keeps no lit raster under Minimalist (shades review)
 }
@@ -86,8 +86,8 @@ PLATE_PINS = {
     # moved on purpose (Ice review 2026-11-29): an Ice nameplate wears the one pixel step like the iron ones (no corner erase boxes), no icicles or snow
     "ice-grown": "1d20593097fc0029c859345a0b0874b166185b82392902a65a9563dba017b2fb",
     "ice-flat": "5b6b6b7175c90617e3e9c93a8e69c04a21e1342ed7a08fac56f94828abd68331",
-    "fire-grown": "59b5e62757eeccae6609472256d2592e860a56a1b81f1fb9745d0e9453a3d8ff",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
-    "fire-flat": "c3d272f857ff1ae3d329224390855f160458d68cbf516f5b115004a6505e2aa8",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
+    "fire-grown": "71c4f9e08a3d0d5fd56b3a407a084a8900caba70433cc0416a01d52217ef7ac0",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
+    "fire-flat": "17292f9b883bd81d884b9858d5dec714db0e7d4a405a4ccd37bc67e94509092a",   # moved on purpose: Fire's nameplate gets its own small plate class: heat and cracks inside the plate, no embers, no glints
     "mini-grown": "acd6f757f1184bddb4ecce69ed206e9901c2d739e05357a239d496832f731288",
     "mini-flat": "0ff0f38323a77fca6a9e4a361b900b8dd83d67f1fe2c74dd01b65504fbc0fe42",
     "minisq-grown": "74846b60e648c0ec00122170ba084d7c82601e8d2f6a555179c9eff44893a3f1",
@@ -120,10 +120,10 @@ FRAME_PINS = {
         "37dbe4fce75f6fa06e10200c1f3040f9e6c177b62116a1f17bf84cd7ee17562d",
     ),
     "fire": (
-        "b65266ed262351eb6502518eb3e0f28c358e82aeeaad567b8b3a2260daea63ce",   # moved on purpose: Fire's dimmer short cracks, no corner glints on a plate this small
+        "81e365578d948732f12977a523b8c3612aba39f242b07010bc9b0f303a5f1d8c",   # moved on purpose: Fire's dimmer short cracks, no corner glints on a plate this small
         "53e0a61d1a548edbaf6d8c35cfb59e6b4c713065121463b87a3e6f9d620919d7",
-        "6fa4572a43aced4bf29090c952ab708da0e6ce15b3bbfcc44837a7e1de046164",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
-        "5c83686faf1ef27af50310b2a9681192c8863236bd2d1dbbcbf47b5e799b99d9",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
+        "aa544250f762ab06fe765593b9430eca007437b4192fd736777bc7b779e4210a",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
+        "c413f3ea1d38faf0c90c28d8b38aa9b811cf7d67d75894dcae440088550a0c20",   # moved on purpose: Fire's dimmer short cracks and glints on big plates only
         "1f0031027284ac880d94e64389911be409daa16884273f58e1aee07a2f1abd23",   # moved on purpose: the Fire Console: no screws, a heat tinted corner, cracks kept to the foot, the halo at half strength
     ),
     "mini": (

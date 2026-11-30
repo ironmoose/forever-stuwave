@@ -153,11 +153,12 @@ def heat_and_cracks_never_rise_past_the_frame_and_follow_a_resize():
         assert heat and cracks
         for e in heat + cracks:
             assert inside(e, w, h), f"{w}x{h}: {name_of(e)} is outside the frame ({e['t']:.1f} +{e['h']:.1f})"
-        assert heat[0]["h"] <= h - 2 + EPS and cracks[0]["h"] <= h - 2 + EPS, "the foot pieces rise past the frame less its stroke"
-    # a tall frame takes the class's full numbers back
+        assert all(e["t"] >= 1 - EPS for e in heat + cracks), "the foot pieces rise past the frame less its stroke"
+    # a tall frame takes the class's full numbers back: the wash (seated c above the foot, its foot strip under it) reaches heat
     lua.execute("__resize(__f, 300, 400)")
     es = shown(entries(lua))
-    assert abs(with_file(es, "m_heat")[0]["h"] - lua.eval("Mats.CLASS.panel.heat")) < EPS
+    reach = max(400 - e["t"] for e in with_file(es, "m_heat"))
+    assert abs(reach - 1 - lua.eval("Mats.CLASS.panel.heat")) < 1 + EPS, reach
 
 
 @check
@@ -175,19 +176,11 @@ def a_plate_sized_before_its_chrome_is_clamped_at_build():
 
 
 @check
-def the_corner_glints_sit_on_big_plates_only_and_follow_a_resize():
-    for kind, w, h, want in (("chat", 510, 310, 2), ("panel", 300, 150, 2), ("panel", 420, 520, 2), ("unit", 240, 64, 0),
-                             ("panel", 210, 72, 0), ("panel", 160, 40, 0), ("plate", 136, 26, 0)):
+def no_plate_wears_corner_glints():
+    """Live 2026-11-29 the 16 px glints read as stray dots at a plate's corners: no plate carries them (the Console keeps its own)."""
+    for kind, w, h in (("chat", 510, 310), ("panel", 300, 150), ("panel", 420, 520), ("unit", 240, 64), ("plate", 136, 26)):
         lua = fire_frame(kind, w, h)
-        glints = with_file(shown(entries(lua)), "m_glint")
-        assert len(glints) == want, f"{kind} {w}x{h}: {len(glints)} glints, wanted {want}"
-        assert all(g["blend"] == "ADD" for g in glints)
-    lua = TM.mat_world("fire")
-    lua.execute("__f = __newFrame(0, 0) Mats.Plate(__f, 'panel', 'panels')")
-    for w, h, want in ((300, 150, 2), (210, 72, 0), (500, 400, 2), (120, 30, 0)):
-        lua.execute(f"__resize(__f, {w}, {h})")
-        got = len(with_file(shown(entries(lua)), "m_glint"))
-        assert got == want, f"after a resize to {w}x{h}: {got} glints, wanted {want}"
+        assert with_file(entries(lua), "m_glint") == [], f"{kind} {w}x{h} wears glints"
 
 
 # ---- checks: the cracks ------------------------------------------------------------------------------------------------------

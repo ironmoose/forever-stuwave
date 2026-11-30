@@ -34,7 +34,9 @@ FS.ThemeMaterials = M
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local FROST_GLINT = MEDIA .. "mage_frost_glint.tga"   -- the Mage's own glint sprite, reused for the Ice sweep
 local FROST_CLUSTER = MEDIA .. "mage_fingers.tga"     -- Fingers of Frost: the lit cluster is the top left 32 x 32 cell
-local HALO = { "haloTL", "haloTop", "haloTop2", "gapHalo", "haloTabTop", "haloTR", "haloRight", "haloBR", "haloBottom", "haloBL", "haloLeft" }
+-- The halo pieces the Fire rim flickers. Not gapHalo: the Console shows or hides that patch by its alpha (Console.lua
+-- ApplyPatchAlpha), and a looping alpha animation on it lit the Console's top glow across the class shoulders (live 2026-11-29).
+local HALO = { "haloTL", "haloTop", "haloTop2", "haloTabTop", "haloTR", "haloRight", "haloBR", "haloBottom", "haloBL", "haloLeft" }
 
 -------------------------------------------------------------------------------
 -- The pieces
@@ -204,17 +206,18 @@ end
 -- short band on the plates that carry text; "plate" is the nameplate: a bar of about 25 units, so its heat and cracks are a few
 -- units tall and it carries no embers (Ice reads the same numbers there as for a panel, as it always did).
 local CLASS = {
-    chat = { w = 510, heat = 120, cracks = "m_cracks_s", crackH = 24, crackA = 0.4, embers = 14, snow = 12, icicle = "m_icicle_m", icicleH = 32 },
-    unit = { w = 240, heat = 36, cracks = "m_cracks_s", crackH = 32, crackA = 0.6, embers = 8, snow = 8, icicle = "m_icicle_s", icicleH = 16 },
-    panel = { w = 300, heat = 80, cracks = "m_cracks_s", crackH = 24, crackA = 0.45, embers = 6, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
-    plate = { w = 300, heat = 10, cracks = "m_cracks_s", crackH = 12, crackA = 0.7, embers = 0, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
+    chat = { w = 510, heat = 72, heatA = 0.35, cracks = "m_cracks_s", crackH = 24, crackA = 0.4, embers = 14, snow = 12, icicle = "m_icicle_m", icicleH = 32 },
+    unit = { w = 240, heat = 36, heatA = 0.6, cracks = "m_cracks_s", crackH = 32, crackA = 0.6, embers = 8, snow = 8, icicle = "m_icicle_s", icicleH = 16 },
+    panel = { w = 300, heat = 48, heatA = 0.4, cracks = "m_cracks_s", crackH = 24, crackA = 0.45, embers = 6, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
+    plate = { w = 300, heat = 10, heatA = 0.7, cracks = "m_cracks_s", crackH = 12, crackA = 0.7, embers = 0, snow = 6, icicle = "m_icicle_m", icicleH = 32 },
 }
 M.CLASS = CLASS
 
 -- Fire's numbers that are not per class: a plate shows its 16 px corner glints only from this size up (smaller plates, the
 -- tooltip and the unit frames among them, read them as stray dots); the Console's cracks keep to its foot at this alpha; and the
 -- colour the heat reaches at the foot of the Console (the corner cell the heat does not cover is tinted with it).
-M.FIRE = { glintW = 200, glintH = 100, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
+-- charA: the charred tile's strength on a plate (at full strength its blotches read as bubbles behind text, live 2026-11-29)
+M.FIRE = { charA = 0.3, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
 
 local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
@@ -361,7 +364,8 @@ end
 -- nameplates wear the same one pixel step. Nothing (the default stair) for any other theme.
 M.PLATE_CHAMFER = 2
 function M.PlateChamfer()
-    if M.IsIron() or Theme.materialsId == "ice" then return M.PLATE_CHAMFER end
+    -- Fire too: its blade corners left the cut erase as black wedges at a nameplate's ends (live 2026-11-29)
+    if M.IsIron() or Theme.materialsId == "ice" or Theme.materialsId == "fire" then return M.PLATE_CHAMFER end
     return nil
 end
 
@@ -500,15 +504,26 @@ local function FirePlate(frame, kind, part)
     if char then
         local t = Fill(part, Tex(frame, "BACKGROUND", 0))
         Tile(t, char, true, true)
+        t:SetVertexColor(1, 1, 1, M.FIRE.charA)
         Anchor2(t, frame, 1, 1, 1, 1)
     end
-    local heat, cracks
+    local heat, cracks, heatFoot
     local heatFile = File("m_heat")
     if heatFile then
         heat = Fill(part, Tex(frame, "BACKGROUND", 1))
         heat:SetTexture(heatFile)
-        heat:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
-        heat:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
+        heat:SetVertexColor(1, 1, 1, class.heatA or 1)
+        -- edge to edge inside the stroke (inset c at the sides left dark bands down every panel, live 2026-11-29); it starts c
+        -- above the foot so it stays out of the cut bottom left corner, and heatFoot carries the bottom c under the straight run
+        heat:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, c)
+        heat:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, c)
+        heatFoot = Fill(part, Tex(frame, "BACKGROUND", 1))
+        heatFoot:SetTexture(heatFile)
+        heatFoot:SetVertexColor(1, 1, 1, class.heatA or 1)
+        heatFoot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
+        heatFoot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+        heatFoot:SetHeight(c - 1)
+        heatFoot:SetTexCoord(0, 1, 1 - 1 / 64, 1)   -- the hottest row of the wash, the one its foot ends on
     end
     local cracksFile = File(class.cracks)
     if cracksFile then
@@ -519,28 +534,14 @@ local function FirePlate(frame, kind, part)
         cracks:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
         cracks:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
     end
-    -- the blade corners: the top right and bottom left are the cut ones
-    local glints = {}
-    local glint = File("m_glint")
-    if glint then
-        for _, corner in ipairs({ { "TOPRIGHT", -c / 2, -c / 2 }, { "BOTTOMLEFT", c / 2, c / 2 } }) do
-            local t = Tex(frame, "ARTWORK", 5)
-            t:SetTexture(glint)
-            t:SetBlendMode("ADD")
-            t:SetSize(16, 16)
-            t:SetPoint("CENTER", frame, corner[1], corner[2], corner[3])
-            glints[#glints + 1] = t
-        end
-    end
-    -- The foot pieces never rise past the frame under them (its height less a unit of stroke at each end), and the glints are
-    -- there for the plates big enough to carry them: seated now and again at every size the frame takes.
+    -- No corner glints on a plate: live they read as stray dots at the corners (2026-11-29). The Console keeps its own.
+    -- The foot pieces never rise past the frame under them (its height less a unit of stroke at each end): seated now and again
+    -- at every size the frame takes.
     local function Fit()
-        local w, h = Extent(frame, "GetWidth"), Extent(frame, "GetHeight")
+        local h = Extent(frame, "GetHeight")
         local room = h and math.max(1, h - 2)
-        if heat then heat:SetHeight(room and math.min(class.heat, room) or class.heat) end
+        if heat then heat:SetHeight(math.max(1, (room and math.min(class.heat, room) or class.heat) - c + 1)) end
         if cracks then cracks:SetHeight(room and math.min(class.crackH, room) or class.crackH) end
-        local big = w ~= nil and h ~= nil and w >= M.FIRE.glintW and h >= M.FIRE.glintH
-        for _, t in ipairs(glints) do t:SetShown(big) end
     end
     Fit()
     OnSize(frame, Fit)

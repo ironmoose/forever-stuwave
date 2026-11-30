@@ -420,7 +420,11 @@ local function Build(g)
     end
     parts.fillTL = Textured("BACKGROUND", -7, TEX.fill, 1, 1, 1, 1)
     parts.fillBR = Textured("BACKGROUND", -7, TEX.fill, 1, 1, 1, 1)
-    parts.tabWedge = Textured("BACKGROUND", -7, (Theme.Tex and Theme.Tex(TEX.slant) or TEX.slant), FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
+    -- Fire bakes a SQUARE tab end (its chat tabs are square), but the Console's tab edge stays a slant, so a square here drew a
+    -- dark box beside it (live 2026-11-29): the Console takes the plain wedge under Fire.
+    local slant = Theme.Tex and Theme.Tex(TEX.slant) or TEX.slant
+    if type(slant) == "string" and slant:find("themes\\fire\\", 1, true) then slant = TEX.slant end
+    parts.tabWedge = Textured("BACKGROUND", -7, slant, FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
     parts.tabFill = Solid("BACKGROUND", -7, FILL_TOP[1], FILL_TOP[2], FILL_TOP[3], FILL_TOP[4])
     -- the Console part of the Background opacity setting (Core/Backgrounds.lua): the fill pieces only, never the outline or halo
     if Theme.BgTag then

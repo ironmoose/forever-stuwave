@@ -141,8 +141,8 @@ def problems_in(entries, kind: str, w: float, h: float) -> list:
 
 
 @check
-def plate_chamfer_is_the_one_pixel_step_for_ice_and_the_iron_themes_only():
-    for pick, want in (("ice", 2), ("viking", 2), ("runestone", 2), ("synth", None), ("shades", None), ("fire", None),
+def plate_chamfer_is_the_one_pixel_step_for_ice_fire_and_the_iron_themes_only():
+    for pick, want in (("ice", 2), ("viking", 2), ("runestone", 2), ("synth", None), ("shades", None), ("fire", 2),
                        ("mini", None)):
         lua = TM.mat_world(pick)
         got = lua.eval("Mats.PlateChamfer()")
