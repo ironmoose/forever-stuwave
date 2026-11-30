@@ -43,6 +43,16 @@ local C = {
     pink = Kit.ON, cyan = Kit.HOT, violet = Theme.COLOR_BORDER,
 }
 
+-- The lit ink of a box, a node and their LED and ring, and the edge a lit box wears at rest. Synthwave's is the kit's ON accent
+-- (its pink). Under the iron themes ON is the rune glow, which is red in Runestone: a list of boxes that are all on (the addon
+-- list) read as a column of errors. There a lit box wears the plate's own line colour on its edge and the accent (the lit bronze or
+-- pale stone) on its mark; the hovered edge is the accent already, so the hand still lights it.
+local function LitInk()
+    local m = FS.ThemeMaterials
+    if m and type(m.IsIron) == "function" and m.IsIron() then return C.cyan, Theme.COLOR_BORDER end
+    return C.pink, C.pink
+end
+
 local LABEL_PX = 12
 local MAX_BOX = 40       -- a checkbox is never larger than this on either side, in UI units
 local MAX_SKEW = 8       -- and never more than this far from square
@@ -155,14 +165,14 @@ local function StartLed(p, color)
     end)
 end
 
-local function StartRing(p)
+local function StartRing(p, color)
     Kit.Animate(p.plateFrame, "ring", function(_, elapsed)
         local t = (elapsed % K.RING_PERIOD) / K.RING_PERIOD
         local e = Kit.Ease.outQuad(t)
         local s = K.RING_FROM + (K.RING_TO - K.RING_FROM) * e
         local size = K.CHECK * s
         Kit.Move(p.ring, K.CHECK / 2 - size / 2, K.CHECK / 2 - size / 2, size, size)
-        p.ring:SetVertexColor(C.pink[1], C.pink[2], C.pink[3], K.RING_ALPHA * (1 - e))
+        p.ring:SetVertexColor(color[1], color[2], color[3], K.RING_ALPHA * (1 - e))
     end)
 end
 
@@ -194,11 +204,12 @@ end
 local function PaintCheck(widget, p, st)
     local on, enabled, lit = st.on, st.enabled, st.hover or st.pressed
     local fill, edge, px, mark = C.ink, C.dim, 1, nil
+    local ink, litEdge = LitInk()
     if not enabled then
         fill, edge = C.disFill, C.disEdge
         if on then mark = C.dis end
     elseif on then
-        fill, edge, px, mark = C.sel, lit and C.cyan or C.pink, 2, C.pink
+        fill, edge, px, mark = C.sel, lit and C.cyan or litEdge, 2, ink
     elseif lit then
         edge = C.cyan
     end
@@ -217,10 +228,10 @@ local function PaintCheck(widget, p, st)
         p.tick:Hide()
     end
 
-    -- the LED: a breathing pink one while on, a cyan stub under the hand, none otherwise
+    -- the LED: a breathing one in the lit ink while on, a stub in the hover accent under the hand, none otherwise
     if enabled and on then
         p.led:Show()
-        if not Kit.IsAnimating(p.plateFrame, "led") then StartLed(p, C.pink) end
+        if not Kit.IsAnimating(p.plateFrame, "led") then StartLed(p, ink) end
     else
         Kit.StopAnimate(p.plateFrame, "led")
         if enabled and lit then
@@ -235,11 +246,12 @@ end
 local function PaintRadio(widget, p, st)
     local on, enabled, lit = st.on, st.enabled, st.hover or st.pressed
     local fill, edge, px, mark = C.ink, C.dim, 1, nil
+    local ink, litEdge = LitInk()
     if not enabled then
         fill, edge = C.disFill, C.disEdge
         if on then mark = C.dis end
     elseif on then
-        fill, edge, px, mark = C.sel, lit and C.cyan or C.pink, 2, C.pink
+        fill, edge, px, mark = C.sel, lit and C.cyan or litEdge, 2, ink
     elseif lit then
         edge = C.cyan
     end
@@ -262,7 +274,7 @@ local function PaintRadio(widget, p, st)
         p.node:Hide()
     end
     if enabled and on then
-        if not Kit.IsAnimating(p.plateFrame, "ring") then StartRing(p) end
+        if not Kit.IsAnimating(p.plateFrame, "ring") then StartRing(p, ink) end
         p.ring:Show()
         local parent = Kit.Try(widget.GetParent, widget)
         if parent then chosen[parent] = widget end
@@ -358,9 +370,10 @@ end
 local function BuildCheck(widget, p)
     local frame = p.plateFrame
     p.plate = Kit.Plate(frame, K.CHECK_CUT, K.CHECK, K.CHECK)
-    p.tick = Kit.Glyph(frame, TICK, 0, 0, K.CHECK, K.CHECK, C.pink, 1, "OVERLAY", 1)
+    local ink = LitInk()
+    p.tick = Kit.Glyph(frame, TICK, 0, 0, K.CHECK, K.CHECK, ink, 1, "OVERLAY", 1)
     p.tick:Hide()
-    p.led = Kit.Rect(frame, K.LED_X, K.LED_Y, K.LED, K.LED, C.pink, 1, "OVERLAY", 2)
+    p.led = Kit.Rect(frame, K.LED_X, K.LED_Y, K.LED, K.LED, ink, 1, "OVERLAY", 2)
     p.led:Hide()
 end
 
@@ -371,13 +384,14 @@ local function BuildRadio(widget, p)
     end
     p.rail = Kit.Rect(frame, K.CHECK / 2, K.CHECK / 2, 1, 1, C.violet, K.RAIL_ALPHA, "BACKGROUND", -8)
     p.rail:Hide()
-    p.ring = diamond(DIAMOND_RING1, "BACKGROUND", -7, C.pink)
+    local ink = LitInk()
+    p.ring = diamond(DIAMOND_RING1, "BACKGROUND", -7, ink)
     p.ring:Hide()
     p.fill = diamond(DIAMOND_FILL, "BACKGROUND", -6, C.ink)
     p.ring1 = diamond(DIAMOND_RING1, "BORDER", 1, C.dim)
     p.ring2 = diamond(DIAMOND_RING2, "BORDER", 1, C.pink)
     p.ring2:Hide()
-    p.node = Kit.Glyph(frame, NODE, K.NODE_OFFSET, K.NODE_OFFSET, K.NODE, K.NODE, C.pink, 1, "OVERLAY", 1)
+    p.node = Kit.Glyph(frame, NODE, K.NODE_OFFSET, K.NODE_OFFSET, K.NODE, K.NODE, ink, 1, "OVERLAY", 1)
     p.node:SetTexCoord(0, K.NODE / 8, 0, K.NODE / 8)
     p.node:Hide()
 end

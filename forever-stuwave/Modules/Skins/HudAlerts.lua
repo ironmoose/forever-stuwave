@@ -43,7 +43,7 @@ local C = {
     ink = Copy(Theme.COLOR_CTRL_INK), cell = Copy(Theme.COLOR_CTRL_CELL), dim = Copy(Theme.COLOR_CTRL_DIM),
     sel = Copy(Theme.COLOR_CTRL_SEL),
     text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, dis = Copy(Theme.COLOR_CTRL_DIS or { 0.36, 0.33, 0.5 }),
-    cyan = Theme.COLOR_POWER, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER), gold = Theme.COLOR_GOLD,
+    cyan = Kit.HOT, pink = Theme.COLOR_HEALTH, amber = Copy(Theme.COLOR_AMBER), gold = Theme.COLOR_GOLD,
     violet = Theme.COLOR_BORDER, blue = Copy((Theme.COLOR_TOTEM and Theme.COLOR_TOTEM.water) or { 0.29, 0.66, 1, 1 }),
     white = { 1, 1, 1, 1 },
 }

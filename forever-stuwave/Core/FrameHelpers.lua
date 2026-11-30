@@ -979,6 +979,24 @@ Helpers.POWER_COLORS = {
     [4] = { 0.00, 0.66, 0.11, 1 }, -- Happiness (hunter pet)
 }
 
+-- The iron themes (Viking, Runestone) wear the plate palette's own muted tints in place of the neon ones: rage is the plate's red,
+-- energy its gold and a hunter pet's happiness a soft green (focus is an earth brown already). Written in place at the swap, so
+-- every module holding the table follows; Synthwave never runs the swap and every other theme leaves it as it is.
+if Theme.OnRebind then
+    Theme.OnRebind(function()
+        local mats = FS.ThemeMaterials
+        if not (mats and mats.IsIron and mats.IsIron()) then return end
+        local function Write(powerType, r, g, b)
+            local tint = Helpers.POWER_COLORS[powerType]
+            if tint then tint[1], tint[2], tint[3] = r, g, b end
+        end
+        local red, gold = Theme.COLOR_HEALTH, Theme.COLOR_GOLD
+        if red then Write(1, red[1], red[2], red[3]) end
+        if gold then Write(3, gold[1], gold[2], gold[3]) end
+        Write(4, 0.435, 0.624, 0.416)
+    end)
+end
+
 -------------------------------------------------------------------------------
 -- Laser rail (shared builder: PartyFrames' health and power rails)
 -------------------------------------------------------------------------------

@@ -122,9 +122,17 @@ end
 -- The addon list
 -------------------------------------------------------------------------------
 
+-- The colour of a row that failed to load or wants a reload (Blizzard writes red): the kit's ON accent (Synthwave's pink). Under the
+-- iron themes ON is the rune glow, amber in Viking, where a failed addon would read as a warning, so the one red every theme keeps.
+local function Danger()
+    local m = FS.ThemeMaterials
+    if m and type(m.IsIron) == "function" and m.IsIron() and Theme.COLOR_RED then return Theme.COLOR_RED end
+    return C.pink
+end
+
 -- The title colours Blizzard writes: gold for a loadable addon, red for one that failed to load, gray for a disabled one.
 local function TitlePick(r, g, b)
-    if r > 0.9 and g < 0.3 then return C.pink end
+    if r > 0.9 and g < 0.3 then return Danger() end
     if math.abs(r - g) < 0.06 and r < 0.7 then return DIS end
     return C.text
 end
@@ -161,7 +169,7 @@ local function SkinAddonEntry(row)
     rec.some = Kit.Rect(lamp, math.floor(((w or 24) - 10) / 2), math.floor(((h or 24) - 3) / 2), 10, 3, C.amber, 1, "OVERLAY", 4)
     Pin(row.Title, row, 12, TitlePick)
     Pin(row.Status, row, 11, Const(C.amber))
-    Pin(row.Reload, row, 12, Const(C.pink))
+    Pin(row.Reload, row, 12, Const(Danger()))
     rec.state = Kit.Track(row, PaintAddonRow)
     PaintAddonRow(row)
     SyncAddonRow(row)

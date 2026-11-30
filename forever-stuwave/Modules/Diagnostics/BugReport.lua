@@ -915,7 +915,7 @@ local function Build()
     end
 
     local muted = th and th.COLOR_MUTED or { 0.62, 0.58, 0.77, 1 }
-    local cyan = th and th.COLOR_POWER or { 0.13, 0.88, 1, 1 }
+    local cyan = (FS.ControlKit and FS.ControlKit.HOT) or (th and th.COLOR_POWER) or { 0.13, 0.88, 1, 1 }   -- the kit's accent: the iron themes' own
 
     ui.hint = Label(frame, BR.HINT, 11, cyan)
     ui.hint:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -30)

@@ -1267,6 +1267,8 @@ local function CreateHealthOverlays(bar)
         local glow = heal:CreateTexture(nil, "OVERLAY")
         glow:SetTexture(FLAT_TEXTURE)
         glow:SetBlendMode("ADD")
+        -- the iron plates draw no bloom on the heal tip (the overlay bar itself stays): Core/ThemeMaterials.lua MuteIronGlow
+        if FS.ThemeMaterials and FS.ThemeMaterials.MuteIronGlow then FS.ThemeMaterials.MuteIronGlow(glow) end
         glow:SetSize(HEAL_GLOW_WIDTH, bar:GetHeight())
         glow:SetPoint("CENTER", heal:GetStatusBarTexture(), "RIGHT", 0, 0)
         glow:SetVertexColor(COLOR_HEAL[1], COLOR_HEAL[2], COLOR_HEAL[3], HEAL_GLOW_ALPHA)
@@ -1462,7 +1464,9 @@ local function BuildRowHeader(f, nameRow)
     -- colour), the real class icon inset so its square corners clear the chamfer. The icon is a
     -- texture ON the plate: a child frame draws over its parent's regions, so an icon on nameRow
     -- would sit under the plate's fill.
-    local plate = BuildCutPlate(nameRow, H.TILE, H.TILE, H.TILE_CHAMFER, H.TILE_FILL, COLOR_POWER,
+    local mats = FS.ThemeMaterials
+    local tileInk = (mats and mats.IsIron and mats.IsIron() and FS.Theme.COLOR_BORDER) or COLOR_POWER   -- the iron plates' line, as the box edge wears
+    local plate = BuildCutPlate(nameRow, H.TILE, H.TILE, H.TILE_CHAMFER, H.TILE_FILL, tileInk,
         H.TILE_STROKE_ALPHA)
     plate:SetPoint("TOPLEFT", nameRow, "TOPLEFT", 0, 0)
     plate.fsSkin.glow:Hide() -- the mockup strokes the tile with no glow
@@ -2596,11 +2600,29 @@ do
         return math.max(2, math.min(60, S.Number("party", "hpH"))), math.max(0, math.min(40, S.Number("party", "mpH")))
     end
 
+    -- A bar that wears a flat look (flat, LED, slant, chevron, stock) has a ring of its own, which hugs the iron plate's inner frame
+    -- line at the 6.7 the laser rails keep from the box. Under Viking and Runestone such a pair sits IRON_RAIL_PX physical pixels in
+    -- (the pixel the line leaves free is the 4th, so 4 clear), and the row is that much taller above and below; the laser rails
+    -- keep the room they have, and so does every other theme. Returns the extra on each side, in the row's units.
+    local IRON_RAIL_PX = 9
+    local function FlatLook(look)
+        return look ~= nil and look ~= "laser" and look ~= "cut"
+    end
+
+    function PartyFrames.IronRailExtra(row)
+        local mats, S = FS.ThemeMaterials, FS.FrameStyle
+        if not (S and mats and mats.IsIron and mats.IsIron() and mats.IronPad) then return 0 end
+        local _, mp = PartyFrames.BarHeights()
+        if not (FlatLook(S.Get("party", "hpStyle")) or (mp > 0 and FlatLook(S.Get("party", "mpStyle")))) then return 0 end
+        local margin = NAME_ROW_HEIGHT + RAIL_PAIR_TOP - BOX_TOP   -- the room the rails have inside the box
+        return mats.IronPad(row and row.visual, margin, IRON_RAIL_PX) - margin
+    end
+
     -- The row height for the bar heights now set. Exactly ROW_HEIGHT at the defaults.
-    function PartyFrames.RowHeight()
+    function PartyFrames.RowHeight(row)
         local hp, mp = PartyFrames.BarHeights()
         local pair = hp + (mp > 0 and (RAIL_PAIR_GAP + mp) or 0)
-        return ROW_HEIGHT + (pair - RAIL_PAIR_HEIGHT)
+        return ROW_HEIGHT + (pair - RAIL_PAIR_HEIGHT) + 2 * PartyFrames.IronRailExtra(row)
     end
 
     -- The box's dashes (the dead, ghost and offline edge) for the width the row has and the box height now: one run per size,
@@ -2608,7 +2630,7 @@ do
     function PartyFrames.SeatDashes(row)
         local box = row.box
         if not (box and box.dashHost) then return end
-        local w, h = row.widthNow or MEMBER_WIDTH, PartyFrames.RowHeight() - BOX_TOP
+        local w, h = row.widthNow or MEMBER_WIDTH, PartyFrames.RowHeight(row) - BOX_TOP
         local key = w .. "x" .. h
         if (box.dashKey or DEFAULT_DASHES) == key then return end
         box.dashSets = box.dashSets or { [DEFAULT_DASHES] = box.dashes }
@@ -2644,14 +2666,20 @@ do
     -- here is secure, so it runs in combat.
     function PartyFrames.SeatBars(row)
         local hp, mp = PartyFrames.BarHeights()
-        local key = hp .. "x" .. mp
+        local extra = PartyFrames.IronRailExtra(row)
+        local key = hp .. "x" .. mp .. (extra > 0 and ("+" .. extra) or "")
         if (row.barsKey or DEFAULT_BARS) == key then return end
         row.barsKey = key
         local size = FS.FrameHelpers.SetLaserRailSize
         local health, power = row.health, row.power
-        local height = PartyFrames.RowHeight()
+        local height = PartyFrames.RowHeight(row)
         row.visual:SetHeight(height)
         for _, frame in ipairs(row.boxSeats or {}) do frame:SetHeight(height - BOX_TOP) end
+        if row.nameRow then   -- the pair starts `extra` lower (the build seated it at the laser rails' RAIL_PAIR_TOP)
+            health.shell:ClearAllPoints()
+            health.shell:SetPoint("TOPLEFT", row.nameRow, "BOTTOMLEFT", 0, -(RAIL_PAIR_TOP + extra))
+            health.shell:SetPoint("TOPRIGHT", row.nameRow, "BOTTOMRIGHT", 0, -(RAIL_PAIR_TOP + extra))
+        end
         local sparkOf = FS.FrameHelpers.RailSparkSize
         local hpSpark = sparkOf(RAIL_SPARK_SIZE, RAIL_CORE_HEIGHT, hp)
         size(health, hp, RAIL_BLOOM_SIZE, hpSpark, hpSpark)
@@ -3096,7 +3124,7 @@ function PartyFrames.SizeRow(row)
     if not S then return true end
     local custom = S.IsStored("party", "w")
     local want = custom and S.Number("party", "w") or MEMBER_WIDTH
-    local wantHeight = PartyFrames.RowHeight()
+    local wantHeight = PartyFrames.RowHeight(row)
     local widthChanged, heightChanged = (row.widthNow or MEMBER_WIDTH) ~= want, (row.heightNow or ROW_HEIGHT) ~= wantHeight
     if not (widthChanged or heightChanged) then return true end
     if not row.preview and InCombatLockdown() then return false end

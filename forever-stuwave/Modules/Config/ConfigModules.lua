@@ -130,6 +130,8 @@ local function NewPowerButton(parent, o)
         b.fsGlow = b:CreateTexture(nil, "BACKGROUND")
         b.fsGlow:SetTexture(GLOW_TEXTURE)
         b.fsGlow:SetBlendMode("ADD")
+        -- the iron themes show an on button by its ring and glyph colour, no bloom: Core/ThemeMaterials.lua MuteIronGlow
+        if FS.ThemeMaterials and FS.ThemeMaterials.MuteIronGlow then FS.ThemeMaterials.MuteIronGlow(b.fsGlow) end
         b.fsGlow:SetSize(o.box + 8, o.box + 8)
         b.fsGlow:SetPoint("CENTER", b, "CENTER", 0, 0)
     end

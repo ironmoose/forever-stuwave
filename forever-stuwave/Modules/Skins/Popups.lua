@@ -390,9 +390,15 @@ local TIP_ART = {
     "ShadowTop", "ShadowBottom", "ShadowLeft", "ShadowRight",
 }
 
+-- The tint of an arrow, a flash and a notice line: the power colour, and the iron themes' own accent (the kit's HOT role)
+local function Accent()
+    local kit = FS.ControlKit
+    return kit and kit.HOT or FS.Theme.COLOR_POWER
+end
+
 local function TintArrowPiece(texture, alpha)
     if not (texture and texture.SetVertexColor) then return end
-    local c = FS.Theme.COLOR_POWER
+    local c = Accent()
     if texture.SetDesaturated then texture:SetDesaturated(true) end
     texture:SetVertexColor(c[1], c[2], c[3], alpha)
 end
@@ -474,7 +480,7 @@ local function SkinBNToast()
     local flash = frame.glow
     if flash and flash.SetVertexColor then
         if flash.SetDesaturated then flash:SetDesaturated(true) end
-        local c = Theme.COLOR_POWER
+        local c = Accent()
         flash:SetVertexColor(c[1], c[2], c[3], GlowAlpha(1))
     end
     local skins = FS.ButtonSkins
@@ -547,13 +553,13 @@ local function SkinShardNotice()
     end
     if flash and flash.SetVertexColor then
         if flash.SetDesaturated then flash:SetDesaturated(true) end
-        local c = Theme.COLOR_POWER
+        local c = Accent()
         flash:SetVertexColor(c[1], c[2], c[3], GlowAlpha(1))
     end
     local text = _G.ShardTransferImminentFrameText
     if text and Theme.ApplyMono and text.GetFont then
         local _, size = text:GetFont()
-        Theme.ApplyMono(text, size or 12, Theme.COLOR_POWER)
+        Theme.ApplyMono(text, size or 12, Accent())
     end
     local arrow = _G.ShardTransferImminentMinimizeButton
     if arrow and Theme.SkinButton then pcall(Theme.SkinButton, arrow) end

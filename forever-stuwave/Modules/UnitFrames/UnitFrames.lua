@@ -657,6 +657,8 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     local healGlow = health.healOverlay:CreateTexture(nil, "OVERLAY")
     healGlow:SetTexture(FLAT_TEXTURE)
     healGlow:SetBlendMode("ADD")
+    -- the iron plates draw no bloom on the heal tip (the overlay bar itself stays): Core/ThemeMaterials.lua MuteIronGlow
+    if FS.ThemeMaterials and FS.ThemeMaterials.MuteIronGlow then FS.ThemeMaterials.MuteIronGlow(healGlow) end
     healGlow:SetSize(6, health:GetHeight())
     healGlow:ClearAllPoints()
     healGlow:SetPoint("CENTER", health.healOverlay:GetStatusBarTexture(), "RIGHT", 0, 0)

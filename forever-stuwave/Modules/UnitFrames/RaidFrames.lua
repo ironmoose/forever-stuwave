@@ -268,6 +268,8 @@ local function BuildTick(parts, frame, spec)
     local halo = frame:CreateTexture(nil, "ARTWORK")
     halo:SetTexture(FLAT_TEXTURE)
     halo:SetBlendMode("ADD")
+    -- the iron plates keep the 2 wide tick and draw no halo round it: Core/ThemeMaterials.lua MuteIronGlow
+    if FS.ThemeMaterials and FS.ThemeMaterials.MuteIronGlow then FS.ThemeMaterials.MuteIronGlow(halo) end
     halo:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], TICK_GLOW_ALPHA)
     halo:SetSize(TICK_GLOW_WIDTH, spec.h - 2 * spec.tickInset)
     halo:SetPoint("CENTER", tick, "CENTER", 0, 0)

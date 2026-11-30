@@ -312,6 +312,8 @@ local function BuildPole(slot, def)
     p.headGlow = Theme.AddSliceTexture(head, base .. "glow_c" .. cut .. ".tga", WHITE, "BORDER", -1, -C.GLOW_PAD)
     Theme.ApplyNineSlice(p.headGlow, C.GLOW_PAD + cut)
     p.headGlow:SetBlendMode("ADD")
+    -- the iron plates draw the head's ring and no glow round it: Core/ThemeMaterials.lua MuteIronGlow
+    if FS.ThemeMaterials and FS.ThemeMaterials.MuteIronGlow then FS.ThemeMaterials.MuteIronGlow(p.headGlow) end
     -- the dashed stroke of the DROP and FAR heads: a baked piece with a margin, so it sits PAD px out on every side
     local dash = Piece("pole_dash_" .. hw, hw, C.HEAD_H, true)
     p.headDash = head:CreateTexture(nil, "ARTWORK", nil, 0)

@@ -31,7 +31,7 @@ local AddRoundedFill = FS.Theme.AddRoundedFill
 local AddGradientBorder = FS.Theme.AddGradientBorder
 local COLOR_TEXT_WHITE = FS.Theme.COLOR_TEXT_WHITE
 local COLOR_BG = FS.Theme.COLOR_BG
-local COLOR_POWER = FS.Theme.COLOR_POWER -- cyan; doubles as the segment divider/border/label tint
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan; doubles as the segment divider/border/label tint (the iron themes' own accent: the bars keep the mana blue)
 local FONT_ORBITRON = FS.Theme.FONT_ORBITRON
 
 local function ApplyOrbitron(fontString, size, color)

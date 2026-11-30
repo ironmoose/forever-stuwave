@@ -45,6 +45,13 @@ local function GlowA(a)
     return T and T.GlowScaled and T.GlowScaled(a) or a
 end
 
+-- The iron themes draw no bloom behind a lit segment (Core/ThemeMaterials.lua MuteIronGlow; a stub without it keeps the glow).
+local function MuteIronGlow(tex)
+    local m = FS.ThemeMaterials
+    if m and m.MuteIronGlow then m.MuteIronGlow(tex) end
+    return tex
+end
+
 local AT = {
     KEY = "ammo",
     CLASSES = { WARRIOR = true, HUNTER = true, ROGUE = true },
@@ -275,6 +282,7 @@ local function NewCell(parent, level)
         local gl = Crisp(frame:CreateTexture(nil, "ARTWORK", nil, 0))
         gl:SetTexture(MEDIA .. "led_segment_glow_tall.tga")
         gl:SetBlendMode("ADD")
+        MuteIronGlow(gl)    -- (the iron plates draw the digits lit and no soft copy behind them)
         gl:SetTexCoord(l, l + AT.SEG_GLOW_W / AT.ATLAS, t, t + AT.SEG_GLOW_H / AT.ATLAS)
         gl:SetVertexColor(1, 1, 1, 0)
         cell.gl[n] = gl

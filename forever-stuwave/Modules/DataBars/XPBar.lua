@@ -27,7 +27,8 @@ local _, FS = ...
 
 local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 local FLAT_TEXTURE = FS.Theme.FLAT_TEXTURE
-local COLOR_POWER = FS.Theme.COLOR_POWER
+-- The tooltip's accent: the power colour, and the iron themes' own accent (the kit's HOT role); the bar's cells keep the mana blue
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER
 
 -- Mockup values, converted to 0-1.
 local TRACK_FILL  = { 0.024, 0.012, 0.071, 0.90 } -- rgba(6,3,18,.9)
@@ -1016,6 +1017,13 @@ local function ThemeColours()
     if b then
         SLOT_OUTLINE[1], SLOT_OUTLINE[2], SLOT_OUTLINE[3] = b[1] * 0.7, b[2] * 0.7, b[3] * 0.7
         SLOT_OUTLINE_MILE[1], SLOT_OUTLINE_MILE[2], SLOT_OUTLINE_MILE[3] = b[1], b[2], b[3]
+    end
+    -- the rail and the ticks are chrome that matches the data bar's rails: under the iron themes that is the kit's accent, not mana blue
+    local mats, kit = FS.ThemeMaterials, FS.ControlKit
+    if mats and mats.IsIron and mats.IsIron() and kit and kit.HOT then
+        local hot = kit.HOT
+        RAIL_COLOR[1], RAIL_COLOR[2], RAIL_COLOR[3] = hot[1], hot[2], hot[3]
+        TICK_COLOR[1], TICK_COLOR[2], TICK_COLOR[3] = hot[1], hot[2], hot[3]
     end
 end
 

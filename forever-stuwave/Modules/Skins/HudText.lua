@@ -17,7 +17,7 @@ local Theme = FS.Theme
 local ApplyFontGeneric = Theme.ApplyFontGeneric
 local ApplyMono = Theme.ApplyMono
 local FONT_MONO = Theme.FONT_MONO
-local COLOR_POWER = Theme.COLOR_POWER -- cyan; the addon's established accent color (Chat.lua tabs, Tracker.lua header)
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan; the addon's established accent color (Chat.lua tabs, Tracker.lua header); the iron themes' own accent
 
 -------------------------------------------------------------------------------
 -- Small helpers

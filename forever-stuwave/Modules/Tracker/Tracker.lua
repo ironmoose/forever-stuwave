@@ -50,7 +50,7 @@ local MS = FS.ModuleSwitch
 local Theme = FS.Theme
 local ApplyFontGeneric = Theme.ApplyFontGeneric
 local ApplyMono = Theme.ApplyMono
-local COLOR_POWER = Theme.COLOR_POWER -- cyan; header accent, matches Chat.lua's selected-tab tint
+local COLOR_POWER = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER -- cyan; header accent, matches Chat.lua's selected-tab tint (the iron themes' own accent)
 local Kit = FS.ControlKit -- animation, pixel and hold helpers; every use below checks for it
 
 -- Whether a theme other than Synthwave is picked, and whether an iron one (Viking, Runestone) is. Asked when a colour or a plate is
