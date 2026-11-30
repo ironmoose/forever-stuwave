@@ -631,6 +631,14 @@ function Theme.MuteGlow(tex)
     return tex
 end
 
+-- MuteGlow for a piece that only Minimalist drops: the heal marker, a rail tip, a dispel halo. A glowless theme such as Viking
+-- or Runestone, and a theme with its glow switch off, keep the piece as they always drew it (those pieces carry a state cue
+-- there); Minimalist keeps the state in its flat edge and fill instead.
+function Theme.MuteMinimal(tex)
+    if not Theme.minimal then return tex end
+    return Theme.MuteGlow(tex)
+end
+
 -- A colour a module wrote out as numbers at file scope (its own copy of a Synthwave token). The swap runs at ADDON_LOADED,
 -- after every file has run, so a copy would keep Synthwave's values; a bound copy is listed here and written in place with the
 -- token's rgb at the swap (its own alpha kept). Synthwave rewrites nothing, so the default is exact. Returns the table, so it

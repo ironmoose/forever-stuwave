@@ -1150,7 +1150,9 @@ function Helpers.CreateLaserRail(parent, spec)
     spark:SetSize(spec.sparkWidth, spec.sparkHeight)
     spark:SetPoint("CENTER", fill, "RIGHT", 0, 0)
     spark:SetBlendMode("ADD")
-    if Theme.MuteGlow then Theme.MuteGlow(bloomTop); Theme.MuteGlow(bloomBottom) end   -- the spark is the laser head, the look itself: it stays
+    if Theme.MuteGlow then Theme.MuteGlow(bloomTop); Theme.MuteGlow(bloomBottom) end
+    -- the spark is the laser head, the look itself, and stays for every theme but Minimalist: a flat bar has no glow ball at its tip
+    if Theme.MuteMinimal then Theme.MuteMinimal(spark) end
 
     bar.fsRail = {
         trackLeft = trackLeft, trackRight = trackRight, host = host,

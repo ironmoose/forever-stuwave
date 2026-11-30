@@ -466,6 +466,11 @@ local function Build(g)
             disc = Textured("OVERLAY", 0, TEX.round, VR, VG, VB, 0.5),
             slash = Solid("OVERLAY", 1, SCREW_INK[1], SCREW_INK[2], SCREW_INK[3], 0.81),
         }
+        -- a flat Minimalist plate carries no hardware: the soft round screw head is a glow dot
+        if Theme.MuteMinimal then
+            Theme.MuteMinimal(parts.screws[i].disc)
+            Theme.MuteMinimal(parts.screws[i].slash)
+        end
     end
     built = true
 end

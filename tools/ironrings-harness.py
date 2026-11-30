@@ -227,11 +227,11 @@ def pinned_scenes() -> dict:
 # What every scene drew before this pass, built regions included (F.built_sha: kind, file, tint, colour, layer, seat, size, margins).
 BUILT_PINS = {
     ("combat hud", "synth"): "51a5d657c87a8fb729b0373bc63654fab09e5b99b832c42424111802d72b9aef",
-    ("combat hud", "shades"): "b9efb26cad5dd3df63ae57f024760e949408a128ecc465b1a3485f9f1e87681b",
-    ("combat hud", "mini"): "ff1c0a5b468a12432726c81dc46420c9527b9412397133f576363558174183c9",
+    ("combat hud", "shades"): "11069163b44f605d2ba8333c46cf2ddf3470a634fb846552f9cf5b5245115915",   # moved on purpose (shades review): Shades: the tape halos, the caret glow and the burst take its third
+    ("combat hud", "mini"): "82bcd44d387ff470439c129379bc3e263b62b72c89ab97b791dcb9848d49994d",   # moved on purpose (shades review): Minimalist: the caret glow and the burst are drawn at no alpha
     ("shaman module", "synth"): "eb437ce429845d639e23b92acfd7e45873ab74ce8b7773a8acf178f13c5828a3",
-    ("shaman module", "shades"): "a18074e39014be033e20f42ebfcad4d43b8d01558c0158a55488fff50301f37f",
-    ("shaman module", "mini"): "eb9b55e56c74238cd0f8b5fcda23bb415b610cfac6eacc0b9377bd616a55f69d",
+    ("shaman module", "shades"): "399e3836a60e4af57fc50a6657eec6b9d7096075f430409e9a30c7ef6f9bffb2",   # moved on purpose (shades review): Shades: the tape halos, the caret glow and the burst take its third
+    ("shaman module", "mini"): "540b586f2475053417e78b7ffe20d81cca1f47e937f6540fd5a7f6dacd003c37",   # moved on purpose (shades review): Minimalist: the caret glow and the burst are drawn at no alpha
     ("aggro rings", "synth"): "961e439f1002fe8ed40027c0be5edc92338eb410bda8d5a7d39e947fb3bfa4fd",
     ("aggro rings", "shades"): "9cae2f63a581bd8df69e7e685bbffe2cdae58a6028f2fe80f26bced0c63f994e",
     ("aggro rings", "mini"): "3322893ccd3a3a2ec1e93efcd5e673bf1deeb45751934a037bcb7c44ed352278",

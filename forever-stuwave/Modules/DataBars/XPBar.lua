@@ -27,6 +27,11 @@ local _, FS = ...
 
 local Bind = (FS.Theme and FS.Theme.Bind) or function(t) return t end
 local FLAT_TEXTURE = FS.Theme.FLAT_TEXTURE
+-- A glow alpha through the theme's glow strength (Shades draws a third of it); every other theme answers the value unchanged.
+local function GlowA(a)
+    local scaled = FS.Theme.GlowScaled
+    return scaled and scaled(a) or a
+end
 local COLOR_POWER = FS.Theme.COLOR_POWER
 
 -- Mockup values, converted to 0-1.
@@ -810,7 +815,7 @@ local function UpdateChase(v, litCells)
 
     bar.chase:Show()
     bar.chase:SetSize(v.chase.width, v.barHeight * 2.2)
-    bar.chase:SetVertexColor(HEAD_GLOW_COLOR[1], HEAD_GLOW_COLOR[2], HEAD_GLOW_COLOR[3], 0.55)
+    bar.chase:SetVertexColor(HEAD_GLOW_COLOR[1], HEAD_GLOW_COLOR[2], HEAD_GLOW_COLOR[3], GlowA(0.55))
     bar.chase:ClearAllPoints()
     bar.chase:SetPoint("CENTER", bar, "LEFT", from, 0)
 
@@ -1082,7 +1087,7 @@ local function Build()
     if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(headGlow) end
     headGlow:SetBlendMode("ADD")
     headGlow:SetVertexColor(HEAD_GLOW_COLOR[1], HEAD_GLOW_COLOR[2], HEAD_GLOW_COLOR[3],
-                            HEAD_GLOW_ALPHA)
+                            GlowA(HEAD_GLOW_ALPHA))
     headGlow:SetSize(HEAD_GLOW_SIZE, HEAD_GLOW_SIZE)
     headGlow:Hide()
     bar.headGlow = headGlow

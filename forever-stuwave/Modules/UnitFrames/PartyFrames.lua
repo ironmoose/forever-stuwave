@@ -559,6 +559,8 @@ local function CreateDispelHalo(topBar, bottomBar)
         tex:SetHeight(RAIL_HALO_SIZE)
         if flip then tex:SetTexCoord(0, 1, 0, 0, 1, 1, 1, 0) end
         tex:SetBlendMode("ADD")
+        -- Minimalist reads the dispel colour from the box edge ring (ApplyBoxEdge), not from a halo
+        if FS.Theme.MuteMinimal then FS.Theme.MuteMinimal(tex) end
         return tex
     end
     local halo = {
@@ -594,15 +596,17 @@ local function TintHealthDispel(bar, color)
     local r, g, b = color[1], color[2], color[3]
     if halo.r ~= r or halo.g ~= g or halo.b ~= b then
         halo.r, halo.g, halo.b = r, g, b
+        -- A theme with a thin glow (Shades) draws the halo at its strength.
+        local a = FS.Theme.GlowScaled(RAIL_HALO_ALPHA)
         -- Each half fades from 0 at its outer end to full at the center.
         for _, tex in ipairs(halo.left) do
-            if not SetRailGradient(tex, r, g, b, 0, RAIL_HALO_ALPHA) then
-                tex:SetVertexColor(r, g, b, RAIL_HALO_ALPHA)
+            if not SetRailGradient(tex, r, g, b, 0, a) then
+                tex:SetVertexColor(r, g, b, a)
             end
         end
         for _, tex in ipairs(halo.right) do
-            if not SetRailGradient(tex, r, g, b, RAIL_HALO_ALPHA, 0) then
-                tex:SetVertexColor(r, g, b, RAIL_HALO_ALPHA)
+            if not SetRailGradient(tex, r, g, b, a, 0) then
+                tex:SetVertexColor(r, g, b, a)
             end
         end
     end
@@ -1269,7 +1273,8 @@ local function CreateHealthOverlays(bar)
         glow:SetBlendMode("ADD")
         glow:SetSize(HEAL_GLOW_WIDTH, bar:GetHeight())
         glow:SetPoint("CENTER", heal:GetStatusBarTexture(), "RIGHT", 0, 0)
-        glow:SetVertexColor(COLOR_HEAL[1], COLOR_HEAL[2], COLOR_HEAL[3], HEAL_GLOW_ALPHA)
+        glow:SetVertexColor(COLOR_HEAL[1], COLOR_HEAL[2], COLOR_HEAL[3], FS.Theme.GlowScaled(HEAL_GLOW_ALPHA))
+        if FS.Theme.MuteMinimal then FS.Theme.MuteMinimal(glow) end -- Minimalist: the overlay fill alone, no lit tip
         glow:Hide()
         heal.glow = glow
         bar.healOverlay = heal

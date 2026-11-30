@@ -86,7 +86,10 @@
 --                               (default: the run's own frame)
 --     opts.reducedMotion        WoW has no OS flag, so the caller passes it: ignite
 --                               snaps on, the outage is a plain 1.0s dim, no scale
---                               pop, no chevron burst movement, no fade after hold
+--                               pop, no chevron burst movement, no fade after hold.
+--                               Minimalist (Theme.minimal) always runs it, and also draws no
+--                               caret glow, no burst and no outline flare; Shades draws the
+--                               caret glow and the burst at its glow strength
 --     opts.holdMs (1000), opts.interruptMs (1000)
 --   run:Layout(width, height)   (re)build the segments; recycles textures. The chevrons sit
 --                               on the physical pixel grid (see PIXEL GRID below). A nested
@@ -1382,6 +1385,18 @@ local function resolveTextures(given)
     return out
 end
 
+-- The alpha the caret glow and the burst are drawn at: none for Minimalist, the theme's glow strength for Shades (none with
+-- its glow switch off), as written for every other theme (Synthwave, and the themes that keep this glow as it is).
+local function themeGlowAlpha(a)
+    if Theme.minimal then return 0 end
+    local fx = Theme.fx
+    if fx and fx.glowScale then
+        if fx.glow == false then return 0 end
+        return Theme.GlowScaled(a)
+    end
+    return a
+end
+
 function ChevronCastBar.Create(parent, opts)
     opts = opts or {}
     local colors = opts.colors or {}
@@ -1396,14 +1411,15 @@ function ChevronCastBar.Create(parent, opts)
     run.start, run.dur = 0, 1
     run.t0 = 0
     run.channel = false
-    run.reducedMotion = opts.reducedMotion and true or false
+    -- Minimalist keeps no glow, no flash and no motion: the run is the reduced motion one and the outline does not flare.
+    run.reducedMotion = (opts.reducedMotion or Theme.minimal) and true or false
     run.gapFraction = opts.gapFraction or Theme.CAST_CHEVRON_GAP_FRACTION
     run.seedSalt = opts.seedSalt or 13
     run.holdMs = opts.holdMs or HOLD_MS
     run.intrMs = opts.interruptMs or INTR_MS
     applyPalette(run, colors)
     run.flareBase = colors.flareBase or Theme.COLOR_BORDER
-    run.flareTarget = opts.flareTarget
+    run.flareTarget = not Theme.minimal and opts.flareTarget or nil
     run.glowBurst = opts.glowBurst
     run.glowExpand = opts.glowBurstExpand or 5
     run.holdGlow = opts.holdGlow
@@ -1454,7 +1470,7 @@ function ChevronCastBar.Create(parent, opts)
     run.glow = body:CreateTexture(nil, "ARTWORK", nil, 0)
     run.glow:SetTexture(run.textures.glow)
     run.glow:SetBlendMode("ADD")
-    run.glow:SetVertexColor(run.baseR, run.baseG, run.baseB, 0.9)
+    run.glow:SetVertexColor(run.baseR, run.baseG, run.baseB, themeGlowAlpha(0.9))
     run.outline = body:CreateTexture(nil, "ARTWORK", nil, 1)
     run.outline:SetTexture(run.textures.outline)
     run.outline:SetVertexColor(run.coreR, run.coreG, run.coreB, 1)
@@ -1464,7 +1480,7 @@ function ChevronCastBar.Create(parent, opts)
     run.burst = frame:CreateTexture(nil, "OVERLAY", nil, 2)
     run.burst:SetTexture(run.textures.burst)
     run.burst:SetBlendMode("ADD")
-    run.burst:SetVertexColor(run.coreR, run.coreG, run.coreB, 1)
+    run.burst:SetVertexColor(run.coreR, run.coreG, run.coreB, themeGlowAlpha(1))
     run.burst:Hide()
     do
         local burst = run.burst

@@ -142,8 +142,8 @@ PICK_PINS = {
         "shades": "ef78f1778a702b945d1fc6e959ac9f26e64a47d50dd3b8b1ae1cb9a5ef6cfbb5",
         "ice": "41b2195c995de3f05c9359973ee60597b5fc9da2a8e5d9ca5618499ebf8fbef4",
         "fire": "5207bb67e77de6973d21a29867a720dc0f847216a4814f9e3e931ef4f8a137bf",
-        "mini": "7b4f089113b67c7f46083bb33e1c6f8164080bfcff3310999ce38c4a5a5b9e3c",
-        "minisq": "602071cbe8046a2fe64a3ee19bb6f87c55f5639db82c4e1a8b6ebc3d9e7baafa",
+        "mini": "c3cdfa4a07443f71da07307e5563b3bfa7e1494793f0ac02a8044ea2b25feb7c",
+        "minisq": "1fcfa66b83a01b3491249d42ce4226f0361490ea5430fa7f4367939027665021",
     },
     "bugreport": {
         "viking": "3d46c6cf9966f333ccbabf390b64c754ec7fa93fffb9a036b1a9f8e941675dae",
@@ -208,9 +208,11 @@ def themes_without_glow_draw_no_add_blend_and_the_others_keep_theirs():
     glowing = ("minimap", "aura", "pet", "bugreport", "combo")
     for name in glowing:
         for pick in GLOW_OFF:
-            # the party and pet laser rail's spark is the laser head, the look itself, and stays under every theme
+            # the party and pet laser rail's spark is the laser head, the look itself: it stays under every theme without glow
+            # but Minimalist, whose flat bar has no lit dot at its tip
+            keeps_spark = pick not in ("mini", "minisq")
             adds = [e for e in scene(name, pick) if visible(e) and e["blend"] == "ADD"
-                    and not (name == "pet" and "glow_round" in R.name_of(e))]
+                    and not (keeps_spark and name == "pet" and "glow_round" in R.name_of(e))]
             assert not adds, f"{name} under {pick} draws {len(adds)} glow regions, e.g. {R.name_of(adds[0])}"
         for pick in GLOW_ON:
             adds = [e for e in scene(name, pick) if visible(e) and e["blend"] == "ADD"]

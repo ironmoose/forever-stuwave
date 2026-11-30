@@ -320,7 +320,7 @@ local function NeonPillShape(pill)
         glow:SetAllPoints(cap)
         if flip then glow:SetTexCoord(1, 0, 1, 0) end
         glow:SetBlendMode("ADD")
-        glow:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], 0.95)
+        glow:SetVertexColor(COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], Chat.GlowA(0.95))
         return glow
     end
 
@@ -474,7 +474,7 @@ local function PaintPill(pill, isActive)
     if pill.iron then return PaintIronPill(pill, isActive) end
     local edge = isActive and COLOR_HEALTH or COLOR_POWER
     local lineAlpha = isActive and 1 or TAB_IDLE_LINE_ALPHA
-    local glowAlpha = isActive and 0.95 or TAB_IDLE_GLOW_ALPHA
+    local glowAlpha = Chat.GlowA(isActive and 0.95 or TAB_IDLE_GLOW_ALPHA)
     local plateAlpha = isActive and 0.95 or TAB_IDLE_PLATE_ALPHA
 
     for _, region in ipairs({ pill.wash, pill.capLeft, pill.capRight, pill.scan,
@@ -619,7 +619,7 @@ local function NeonSocialShape(tab, green, lines, glows, rasters)
         if flip then raster:SetTexCoord(1, 0, 1, 0) end
         raster:SetBlendMode("ADD")
         raster:SetVertexColor(Chat.COLOR_TERM_GREEN[1], Chat.COLOR_TERM_GREEN[2],
-                              Chat.COLOR_TERM_GREEN[3], SOCIAL_RASTER_ALPHA)
+                              Chat.COLOR_TERM_GREEN[3], Chat.RasterA(SOCIAL_RASTER_ALPHA))
         rasters[#rasters + 1] = raster
         return raster
     end
@@ -647,7 +647,7 @@ local function NeonSocialShape(tab, green, lines, glows, rasters)
     capGlow:SetAllPoints(cap)
     capGlow:SetTexCoord(1, 0, 1, 0)
     capGlow:SetBlendMode("ADD")
-    capGlow:SetVertexColor(green[1], green[2], green[3], SOCIAL_GLOW_ALPHA)
+    capGlow:SetVertexColor(green[1], green[2], green[3], Chat.GlowA(SOCIAL_GLOW_ALPHA))
     glows[#glows + 1] = capGlow
 
     local midGlow = tab:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -655,7 +655,7 @@ local function NeonSocialShape(tab, green, lines, glows, rasters)
     if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(midGlow) end
     midGlow:SetAllPoints(mid)
     midGlow:SetBlendMode("ADD")
-    midGlow:SetVertexColor(green[1], green[2], green[3], SOCIAL_GLOW_ALPHA)
+    midGlow:SetVertexColor(green[1], green[2], green[3], Chat.GlowA(SOCIAL_GLOW_ALPHA))
     glows[#glows + 1] = midGlow
 
     -- The two horizontal edges do NOT span the same width, and anchoring both
@@ -752,9 +752,9 @@ function Chat.BuildSocialTab()
     -- deliberately quiet at rest, so the hover has somewhere to go.
     local function PaintSocial(hovered)
         local lineAlpha  = hovered and 1.00 or SOCIAL_LINE_ALPHA
-        local glowAlpha  = hovered and 0.75 or SOCIAL_GLOW_ALPHA
+        local glowAlpha  = Chat.GlowA(hovered and 0.75 or SOCIAL_GLOW_ALPHA)
         local textAlpha  = hovered and 1.00 or SOCIAL_TEXT_ALPHA
-        local rasterAlpha = hovered and (SOCIAL_RASTER_ALPHA * 2) or SOCIAL_RASTER_ALPHA
+        local rasterAlpha = Chat.RasterA(hovered and (SOCIAL_RASTER_ALPHA * 2) or SOCIAL_RASTER_ALPHA)
 
         for _, line in ipairs(lines) do
             line:SetColorTexture(green[1], green[2], green[3], lineAlpha)

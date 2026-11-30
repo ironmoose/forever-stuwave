@@ -348,7 +348,10 @@ end
 -- region: the engine's burst and hold glow must be separate regions.
 local function BuildGlow(parent)
     local pad = Theme.SLICE_GLOW_PAD
-    local glow = AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, COLOR_HEALTH, "BACKGROUND", -1, -pad)
+    -- the halo at the theme's glow strength (Shades draws about a third; every other theme passes through untouched)
+    local tint = { COLOR_HEALTH[1], COLOR_HEALTH[2], COLOR_HEALTH[3], COLOR_HEALTH[4] or 1 }
+    if Theme.GlowScaled then tint[4] = Theme.GlowScaled(tint[4]) end
+    local glow = AddSliceTexture(parent, Theme.SLICE_GLOW_TEXTURE, tint, "BACKGROUND", -1, -pad)
     ApplyNineSlice(glow, Theme.SLICE_GLOW_MARGIN)
     glow:SetBlendMode("ADD")
     if Theme.MuteGlow then Theme.MuteGlow(glow) end

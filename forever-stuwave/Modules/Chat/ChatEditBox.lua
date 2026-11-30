@@ -117,7 +117,7 @@ local function AddPromptCaret(editBox)
     glow:SetTexture(Chat.GLOW_ROUND_TEXTURE)
     if FS.Theme and FS.Theme.MuteGlow then FS.Theme.MuteGlow(glow) end
     glow:SetBlendMode("ADD")
-    glow:SetVertexColor(COLOR_PROMPT[1], COLOR_PROMPT[2], COLOR_PROMPT[3], 0.55)
+    glow:SetVertexColor(COLOR_PROMPT[1], COLOR_PROMPT[2], COLOR_PROMPT[3], Chat.GlowA(0.55))
     glow:SetPoint("CENTER", caret, "CENTER", 0, 0)
     glow:SetSize(CARET_W + GLOW_PAD, CARET_H + GLOW_PAD)
 

@@ -72,11 +72,11 @@ EPS = 1e-6
 # scene: every shown region in draw order, with its file, colour, tint, anchors, size, margins and text).
 CHAT_PINS = {
     "synth": "46d61ab143ea97b2a4b59f30563a0062a1c32e0efb5f97276174041e4ac49fb4",
-    "shades": "a9accd2110ad3ceb90684cce9cd4fa1503f8a8175af25b92fbc6f2e87879d2c2",
+    "shades": "156729034125cd26659495572ed52b3af9820c07f1e46ff316ab1144aa87ed3a",   # moved on purpose: the tab glows and the prompt caret glow take Shades' third (shades review)
     "ice": "da1c17aacbf020c17311b1e1a98570faa2ebc5a3c01ad526f6a28cd36c94db41",
     "fire": "828954da2182ae2b052fcae985b0b8cb92b1860e1456a64017f8a569ad030acf",
-    "mini": "086d812d8f254c52c5d3bea1731cb27aa74e9b989b008602e451f391ec567c01",
-    "minisq": "0cffecc07dfb4353596663f9783b39e47f769fb76b0b8f276b3d1bcae4813d07",
+    "mini": "b50b89ffd1379dd787d094bb1e5bbf808d7ad5817a56f07f26b634ba1ef22d72",   # moved on purpose: the social tab keeps no lit raster under Minimalist (shades review)
+    "minisq": "63104772f997ba6f9a044e2e83e089bb324535756a2119b8cd4dd0747be59ee2",   # moved on purpose: the social tab keeps no lit raster under Minimalist (shades review)
 }
 PLATE_PINS = {
     "synth-grown": "673d26f25b235690b66fd3cea3ed87be240bbca2dedce0ee3ce85991b79af90b",
@@ -105,7 +105,7 @@ FRAME_PINS = {
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     ),
     "shades": (
-        "fd78e97fa8af057f72bbd0c7fb7fe1d7093aafcd0842e6b465e7acd2b3af5560",
+        "5a694cbe328f9bcf2ef2808425be25919c2185b5d375c72587c60f50b633dea8",   # moved on purpose: the class icon halo and the incoming heal edge take Shades' third (shades review)
         "c7e4adb53818ff7c948e57afac48d1ae50179d19778f5ca4832e0f09ad0d8a95",   # moved on purpose: the row box glow and the rail bloom and spark take Shades' third (the box glow of ApplyBoxEdge too, iron pass 11)
         "616fedaf4b134526b684b293eecccdaa4f9044d8a31c41f68f91baefa5db98fb",
         "c01934de7ec67593534c12c2c599f4703698508d4e9ab32ed164f5aae0be67b9",
@@ -126,15 +126,15 @@ FRAME_PINS = {
         "5c6c7af6dd67981dad2a3caf2983c41a19db007326ae17309416ea7ea0b3a8ec",
     ),
     "mini": (
-        "369f05732d1308e386bf23beb214dddcf6e2e4824ee2a37a08daa3efb357c414",
-        "971e6a82eeca41a601a2e40a79c5d08847108c8aa5f6e6a4e36a321261d0fb5b",
+        "0640bac26da682e56565721b9801e696f71e95136f5357756c6c696f6e078986",   # moved on purpose: Minimalist draws no incoming heal edge or class icon halo, and the rail has no lit tip (shades review)
+        "7986fe03ad035d7315729f2eb622c1e67163169b789f13da62e08422f2ce35c0",   # moved on purpose: Minimalist draws no incoming heal edge, dispel halo or lit rail tip on a row (shades review)
         "5659f94d1df77bab17e561eaa7809c5d5adbc2b22695aa06a778183e8608d59c",
         "a0de86fb406ccf1bfaed000bd344ae2a00ef0e3b394ae862229f110a9bdb4fef",
         "307c6a194e82f3e6e495f0e82cedd6a8883c8925f913a1fae89105b131eb6832",
     ),
     "minisq": (
-        "1379b62c38c322623ce655ed9f4afceb61707831d0c6e2d1e1175db13b06bd3c",
-        "d0cb3977341b6eabe63e34922f1ebc82017c5b23926db4de6387f15a75cda039",
+        "2e19bc60431980ec8dbae39aa06c43c20785cac1de271fb2576fc81c623e02c1",   # moved on purpose: Minimalist draws no incoming heal edge or class icon halo, and the rail has no lit tip (shades review)
+        "0bbe512e2e665fc245d4111aa725c4af6cffacde7ebbf2f55d3ee6816def8265",   # moved on purpose: Minimalist draws no incoming heal edge, dispel halo or lit rail tip on a row (shades review)
         "d2ae9c9471ba6ea5d61c56a01353c2fa080ddf10a1794e1648ed987bfa96bc03",
         "6f66f85c9816dab1b397bb82311a3362d18c3d8283505ce112a7e943c452558d",
         "64f248e8ebd436171666a545a452ee2dc75efcdbc70b491398a820bc2aa5ee14",
@@ -149,7 +149,7 @@ EXTRA_PINS = {
         "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
     ),
     "shades": (
-        "638c38a2598b54a3c5abcdb7f1a10c948a7832daf7659c44e4f3174cba231a4a",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third, and the edge glow repainted at rest and lit (RaidFrames ApplyEdge) takes it too (0.35 is 0.1155, 0.5 is 0.165)
+        "8fc23d914105466b6529d7b2f0ae2073644ef3e4d4e54860375bad5567df1831",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third, and the edge glow repainted at rest and lit (RaidFrames ApplyEdge) takes it too (0.35 is 0.1155, 0.5 is 0.165)
         "e3c5b08b5e1d5b7a92de8e39516119bb002821bbde2528c39fba8e268ef238d3",   # moved on purpose: the pet slot edge glow takes Shades' third
         "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
     ),
@@ -164,12 +164,12 @@ EXTRA_PINS = {
         "7874df5bbf54b60c472fdcc252025a25b44ad9249ac684e302b9ecddee4f67e7",
     ),
     "mini": (
-        "454703f180d94714db4a86d4a3b931b7b5d665d1288675f22b2fa11823dac869",
+        "b0339fda57982f8e6fc1c0ce2e8b69ddf3c64ada1e9ab82adcc7b29a08d37359",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
         "a465926e98df9d4de672a51d5cfa684559c7bf792f29485d5c40541d142ff5f6",
         "a10d3b61ae65b4c804298a0a820d1b88b64c2e070cfb274a9fe8a4eade875031",
     ),
     "minisq": (
-        "5424b3232ccc95f12cf20a9d6f3f464b2dd6ca402f3e3d7240de33bdc99f3bba",
+        "148a112b378c17c49ab690a0110ae971f6b2b94339a9c612d37e9e1b2887a878",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
         "2bb53f7a883761188aa9f76ebec64ca047c494cfe9a2539d5ad53303869f6804",
         "9659c57e2a14918ea7bc59373c1bfeaeba36d41f0dcd9806f0d0f1b2a21464dd",
     ),
