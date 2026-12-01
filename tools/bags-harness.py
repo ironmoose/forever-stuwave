@@ -2032,11 +2032,12 @@ def check_window_taint_surface() -> None:
         check(f"taint.{expr}_has_no_new_fields", got <= item_ok, f"extra: {sorted(got - item_ok)}")
         names = set(filter(None, str(w.ev(f"HookNames({expr})")).split(",")))
         check(f"taint.{expr}_has_no_new_hooks", names <= {"SetNormalTexture", "SetNormalAtlas", "Initialize"}, str(sorted(names)))
-    for expr in ("c1", "c2", "comb"):
+    # the combined window carries one more OnShow and OnHide each: the reagent bag dock (FS.SpecialBag) follows it
+    for expr, shows, hides in (("c1", 2, 1), ("c2", 2, 1), ("comb", 3, 2)):
         got = set(filter(None, str(w.ev(f"FsFields({expr})")).split(",")))
         check(f"taint.{expr}_has_no_new_fields", got <= cont_ok, f"extra: {sorted(got - cont_ok)}")
         check(f"taint.{expr}_has_only_the_existing_hooks", str(w.ev(f"HookNames({expr})")) == "UpdateItems"
-              and int(w.ev(f"#({expr}._scripts.OnShow or {{}})")) == 2 and int(w.ev(f"#({expr}._scripts.OnHide or {{}})")) == 1,
+              and int(w.ev(f"#({expr}._scripts.OnShow or {{}})")) == shows and int(w.ev(f"#({expr}._scripts.OnHide or {{}})")) == hides,
               f"{w.ev(f'HookNames({expr})')} {w.ev(f'#({expr}._scripts.OnShow or {{}})')} {w.ev(f'#({expr}._scripts.OnHide or {{}})')}")
     for expr in ("BagItemSearchBox", "BagItemAutoSortButton", "comb.CloseButton", "c1.CloseButton"):
         check(f"taint.{expr}_has_no_fields", str(w.ev(f"FsFields({expr})")) == "", str(w.ev(f"FsFields({expr})")))
@@ -2436,6 +2437,47 @@ def check_special_window() -> None:
     check("solo.secret.nothing_swallowed", w.swallowed() == "", w.swallowed())
 
 
+def check_reagent_dock() -> None:
+    # B (the combined window showing) opens the reagent bag in the single-bag window, docked left of the combined plate with the
+    # bottoms level, and its closing closes it; in combat both wait for regen; no stock opener is called on the way.
+    w = solo_world()
+    if not w.ev("ContainerFrameCombinedBags ~= nil"):
+        check("dock.the_combined_window_exists", False, "no ContainerFrameCombinedBags in the scene")
+        return
+    w.run("HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }; Bag(5, 'Reagent Bag', 6, { [2] = { icon = 150, count = 7, q = 1 } })")
+    w.run("CloseWindow(HOST); OpenWindowRefreshFirst(HOST)")
+    check("dock.showing_the_bags_opens_the_reagent_bag", w.ev("FS.SpecialBag.IsOpen(5) and FS.SpecialBag.Of(5).frame:IsShown()"))
+    check("dock.it_sits_left_of_the_bags_with_the_bottoms_level",
+          w.ev("(function() local p = FS.SpecialBag.Of(5).frame._pts; p = p[#p]; return p[1] == 'BOTTOMRIGHT' and p[2] == HOST "
+               "and p[3] == 'BOTTOMLEFT' and p[4] == -4 and p[5] == 0 end)()"), str(w.ev("(function() local p = FS.SpecialBag.Of(5).frame._pts; p = p[#p]; return tostring(p[1]) .. ' ' .. tostring(p[3]) .. ' ' .. tostring(p[4]) .. ' ' .. tostring(p[5]) end)()")))
+    check("dock.it_shows_the_bags_items", w.ev("FS.SpecialBag.Of(5).buttons[2].icon._texture == 150 and FS.SpecialBag.Of(5).buttons[2].Count:GetText() == '7'"))
+    w.run("CloseWindow(HOST)")
+    check("dock.closing_the_bags_closes_it", w.ev("not FS.SpecialBag.IsOpen(5) and not FS.SpecialBag.Of(5).frame:IsShown()"))
+    # a quiver opened from the bag bar keeps its own place and is not closed with the bags
+    w.run("FS.SpecialBag.Toggle(2, 'quiver', ANCHOR); OpenWindowRefreshFirst(HOST)")
+    check("dock.a_quiver_still_stacks_on_its_bag_slot",
+          w.ev("(function() local p = FS.SpecialBag.Of(2).frame._pts; p = p[#p]; return p[1] == 'BOTTOM' and p[2] == ANCHOR end)()"))
+    w.run("CloseWindow(HOST)")
+    check("dock.closing_the_bags_leaves_the_quiver_open", w.ev("FS.SpecialBag.IsOpen(2) and not FS.SpecialBag.IsOpen(5)"))
+    w.run("FS.SpecialBag.Close(2)")
+    # combat: the open and the close wait for regen, and an open and a close inside one fight cancel out
+    w.run("INCOMBAT = true; PROTECTED_CALLS = {}; OpenWindowRefreshFirst(HOST)")
+    check("dock.combat.opening_waits_for_regen", w.ev("not FS.SpecialBag.IsOpen(5) and #PROTECTED_CALLS == 0"), str(w.ev("table.concat(PROTECTED_CALLS, ',')")))
+    w.run("EndCombat(); FireEvent('PLAYER_REGEN_ENABLED')")
+    check("dock.combat.it_opens_at_regen", w.ev("FS.SpecialBag.IsOpen(5)"))
+    w.run("INCOMBAT = true; CloseWindow(HOST)")
+    check("dock.combat.closing_waits_for_regen", w.ev("FS.SpecialBag.IsOpen(5)"))
+    w.run("EndCombat(); FireEvent('PLAYER_REGEN_ENABLED')")
+    check("dock.combat.it_closes_at_regen", w.ev("not FS.SpecialBag.IsOpen(5)"))
+    w.run("INCOMBAT = true; OpenWindowRefreshFirst(HOST); CloseWindow(HOST); EndCombat(); FireEvent('PLAYER_REGEN_ENABLED')")
+    check("dock.combat.open_and_close_in_one_fight_cancel_out", w.ev("not FS.SpecialBag.IsOpen(5)"))
+    # no reagent bag equipped: nothing opens
+    w.run("Bag(5, nil, 0, {}); OpenWindowRefreshFirst(HOST)")
+    check("dock.no_reagent_bag_opens_nothing", w.ev("not FS.SpecialBag.IsOpen(5)"))
+    check("dock.no_stock_bag_opener_was_called", w.ev("#FORBIDDEN == 0"), str(w.ev("table.concat(FORBIDDEN, ',')")))
+    check("dock.nothing_swallowed", w.swallowed() == "", w.swallowed())
+
+
 def check_special_window_source() -> None:
     # The click path of the window never calls a stock bag opener or the item user from addon code: they taint the container
     # state and a later UseContainerItem is then forbidden. Comments are stripped; only code is scanned.
@@ -2474,6 +2516,7 @@ def main() -> int:
     check_window_degrade()
     check_window_tokens()
     check_special_window()
+    check_reagent_dock()
     check_special_window_source()
     print(f"\n{CHECKS} checks, {len(FAILS)} failed" if FAILS else f"\nall {CHECKS} checks passed")
     return len(FAILS)

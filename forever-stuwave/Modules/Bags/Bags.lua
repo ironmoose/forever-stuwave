@@ -1910,7 +1910,8 @@ local StartSolo   -- assigned below, called by Start with the rest of the build
 do
     local COLUMNS, CELL, GAP = 4, 37, 5          -- the stock individual bag window: 4 columns, 37 px slots, a 42 px pitch
     local LIFT, STACK_GAP = 8, 6                 -- window above its bag bar slot; a second window above the first
-    local TITLES = { quiver = "Quiver", ammo = "Ammo pouch", shard = "Soul bag" }
+    local TITLES = { quiver = "Quiver", ammo = "Ammo pouch", shard = "Soul bag", reagent = "Reagents" }
+    local DOCK_GAP = 4                           -- a docked window's right edge to the combined window's plate
     local NOOP_MODIFIERS = { "shift-", "ctrl-", "alt-", "alt-ctrl-", "alt-shift-", "ctrl-shift-", "alt-ctrl-shift-" }
     local EVENTS = { "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "BAG_UPDATE_COOLDOWN", "ITEM_LOCK_CHANGED", "PLAYER_REGEN_ENABLED" }
 
@@ -2177,24 +2178,42 @@ do
         rec.count:SetPoint("LEFT", frame, "TOPLEFT", lay.count.x, -lay.count.cy)
     end
 
+    -- A window docked to a host (the reagent bag on the combined window) sits left of the host's plate, the bottoms level. Anchored
+    -- to the host frame itself (Blizzard's, which its own secure code moves), never to our chrome; the offsets are read out of
+    -- combat when the window is placed. False when the window has no dock or the host is not on screen.
+    local function DockTo(rec)
+        local host = rec.dock
+        if not (host and FrameShown(host)) then return false end
+        local hostRect = ReadRect(host)
+        if not hostRect then return false end
+        local win = FS.BagsWindow and FS.BagsWindow.Of(host)
+        local plate = (win and win.chrome and FrameShown(win.chrome) and ReadRect(win.chrome)) or hostRect
+        local es = PixelsPerUnit(rec.frame)
+        rec.frame:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", RoundPx(plate.left - hostRect.left - DOCK_GAP, es),
+            RoundPx(plate.bottom - hostRect.bottom, es))
+        return true
+    end
+
     -- Every open window, the first above its own bag bar slot and each next one above the one before it. Out of combat only.
     local function PlaceAll()
         local previous
         for _, bagID in ipairs(order) do
             local rec = windows[bagID]
             rec.frame:ClearAllPoints()
-            if previous then
-                rec.frame:SetPoint("BOTTOM", previous, "TOP", 0, STACK_GAP)
-            elseif rec.anchor then
-                rec.frame:SetPoint("BOTTOM", rec.anchor, "TOP", 0, LIFT)
-            else
-                rec.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            if not DockTo(rec) then
+                if previous then
+                    rec.frame:SetPoint("BOTTOM", previous, "TOP", 0, STACK_GAP)
+                elseif rec.anchor then
+                    rec.frame:SetPoint("BOTTOM", rec.anchor, "TOP", 0, LIFT)
+                else
+                    rec.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+                end
+                previous = rec.frame
             end
-            previous = rec.frame
         end
     end
 
-    local function OpenNow(bagID, kind, anchor)
+    local function OpenNow(bagID, kind, anchor, dock)
         local n = SlotCount(bagID)
         if not n then return false end
         local rec = windows[bagID]
@@ -2205,6 +2224,7 @@ do
         end
         rec.kind = kind or rec.kind
         rec.anchor = anchor or rec.anchor
+        rec.dock = dock
         local laid, err = pcall(Layout, rec, n)
         if not laid then WarnWindow("layout failed: " .. tostring(err)); return false end
         if not rec.open then
@@ -2232,25 +2252,26 @@ do
     end
 
     -- A toggle made in combat flips what is already asked for (two toggles cancel out) and waits for regen.
-    local function Defer(bagID, open, kind, anchor)
+    local function Defer(bagID, open, kind, anchor, dock)
         local before = pending[bagID]
         if open == nil then
             if before then open = not before.open else open = not IsOpen(bagID) end
         end
-        pending[bagID] = { open = open, kind = kind or (before and before.kind), anchor = anchor or (before and before.anchor) }
+        pending[bagID] = { open = open, kind = kind or (before and before.kind), anchor = anchor or (before and before.anchor),
+            dock = dock or (before and before.dock) }
     end
 
-    local function Toggle(bagID, kind, anchor)
+    local function Toggle(bagID, kind, anchor, dock)
         if not built or type(bagID) ~= "number" or IsSecretValue(bagID) then return false end
-        if InCombat() then Defer(bagID, nil, kind, anchor) return false end
+        if InCombat() then Defer(bagID, nil, kind, anchor, dock) return false end
         if IsOpen(bagID) then return CloseNow(bagID) end
-        return OpenNow(bagID, kind, anchor)
+        return OpenNow(bagID, kind, anchor, dock)
     end
 
     Close = function(bagID)
         if not built then return false end
         if InCombat() then
-            if IsOpen(bagID) then Defer(bagID, false) end
+            if IsOpen(bagID) then Defer(bagID, false) else pending[bagID] = nil end
             return false
         end
         pending[bagID] = nil
@@ -2271,7 +2292,7 @@ do
         for _, id in ipairs(ids) do
             local want = queue[id]
             if want.open then
-                if not IsOpen(id) then OpenNow(id, want.kind, want.anchor) end
+                if not IsOpen(id) then OpenNow(id, want.kind, want.anchor, want.dock) end
             elseif IsOpen(id) then
                 CloseNow(id)
             end
@@ -2304,9 +2325,9 @@ do
 
     FS.SpecialBag = {
         Toggle = Toggle,
-        Open = function(bagID, kind, anchor)
+        Open = function(bagID, kind, anchor, dock)
             if IsOpen(bagID) then return true end
-            return Toggle(bagID, kind, anchor)
+            return Toggle(bagID, kind, anchor, dock)
         end,
         Close = Close,
         CloseAll = CloseAll,
@@ -2314,8 +2335,44 @@ do
         Of = function(bagID) return windows[bagID] end,
     }
 
+    -- B (and the backpack key, and a vendor opening the bags) shows the combined window; the reagent bag opens with it, docked
+    -- on its left, and closes with it. The stock window of the reagent bag is never asked for: its opener is the call that
+    -- taints the container state (see above), so the reagent bag opens in this window of ours. Driven by the combined window's
+    -- own OnShow / OnHide (HookScript: our handler runs after Blizzard's and taints nothing of theirs). In combat the open or
+    -- the close waits for regen like every other toggle here.
+    local REAGENT_BAG = (type(Enum) == "table" and type(Enum.BagIndex) == "table" and type(Enum.BagIndex.ReagentBag) == "number")
+        and Enum.BagIndex.ReagentBag or 5
+    local function SyncReagent()
+        local host = _G["ContainerFrameCombinedBags"]
+        if not (built and host) then return end
+        if FrameShown(host) then
+            if SlotCount(REAGENT_BAG) then FS.SpecialBag.Open(REAGENT_BAG, "reagent", nil, host) end
+        else
+            local rec = windows[REAGENT_BAG]
+            if rec and rec.dock == host or (pending[REAGENT_BAG] and pending[REAGENT_BAG].dock == host) then
+                Close(REAGENT_BAG)
+            end
+        end
+    end
+
+    -- the combined window moved (a bag added or removed changes its height, the stock anchors re-seat it): the dock follows
+    local function ReplaceDocked()
+        if not built or InCombat() then return end
+        for _, id in ipairs(order) do
+            if windows[id].dock then pcall(PlaceAll) return end
+        end
+    end
+
     StartSolo = function()
         built = true
+        local host = _G["ContainerFrameCombinedBags"]
+        if host and type(host.HookScript) == "function" then
+            pcall(host.HookScript, host, "OnShow", function() pcall(SyncReagent) end)
+            pcall(host.HookScript, host, "OnHide", function() pcall(SyncReagent) end)
+        end
+        if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then
+            hooksecurefunc("UpdateContainerFrameAnchors", ReplaceDocked)
+        end
         local events = CreateFrame("Frame")
         for _, event in ipairs(EVENTS) do pcall(events.RegisterEvent, events, event) end
         events:SetScript("OnEvent", OnEvent)
