@@ -47,7 +47,8 @@ from lupa.luajit21 import LuaError  # noqa: E402
 MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 # Every theme folder that has a floor. runestone is Viking's red colourway (viking is Hearth, gold); the theme registry on main
 # has not got its id yet, so it is resolved below through Tokens.ApplyChrome, which is what a picked id calls.
-THEMES = ["viking", "runestone", "shades", "ice", "fire", "mini"]
+# neon25 / neon50 / neon75: the baked steps of Synthwave's Neon slider (Synthwave's floor faded toward the Shades floor)
+THEMES = ["viking", "runestone", "shades", "ice", "fire", "mini", "neon25", "neon50", "neon75"]
 PICKABLE = ["viking", "shades", "ice", "fire", "mini"]
 # The SHA-256 of Media/Textures/grid.tga as shipped at main b3c5829 (2026-11-26), before any theme floor existed. A deliberate
 # change to the Synthwave floor updates this line; nothing else may move it.

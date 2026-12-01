@@ -713,6 +713,14 @@ def floor_shades_quiet():
     return c.bgra()
 
 
+def floor_neon(neon):
+    """Synthwave's floor (build_rgba) and the Shades floor mixed texel by texel, Shades by 1 - neon / 100."""
+    t = 1 - neon / 100
+    synth = build_rgba().astype(np.float64)
+    shades = floor_shades_quiet().astype(np.float64)
+    return np.clip(np.rint(synth + (shades - synth) * t), 0, 255).astype(np.uint8)
+
+
 def floor_ice_lake():
     """A frozen lake: a pale radial glow, a slow diagonal sheen, fine hairline cracks under bold ones."""
     c = _Canvas()
@@ -760,6 +768,10 @@ FLOORS = {
     "viking": {"grid.tga": lambda: floor_viking_runes(RUNES_GOLD)},        # Hearth
     "runestone": {"grid.tga": lambda: floor_viking_runes(RUNES_RED)},      # Runestone
     "shades": {"grid.tga": floor_shades_quiet},
+    # Synthwave's Neon steps (generate_theme_chrome.py NEON_STEPS): Synthwave's floor faded toward the Shades floor
+    "neon25": {"grid.tga": lambda: floor_neon(25)},
+    "neon50": {"grid.tga": lambda: floor_neon(50)},
+    "neon75": {"grid.tga": lambda: floor_neon(75)},
     "ice": {"grid.tga": floor_ice_lake},
     "fire": {"grid.tga": floor_fire_lava},
     "mini": {"grid.tga": floor_mini_line},

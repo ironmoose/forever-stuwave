@@ -229,11 +229,80 @@ local function BuildCards(content)
     return holder
 end
 
+-- Synthwave's Neon: a slider (theme.neon, 0 to 100) and a card under it that repaints as the slider moves, so the value can be
+-- judged before the one Reload UI that applies it. The card is Synthwave's preview card with the colours, the glow and the
+-- scanlines at the slider's value (Tokens.PreviewNeon); shown while Synthwave is the pick.
+local NEON_CARD_H = 92
+
+local function NeonCard(content)
+    local holder = CreateFrame("Frame", nil, content)
+    holder:SetHeight(NEON_CARD_H + 12)
+    holder.fsWhen = function() return Tokens.Picked() == "synth" end
+    local card = CreateFrame("Frame", nil, holder)
+    card:SetPoint("TOPLEFT", holder, "TOPLEFT", 6, -6)
+    card:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -6, 6)
+    local spec = Tokens.PreviewNeon(Tokens.Neon() or 100)
+    local glow = card:CreateTexture(nil, "BACKGROUND", nil, -1)
+    local pad = Theme.SLICE_CUT2_GLOW_PAD or 4
+    glow:SetPoint("TOPLEFT", card, "TOPLEFT", -pad, pad)
+    glow:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", pad, -pad)
+    glow:SetTexture(Theme.SLICE_CUT2_GLOW_TEXTURE)
+    if glow.SetTextureSliceMargins then
+        local m = Theme.SLICE_CUT2_GLOW_MARGIN or 10
+        glow:SetTextureSliceMargins(m, m, m, m)
+        if glow.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
+            glow:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        end
+    end
+    local plate = CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
+    local edge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
+    local scan = card:CreateTexture(nil, "OVERLAY", nil, 7)
+    scan:SetTexture(Theme.SCANLINE_TEXTURE, "REPEAT", "REPEAT")
+    if scan.SetHorizTile then scan:SetHorizTile(true) scan:SetVertTile(true) end
+    scan:SetPoint("TOPLEFT", card, "TOPLEFT", 3, -3)
+    scan:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -3, 3)
+    local name = I.Label(card, "", S.SMALL, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
+    name:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
+    local bars = {
+        { CardBar(card, spec, spec.hp, 26, 12, spec.barFill, spec.barTile, 0.72), "hp" },
+        { CardBar(card, spec, spec.mp, 44, 8, spec.barFill, spec.barTile, 0.45), "mp" },
+        { CardBar(card, spec, spec.cast, 60, 14, Theme.FLAT_TEXTURE, false, 0.6), "cast" },
+    }
+    local function Lay()
+        local w = card:GetWidth()
+        if type(w) ~= "number" or w <= 0 then return end
+        for _, bar in ipairs(rawget(card, "fsFills") or {}) do
+            bar.fill:SetWidth(math.max(1, math.floor((w - 16) * bar.fraction)))
+        end
+    end
+    card:SetScript("OnSizeChanged", Lay)
+    holder.fsOnResize = Lay
+    local function Paint()
+        local v = Tokens.PreviewNeon(Tokens.Neon() or 100)
+        plate:SetVertexColor(v.plate[1], v.plate[2], v.plate[3], v.plateAlpha)
+        edge:SetVertexColor(v.line[1], v.line[2], v.line[3], 1)
+        glow:SetVertexColor(v.glow[1], v.glow[2], v.glow[3], v.glow[4])
+        scan:SetAlpha(v.scan)
+        name:SetText(v.name:upper())
+        name:SetTextColor(v.acc[1], v.acc[2], v.acc[3], 1)
+        for i, entry in ipairs(bars) do
+            local c = v[entry[2]]
+            entry[1]:SetColorTexture(v.track[1], v.track[2], v.track[3], 1)
+            local fill = card.fsFills[i] and card.fsFills[i].fill
+            if fill then fill:SetVertexColor(c[1], c[2], c[3], 1) end
+        end
+    end
+    UI.Stack(content, holder)
+    Lay()
+    I.Track(Paint)
+    return holder
+end
+
 local function BuildPick(content)
     UI.Section(content, {
         title = "Theme",
         tip = "A theme sets the colors of the bars, frames, cast bar, data bar and panels, and which of the glow, scanlines and motion it keeps. Sizes, positions, text and fonts never change. It applies at the next Reload UI.",
-        meta = function() return Tokens.Name(Tokens.Picked()) end,
+        meta = function() return Tokens.Name() end,
     })
     UI.Segmented(content, {
         label = "Theme", options = PickOptions(),
@@ -244,6 +313,17 @@ local function BuildPick(content)
         end,
     })
     BuildCards(content)
+    UI.Slider(content, {
+        label = "Neon", min = 0, max = 100, step = 5, fmt = "%d %%",
+        when = function() return Tokens.Picked() == "synth" end,
+        tip = "How loud Synthwave is. 100 is the look STUwave ships; lower mutes the colors, the glow and the scanlines, down to a quiet violet at 0. The card below shows it as you slide. It applies at the next Reload UI.",
+        get = function() return Tokens.Neon() or 100 end,
+        set = function(value)
+            Tokens.SetNeon(value)
+            return true
+        end,
+    })
+    NeonCard(content)
     UI.Info(content, {
         label = "Colors", tip = "The five colors of the picked theme: accent, health, power, chrome, background.",
         value = function() return Tokens.Chips(Tokens.Picked()) end,

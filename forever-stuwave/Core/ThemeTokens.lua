@@ -100,7 +100,9 @@ end
 -- hex: the palette in the mockup's hex values ({ plate = { hex, alpha } for the panel fill }). fx: what the theme keeps lit.
 -- look: the shape and fill (phase 2). Synthwave's TOKENS are not these hexes: they are Theme.lua's own values, snapshotted
 -- below, so the default is exactly today's look to the last digit.
-local ORDER = { "synth", "viking", "runestone", "shades", "ice", "fire", "mini" }
+-- Shades is not in the picker: it is the 0 % end of Synthwave's Neon slider (theme.neon), kept as a palette so the slider has
+-- somewhere to blend to and a saved "shades" pick still resolves exactly as before (Tokens.Neon reads it as Synthwave at 0).
+local ORDER = { "synth", "viking", "runestone", "ice", "fire", "mini" }
 -- console: the top and bottom stops of the Console's chassis fill, where the theme's own fill is not the plate mixed toward the
 -- line (Shades, Ice, Fire and the flat Viking, Runestone and Minimalist plates). runeBand: design px of the tier the Console
 -- tab grows by to hold a row of runes (Core/ThemeMaterials.lua draws it).
@@ -195,7 +197,7 @@ local KEYS = {
     id = "theme.id", base = "theme.base", glow = "theme.glow", scan = "theme.scan", anim = "theme.anim",
     barlook = "theme.barlook", accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
     square = "theme.square", ember = "theme.ember", snow = "theme.snow", flick = "theme.flick", shine = "theme.shine",
-    rune = "theme.rune",
+    rune = "theme.rune", neon = "theme.neon",
 }
 Tokens.KEYS = KEYS
 -- The five colours of "Your colors", in the order the page lists them: key, label, tip, and the palette slot a base theme
@@ -215,6 +217,7 @@ Config.RegisterDefault(KEYS.scan, true)
 Config.RegisterDefault(KEYS.anim, true)
 Config.RegisterDefault(KEYS.barlook, "theme")
 Config.RegisterDefault(KEYS.square, false)
+Config.RegisterDefault(KEYS.neon, 100)
 for _, name in ipairs(EFFECT_KEYS) do Config.RegisterDefault(KEYS[name], true) end
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
 
@@ -292,9 +295,94 @@ end
 Tokens.SYNTH_TOKENS = SYNTH_TOKENS
 local SYNTH_SCAN = Theme.SCANLINE_ALPHA
 
+-------------------------------------------------------------------------------
+-- Neon: Synthwave's volume, 100 (Synthwave as it ships) down to 0 (Shades)
+-------------------------------------------------------------------------------
+
+-- The Neon steps the baked textures come in (Media/Textures/themes/neon<N>/, tools/assets/generate_theme_chrome.py): a value
+-- wears the nearest step's files, 0 wears Shades' own and 100 Synthwave's. Colours, glow and scanlines blend at every value.
+Tokens.NEON_STEPS = { 25, 50, 75 }
+-- Synthwave's Console plate stops (Modules/ActionBars/Console.lua FILL_TOP / FILL_BOT), the 100 end of the Console blend.
+local SYNTH_CONSOLE = { top = { 45 / 255, 27 / 255, 78 / 255 }, bottom = { 11 / 255, 6 / 255, 20 / 255 } }
+
+local function CleanNeon(value)
+    value = tonumber(value)
+    if not value or value ~= value then return 100 end
+    value = math.floor(value / 5 + 0.5) * 5
+    return math.max(0, math.min(100, value))
+end
+Tokens.CleanNeon = CleanNeon
+
+local function Lerp(a, b, t) return a + (b - a) * t end
+local function LerpRgb(a, b, t)
+    local out = {}
+    for i = 1, math.max(#a, #b) do
+        local x, y = a[i] == nil and 1 or a[i], b[i] == nil and 1 or b[i]
+        out[i] = Lerp(x, y, t)
+    end
+    return out
+end
+
+-- The chrome folder a Neon value wears: "synth" (Synthwave's own files), "shades", or "neon25" / "neon50" / "neon75".
+function Tokens.NeonChrome(neon)
+    neon = CleanNeon(neon)
+    if neon >= 100 then return "synth" end
+    local best, bestD = "shades", neon
+    for _, step in ipairs(Tokens.NEON_STEPS) do
+        local d = math.abs(neon - step)
+        if d < bestD then best, bestD = "neon" .. step, d end
+    end
+    return best
+end
+
+-- Shades' resolve with every colour, the glow, the scanlines and the Console plate moved back toward Synthwave by `neon`
+-- (0 = Shades exactly). The result is a "shades" pick to every module (a picked theme follows the tokens), worn on the
+-- nearest baked step.
+local function BlendNeon(shades, neon)
+    local t = 1 - neon / 100            -- 0 = Synthwave, 1 = Shades
+    if t >= 1 then return shades end
+    for _, name in ipairs(TOKENS) do
+        local a, b = SYNTH_TOKENS[name], shades.tokens[name]
+        if a and b then shades.tokens[name] = LerpRgb(a, b, t) end
+    end
+    local fx, synthFx = shades.fx, THEMES.synth.fx
+    fx.glowSize = Lerp(synthFx.glowSize, fx.glowSize, t)
+    fx.glowColor = LerpRgb(synthFx.glowColor, fx.glowColor, t)
+    fx.glowScale = Lerp(1, fx.glowScale or 1, t)
+    fx.scanAlpha = Lerp(SYNTH_SCAN or synthFx.scanAlpha, fx.scanAlpha, t)
+    if shades.consoleFill then
+        shades.consoleFill = {
+            top = LerpRgb(SYNTH_CONSOLE.top, shades.consoleFill.top, t),
+            bottom = LerpRgb(SYNTH_CONSOLE.bottom, shades.consoleFill.bottom, t),
+        }
+    end
+    local chrome = Tokens.NeonChrome(neon)
+    shades.chrome = chrome
+    shades.neon = neon
+    return shades
+end
+
+-- The Neon a pick asks for: the saved value under Synthwave, 0 for a saved Shades pick (the old seventh theme), nil otherwise.
+function Tokens.Neon()
+    local raw = Setting("id")
+    if raw == "shades" then return 0 end
+    if CleanId(raw) ~= "synth" then return nil end
+    return CleanNeon(Setting("neon"))
+end
+
+-- Sets the Neon (a Synthwave pick; a saved Shades pick becomes Synthwave at that value).
+function Tokens.SetNeon(value)
+    Config.Set(KEYS.id, "synth")
+    Config.Set(KEYS.base, "synth")
+    return Config.Set(KEYS.neon, CleanNeon(value))
+end
+
 -- The tokens, fx and look of a pick: { tokens, fx, look, id, base, chrome, materials, consoleFill }. `chrome` is the key of
 -- the baked chrome set worn (Minimalist with square corners wears "minisq"), `materials` the theme whose materials are drawn.
-function Tokens.Resolve(id, base, custom, toggles)
+function Tokens.Resolve(id, base, custom, toggles, neon)
+    if CleanId(id) == "synth" and neon ~= nil and CleanNeon(neon) < 100 then
+        return BlendNeon(Tokens.Resolve("shades", base, custom, toggles), CleanNeon(neon))
+    end
     id = CleanId(id)
     base = CleanBase(base)
     toggles = toggles or {}
@@ -348,6 +436,7 @@ function Tokens.Signature()
         parts[#parts + 1] = tostring(Setting(name))
     end
     parts[#parts + 1] = Tokens.BarLook()
+    if id == "synth" then parts[#parts + 1] = tostring(Tokens.Neon()) end
     if id == "custom" then
         parts[#parts + 1] = CleanBase(Setting("base"))
         local c = Tokens.CustomColors()
@@ -484,6 +573,24 @@ function Tokens.Preview(id)
     return out
 end
 
+-- What the Neon preview card draws at `neon`: Synthwave's card with every colour moved toward Shades' (the textures of the card,
+-- fill, border and bar fill, are the same files in both). Colours only, so the card repaints while the slider moves.
+function Tokens.PreviewNeon(neon)
+    neon = CleanNeon(neon)
+    local out, shades = Tokens.Preview("synth"), Tokens.Preview("shades")
+    local t = 1 - neon / 100
+    for _, key in ipairs({ "plate", "line", "track", "acc", "hp", "mp", "cast" }) do
+        out[key] = LerpRgb(out[key], shades[key], t)
+    end
+    out.plateAlpha = Lerp(out.plateAlpha, shades.plateAlpha, t)
+    local synthFx, shadesFx = THEMES.synth.fx, THEMES.shades.fx
+    out.glow = LerpRgb(synthFx.glowColor, shadesFx.glowColor, t)
+    out.glow[4] = out.glow[4] * Lerp(1, shadesFx.glowScale or 1, t)
+    out.scan = Lerp(SYNTH_SCAN or synthFx.scanAlpha, shadesFx.scanAlpha, t)
+    out.neon, out.name = neon, ("Neon %d%%"):format(neon)
+    return out
+end
+
 -- Writes `resolved` into FS.Theme. In place, so an alias or a kept reference follows; the two tokens that were the same
 -- table as Power are made their own first, since a theme sets accent, cast and power apart.
 function Tokens.Write(resolved)
@@ -523,7 +630,7 @@ local function ApplySaved()
     local custom = Tokens.CustomColors()
     local toggles = { glow = Setting("glow"), scan = Setting("scan"), anim = Setting("anim"), square = Setting("square") }
     for _, name in ipairs(EFFECT_KEYS) do toggles[name] = Setting(name) end
-    local resolved = Tokens.Resolve(Setting("id"), Setting("base"), custom, toggles)
+    local resolved = Tokens.Resolve(Setting("id"), Setting("base"), custom, toggles, Setting("neon"))
     Tokens.Write(resolved)
     applied.id = resolved.id
     applied.signature = Tokens.Signature()
@@ -560,16 +667,27 @@ end
 
 -- The name shown for a pick (the saved one without an id).
 function Tokens.Name(id)
-    return THEMES[CleanId(id or Setting("id"))].name
+    local own = CleanId(id or Setting("id"))
+    local name = THEMES[own].name
+    if id == nil and own ~= "custom" and Tokens.Neon() and Tokens.Neon() < 100 then
+        name = ("%s, Neon %d%%"):format(THEMES.synth.name, Tokens.Neon())
+    end
+    return name
 end
 
 -- The saved pick (theme.id, cleaned).
 function Tokens.Picked()
-    return CleanId(Setting("id"))
+    local id = CleanId(Setting("id"))
+    if id == "shades" then return "synth" end   -- the old Shades pick is Synthwave at Neon 0
+    return id
 end
 
 -- Picks a theme. A pick of the six also becomes the base "Your colors" starts from.
 function Tokens.Pick(id)
+    if id == "shades" then
+        ClearColors()
+        return Tokens.SetNeon(0)
+    end
     id = CleanId(id)
     if id ~= "custom" then
         Config.Set(KEYS.base, id)

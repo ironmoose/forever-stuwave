@@ -70,6 +70,22 @@ THEMES = {
     "minisq": {"shape": "none", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None},
 }
 
+# Synthwave's Neon slider (Core/ThemeTokens.lua theme.neon) blends every colour live, but a baked file cannot blend: the slider
+# wears the nearest of these steps. neon<N> is Synthwave at N % neon, its key face the Synthwave face (#241640 to #160c2b,
+# generate_cut_corner_outline.py) moved toward the Shades face by 1 - N / 100; 0 is Shades' own folder.
+SYNTH_GRAD = ((0x24, 0x16, 0x40), (0x16, 0x0C, 0x2B))
+NEON_STEPS = (25, 50, 75)
+
+
+def neon_grad(neon):
+    t = 1 - neon / 100
+    shades = THEMES["shades"]["grad"]
+    return tuple(tuple(int(round(a + (b - a) * t)) for a, b in zip(SYNTH_GRAD[i], shades[i])) for i in range(2))
+
+
+for _step in NEON_STEPS:
+    THEMES[f"neon{_step}"] = {"shape": "cut", "grad": neon_grad(_step), "cast": None, "fill": None, "only_button": True}
+
 
 # ---- shapes -------------------------------------------------------------------------------------------------------------
 

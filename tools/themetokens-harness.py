@@ -428,10 +428,13 @@ def picking_a_theme_clears_the_colors_and_sets_the_base():
     lua.execute(
         """
         Tokens.Pick("shades")
-        eq(Tokens.Picked(), "shades") eq(Config.Get("theme.base"), "shades")
+        eq(Tokens.Picked(), "synth", "Shades is Synthwave at Neon 0") eq(Config.Get("theme.base"), "synth") eq(Tokens.Neon(), 0)
+        eq(Config.IsStored("theme.accent"), false)
+        Tokens.Pick("viking")
+        eq(Tokens.Picked(), "viking") eq(Config.Get("theme.base"), "viking")
         eq(Config.IsStored("theme.accent"), false)
         Tokens.Pick("custom")
-        eq(Tokens.Picked(), "custom") eq(Tokens.CustomColors().accent, "#62aebd")
+        eq(Tokens.Picked(), "custom") eq(Tokens.CustomColors().accent, "#caa06a")
         """
     )
 
@@ -475,7 +478,7 @@ local CW = { UI = {}, I = {}, Spec = { BTN_H = 24, BTN_PAD_X = 12, TEXT = 12, CT
 CW.RefreshAll = function() __refreshed = (__refreshed or 0) + 1 end
 CW.AddReloadSource = function(fn) __source = fn return true end
 CW.RegisterCategory = function(spec) __category = spec return true end
-for _, k in ipairs({ "Section", "Segmented", "Info", "Value", "Note", "Toggle", "Dropdown", "Acts", "Stack" }) do CW.UI[k] = rec(k) end
+for _, k in ipairs({ "Section", "Segmented", "Info", "Value", "Note", "Toggle", "Dropdown", "Acts", "Stack", "Slider" }) do CW.UI[k] = rec(k) end
 CW.I.Label = function() return setmetatable({}, { __index = function() return function() end end }) end
 CW.I.Track = function(fn) __tracked = (__tracked or 0) + 1 __trackfn = fn end
 CW.UI.Info = function(content, o)
@@ -531,7 +534,7 @@ def the_page_registers_two_tabs_in_the_look_group_first():
 
 
 @check
-def the_pick_row_offers_eight_and_writes_the_pick():
+def the_pick_row_offers_seven_and_writes_the_pick():
     lua = page_world()
     load_page(lua)
     lua.execute(
@@ -541,9 +544,9 @@ def the_pick_row_offers_eight_and_writes_the_pick():
         local seg
         for _, r in ipairs(__rows) do if r.kind == "Segmented" and not seg then seg = r.o end end
         ok(seg, "a segmented pick row")
-        eq(#seg.options, 8)
-        eq(seg.options[1].text, "Synthwave") eq(seg.options[8].value, "custom")
-        eq(seg.options[2].value, "viking") eq(seg.options[3].value, "runestone") eq(seg.options[7].value, "mini")
+        eq(#seg.options, 7, "six themes and Your colors: Shades is Synthwave's Neon slider")
+        eq(seg.options[1].text, "Synthwave") eq(seg.options[7].value, "custom")
+        eq(seg.options[2].value, "viking") eq(seg.options[3].value, "runestone") eq(seg.options[6].value, "mini")
         eq(seg.get(), "viking")
         local toggles, shown = {}, function(id)
             Tokens.Pick(id)
@@ -711,7 +714,7 @@ def every_manifest_file_exists_and_every_theme_has_the_full_set():
     lua = new_lua()
     lua.execute('__load("ThemeChromeData.lua", ' + "[=[" + read(CHROME) + "]=])")
     names = list(lua.eval("(function() local o = {} for k in pairs(__FS.ThemeChrome) do o[#o + 1] = k end table.sort(o) return o end)()").values())
-    assert names == ["fire", "ice", "mini", "minisq", "runestone", "shades", "viking"], names
+    assert names == ["fire", "ice", "mini", "minisq", "neon25", "neon50", "neon75", "runestone", "shades", "viking"], names
     for name in names:
         # a value is "" for a file in the theme's own folder, or "<folder>/<file>" for a piece another folder holds (minisq
         # wears the Minimalist grid)
@@ -724,7 +727,7 @@ def every_manifest_file_exists_and_every_theme_has_the_full_set():
             assert path.is_file(), f"{name}/{f} is in the manifest but not on disk"
         # the full flat or chrome set: every theme but the two that only repaint a few pieces (the shades and cut
         # Minimalist button faces, plus the cut Minimalist cast bar)
-        if name not in ("shades", "mini"):
+        if name not in ("shades", "mini") and not name.startswith("neon"):
             for need in ("slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "slice_cut2_glow.tga", "cast_chevron_fill.tga"):
                 assert need in files, f"{name} lacks {need}"
         has_fill = (ADDON / "Media/Textures/themes" / name / "bar_fill.tga").is_file()
@@ -797,7 +800,61 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         eq(seg[2].get(), "theme") seg[2].set("slant") eq(Config.Get("theme.barlook"), "slant")
         local stacked = 0
         for _, r in ipairs(__rows) do if r.kind == "Stack" then stacked = stacked + 1 end end
-        eq(stacked, 1, "one block of cards")
+        eq(stacked, 2, "one block of cards and the Neon card")
+        local neon
+        for _, r in ipairs(__rows) do if r.kind == "Slider" then neon = r.o end end
+        ok(neon and neon.label == "Neon", "a Neon slider")
+        eq(neon.min, 0) eq(neon.max, 100) eq(neon.step, 5) eq(neon.get(), 100)
+        eq(neon.when(), true, "shown under Synthwave")
+        neon.set(40) eq(Tokens.Neon(), 40) eq(Tokens.Picked(), "synth") eq(Tokens.Pending(), true)
+        Tokens.Pick("ice") eq(neon.when(), false, "hidden under another theme")
+        """
+    )
+
+
+@check
+def neon_blends_synthwave_toward_shades_and_100_is_synthwave_untouched():
+    # 100 (the default) writes nothing: Synthwave as it ships. 0 is Shades exactly. Between, every token is the blend, the glow
+    # and scanlines follow, and the textures are the nearest baked step. A saved Shades pick reads as Neon 0.
+    lua = world(profile('{ ["theme.id"] = "synth" }'))
+    lua.execute(
+        """
+        eq(Tokens.Neon(), 100) eq(Theme.themeId, "synth") ok(not Theme.SLICE_CUT2_BUTTON_TEXTURE:find("themes", 1, true))
+        local s, z = Tokens.Resolve("synth", "synth", {}, {}, 100), Tokens.Resolve("shades", "synth", {}, {})
+        eq(s.id, "synth")
+        local zero = Tokens.Resolve("synth", "synth", {}, {}, 0)
+        eq(zero.id, "shades") eq(zero.chrome, "shades")
+        for name, v in pairs(z.tokens) do for i = 1, 4 do near(zero.tokens[name][i], v[i], name, 1e-9) end end
+        local half = Tokens.Resolve("synth", "synth", {}, {}, 50)
+        eq(half.id, "shades") eq(half.chrome, "neon50") eq(half.neon, 50)
+        for name, v in pairs(z.tokens) do
+            local a = Tokens.SYNTH_TOKENS[name]
+            for i = 1, 3 do near(half.tokens[name][i], (a[i] + v[i]) / 2, name, 1e-9) end
+        end
+        near(half.fx.glowScale, (1 + 0.33) / 2, "glow scale", 1e-9)
+        near(half.fx.scanAlpha, (0.25 + 0.08) / 2, "scanlines", 1e-9)
+        near(half.fx.glowSize, 4, "glow size", 1e-9)
+        eq(Tokens.NeonChrome(100), "synth") eq(Tokens.NeonChrome(95), "neon75") eq(Tokens.NeonChrome(60), "neon50")
+        eq(Tokens.NeonChrome(35), "neon25") eq(Tokens.NeonChrome(10), "shades") eq(Tokens.NeonChrome(0), "shades")
+        eq(Tokens.CleanNeon(-3), 0) eq(Tokens.CleanNeon(250), 100) eq(Tokens.CleanNeon(42), 40) eq(Tokens.CleanNeon("x"), 100)
+        local p = Tokens.PreviewNeon(50)
+        local ps, pz = Tokens.Preview("synth"), Tokens.Preview("shades")
+        for i = 1, 3 do near(p.hp[i], (ps.hp[i] + pz.hp[i]) / 2, "preview health", 1e-9) end
+        eq(p.name, "Neon 50%")
+        """
+    )
+    lua = world(profile('{ ["theme.id"] = "synth", ["theme.neon"] = 50 }'))
+    lua.execute(
+        """
+        eq(Theme.themeId, "shades") ok(Theme.SLICE_CUT2_BUTTON_TEXTURE:find("themes\\\\neon50\\\\", 1, true))
+        eq(Tokens.Name(), "Synthwave, Neon 50%") eq(Tokens.Pending(), false)
+        """
+    )
+    lua = world(profile('{ ["theme.id"] = "shades" }'))
+    lua.execute(
+        """
+        eq(Tokens.Neon(), 0) eq(Tokens.Picked(), "synth") eq(Theme.themeId, "shades")
+        ok(Theme.SLICE_CUT2_BUTTON_TEXTURE:find("themes\\\\shades\\\\", 1, true)) eq(Tokens.Pending(), false)
         """
     )
 

@@ -59,6 +59,8 @@ NAMES = {
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
+    # Synthwave's Neon steps (generate_theme_chrome.py NEON_STEPS): the tab foot halo between Synthwave's full one and Shades' third
+    "neon25": ["console_tab_foot"], "neon50": ["console_tab_foot"], "neon75": ["console_tab_foot"],
 }
 
 
@@ -594,13 +596,22 @@ def rune_strip(kind):
 
 # ---- shades -------------------------------------------------------------------------------------------------------------
 
-def shades_foot():
+def shades_foot(scale=0.33):
     """The Console tab foot (rail, stub and halo) with the halo at a third; the rail pixels (alpha > 200) keep their value."""
     src = read(os.path.join(INPUT, "console_tab_foot.tga"))
     out = src.copy()
     a = src[:, :, 3].astype(np.float64)
-    out[:, :, 3] = np.where(a > 200, a, a * 0.33).astype(np.uint8)
+    out[:, :, 3] = np.where(a > 200, a, a * scale).astype(np.uint8)
     return out
+
+
+def neon_foot(neon):
+    """A Neon step's tab foot: the halo scaled between Synthwave's (1) and Shades' (0.33) by 1 - neon / 100."""
+    return lambda: shades_foot(1 + (0.33 - 1) * (1 - neon / 100))
+
+
+# A piece a theme bakes its own way under a shared name: { (theme, name): build() }.
+THEME_MAKERS = {(f"neon{n}", "console_tab_foot"): neon_foot(n) for n in (25, 50, 75)}
 
 
 # ---- the micro menu keys and the map face under the iron themes --------------------------------------------------------------
@@ -686,7 +697,7 @@ MAKERS = {
 def main():
     for theme, names in NAMES.items():
         for name in names:
-            rgba = MAKERS[name]()
+            rgba = THEME_MAKERS.get((theme, name), MAKERS[name])()
             path = os.path.join(OUT, theme + "__" + name + ".tga") if SANDBOX else os.path.join(OUT, theme, name + ".tga")
             write(path, rgba)
         print(f"{theme}: {len(names)} files")

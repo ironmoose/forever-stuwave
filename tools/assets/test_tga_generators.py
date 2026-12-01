@@ -441,7 +441,8 @@ def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
         out.update({f"{theme}__{name}": (32, 32) for name in slices})
         out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
     out.update({f"mini__{name}": dims for name, dims in cast.items()})
-    for theme in ("shades", "mini"):
+    # neon25 / neon50 / neon75: the steps of Synthwave's Neon slider, a key face between Synthwave's and Shades'
+    for theme in ("shades", "mini", "neon25", "neon50", "neon75"):
         out.update({f"{theme}__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
     for stair in ("viking", "runestone", "ice"):
         for c in (2, 3, 4, 6):
@@ -470,7 +471,9 @@ def _theme_materials_dims() -> dict[str, tuple[int, int]]:
               "m_runes_glow_c": (512, 16), "m_diag": (64, 64),
               "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
     sets = {"fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
-            "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)}}
+            "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)},
+            "neon25": {"console_tab_foot": (128, 128)}, "neon50": {"console_tab_foot": (128, 128)},
+            "neon75": {"console_tab_foot": (128, 128)}}
     return {f"{theme}__{name}": dims for theme, files in sets.items() for name, dims in files.items()}
 
 
@@ -3409,6 +3412,7 @@ FLOOR_FILES = {
     "viking": ("grid.tga",),        # Hearth, the iron and gold colourway: gold runes
     "runestone": ("grid.tga",),     # the red colourway: red runes
     "shades": ("grid.tga",),
+    "neon25": ("grid.tga",), "neon50": ("grid.tga",), "neon75": ("grid.tga",),
     "ice": ("grid.tga",),
     "fire": ("grid.tga",),
     "mini": ("grid.tga",),

@@ -492,7 +492,8 @@ def viking_runestone_ice_and_fire_hold_their_palettes_and_the_mockup_prints_them
 def the_theme_entries_are_viking_and_runestone_not_one_with_a_variant():
     lua = mat_world("synth")
     order = list(py(lua.eval("Tokens.ORDER")))
-    assert order == ["synth", "viking", "runestone", "shades", "ice", "fire", "mini"], order
+    # Shades left the picker: it is the 0 % end of Synthwave's Neon slider
+    assert order == ["synth", "viking", "runestone", "ice", "fire", "mini"], order
     for pick in ("viking", "runestone"):
         w = mat_world(pick)
         assert w.eval("Theme.materialsId") == pick and w.eval("Theme.chromeKey") == pick, pick
