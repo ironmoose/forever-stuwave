@@ -1063,8 +1063,11 @@ local METRICS = {
     -- The iron themes' plate has an inner frame line 3 pixels in and a 6 pixel stair at each corner, so content seats further in
     -- (opts.iron): every margin is at least IRON_MARGIN_PX physical pixels (past the line and the stair), and the footer is
     -- IRON_FOOT_PX under the grid so its text box ends 6 or more pixels above the bottom line instead of on it.
+    -- The footer count and money sit IRON_TEXT_PX in from the plate's sides (further in than the grid, which reads as cramped
+    -- against the frame line), and the footer is IRON_FOOT_PX tall so the text clears the rule and the bottom line by 8 or more.
     IRON_MARGIN_PX = 8,
-    IRON_FOOT_PX = 36,
+    IRON_FOOT_PX = 44,
+    IRON_TEXT_PX = 14,
     -- Ice and Fire draw a band along the foot of every plate (Ice's frost dots end 12 units up, Fire's heat has faded to under
     -- 40 % alpha by 19): the window grows by this many units below its footer (and the currency strip) so the count and money
     -- sit above the band. UI units, as the band is; a theme not listed here has no such band.
@@ -1115,8 +1118,8 @@ local function ComputeLayout(gridWidth, gridHeight, es, opts)
         close = { x = closeX, y = m, w = key, h = key },
         rule = { x = gridLeft, y = ruleY, w = gw, h = 1 },
         band = { y = bandTop, h = footBottom - bandTop },
-        count = { x = gridLeft, cy = centre },
-        money = { right = gridRight, cy = centre },
+        count = { x = opts.iron and math.max(gridLeft, METRICS.IRON_TEXT_PX) or gridLeft, cy = centre },
+        money = { right = opts.iron and math.min(gridRight, width - METRICS.IRON_TEXT_PX) or gridRight, cy = centre },
         tokens = tokens,
     }
     local rightEdge = closeX

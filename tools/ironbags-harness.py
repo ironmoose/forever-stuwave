@@ -12,7 +12,7 @@ NOT the client; the stock bag frames are stand-ins), and composites the recorded
   * EVERY PICKED THEME FOLLOWS ITS TOKENS: Shades, Ice, Fire and Minimalist (cut and square) draw no Synthwave purple, pink or cyan
     in the window, the single bag window or the bag bar, and an iron theme draws none of the neon of any theme
   * THE WINDOW SEATS CLEAR OF THE FRAME LINE: the search field, the sort and close keys, the footer count and money and the
-    currency strip sit 8 physical pixels in from the plate (past the inner frame line and the corner stair), the footer band is
+    currency strip sit 8 physical pixels in from the plate (the footer count and money 14), the footer band is
     tall enough that its text sits clear of the bottom line, at 0.78, 1 and 1.2 pixels a unit; the single bag window the same
   * THE ITEM SLOTS WEAR THE GEAR SLOT'S LOOK: the small plate (2 pixel step) for face, ring and well, the iron line colour for the
     ring of an empty or Common slot, the rune glow for the pointer (ring, brackets) and no cyan wash
@@ -261,11 +261,11 @@ def an_iron_window_seats_its_header_and_footer_clear_of_the_frame_line_and_the_s
             assert clear_px(got["tokensPlate"], chrome, ppu)["bottom"] >= 8 - EPS, (pick, ppu, "tokens bottom")
             for label, e in (("count", count_text(entries)), ("money", money_text(entries))):
                 d = clear_px(text_box(e), chrome, ppu)
-                assert d["bottom"] >= 6 - EPS, (pick, ppu, label, "the text sits on the bottom line", d)
+                assert d["bottom"] >= 8 - EPS, (pick, ppu, label, "the text sits on the bottom line", d)
             d = clear_px(text_box(count_text(entries)), chrome, ppu)
-            assert d["left"] >= 8 - EPS, (pick, ppu, "the count starts past the corner stair", d)
+            assert d["left"] >= 14 - EPS, (pick, ppu, "the count sits well in from the frame line", d)
             d = clear_px(text_box(money_text(entries)), chrome, ppu)
-            assert d["right"] >= 8 - EPS, (pick, ppu, "the money ends before the corner stair", d)
+            assert d["right"] >= 14 - EPS, (pick, ppu, "the money ends well in from the frame line", d)
 
 
 @check
@@ -290,7 +290,7 @@ def an_iron_single_bag_window_seats_clear_of_the_frame_line_and_the_stair():
             assert d["left"] >= 8 - EPS and d["right"] >= 8 - EPS, (pick, ppu, "rule", d)
             e = count_text(entries)
             d = clear_px(text_box(e), frame, ppu)
-            assert d["left"] >= 8 - EPS and d["bottom"] >= 6 - EPS, (pick, ppu, "count", d)
+            assert d["left"] >= 14 - EPS and d["bottom"] >= 8 - EPS, (pick, ppu, "count", d)
 
 
 # ---- checks: the footer of the Ice and Fire plates sits above the band at the plate's foot ---------------------------------------
@@ -351,7 +351,7 @@ def the_layout_asks_for_the_iron_margins_only_when_told_to():
         iron = TM.py(lua.eval(f"FS.BagsWindow.Layout(252, 100, {es}, {{ search = true, sort = true, iron = true }})"))
         assert iron["grid"]["left"] * es >= 8 - EPS, (es, "the grid is 8 pixels in", iron["grid"])
         assert iron["close"]["y"] * es >= 8 - EPS and (iron["width"] - iron["close"]["x"] - iron["close"]["w"]) * es >= 8 - EPS, (es, iron["close"])
-        assert (iron["height"] - iron["grid"]["bottom"]) * es >= 33 - EPS, (es, "the footer is 33 pixels", iron["height"], iron["grid"])
+        assert (iron["height"] - iron["grid"]["bottom"]) * es >= 44 - EPS, (es, "the footer is 44 pixels", iron["height"], iron["grid"])
         assert plain["grid"]["left"] * es <= max(round(7 * es), 1) + EPS, (es, "the plain margin is the approved one", plain["grid"])
         assert (plain["height"] - plain["grid"]["bottom"]) * es < 33, (es, "the plain footer is the approved one")
 

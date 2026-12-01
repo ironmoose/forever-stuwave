@@ -228,6 +228,8 @@ def pinned_scenes() -> dict:
 # What every scene drew before this pass, built regions included (F.built_sha: kind, file, tint, colour, layer, seat, size, margins).
 # (The three Ice bags scenes moved on purpose, Ice review 2026-11-29: the snow of an Ice plate is laid over the plate's own width,
 # 261 here, not the 300 a plate is taken to be before it is sized, so no flake starts past the window's right edge.)
+# (The Viking and Runestone bags scenes moved on purpose, 2026-12-01: the footer count and money sit 14 pixels in and the iron footer
+# is 44 pixels tall, so the numbers clear the frame line.)
 BUILT_PINS = {
     ("combat hud", "synth"): "51a5d657c87a8fb729b0373bc63654fab09e5b99b832c42424111802d72b9aef",
     ("combat hud", "shades"): "11069163b44f605d2ba8333c46cf2ddf3470a634fb846552f9cf5b5245115915",   # moved on purpose (shades review): Shades: the tape halos, the caret glow and the burst take its third
@@ -275,26 +277,26 @@ BUILT_PINS = {
     ("clap stance", "fire"): "a76289e95a9e779380aa231db3884f7c5f3983515a13bc69ca31c7d6503fd2a3",
     ("clap stance", "mini"): "858f44757c21cc73b5c7fa63e25c7d5cf9102ac4b21a03eba8c2404ce97c4f80",
     ("bags window", "synth"): "8d18ad297b7694f63f1218ae89efb12815ce41efaba6ded6ebc7c0204c77b843",
-    ("bags window", "viking"): "5f068b84af5bf2159895fb1e507a7bbbe787ae83f392df4c5dcf5cfbe1fc134a",
-    ("bags window", "runestone"): "71e5ca9998c29456c764b3df75e81b84670026f976039905a985e0e9c1284e8e",
+    ("bags window", "viking"): "a1270bd08e57b009a7c714e1e1aa08e26c243cc03bef0f04f1d5957eff2054cb",
+    ("bags window", "runestone"): "bf34d94996804c23cd145edeeca2b564dbf9dca1fc8ea50099d72efd8eac3393",
     ("bags window", "ice"): "14bee383d2e4ce58c7e7afb5951e5bf5069e702ec4ef633b6ca06e1ceb500653",
     ("bags window", "fire"): "babe388813cef3df3ef13f602bdbc516a90385a21526608ad4e871a064ccb2ef",
     ("bags window", "mini"): "0f4d9f048fe4e6881d0f55f9c7c7b5f0c0079a231977408c2c1576e990d697b0",
     ("bags hover", "synth"): "3c0a86fa940b51eb6c5793cd6608a7c1daa5cade59e386a1dcf76d393adb7ed2",
-    ("bags hover", "viking"): "6bfadf12d1effd2ddafce042c95c9aeabeff4049d1075ce9e734229d0d806e40",
-    ("bags hover", "runestone"): "4f85daa89ad59a5a1832483a3be340a0855136e900793a7d2667e797fccbf14c",
+    ("bags hover", "viking"): "03d0ea0b0a9de3a597724351e20d919683cd77e00245c052bf3779b00f048aeb",
+    ("bags hover", "runestone"): "2828b174e7afcab5a128c057c9deac6586817d646d3f2bc754145dbbb04dc545",
     ("bags hover", "ice"): "c704b84d90333fda7022328e69372817c2e3bbdef54ec7d6131d78b6a6e02de0",
     ("bags hover", "fire"): "e1fb1532ad9e4c9048ff1729ab19de3327988c2e282c2868a53f1b31ab9c56e0",
     ("bags hover", "mini"): "adf3cb5b5331bb8cc600b40e4a9c68b32906c32421d412bb7afb172d631a722c",
     ("bags lit", "synth"): "a6163f59d40365030466f1f93a2e853607523a2fa55ba53bd5e30683e8c7037a",
-    ("bags lit", "viking"): "94b09676a8d83af195b6349ae1b7ca307cdf10b863c90f47ab69354099cbd33f",
-    ("bags lit", "runestone"): "e7c4924f39b52b81467169a62cfa4161f3e5c40d1c0c17d7306d5a56bd5b4969",
+    ("bags lit", "viking"): "261f2cf4b42d9e0e58277cedfbc18d6b46184f20600b8e1ec9a619d778b06e46",
+    ("bags lit", "runestone"): "00a80e30644b9832976b18e20932588b32be29203222ea0ed6475577abfb5901",
     ("bags lit", "ice"): "ca897a71abeba0dba8343c05e1acf5acdbe910934f9adb5703d8c8bae372bcd1",
     ("bags lit", "fire"): "90f36d648e0e7379fec31a0bbc0b02bb188701077f0cc953ea905ab6c8679b13",
     ("bags lit", "mini"): "cea32987675c02edecf3f2e8df4bb456b4f01f1f746103fcfa2b2eadcf6e12d4",
     ("bags solo", "synth"): "424dec2827dbab10adc3d33d51dea12a8cb0701d26b5a1164e30229711c0c879",
-    ("bags solo", "viking"): "4733f70f95fe96a5d9c5075b585255563a7fb6c9409ff46be71741200efcf24e",
-    ("bags solo", "runestone"): "7b69c1786490a603dbe2fd2a3a5624943ecbf5a1f81e4122c6860dd3711b0ef5",
+    ("bags solo", "viking"): "5941d0c444b5c2f7005b692254b5b0c794a8a3ae9efb0c8d3bf3e16c6b307618",
+    ("bags solo", "runestone"): "db37452bd616b37baeb0fa6b9747469d05587301cc3af4c994bdc0aea4a3f20b",
     ("bags solo", "ice"): "36bd5ef4a3e42891db4e2e1d3bc90072649f90e9cc7a8bcbbf18a12fe9b5006e",
     ("bags solo", "fire"): "d4bffe41cea7cf91b74ec85bbbd861503c1da9f585dfb7a62d20ae8cad2acdf2",
     ("bags solo", "mini"): "73b5455038959a26e29e94b649a20df82eed2bc48d2f3a8871170988ebfde722",
