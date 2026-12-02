@@ -5,6 +5,7 @@
 ### Fixes
 - Viking and Runestone unit frames: the bottom bar (the power bar, or the health bar with no power bar) sat on the frame line. The frame keeps 8 units under its last bar, like the sides, and is 3 taller. Every other theme is unchanged.
 - The reagent bag slot on the bag bar (combined bags on): a click opened the game's own reagent window on top of the docked one, so two showed. Both buttons now open or close the docked window, and an item on the cursor still goes into the bag. The mailbox, the auction house and a vendor open the game's own reagent window with every bag; the docked one now stays shut while that one is up, so only one shows, and it sits on the left of the bags like the docked one.
+- World map coordinates: the cursor and player boxes cut the numbers short ("41.9,...") and the game's own coordinates showed again behind them. The boxes now size to the text and the game's text stays hidden.
 
 ## 1.0.0-beta.7 (2026-12-01)
 

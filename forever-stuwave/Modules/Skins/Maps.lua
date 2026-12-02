@@ -52,7 +52,7 @@ local K = FS.Layout and FS.Layout.Controls or {}
 local KEY, KEY_CUT = K.KEY or 20, K.KEY_CUT or 4
 
 local function Weak() return setmetatable({}, { __mode = "k" }) end
-local S = { keys = Weak(), nav = Weak(), titles = Weak(), headers = Weak(), banners = Weak(), objectives = Weak(), done = {}, rules = {} }
+local S = { keys = Weak(), nav = Weak(), titles = Weak(), headers = Weak(), banners = Weak(), objectives = Weak(), done = {}, rules = {}, cleared = Weak() }
 M.state = S
 
 local Plain, Try, List = Kit.Plain, Kit.Try, Char.List
@@ -491,6 +491,30 @@ local COORDS = { X = 10, UP = 10, GAP = 4, H = 20, PAD = 8, PX = 11 }
 
 local function Visible(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
+-- The read-out's width in mock px: measured from the label (unbounded, so the last chip's width does not cap it), a
+-- generous per-character estimate when the client will not say. The estimate alone came out short and cut "41.9, 70.0".
+local function TextPx(label, frame, text)
+    local measure = label.GetUnboundedStringWidth or label.GetStringWidth
+    local units = Plain(Try(measure, label))
+    if type(units) == "number" and units > 0 then return math.ceil(units * Kit.Ppu(frame) / Kit.LAYOUT_SCALE) + 2 end
+    return #Visible(text) * COORDS.PX * 0.68
+end
+
+-- The stock text under a chip: alpha held, and its text colour pinned clear too, so a fade the client runs on the row
+-- (which writes alpha without a SetAlpha call the hold can see) still leaves nothing to read twice.
+local function ClearStock(fs)
+    Kit.HoldFrame(fs)
+    if type(fs.SetTextColor) ~= "function" or S.cleared[fs] then return end
+    S.cleared[fs] = true
+    local function clear()
+        local r, g, b, a = Try(fs.GetTextColor, fs)
+        if Plain(a) ~= 0 then pcall(fs.SetTextColor, fs, Plain(r) or 1, Plain(g) or 1, Plain(b) or 1, 0) end
+        if fs.SetShadowColor then pcall(fs.SetShadowColor, fs, 0, 0, 0, 0) end
+    end
+    clear()
+    Kit.HookFunc(fs, "SetTextColor", clear)
+end
+
 local function CoordChip(parent, color)
     local frame = CreateFrame("Frame", nil, parent)
     frame:SetFrameLevel((parent:GetFrameLevel() or 0) + 6)
@@ -512,9 +536,9 @@ function M.RefreshCoords()
         local c = rec[key]
         local text = ShownRegion(c.row) and Plain(Try(c.stock.GetText, c.stock)) or nil
         if type(text) == "string" and text ~= "" then
-            Kit.HoldFrame(c.stock)
-            local w = math.floor(#Visible(text) * COORDS.PX * 0.5615 + 2 * COORDS.PAD + 0.5)
+            ClearStock(c.stock)
             c.label:SetText(text)
+            local w = math.floor(TextPx(c.label, c.frame, text) + 2 * COORDS.PAD + 0.5)
             Kit.Place(c.frame, canvas, COORDS.X, -up, w, COORDS.H, "BOTTOMLEFT", "BOTTOMLEFT")
             Kit.Place(c.label, c.frame, COORDS.PAD, COORDS.H / 2, w - 2 * COORDS.PAD, COORDS.H, "LEFT", "TOPLEFT")
             c.plate.w = w
@@ -533,7 +557,7 @@ local function SkinCoords(f)
         local row = Region(f, spec[2])
         local stock = row and Region(row, "Label")
         if stock then
-            Mono(stock, row, 11, spec[3]); Char.PinColor(stock, spec[3])
+            Mono(stock, row, 11, spec[3])
             local c = CoordChip(f, spec[3])
             c.row, c.stock = row, stock
             rec[spec[1]] = c
