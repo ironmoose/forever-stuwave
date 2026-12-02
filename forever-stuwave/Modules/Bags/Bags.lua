@@ -2354,23 +2354,50 @@ do
     -- The game opens its own reagent window too (the mailbox, the auction house and a vendor open every bag): while that one
     -- is up ours stays shut, or two reagent windows show (live 2026-12-02). Ours is never the one to yield the other way: the
     -- stock window's opener and closer are the calls that taint (see above).
-    local function StockReagentShown()
+    local Stock = {}   -- one local: this chunk is at Lua's 200 local limit
+    function Stock.Frame()
         for i = 1, MAX_CONTAINERS do
             local f = _G["ContainerFrame" .. i]
             if f and FrameShown(f) and type(f.GetID) == "function" then
                 local ok, id = pcall(f.GetID, f)
-                if ok and id == REAGENT_BAG then return true end
+                if ok and id == REAGENT_BAG then return f end
             end
         end
-        return false
+        return nil
     end
-    FS.SpecialBag.StockShown = function(bagID) return bagID == REAGENT_BAG and StockReagentShown() end
+    function Stock.Shown() return Stock.Frame() ~= nil end
+
+    -- The game's reagent window is stacked where Blizzard puts it, not beside the bags (live 2026-12-02). Out of combat it is
+    -- seated where ours docks: its plate left of the combined window's plate, the bottoms level. A plain container frame, not a
+    -- protected one; Blizzard re-anchors it in UpdateContainerFrameAnchors, and the hook below seats it again after that.
+    function Stock.Seat()
+        if InCombat() then return end
+        local f = Stock.Frame()
+        local host = _G["ContainerFrameCombinedBags"]
+        if not (f and host and FrameShown(host)) then return end
+        local hostRect, fRect = ReadRect(host), ReadRect(f)
+        if not (hostRect and fRect) then return end
+        local bw = FS.BagsWindow
+        local hw, fw = bw and bw.Of(host), bw and bw.Of(f)
+        local plate = (hw and hw.chrome and FrameShown(hw.chrome) and ReadRect(hw.chrome)) or hostRect
+        local fPlate = (fw and fw.chrome and FrameShown(fw.chrome) and ReadRect(fw.chrome)) or fRect
+        local es = PixelsPerUnit(f)
+        pcall(function()
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT",
+                RoundPx(plate.left - hostRect.left - DOCK_GAP + (fRect.right - fPlate.right), es),
+                RoundPx(plate.bottom - hostRect.bottom - (fPlate.bottom - fRect.bottom), es))
+        end)
+    end
+    FS.SpecialBag.StockShown = function(bagID) return bagID == REAGENT_BAG and Stock.Shown() end
 
     local function SyncReagent()
         local host = _G["ContainerFrameCombinedBags"]
         if not (built and host) then return end
-        if StockReagentShown() then
+        if Stock.Shown() then
             if IsOpen(REAGENT_BAG) or pending[REAGENT_BAG] then Close(REAGENT_BAG) end
+            Stock.Seat()
+            if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0, Stock.Seat) end
             return
         end
         if FrameShown(host) then
@@ -2386,6 +2413,7 @@ do
     -- the combined window moved (a bag added or removed changes its height, the stock anchors re-seat it): the dock follows
     local function ReplaceDocked()
         if not built or InCombat() then return end
+        pcall(Stock.Seat)
         for _, id in ipairs(order) do
             if windows[id].dock then pcall(PlaceAll) return end
         end
