@@ -71,6 +71,15 @@ function Style.PadX(frame)
     return Style.UNIT.PAD_X
 end
 
+-- The bottom padding of a unit frame's content column. On the iron plates the frame line sits 4 pixels in and the stair
+-- cuts the corners, so the bottom bar stands 8 pixels in like the sides (Style.PadX), not 5, and clears the line; the frame
+-- grows by the difference. Every other theme keeps the 5.
+function Style.PadBottom(frame)
+    local mats = FS.ThemeMaterials
+    if mats and mats.IronPad then return mats.IronPad(frame, Style.UNIT.PAD_Y, 8) end
+    return Style.UNIT.PAD_Y
+end
+
 -- The fixed part of a frame's height and the gap between its health and power bars, for the frames whose data row does
 -- not move (party: pads and name row; raid: pad and name; pet: name row and gap). Unit frames are computed (FixedHeight).
 Style.FIXED = { party = { 30, 4 }, raid = { 20, 2 }, pet = { 10, 2 } }
@@ -303,7 +312,7 @@ function Style.FixedHeight(frame)
     if fixed then return fixed[1], fixed[2] end
     local u = Style.UNIT
     local row = Style.RowHeight(frame)
-    return 2 * u.PAD_Y + row + (row > 0 and u.NAME_GAP or 0) + Style.BigBand(frame), u.BAR_GAP
+    return u.PAD_Y + Style.PadBottom() + row + (row > 0 and u.NAME_GAP or 0) + Style.BigBand(frame), u.BAR_GAP
 end
 
 function Style.FrameHeight(frame)

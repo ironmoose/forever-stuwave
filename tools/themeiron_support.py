@@ -666,17 +666,20 @@ def frames_world(pick: str, toggles: dict | None = None):
 
 
 def frames_scene(pick: str, toggles: dict | None = None, ppu: float | None = None):
-    """The player frame (the Style tab preview, 260 x 73) and one party row built under `pick`: returns (lua, unit entries, party
+    """The player frame (the Style tab preview, 260 x 73, 76 on an iron plate) and one party row built under `pick`: returns (lua, unit entries, party
     entries, unit rect, party rect). `ppu` sets the pixels a unit is worth the way chat_world's callers do."""
     lua, errors = frames_world(pick, toggles)
     if ppu is not None:
         lua.execute("FS.FrameHelpers.PixelsPerUnit = function() return %r end" % ppu)
-    lua.execute('UNIT = FS.UnitFrames.NewPreview(UIParent, "player") UNIT.rect = { l = 40, t = 40, w = 260, h = 73 }')
+    # the iron plates' 8 unit bottom pad makes the frame 76 tall, not 73 (FrameStyle.lua PadBottom, 2026-12-02)
+    lua.execute('UNIT = FS.UnitFrames.NewPreview(UIParent, "player")')
+    uh = float(lua.eval("UNIT.h or 73"))
+    lua.execute("UNIT.rect = { l = 40, t = 40, w = 260, h = %r }" % uh)
     lua.execute("PARTYP = FS.PartyFrames.NewStylePreview(UIParent, 1) PARTY = PARTYP.frame")
     lua.execute("if PARTY.boxRed then PARTY.boxRed:Hide() end")   # shown by alpha in the client (the low health edge), alpha 0 here too
     pw, ph = float(lua.eval("PARTY.w or 162")), float(lua.eval("PARTY.h or 52.4"))
     lua.execute("PARTY.rect = { l = 340, t = 40, w = %r, h = %r }" % (pw, ph))
-    return lua, dump(lua, "UNIT.visual"), dump(lua, "PARTY"), (40, 40, 260, 73), (340, 40, pw, ph)
+    return lua, dump(lua, "UNIT.visual"), dump(lua, "PARTY"), (40, 40, 260, round(uh)), (340, 40, pw, ph)
 
 
 def render_frames(pick: str, path: Path, toggles: dict | None = None):

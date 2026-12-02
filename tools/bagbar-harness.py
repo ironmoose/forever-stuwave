@@ -1053,8 +1053,8 @@ def check_solo_click() -> None:
           all(s[k]["type2"] == "" and s[k]["soloClick"] is True and s[k]["type"] == "click" for k in ("bag1", "bag2", "bag3")),
           f"{[(k, s[k]['type'], s[k]['type2'], s[k]['soloClick']) for k in ('bag1', 'bag2', 'bag3')]}")
     check("solo.every_other_slot_keeps_the_stock_right_click",
-          all(s[k]["type2"] is None and not s[k]["soloClick"] and s[k]["type"] == "click" for k in ("bag4", "backpack", "reagent", "keyring")),
-          f"{[(k, s[k]['type2']) for k in ('bag4', 'backpack', 'reagent', 'keyring')]}")
+          all(s[k]["type2"] is None and not s[k]["soloClick"] and s[k]["type"] == "click" for k in ("bag4", "backpack", "keyring")),
+          f"{[(k, s[k]['type2']) for k in ('bag4', 'backpack', 'keyring')]}")
     check("solo.the_bar_registers_no_extra_click_script", w.g.SETSCRIPT_ONCLICK == 0)
 
     w.call("h_reset")
@@ -1074,7 +1074,16 @@ def check_solo_click() -> None:
     check("solo.a_second_right_click_asks_again_so_the_window_can_close", len(solo_calls(w)) == 2)
     check("solo.the_hook_never_clicks_a_stock_button_itself", stock_clicks(w, "bag2")[0] == 0 and stock_clicks(w, "bag1")[0] == 0)
 
-    for key in ("bag4", "reagent", "backpack", "keyring"):
+    # The reagent bag (combined bags on): both buttons are the noop and open Bags.lua's reagent window, never the stock one,
+    # which showed a second reagent window beside ours (live 2026-12-02).
+    for btn in ("LeftButton", "RightButton"):
+        w.call("h_reset")
+        result = w.call("h_click", "reagent", btn)
+        n, _ = stock_clicks(w, "reagent")
+        check(f"solo.{btn.lower()}_on_reagent_opens_our_window_not_the_stock_one",
+              result == "noop" and n == 0 and solo_calls(w) == [[5, "reagent", "ForeverSTUwaveBagSlot_reagent"]], f"{result} {n} {solo_calls(w)}")
+
+    for key in ("bag4", "backpack", "keyring"):
         w.call("h_reset")
         result = w.call("h_click", key, "RightButton")
         n, got = stock_clicks(w, key)
@@ -1122,7 +1131,7 @@ def check_solo_modes() -> None:
 
     w.call("h_cfg", "bagbar.specialRight", False)
     s = w.slots()
-    check("solo.the_setting_off_gives_every_slot_the_stock_right_click", all(v["type2"] is None and not v["soloClick"] for v in s.values()), f"{s['bag1']}")
+    check("solo.the_setting_off_gives_every_slot_the_stock_right_click", all(v["type2"] is None and not v["soloClick"] for k, v in s.items() if k != "reagent"), f"{s['bag1']}")
     w.call("h_cfg", "bagbar.specialRight", True)
     check("solo.the_setting_back_on_restores_the_special_right_click", w.slots()["bag1"]["type2"] == "" and w.slots()["bag2"]["type2"] == "")
     check("solo.changing_the_setting_blocks_nothing", w.blocked() == "", w.blocked())

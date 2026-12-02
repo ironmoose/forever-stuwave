@@ -324,16 +324,36 @@ end
 -- Puts the slot's `type2` attribute in line with WantsSolo: "" (the empty string is the secure noop, it excludes the stock
 -- click for the right button) while the right click belongs to the single bag window, nil (back to type="click") otherwise.
 -- SetAttribute is protected in combat, so out of combat only; ClickStale asks Structure to replay it at regen.
+-- The reagent bag with combined bags on: Bags.lua opens it in its own window, docked beside the combined one (B). The stock
+-- click opened the game's reagent window as well, so a click on the slot showed two of it (live 2026-12-02). Both buttons are
+-- the secure noop then, and OnSlotPostClick toggles our window (or puts the held item in the bag) instead.
+local function WantsOwnReagent(slot)
+    return slot.kind == "reagent" and CombinedBags() and FS.SpecialBag ~= nil
+end
+
 local function ApplyClick(slot)
+    if InCombatLockdown() then return end
+    local own = WantsOwnReagent(slot)
+    if (slot.ownClick or false) ~= own then
+        local ok = pcall(function()
+            slot.button:SetAttribute("type1", own and "" or nil)
+            slot.button:SetAttribute("type2", own and "" or nil)
+        end)
+        if ok then slot.ownClick = own; slot.soloClick = false end
+    end
+    if own then return end
     local want = WantsSolo(slot)
     if (slot.soloClick or false) == want then return end
-    if InCombatLockdown() then return end
     if pcall(slot.button.SetAttribute, slot.button, "type2", want and "" or nil) then slot.soloClick = want end
 end
 
 local function ClickStale()
     for _, slot in ipairs(slots) do
-        if slot.active and slot.bound and WantsSolo(slot) ~= (slot.soloClick or false) then return true end
+        if slot.active and slot.bound then
+            local own = WantsOwnReagent(slot)
+            if own ~= (slot.ownClick or false) then return true end
+            if not own and WantsSolo(slot) ~= (slot.soloClick or false) then return true end
+        end
     end
     return false
 end
@@ -682,6 +702,15 @@ end
 -- button itself: a Click() from here would run the stock OnClick under our taint. An item on the cursor (the stock click would
 -- put it in the bag) and a modified click are left alone.
 local function OnSlotPostClick(slot, mouseButton)
+    if slot.ownClick then
+        if CursorHoldsItem() then PutCursorItem(slot) return end
+        if Call(IsModifiedClick) == true then return end
+        local window = FS.SpecialBag
+        local host = _G["ContainerFrameCombinedBags"]
+        local dock = host and host.IsShown and host:IsShown() and host or nil
+        if window and type(window.Toggle) == "function" then pcall(window.Toggle, slot.bagID, "reagent", slot.button, dock) end
+        return
+    end
     if mouseButton ~= "RightButton" or not slot.soloClick then return end
     if CursorHoldsItem() or Call(IsModifiedClick) == true then return end
     local window = FS.SpecialBag

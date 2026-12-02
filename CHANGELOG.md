@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+- Viking and Runestone unit frames: the bottom bar (the power bar, or the health bar with no power bar) sat on the frame line. The frame keeps 8 units under its last bar, like the sides, and is 3 taller. Every other theme is unchanged.
+- The reagent bag slot on the bag bar (combined bags on): a click opened the game's own reagent window on top of the docked one, so two showed. Both buttons now open or close the docked window, and an item on the cursor still goes into the bag.
+
 ## 1.0.0-beta.7 (2026-12-01)
 
 Every theme gets its own materials and colours all the way into windows, bags and the mail, with a Neon slider for Synthwave, a Cooldowns area for the Gunsight, six whole screen layouts, one Backgrounds opacity, an aggro border on nameplates and the reagent bag docked with your bags.

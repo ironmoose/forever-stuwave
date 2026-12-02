@@ -316,9 +316,9 @@ local function SeatPortrait(f)
         if place == "slab" then
             host:SetWidth(size)
             if f.mirrored then
-                host:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMRIGHT", f.visual, "BOTTOMRIGHT", -Style.PadX(f.visual), PAD_Y)
+                host:SetPoint("TOPRIGHT", f.visual, "TOPRIGHT", -Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMRIGHT", f.visual, "BOTTOMRIGHT", -Style.PadX(f.visual), Style.PadBottom(f.visual))
             else
-                host:SetPoint("TOPLEFT", f.visual, "TOPLEFT", Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMLEFT", f.visual, "BOTTOMLEFT", Style.PadX(f.visual), PAD_Y)
+                host:SetPoint("TOPLEFT", f.visual, "TOPLEFT", Style.PadX(f.visual), -PAD_Y); host:SetPoint("BOTTOMLEFT", f.visual, "BOTTOMLEFT", Style.PadX(f.visual), Style.PadBottom(f.visual))
             end
         elseif place == "hanging" then
             host:SetSize(size, size)
@@ -437,7 +437,7 @@ local function SeatBars(f)
         local strip = shown and (tall and Num(f, "mpH") or math.max(1, Num(f, "mpThick"))) or 0
         hs:ClearAllPoints()
         hs:SetPoint("TOPLEFT", topRef, "BOTTOMLEFT", 0, topY)
-        hs:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -(Style.PadX(visual) + (strip > 0 and (strip + STRIP_GAP) or 0)), PAD_Y)
+        hs:SetPoint("BOTTOMRIGHT", visual, "BOTTOMRIGHT", -(Style.PadX(visual) + (strip > 0 and (strip + STRIP_GAP) or 0)), Style.PadBottom(visual))
         ps:ClearAllPoints()
         ps:SetPoint("TOPLEFT", hs, "TOPRIGHT", STRIP_GAP, 0)
         ps:SetPoint("BOTTOMRIGHT", hs, "BOTTOMRIGHT", STRIP_GAP + strip, 0)
