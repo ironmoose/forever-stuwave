@@ -59,7 +59,7 @@ SYNTH_PINS: dict[str, tuple[str, str]] = {
     "oddsendsskin": ("ebc2184805d55980", "ebc2184805d55980"),
     "chatsettingsskin": ("aeb65b57751b17e8", "aeb65b57751b17e8"),
     "characterskin": ("a581d11a3edf3d33", "3909629d750ef89e"),
-    "mapsskin": ("f8ee56340ad66ac7", "f8ee56340ad66ac7"),
+    "mapsskin": ("0b3d0d35296e5271", "0b3d0d35296e5271"),
 }
 
 # Synthwave's own violets that a picked theme must not draw: the controls kit's inks and the literals skins held at file scope.
