@@ -277,6 +277,29 @@ function T.floating_tabs_sets_the_hub_off_every_tab_detached_and_the_minimal_bar
     near(seat("classtab_fivesecond").x, 1492.5)
 end
 
+function T.no_two_tabs_one_class_can_show_share_a_seat()
+    boot()
+    -- a class's own tabs plus the ammo tab and the regen box: any two on one seat draw on top of each other
+    local CLASS = {
+        warrior = { "warrior", "warriorclap", "ammo" }, hunter = { "hunter", "ammo", "fivesecond" },
+        rogue = { "rogue", "ammo" }, shaman = { "shaman", "shamanbuff", "fivesecond" },
+        mage = { "mage", "mageconjure", "fivesecond" },
+    }
+    for _, preset in ipairs(FS.LayoutPresetData) do
+        local seats = preset.seats or {}
+        for class, keys in pairs(CLASS) do
+            for i = 1, #keys do
+                for j = i + 1, #keys do
+                    local a, b = seats["classtab_" .. keys[i]], seats["classtab_" .. keys[j]]
+                    if a and b then
+                        no(a.x == b.x and a.y == b.y, (preset.key or "?") .. ": " .. class .. " " .. keys[i] .. " and " .. keys[j] .. " share a seat")
+                    end
+                end
+            end
+        end
+    end
+end
+
 function T.floating_tabs_keep_the_three_tabs_off_the_chat_and_the_bars()
     boot()
     applied("floating")

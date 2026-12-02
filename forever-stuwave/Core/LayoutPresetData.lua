@@ -29,13 +29,16 @@ local _, FS = ...
 
 -- Where the class tabs stand in a layout that seats them: the first tab of a class (a), a class's second tab and the ammo tab
 -- (b) and the mana regen box (c), each a raw BOTTOMLEFT seat. Only one class's tabs exist at a time, so they share the slots.
+-- The warrior is the one class with a second tab AND ammo, so its Thunder Clap tab takes the regen box's seat (a warrior has
+-- no regen box); on b it stood on top of the ammo tab.
 local function TabSeats(seats, a, b, c)
     for _, key in ipairs({ "shaman", "paladin", "warrior", "druid", "hunter", "mage", "rogue", "warlock" }) do
         seats["classtab_" .. key] = a
     end
-    for _, key in ipairs({ "shamanbuff", "warriorclap", "mageconjure", "ammo" }) do
+    for _, key in ipairs({ "shamanbuff", "mageconjure", "ammo" }) do
         seats["classtab_" .. key] = b
     end
+    seats.classtab_warriorclap = c
     seats.classtab_fivesecond = c
     return seats
 end
