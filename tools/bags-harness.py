@@ -2033,7 +2033,8 @@ def check_window_taint_surface() -> None:
         names = set(filter(None, str(w.ev(f"HookNames({expr})")).split(",")))
         check(f"taint.{expr}_has_no_new_hooks", names <= {"SetNormalTexture", "SetNormalAtlas", "Initialize"}, str(sorted(names)))
     # the combined window carries one more OnShow and OnHide each: the reagent bag dock (FS.SpecialBag) follows it
-    for expr, shows, hides in (("c1", 2, 1), ("c2", 2, 1), ("comb", 3, 2)):
+    # the numbered frames carry one more OnShow / OnHide HookScript each: the reagent dock yields while the game's own reagent window is up (2026-12-02)
+    for expr, shows, hides in (("c1", 3, 2), ("c2", 3, 2), ("comb", 3, 2)):
         got = set(filter(None, str(w.ev(f"FsFields({expr})")).split(",")))
         check(f"taint.{expr}_has_no_new_fields", got <= cont_ok, f"extra: {sorted(got - cont_ok)}")
         check(f"taint.{expr}_has_only_the_existing_hooks", str(w.ev(f"HookNames({expr})")) == "UpdateItems"

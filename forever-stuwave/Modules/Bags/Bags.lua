@@ -2351,9 +2351,28 @@ do
     -- the close waits for regen like every other toggle here.
     local REAGENT_BAG = (type(Enum) == "table" and type(Enum.BagIndex) == "table" and type(Enum.BagIndex.ReagentBag) == "number")
         and Enum.BagIndex.ReagentBag or 5
+    -- The game opens its own reagent window too (the mailbox, the auction house and a vendor open every bag): while that one
+    -- is up ours stays shut, or two reagent windows show (live 2026-12-02). Ours is never the one to yield the other way: the
+    -- stock window's opener and closer are the calls that taint (see above).
+    local function StockReagentShown()
+        for i = 1, MAX_CONTAINERS do
+            local f = _G["ContainerFrame" .. i]
+            if f and FrameShown(f) and type(f.GetID) == "function" then
+                local ok, id = pcall(f.GetID, f)
+                if ok and id == REAGENT_BAG then return true end
+            end
+        end
+        return false
+    end
+    FS.SpecialBag.StockShown = function(bagID) return bagID == REAGENT_BAG and StockReagentShown() end
+
     local function SyncReagent()
         local host = _G["ContainerFrameCombinedBags"]
         if not (built and host) then return end
+        if StockReagentShown() then
+            if IsOpen(REAGENT_BAG) or pending[REAGENT_BAG] then Close(REAGENT_BAG) end
+            return
+        end
         if FrameShown(host) then
             if SlotCount(REAGENT_BAG) then FS.SpecialBag.Open(REAGENT_BAG, "reagent", nil, host) end
         else
@@ -2382,6 +2401,14 @@ do
                 if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0, ReplaceDocked) end
             end)
             pcall(host.HookScript, host, "OnHide", function() pcall(SyncReagent) end)
+        end
+        -- the game's own reagent window (any of the numbered container frames, the one whose id is the reagent bag)
+        for i = 1, MAX_CONTAINERS do
+            local f = _G["ContainerFrame" .. i]
+            if f and type(f.HookScript) == "function" then
+                pcall(f.HookScript, f, "OnShow", function() pcall(SyncReagent) end)
+                pcall(f.HookScript, f, "OnHide", function() pcall(SyncReagent) end)
+            end
         end
         if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then
             hooksecurefunc("UpdateContainerFrameAnchors", ReplaceDocked)

@@ -706,6 +706,7 @@ local function OnSlotPostClick(slot, mouseButton)
         if CursorHoldsItem() then PutCursorItem(slot) return end
         if Call(IsModifiedClick) == true then return end
         local window = FS.SpecialBag
+        if window and type(window.StockShown) == "function" and window.StockShown(slot.bagID) then return end   -- the game's is up
         local host = _G["ContainerFrameCombinedBags"]
         local dock = host and host.IsShown and host:IsShown() and host or nil
         if window and type(window.Toggle) == "function" then pcall(window.Toggle, slot.bagID, "reagent", slot.button, dock) end
