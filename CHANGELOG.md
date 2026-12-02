@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.7.1 (2026-12-02)
+
+Four fixes: Viking and Runestone unit frame padding, one reagent window at a time, full map coordinates, and the warrior's Thunder Clap tab.
 
 ### Fixes
 - Viking and Runestone unit frames: the bottom bar (the power bar, or the health bar with no power bar) sat on the frame line. The frame keeps 8 units under its last bar, like the sides, and is 3 taller. Every other theme is unchanged.
