@@ -121,8 +121,6 @@ local TABS = {
                 UI.Segmented(content, { label = label, key = key, options = own, tip = tip })
             end
             Piece("Quick keys", "actionbars.piece.keys")
-            Piece("Class tabs", "actionbars.piece.cls")
-            Piece("Mana regen", "actionbars.piece.regen")
             Piece("Pet bar", "actionbars.piece.pet")
             UI.Button(content, { label = "Place pieces and bars", text = "Open layout editor", onClick = OpenEditor })
 

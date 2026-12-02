@@ -926,6 +926,10 @@ loader:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
     if FS.BarLayout and FS.BarLayout.HubOn then
         enabled = FS.BarLayout.HubOn()
+        -- a saved /fsconsole off from before the hub setting: store it on the profile, so the Show hub switch reads off
+        -- and turning it on is a real change
+        local C = FS.Config
+        if not enabled and C and C.IsStored and C.Set and not C.IsStored("actionbars.hub") then C.Set("actionbars.hub", false) end
     else
         enabled = not (type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.consoleEnabled == false)
     end

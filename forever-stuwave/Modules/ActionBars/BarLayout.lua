@@ -214,6 +214,8 @@ function BarLayout.RemoveBar(n)
 end
 
 function BarLayout.PieceMode(piece)
+    -- the pieces are only placed by the hub off layout; with the hub on every piece is its own, whatever was saved
+    if not BarLayout.Free() then return "own" end
     local v = Get("actionbars.piece." .. tostring(piece))
     return v == "hidden" and "hidden" or "own"
 end

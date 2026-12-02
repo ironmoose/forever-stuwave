@@ -248,7 +248,11 @@ function T.fade_out_of_combat_dims_and_full_health_fade_uses_an_engine_curve()
     UnitAffectingCombat = function() return true end
     o.ApplyFade(FS.target); eq(FS.target.visual:GetAlpha(), 1)
     S.Set("target", "fade", "full")
+    UnitExists = function() return false end
     __pctCalls = {}
+    o.ApplyFade(FS.target)
+    eq(#__pctCalls, 0, "no target: no curve read, and the fade is not latched off")
+    UnitExists = function() return true end
     o.ApplyFade(FS.target)
     eq(#__pctCalls, 1, "one curve read")
     S.Set("target", "fade", "off"); eq(FS.target.visual:GetAlpha(), 1)

@@ -551,7 +551,7 @@ function M.Paint(rec, ratio)
     Layout(rec)
     if rec.id ~= key then Switch(rec, key, prof) end
     rec.host:Show()
-    if skill and rec.skillOf == key and rec.skill and skill > rec.skill and not Still() then
+    if skill and max and rec.skillOf == key and rec.skill and skill > rec.skill and not Still() then
         rec.moment = { kind = skill >= max and "max" or "up", age = 0, from = rec.fx or 0, to = SkillPx(skill, max) }
     end
     rec.skill, rec.skillOf = skill, key

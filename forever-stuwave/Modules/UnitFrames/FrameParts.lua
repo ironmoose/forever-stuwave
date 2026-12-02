@@ -625,7 +625,7 @@ local function ApplyWash(f, preview)
     local alpha = 0
     if curve and not washBroken and type(_G.UnitHealthPercent) == "function" and f.unit then
         local ok, value = pcall(_G.UnitHealthPercent, f.unit, false, curve)
-        if ok and type(value) == "number" then alpha = value else washBroken = true end
+        if ok and type(value) == "number" then alpha = value elseif not ok then washBroken = true end
     end
     local dead = type(_G.UnitIsDeadOrGhost) == "function" and _G.UnitIsDeadOrGhost(f.unit)
     if Plain(dead) and dead == true then alpha = 0 end

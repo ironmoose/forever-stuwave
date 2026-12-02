@@ -2389,7 +2389,10 @@ local function Build()
         end
     end
 
-    if FS.Config then FS.Config.OnChange("actionbars.piece.pet", function() Apply() end) end
+    if FS.Config then
+        FS.Config.OnChange("actionbars.piece.pet", function() Apply() end)
+        FS.Config.OnChange("actionbars.hub", function() Apply() end)   -- the pet piece only counts with the hub off
+    end
 
     lastCustom = FS.PetFrame.IsCustom()
     local saved = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.petFrame

@@ -688,6 +688,10 @@ function Tokens.Pick(id)
         ClearColors()
         return Tokens.SetNeon(0)
     end
+    -- a saved Shades pick is Synthwave at Neon 0: picking Synthwave there keeps that look, it does not jump to 100
+    if CleanId(id) == "synth" and Config.Get(KEYS.id) == "shades" and not Config.IsStored(KEYS.neon) then
+        Config.Set(KEYS.neon, 0)
+    end
     id = CleanId(id)
     if id ~= "custom" then
         Config.Set(KEYS.base, id)

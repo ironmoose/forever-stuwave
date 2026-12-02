@@ -70,7 +70,7 @@ Section("Cast bar", "How the cast bar looks on the frame. Turn the bar itself on
       tip = "The fill of the bar: flat is today's, the others are the tiles the other bars wear." },
     { kind = "sw", suffix = "castIcon", label = "Spell icon", frames = CAST, needs = "cast", nl = CAST_NEED },
     { kind = "sw", suffix = "castTimer", label = "Timer", frames = CAST, needs = "cast", nl = CAST_NEED,
-      tip = "The time left, with the total on the Free block. Needs a quick check in game: another unit's cast times may be hidden from addons." },
+      tip = "The time left, with the total on the Free block. Another unit's cast times may be hidden from addons." },
     { kind = "seg", suffix = "castNoInt", label = "Cannot interrupt", frames = CAST, options = FC.NOINT, needs = "cast", nl = CAST_NEED,
       tip = "Grey turns the bar grey for a cast you cannot interrupt. The game may hide that from addons in a fight; the bar then keeps its colour." },
 })

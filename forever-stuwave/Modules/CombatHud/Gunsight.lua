@@ -584,7 +584,7 @@ end
 -------------------------------------------------------------------------------
 
 local AREA_IDS = { "debuffsH", "debuffsV", "class", "cooldowns", "empty" }
-local AREA_FAMILY = { debuffsH = "debuffs", debuffsV = "debuffs", class = "class" }
+local AREA_FAMILY = { debuffsH = "debuffs", debuffsV = "debuffs", class = "class", cooldowns = "cooldowns" }
 local AREA_KEYS = { upper = "gunsight.target.upper", lower = "gunsight.target.lower" }
 local AREA_DEFAULTS = { upper = "debuffsH", lower = "class" }
 local areaCallbacks = {}

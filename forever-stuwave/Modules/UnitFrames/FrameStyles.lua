@@ -722,7 +722,7 @@ local function LightRing(lit, unit, kind)
         local ok, alpha
         if kind == "power" then ok, alpha = pcall(reader, unit, nil, false, list[i]) else ok, alpha = pcall(reader, unit, false, list[i]) end
         if not (ok and type(alpha) == "number" and pcall(lit[i].SetAlpha, lit[i], alpha)) then
-            ringBroken[kind] = true
+            if not ok then ringBroken[kind] = true end   -- a passing nil (no power type, a unit gone) falls back this once
             return false
         end
     end

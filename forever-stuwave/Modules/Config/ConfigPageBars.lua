@@ -147,7 +147,7 @@ local STYLE_NOT_OG = "The picked frame style draws this itself."
 Bars.SECTIONS = {
     { title = "Frame style", frames = UNIT4, tip = "The whole look of the frame. The cut corner frame is today's; the others change how the pieces sit. Player and target are separate frames in every style: move each one in the layout editor.", rows = {
         { kind = "dd", suffix = "frameStyle", label = "Style", frames = UNIT4, options = Style.FRAME_STYLES, available = "style",
-          tip = "STUwave cut corner is today's frame. Fighting game: portrait box, tapered bars, name plate. Ring: dashes around a round portrait (needs a quick check in game). Arcade readout: block bars and seven segment numbers. Minimal line: a name, a number and a thin line." },
+          tip = "STUwave cut corner is today's frame. Fighting game: portrait box, tapered bars, name plate. Ring: dashes around a round portrait. Arcade readout: block bars and seven segment numbers. Minimal line: a name, a number and a thin line." },
         { kind = "sw", suffix = "fgTrail", label = "Damage trail", frames = UNIT4, styles = { "fighting" },
           tip = "An amber strip behind the health fill that drains slowly after a hit." },
         { kind = "seg", suffix = "arBg", label = "Background", frames = UNIT4, styles = { "arcade" }, options = Style.ARCADE_BACKGROUNDS,
@@ -220,7 +220,7 @@ Bars.SECTIONS = {
     } },
     { title = "Colours", frames = UNIT4, tip = "How the health fill is coloured. STUwave is today's colour.", rows = {
         { kind = "dd", suffix = "hpColor", label = "Health colour", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.HP_COLORS or { { "default", "STUwave" } },
-          tip = "Class uses the unit's class colour, Reaction is green friendly, yellow neutral and red hostile. Gradient runs from red at empty through yellow to green at full; the game picks the colour, so it needs a quick check in game. A unit with no class or reaction keeps the STUwave colour." },
+          tip = "Class uses the unit's class colour, Reaction is green friendly, yellow neutral and red hostile. Gradient runs from red at empty through yellow to green at full; the game picks the colour. A unit with no class or reaction keeps the STUwave colour." },
     } },
     { title = "Text tags", frames = UNIT4, tip = "Where the health number sits, and how the name and an info line read.", rows = {
         { kind = "seg", suffix = "hpWhere", og = true, label = "Health number", frames = UNIT4, options = Style.HP_WHERES,
@@ -237,7 +237,7 @@ Bars.SECTIONS = {
         { kind = "seg", suffix = "infoLine", label = "Info line", frames = UNIT4, options = Style.INFO_LINES,
           tip = "A small line above the frame: the unit's class, or its creature type." },
     } },
-    { title = "Effects", frames = UNIT4, tip = "Loud on purpose: alerts you can see in the corner of your eye. The low health wash is an engine curve over the health percent, so it needs a quick check in game.", rows = {
+    { title = "Effects", frames = UNIT4, tip = "Loud on purpose: alerts you can see in the corner of your eye. The low health wash is an engine curve over the health percent.", rows = {
         { kind = "dd", suffix = "threatFx", label = "Aggro look", frames = UNIT4, options = Style.THREAT_FX, needs = "threat", nl = "Aggro status",
           tip = "How the aggro border draws: a plain border (today), a border that breathes, or corner brackets." },
         { kind = "seg", suffix = "lowFx", label = "Low health", frames = UNIT4, options = Style.LOW_FX,
@@ -253,7 +253,7 @@ Bars.SECTIONS = {
     } },
     { title = "Fade", frames = UNIT4, tip = "Dims the whole frame when it is not needed. Every part dims together.", rows = {
         { kind = "dd", suffix = "fade", label = "Fade", frames = UNIT4, options = FS.FrameOptions and FS.FrameOptions.FADES or { { "off", "Off" } },
-          tip = "At full health dims the frame while the unit is unhurt (needs a quick check in game). Out of combat dims it until you fight." },
+          tip = "At full health dims the frame while the unit is unhurt. Out of combat dims it until you fight." },
         { kind = "sl", suffix = "fadeAmt", label = "Faded opacity", frames = UNIT4, min = 0, max = 100, step = 5, unit = "%", sub = true,
           notWhen = { "fade", "off" }, nl = "a Fade other than Off", tip = "How much of the frame's opacity is left while it is faded." },
     } },
@@ -309,7 +309,7 @@ Bars.SECTIONS = {
         { kind = "seg", suffix = "ptRing", og = true, label = "Portrait ring", frames = UNIT4, options = Style.PORTRAIT_RINGS, sub = true,
           needs = "portrait", nl = "Portrait", tip = "A thin ring around the portrait in the unit's class or reaction colour, or violet." },
         { kind = "sw", suffix = "cast", label = "Cast bar on the frame", frames = { "target", "focus", "boss" },
-          tip = "A thin cast bar under the frame with the spell name. Needs a quick check in game first: other units' cast times may be hidden from addons." },
+          tip = "A thin cast bar under the frame with the spell name. Another unit's cast times may be hidden from addons." },
         { kind = "sw", suffix = "pvp", label = "PvP flag", frames = { "player", "target", "focus", "party" },
           tip = "A small PVP tag on the name row when the unit is flagged." },
         { kind = "sw", suffix = "leader", label = "Group leader crown", frames = { "player", "party" },

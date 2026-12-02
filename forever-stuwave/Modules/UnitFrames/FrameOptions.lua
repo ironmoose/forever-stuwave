@@ -131,10 +131,12 @@ function Options.ApplyFade(frame)
         frame.visual:SetAlpha(InCombat() and base or faded)
     elseif mode == "full" then
         local curve = FadeCurve(base, faded)
-        if curve and not fadeBroken and type(_G.UnitHealthPercent) == "function" then
+        -- a preview (no unit) or an empty target reads nothing: it shows the base and never latches the fade off
+        local exists = frame.unit and type(_G.UnitExists) == "function" and _G.UnitExists(frame.unit) == true
+        if curve and exists and not fadeBroken and type(_G.UnitHealthPercent) == "function" then
             local ok, alpha = pcall(_G.UnitHealthPercent, frame.unit, false, curve)
             if ok and type(alpha) == "number" and pcall(frame.visual.SetAlpha, frame.visual, alpha) then return end
-            fadeBroken = true
+            if not ok then fadeBroken = true end   -- only a refused call turns it off for the session, not a passing nil
         end
         frame.visual:SetAlpha(base)
     else

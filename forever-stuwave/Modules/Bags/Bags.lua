@@ -2224,7 +2224,8 @@ do
         end
         rec.kind = kind or rec.kind
         rec.anchor = anchor or rec.anchor
-        rec.dock = dock
+        -- a reopen with no dock (the bag bar key) keeps the dock while its host is still shown, so B still closes it
+        if dock ~= nil then rec.dock = dock elseif rec.dock and not FrameShown(rec.dock) then rec.dock = nil end
         local laid, err = pcall(Layout, rec, n)
         if not laid then WarnWindow("layout failed: " .. tostring(err)); return false end
         if not rec.open then
@@ -2326,8 +2327,16 @@ do
     FS.SpecialBag = {
         Toggle = Toggle,
         Open = function(bagID, kind, anchor, dock)
-            if IsOpen(bagID) then return true end
-            return Toggle(bagID, kind, anchor, dock)
+            if not built or type(bagID) ~= "number" or IsSecretValue(bagID) then return false end
+            -- an open is an open: in combat it never flips a queued open into a close the way a toggle would
+            if InCombat() then Defer(bagID, true, kind, anchor, dock) return false end
+            if IsOpen(bagID) then
+                -- already open from the bag bar: the combined window adopts it, so it docks and closes with B
+                local rec = windows[bagID]
+                if dock and rec and rec.dock ~= dock then rec.dock = dock; pcall(PlaceAll) end
+                return true
+            end
+            return OpenNow(bagID, kind, anchor, dock)
         end,
         Close = Close,
         CloseAll = CloseAll,
@@ -2367,7 +2376,11 @@ do
         built = true
         local host = _G["ContainerFrameCombinedBags"]
         if host and type(host.HookScript) == "function" then
-            pcall(host.HookScript, host, "OnShow", function() pcall(SyncReagent) end)
+            pcall(host.HookScript, host, "OnShow", function()
+                pcall(SyncReagent)
+                -- the combined window has no rect yet on its first OnShow: seat the dock again a frame later
+                if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0, ReplaceDocked) end
+            end)
             pcall(host.HookScript, host, "OnHide", function() pcall(SyncReagent) end)
         end
         if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then

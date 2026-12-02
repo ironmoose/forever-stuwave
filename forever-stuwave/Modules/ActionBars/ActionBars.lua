@@ -1157,6 +1157,8 @@ local function ApplyPage(onlyIfChanged)
         if pendingFlyout and canRefreshFlyouts then RefreshFlyouts() end
     end
     if changed or not onlyIfChanged then UpdateAll() end
+    -- a new page (a page key, a form, a vehicle) brings other slots: the empty slot alpha follows them (alpha only, combat safe)
+    if changed and ActionBars.ApplyEmpty then ActionBars.ApplyEmpty(ActionBars.forceAllEmpty == true) end
     return changed
 end
 
