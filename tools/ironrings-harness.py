@@ -231,12 +231,12 @@ def pinned_scenes() -> dict:
 # (The Viking and Runestone bags scenes moved on purpose, 2026-12-01: the footer count and money sit 14 pixels in and the iron footer
 # is 44 pixels tall, so the numbers clear the frame line.)
 BUILT_PINS = {
-    ("combat hud", "synth"): "51a5d657c87a8fb729b0373bc63654fab09e5b99b832c42424111802d72b9aef",
-    ("combat hud", "shades"): "11069163b44f605d2ba8333c46cf2ddf3470a634fb846552f9cf5b5245115915",   # moved on purpose (shades review): Shades: the tape halos, the caret glow and the burst take its third
-    ("combat hud", "mini"): "82bcd44d387ff470439c129379bc3e263b62b72c89ab97b791dcb9848d49994d",   # moved on purpose (shades review): Minimalist: the caret glow and the burst are drawn at no alpha
-    ("shaman module", "synth"): "eb437ce429845d639e23b92acfd7e45873ab74ce8b7773a8acf178f13c5828a3",
-    ("shaman module", "shades"): "399e3836a60e4af57fc50a6657eec6b9d7096075f430409e9a30c7ef6f9bffb2",   # moved on purpose (shades review): Shades: the tape halos, the caret glow and the burst take its third
-    ("shaman module", "mini"): "540b586f2475053417e78b7ffe20d81cca1f47e937f6540fd5a7f6dacd003c37",   # moved on purpose (shades review): Minimalist: the caret glow and the burst are drawn at no alpha
+    ("combat hud", "synth"): "323838adc4b7a44611850e7aec120d956c3d7be0822f217effa4e84f5ab871c1",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    ("combat hud", "shades"): "b3e8bd902c9ca946b508fc56d4f4f9ae91a3de45c42c8983a1cb90fd8b110ca0",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    ("combat hud", "mini"): "4f78362134b0fa1ab32c742fca5917b2defbc1680151078877b1b3ae421b97a9",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    ("shaman module", "synth"): "57f1614968c779de2b7865c365340cee9b5d12a488a590d9e776da1e77d8b99c",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    ("shaman module", "shades"): "b873e18a137882bf1f178bb7bc3121a45fadbd6eec436becafda9b202931c6ae",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    ("shaman module", "mini"): "b2a14865c92bb7050f2004090e45afaa830fd4ef42e159602bd81a711dbbba41",   # moved on purpose 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
     ("aggro rings", "synth"): "961e439f1002fe8ed40027c0be5edc92338eb410bda8d5a7d39e947fb3bfa4fd",
     ("aggro rings", "shades"): "9cae2f63a581bd8df69e7e685bbffe2cdae58a6028f2fe80f26bced0c63f994e",
     ("aggro rings", "mini"): "3322893ccd3a3a2ec1e93efcd5e673bf1deeb45751934a037bcb7c44ed352278",

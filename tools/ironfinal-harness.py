@@ -91,7 +91,7 @@ SYNTH_PINS = {
     "cast bar": "ca976d61d5fda2e205afac17f2b4406729b0d09ba8a3f4ac58a2e2421ec66291",
     "loot": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
     "menu": "b94355d4f1516f424c11c56a450e83b8680d96e4a317f749897a092c16248797",
-    "gunsight": "192759874a52e7e0f4ace3a3717ff57503489b371ac39db40ec83bda32ab2b6d",
+    "gunsight": "59a6e3ab94e6bcaebc5436ac4ab1b7400a05808d88ca41ee1e50269271e2c4ae",  # 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
     "console": "f20e5756730a0a70d53920cc58ae2bcbf7c905d1d2297128a0acaf24ea81f9ad",
     "class shoulder": "89397ea61a81a0d4a4d103e558989c3528a648997edb1fb42daccc47a3c5deca",
     "unit frame": "b8e61c4f4cdb0d85e78e60458d0b35970d70bfb5d4a897b9bcc6970046e61039",
@@ -99,7 +99,7 @@ SYNTH_PINS = {
 }
 
 
-GUNSIGHT_BUILT_PIN = "9bf8e043c1839305e005872a95ab1e52cb1883c5543f34f3bc15601f3b186b1e"
+GUNSIGHT_BUILT_PIN = "baf5b856bbf5c137913e16abb683ed82bc6bcdbe6162f1c57751daaf58170a11"  # 2026-12-01: plate inner pad
 
 
 # ---- scenes ----------------------------------------------------------------------------------------------------------------

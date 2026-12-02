@@ -899,13 +899,25 @@ check(plate:GetFrameLevel() == host:GetFrameLevel(), "and at the host's own leve
 local pad = Gs.ui(Areas.PLATE_PAD)
 check(Areas.PLATE_PAD > 0 and Areas.PLATE_PAD <= 4, "a small pad, short of the 4 image px gap between the areas, got " .. tostring(Areas.PLATE_PAD))
 near(plate:GetWidth(), host:GetWidth() + 2 * pad, "plate width is the area plus the pad each side")
-near(plate:GetHeight(), host:GetHeight() + 2 * pad, "plate height is the area plus the pad each side")
+local inner = Gs.ui(Areas.PLATE_INNER_PAD)
+check(Areas.PLATE_INNER_PAD >= 0 and 2 * Areas.PLATE_INNER_PAD < 4, "the facing sides keep the two plates apart, got " .. tostring(Areas.PLATE_INNER_PAD))
+near(plate:GetHeight(), host:GetHeight() + pad + inner, "plate height is the area plus the outer pad below and the inner pad on top")
 local hp, pp = host.points[1], plate.points[1]
 check(pp[1] == "TOPLEFT" and pp[2] == hp[2], "seated like the host, from the Gunsight root")
 near(pp[4], hp[4] - pad, "left edge is one pad outside the host")
-near(pp[5], hp[5] + pad, "top edge is one pad outside the host")
+near(pp[5], hp[5] + inner, "the lower plate's top edge is the inner pad outside the host")
 check(Areas.Plate("upper") ~= nil and not Areas.Plate("upper"):IsShown(), "the upper host has its plate too, hidden: no class module there")
 check(Areas.Plate("bogus") == nil, "no plate for an unknown area")
+""")
+
+case("the_upper_and_lower_plates_never_overlap")(PLATE_HELPERS + r"""
+local Gs, Areas = bootClass()
+local up, low = Areas.Plate("upper"), Areas.Plate("lower")
+-- points are TOPLEFT offsets from the Gunsight root, y going down as a negative offset
+local upBottom = up.points[1][5] - up:GetHeight()
+local lowTop = low.points[1][5]
+check(lowTop < upBottom - 0.01, "a clear gap between the upper plate's bottom (" .. upBottom .. ") and the lower plate's top (" .. lowTop .. ")")
+near(upBottom - lowTop, Gs.ui(4 - 2 * Areas.PLATE_INNER_PAD), "the gap is the 4 image px between the areas less the two inner pads")
 """)
 
 case("the_plate_wears_the_party_box_recipe_on_its_own_frame")(PLATE_HELPERS + r"""
@@ -1064,7 +1076,7 @@ SetScreen(1200)
 fire("UI_SCALE_CHANGED")
 local pad = Gs.ui(Areas.PLATE_PAD)
 near(plate:GetWidth(), host:GetWidth() + 2 * pad, "width after the rescale")
-near(plate:GetHeight(), host:GetHeight() + 2 * pad, "height after the rescale")
+near(plate:GetHeight(), host:GetHeight() + pad + Gs.ui(Areas.PLATE_INNER_PAD), "height after the rescale")
 """)
 
 case("the_background_setting_applies_in_combat_and_on_a_profile_switch")(PLATE_HELPERS + r"""

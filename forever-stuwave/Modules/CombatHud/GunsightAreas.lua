@@ -46,7 +46,8 @@ local G = Gunsight.G
 local ui, Point = Gunsight.ui, Gunsight.Point
 
 local PREFIX = "|cffff4488Forever STUwave|r: gunsight areas: "
-local PLATE_PAD = 3        -- image px the backing plate reaches past the area rect on each side (the areas are 4 apart)
+local PLATE_PAD = 3        -- image px the backing plate reaches past the area rect on its outer sides
+local PLATE_INNER_PAD = 1  -- on the side facing the other area: the areas are 4 apart, so two plates keep a 2 px gap, never overlap
 local PLATE_CHAMFER = 6    -- the party frame box's BOX_CHAMFER: the fill's cut and the ring's
 local PLATE_GLOW_ALPHA = 0.5   -- the party frame box's BOX_GLOW_ALPHA
 local SETTINGS = {
@@ -57,6 +58,7 @@ local SETTINGS = {
 }
 Areas.SETTINGS = SETTINGS
 Areas.PLATE_PAD = PLATE_PAD
+Areas.PLATE_INNER_PAD = PLATE_INNER_PAD
 Areas.ALERT_SCALE_KEY = SETTINGS.alertScale.key
 if FS.Config and FS.Config.RegisterDefault then
     for _, def in pairs(SETTINGS) do FS.Config.RegisterDefault(def.key, def.default) end
@@ -157,8 +159,10 @@ local function SeatHost(area)
     hosts[area]:SetSize(ui(rect.w), ui(rect.h))
     local plate = plates[area]
     if plate then
-        Point(plate, "TOPLEFT", rect.x - PLATE_PAD, rect.y - PLATE_PAD)
-        plate:SetSize(ui(rect.w + 2 * PLATE_PAD), ui(rect.h + 2 * PLATE_PAD))
+        local top = area == "lower" and PLATE_INNER_PAD or PLATE_PAD
+        local bottom = area == "upper" and PLATE_INNER_PAD or PLATE_PAD
+        Point(plate, "TOPLEFT", rect.x - PLATE_PAD, rect.y - top)
+        plate:SetSize(ui(rect.w + 2 * PLATE_PAD), ui(rect.h + top + bottom))
     end
 end
 
