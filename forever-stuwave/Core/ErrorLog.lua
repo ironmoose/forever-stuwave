@@ -543,13 +543,66 @@ local function BankTaintSweep()
     return table.concat(out, "; ")
 end
 
+-- The world map pin block (SetPassThroughButtons from MapCanvasPinMixin:CheckMouseButtonPassthrough, a quest pin acquired by
+-- QuestDataProvider in combat, blamed on this addon, live 2026-12-02). secureexecuterange runs each data provider from a
+-- clean state, so the taint has to come from what AcquirePin reads: the map's own fields (pinPools, ScrollContainer), a
+-- pool or pin made under our taint, or a mixin method replaced by an addon. This names every addon-written field there.
+local function MapTaintSweep()
+    if type(issecurevariable) ~= "function" then return "(issecurevariable unavailable)" end
+    local out = {}
+    local map = _G.WorldMapFrame
+    if type(map) == "table" then
+        SweepTable(out, "WorldMapFrame", map)
+        SweepTable(out, "WorldMapFrame.ScrollContainer", rawget(map, "ScrollContainer"))
+        local pools = rawget(map, "pinPools")
+        SweepTable(out, "WorldMapFrame.pinPools", pools)
+        if type(pools) == "table" then
+            for template, pool in pairs(pools) do
+                if #out >= TAINT_SWEEP_MAX then break end
+                local label = "pool[" .. tostring(template) .. "]"
+                SweepTable(out, label, pool)
+                if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+                    pcall(function()
+                        local i = 0
+                        for pin in pool:EnumerateActive() do
+                            i = i + 1
+                            if i > 4 or #out >= TAINT_SWEEP_MAX then break end
+                            SweepTable(out, label .. ".pin" .. i, pin)
+                        end
+                    end)
+                end
+            end
+        end
+        local providers = rawget(map, "dataProviders")
+        if type(providers) == "table" then
+            local i = 0
+            for provider in pairs(providers) do
+                i = i + 1
+                if #out >= TAINT_SWEEP_MAX then break end
+                SweepTable(out, "provider" .. i, provider)
+            end
+        end
+    end
+    for _, name in ipairs({ "MapCanvasMixin", "MapCanvasPinMixin", "MapCanvasDataProviderMixin", "QuestDataProviderMixin",
+        "QuestPinMixin", "WorldMapMixin" }) do
+        SweepTable(out, name, _G[name])
+    end
+    for _, g in ipairs({ "WorldMapFrame", "CreateFramePool", "secureexecuterange", "QuestMapFrame_UpdateAll" }) do
+        local ok, secure, by = pcall(issecurevariable, g)
+        if ok and secure == false then out[#out + 1] = "_G." .. g .. "=" .. tostring(by) end
+    end
+    if #out == 0 then return "(no addon-written field on the world map, its pools, pins, providers or mixins)" end
+    return table.concat(out, "; ")
+end
+
 local function OnActionBlocked(event, blockedAddon, blockedFunc)
     if Secret(blockedAddon) or Secret(blockedFunc) then return end
     local ours = blockedAddon == addonName
     local msg = event .. ": " .. tostring(blockedFunc)
     if not ours then msg = msg .. " (blamed on " .. tostring(blockedAddon) .. ")" end
     local sweeper = (tostring(blockedFunc):find("UseContainerItem", 1, true) and BagTaintSweep)
-        or (tostring(blockedFunc):find("BankTab", 1, true) and BankTaintSweep) or nil
+        or (tostring(blockedFunc):find("BankTab", 1, true) and BankTaintSweep)
+        or (tostring(blockedFunc):find("SetPassThroughButtons", 1, true) and MapTaintSweep) or nil
     if sweeper then
         local okSweep, sweep = pcall(sweeper)
         local after = function()
@@ -561,7 +614,8 @@ local function OnActionBlocked(event, blockedAddon, blockedFunc)
             if byMessage[msg] or #ForeverSTUwaveErrorLog >= MAX_ENTRIES then
                 Record(msg, nil, ours, true)
             else
-                local ok, s = pcall(debugstack, 2, 12, 0)
+                -- the map block's cause sits at the far end of a long Blizzard chain, so keep its outer frames too
+                local ok, s = pcall(debugstack, 2, 12, sweeper == MapTaintSweep and 14 or 0)
                 if not ok or type(s) ~= "string" or Secret(s) then s = "(stack unavailable)" end
                 Record(msg, s, ours, true)
             end
