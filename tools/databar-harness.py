@@ -785,6 +785,26 @@ def test_durability_tooltip() -> None:
           str(lines(b)))
 
 
+def test_durability_shared_data() -> None:
+    print("\n== DUR shared data: the export the durability figure reads, and a secret slot is skipped, never compared")
+    b = Bar(pre=DUR_PRE)
+    b.login()
+    check(b.rt.eval("__FS.DataBarDurability.WARN") == 50 and b.rt.eval("__FS.DataBarDurability.LOW") == 20,
+          "the wear steps are 50 and 20 percent")
+    names = b.rt.eval("__FS.DataBarDurability.SLOT_NAMES[1] .. '|' .. __FS.DataBarDurability.SLOT_NAMES[16]")
+    check(names == "Head|Main Hand", "the slot names are the tooltip's", str(names))
+    got = b.rt.eval("function() local o = {} for _, p in ipairs(__FS.DataBarDurability.Pieces()) do "
+                    "o[#o + 1] = p.slot .. ':' .. p.name .. ':' .. p.cur .. '/' .. p.max .. ':' .. p.pct end return table.concat(o, ' ') end")()
+    check(got == "1:Head:40/50:80 5:Chest:30/100:30 16:Main Hand:9/60:15", "Pieces: slot, name, cur, max and percent per piece", str(got))
+    # 99 stands in for a secret number in this mock: a secret slot is left out of the list, the tooltip and the sum
+    b.run("__dur = { [1] = { 99, 50 }, [5] = { 30, 100 }, [16] = { 9, 99 } }; local bar = ForeverSTUwaveDataBar; bar.scripts.OnUpdate(bar, 100)")
+    got = b.rt.eval("function() local o = {} for _, p in ipairs(__FS.DataBarDurability.Pieces()) do o[#o + 1] = p.slot end return table.concat(o, ',') end")()
+    check(got == "5", "a slot with a secret value is skipped", str(got))
+    hover(b, "DUR")
+    check(lines(b) == [("Durability", None), ("Chest", "30%")], "the tooltip skips it too", str(lines(b)))
+    check(value_of(b, "DUR") == "30%", "the sum skips it too", value_of(b, "DUR"))
+
+
 GOLD_PRE = """
 __money = 1234567
 GetMoney = function() return __money end
@@ -1841,6 +1861,7 @@ def main() -> int:
     test_time_tooltip_refresh()
     test_time_tooltip_unavailable()
     test_durability_tooltip()
+    test_durability_shared_data()
     test_gold_tooltip()
     test_settings_defaults()
     test_settings_model()

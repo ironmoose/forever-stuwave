@@ -125,6 +125,7 @@ Modules/Bags/BagBar.lua
 Modules/Skins/HudText.lua
 Modules/Skins/HudAlerts.lua
 Modules/Skins/LossOfControl.lua
+Modules/Skins/DurabilityKnight.lua
 Modules/Skins/IssueReporter.lua
 Modules/Skins/AuctionHouse.lua
 Modules/Skins/LookingForGroup.lua

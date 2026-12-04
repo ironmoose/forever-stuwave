@@ -411,6 +411,21 @@ Out of combat only. Close Blizzard Edit Mode first.
 17. Chat corner: the chat handle has a small cyan corner. Drag it: the chat's top left stays and its size follows, and the Chat page's Width and Height sliders show the new size. Move a slider and the handle follows.
 18. Look: the top panel, the menu and the position panel. Say what differs from what you expected.
 
+## Durability knight: /fsconfig, Window skins, Alerts
+
+Needs worn gear and Window skins on. Not yet checked in the game client; the mocked harness only proves the logic.
+
+1. With every piece above 50%, no knight shows and the stock armor doll stays hidden.
+2. Wear a piece down under 50% (or look after a fight in a dungeon): the knight and its percent chip appear left of the minimap tray, under the buffs and above the tracker. The worn piece is amber, the rest a dim violet. The chip reads the worst piece's percent (49% at 49.6, never 50%).
+3. Under 20% the piece turns pink and cracks spread, the knight flickers; at 0 (broken) the whole piece cracks, the knight glows and flickers. Repair: the knight goes away and the stock doll does not return.
+4. Cloak wear shows on the chest, wrists on the hands, a ranged weapon on the off hand.
+5. Hover the knight: the game's own armor repair tooltip shows, with the broken wording when a piece is at 0 and the breaking soon wording otherwise. Report the exact text.
+6. `/fsconfig`, Window skins, Alerts, Durability section: turn "Flicker and glow" off and the knight holds steady; turn "Percent chip" off and the chip goes; turn the knight off and the stock doll returns when something is worn. Turn it on again and the stock doll goes quiet again.
+7. `/fsedit`: a "Durability knight" box appears with a worn sample knight under it even with sound gear. Drag it, set a position, right click and Reset position. DONE returns the real state (nothing with sound gear). Right click, Settings opens the Alerts tab with the Durability row outlined.
+8. In combat: wear changes still update the knight. Report any stock doll flicker, a gap left in the column of frames right of the screen where the doll sat, or a taint error naming STUwave.
+9. Window skins off: no knight, and the stock doll behaves as the game has it.
+10. Switch themes: the knight's amber, pink and violet follow the theme palette. Say what differs from what you expected (this is a first pass at the plate's size).
+
 ## Moving the tooltip
 
 Out of combat for the editing; the tooltip itself follows in combat too.

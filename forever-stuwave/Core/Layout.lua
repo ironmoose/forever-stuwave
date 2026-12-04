@@ -141,6 +141,10 @@ FS.Layout = FS.Layout or {
     warriorpowerup = { point = "CENTER", relPoint = "CENTER", x = -6,    y = 240,  w = 375,  h = 240 },
     -- The Druid Clearcasting alert (DruidClearcasting.lua): the same 150 x 96 grid at 2.5, in the Warrior alerts' seat.
     druidclearcasting = { point = "CENTER", relPoint = "CENTER", x = -6, y = 240, w = 375, h = 240 },
+    -- The durability figure (DurabilityKnight.lua, the pixel knight): a 56 x 72 plate, 20 x 20 art cells of 2 px, in the right column
+    -- where the stock doll sat. Just left of the minimap tray (its left edge is 1002), 19 clear of it, under the debuffs (bottom
+    -- about 465) and above the tracker (top 330). It sizes itself on the pixel scale (noSize); w and h record the plate.
+    durability = { point = "CENTER", relPoint = "CENTER", x = 955, y = 397, w = 56, h = 72, noSize = true },
     -- Seat for the default GameTooltip anchor (TooltipAnchor.lua); the tooltip grows up and left from its
     -- bottom right corner. Blizzard's default container: BOTTOMRIGHT of UIParent, 9 in and 85 up in raw UI units
     -- (12.1.0 UI source, unconfirmed on this client), so it hugs the corner at any width and UI scale.

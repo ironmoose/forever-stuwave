@@ -1978,7 +1978,8 @@ end
 
 local SKINS_BLIZZARD = { "CharacterFrame", "InspectFrame", "MailFrame", "PlayerSpellsFrame", "QuestFrame", "GossipFrame",
     "MerchantFrame", "StaticPopup1", "GameTooltip", "LossOfControlFrame", "ChatAlertFrame", "ZoneTextFrame", "ErrorsFrame",
-    "ShardTransferImminentFrame", "DamageMeter", "HelpTip", "WorldMapFrame", "AddonList", "FriendsFrame", "TokenFrame" }
+    "ShardTransferImminentFrame", "DamageMeter", "HelpTip", "WorldMapFrame", "AddonList", "FriendsFrame", "TokenFrame",
+    "DurabilityFrame" }
 local function skinsWorld(off)
     Boot({ off = off, watch = SKINS_BLIZZARD, pre = function()
         for _, name in ipairs({ "CharacterFrame", "InspectFrame", "MailFrame", "PlayerSpellsFrame", "QuestFrame", "GossipFrame",
@@ -2011,6 +2012,7 @@ function T.window_skins_off_builds_none_hooks_nothing_and_touches_no_blizzard_wi
     end
     no(MadeNamed("FSTooltipAnchor"), "no tooltip anchor")
     no(MadeNamed("ForeverSTUwaveProfessions"), "no professions panel")
+    no(MadeNamed("ForeverSTUwaveDurability"), "no durability knight")
     eq(SlashCmdList["FSPROF"], nil, "no /fsprof while the panel is off")
 end
 
@@ -2042,11 +2044,19 @@ function T.window_skins_on_builds_and_skins_the_game_windows_as_before()
     eq(type(SlashCmdList["FSPROF"]), "function")
 end
 
+function T.window_skins_on_builds_the_durability_knight_and_holds_the_stock_doll()
+    skinsWorld({})
+    loaded("Modules/Skins/DurabilityKnight.lua")
+    yes(MadeNamed("ForeverSTUwaveDurability"), "the durability frame")
+    yes(TouchesOn("DurabilityFrame", "Modules/Skins/DurabilityKnight.lua") ~= "", "the stock doll is held")
+end
+
 function T.the_layout_editor_gives_the_tooltip_and_professions_no_handle_while_window_skins_are_off()
     skinsWorld({ "m.skins" })
     local LE = FS.LayoutEdit
     if type(LE) == "table" and type(LE.HasHandle) == "function" then
         eq(LE.HasHandle("tooltip"), false); eq(LE.HasHandle("professions"), false)
+        eq(LE.HasHandle("durability"), false)
     end
 end
 

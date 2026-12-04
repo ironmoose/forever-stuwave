@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+The stock armor doll (Blizzard's small durability figure) is replaced by a pixel knight that shows which pieces are worn.
+
+### New
+- Durability knight (/fsconfig, Window skins, Alerts tab, Durability section): a small plate with a pixel knight, left of the minimap tray under your buffs. It shows only while some gear is worn, as the stock armor doll does, and the stock doll stays hidden. Each piece of the knight (head, shoulders, chest, hands, waist, legs, feet, weapon, off hand) takes the colour of its worst slot: amber under 50%, pink under 20% or broken, with cracks spreading as it gets worse. A chip under the knight reads the worst piece's percent. Pink pieces flicker and a broken one glows. Three switches: the knight itself (off gives the stock doll back), Flicker and glow, and Percent chip. Move it in the layout editor as "Durability knight"; the editor shows a worn sample so it can be placed with sound gear. Hovering it shows the game's own repair lines. It follows the theme colours.
+
 ## 1.0.0-beta.7.1 (2026-12-02)
 
 Four fixes: Viking and Runestone unit frame padding, one reagent window at a time, full map coordinates, and the warrior's Thunder Clap tab.

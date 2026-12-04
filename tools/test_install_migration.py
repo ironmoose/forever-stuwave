@@ -31,7 +31,7 @@ LOAD_ORDER = (
     "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
     "Tooltip.lua", "TooltipAnchor.lua", "Popups.lua", "Menus.lua", "Settings.lua", "System.lua", "Bags.lua", "Loot.lua",
     "LootRolls.lua", "GroupPopups.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
-    "HudAlerts.lua", "LossOfControl.lua", "IssueReporter.lua", "AuctionHouse.lua", "LookingForGroup.lua", "DamageMeter.lua",
+    "HudAlerts.lua", "LossOfControl.lua", "DurabilityKnight.lua", "IssueReporter.lua", "AuctionHouse.lua", "LookingForGroup.lua", "DamageMeter.lua",
     "Diagnostics.lua", "HudSpells.lua", "HudProfiles.lua", "HudLogic.lua", "Gunsight.lua", "GunsightAreas.lua", "TargetDebuffs.lua",
     "ShamanTotems.lua", "GunsightDots.lua", "CooldownData.lua", "GunsightCooldowns.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
     "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",

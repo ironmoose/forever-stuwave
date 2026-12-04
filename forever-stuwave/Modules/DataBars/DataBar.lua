@@ -466,17 +466,31 @@ local DUR_SLOT_NAMES = {
 }
 local DUR_COLOR_WARN = { 1, 0.714, 0.282 }  -- --amber
 local DUR_COLOR_LOW = Bind({ 1, 0.180, 0.592 }, "COLOR_HEALTH")   -- --pink
+-- The wear steps in percent: a piece under DUR_WARN is worn (amber), under DUR_LOW low (pink).
+local DUR_WARN, DUR_LOW = 50, 20
+
+-- One slot's durability as plain numbers, or nil: no durability, an empty slot, and a secret answer (never compared) all read as
+-- nothing, so one hidden slot cannot throw in the sum or in the tooltip.
+local function DurabilityRead(slot)
+    local cur, max = GetInventoryItemDurability(slot)
+    if IsPlainNumber(cur) and IsPlainNumber(max) and max > 0 then return cur, max end
+    return nil
+end
 
 local function DurabilityPieces()
     local pieces = {}
     for slot = INVSLOT_FIRST_EQUIPPED or 1, INVSLOT_LAST_EQUIPPED or 19 do
-        local cur, max = GetInventoryItemDurability(slot)
-        if cur and max and max > 0 then
-            pieces[#pieces + 1] = { name = DUR_SLOT_NAMES[slot] or ("Slot " .. slot), pct = cur / max * 100 }
+        local cur, max = DurabilityRead(slot)
+        if cur then
+            pieces[#pieces + 1] = { slot = slot, name = DUR_SLOT_NAMES[slot] or ("Slot " .. slot), cur = cur, max = max, pct = cur / max * 100 }
         end
     end
     return pieces
 end
+
+-- The door the durability figure (Modules/Skins/DurabilityKnight.lua) reads, so it and the DUR segment share one slot walk and one
+-- set of wear steps and never disagree. Pieces() is a fresh list of { slot, name, cur, max, pct }, plain numbers only.
+FS.DataBarDurability = { WARN = DUR_WARN, LOW = DUR_LOW, SLOT_NAMES = DUR_SLOT_NAMES, Pieces = DurabilityPieces }
 
 local function ShowDurabilityTooltip(segment, refresh)
     local tip = GameTooltip
@@ -498,7 +512,7 @@ local function ShowDurabilityTooltip(segment, refresh)
     end
     for _, p in ipairs(pieces) do
         local c = COLOR_TEXT_WHITE
-        if p.pct < 20 then c = DUR_COLOR_LOW elseif p.pct < 50 then c = DUR_COLOR_WARN end
+        if p.pct < DUR_LOW then c = DUR_COLOR_LOW elseif p.pct < DUR_WARN then c = DUR_COLOR_WARN end
         tip:AddDoubleLine(p.name, ("%.0f%%"):format(p.pct), TIP_MUTED[1], TIP_MUTED[2], TIP_MUTED[3], c[1], c[2], c[3])
     end
     CombatNote(segment, tip)
@@ -514,8 +528,8 @@ local function UpdateDurability(segment)
     local lastSlot = INVSLOT_LAST_EQUIPPED or 19
     local totalCur, totalMax = 0, 0
     for slot = firstSlot, lastSlot do
-        local cur, max = GetInventoryItemDurability(slot)
-        if cur and max and max > 0 then
+        local cur, max = DurabilityRead(slot)
+        if cur then
             totalCur = totalCur + cur
             totalMax = totalMax + max
         end

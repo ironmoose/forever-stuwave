@@ -127,6 +127,7 @@ local SEAT_REASONS = {
     party = "Shows in a group", petcontainer = "Shows with a pet",
     pcast = "Shows while casting",
     warriorpowerup = "Shows on a proc", druidclearcasting = "Shows on a proc",
+    durability = "Shows with worn gear",
 }
 local SEAT_PREVIEWS = { player = true, target = true, focus = true, boss = true, party = true, petcontainer = true }
 
@@ -454,6 +455,7 @@ end
 
 P.warriorpowerup = First(Seat("warriorpowerup"), Named("ForeverSTUwaveWarriorPowerUps"))
 P.druidclearcasting = First(Seat("druidclearcasting"), Named("ForeverSTUwaveDruidClearcasting"))
+P.durability = First(Seat("durability"), Named("ForeverSTUwaveDurability"))
 
 -- Class tabs on the Console's shoulder: each is a named host frame
 P.regen = Named("FSFiveSecondTab")
@@ -539,6 +541,7 @@ local KEYS = {
     { "gunsight.classModule.", "gs.class" }, { "gunsight.warlock.", "gs.class" }, { "gunsight.priest.", "gs.class" },
     { "gunsight.hunter.", "gs.class" },
     { "gunsight.warrior.powerup", "warriorpowerup" }, { "gunsight.druid.clearcasting", "druidclearcasting" },
+    { "hud.durability", "durability" },
     { "chat.", "chat" }, { "minimap.", "minimap" }, { "tracker.", "tracker" },
 }
 table.sort(KEYS, function(a, b)

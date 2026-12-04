@@ -71,6 +71,7 @@ local MOVABLE = {
     { id = "objectives",   label = "Objectives" },
     { id = "warriorpowerup", label = "Warrior power-up alerts" },
     { id = "druidclearcasting", label = "Clearcasting alert" },
+    { id = "durability",   label = "Durability knight" },
 }
 
 -- The ids of the raid layouts: only the previewed size's handle is ever up.
@@ -109,6 +110,7 @@ local PIECES = {
     professions    = { page = "skins",    tab = "win",     row = "professions.shown" },
     warriorpowerup = { page = "classmod", tab = "warrior", row = "gunsight.warrior.powerups" },
     druidclearcasting = { page = "classmod", tab = "druid", row = "gunsight.druid.clearcasting" },
+    durability     = { page = "skins",    tab = "alerts",  row = "hud.durability" },
     tooltip        = { none = true },
 }
 
@@ -297,7 +299,7 @@ end
 -- so it gets no handle. The other pieces answer from their applied frame as before.
 local MODULE_OF = {
     tcast = "m.cast", pcast = "m.cast", buffs = "m.auras", debuffs = "m.auras", minimap = "m.mini",
-    objectives = "m.track", professions = "m.skins", tooltip = "m.skins", chat = "m.chat",
+    objectives = "m.track", professions = "m.skins", tooltip = "m.skins", chat = "m.chat", durability = "m.skins",
 }
 
 local function ModuleNotBuilt(id)

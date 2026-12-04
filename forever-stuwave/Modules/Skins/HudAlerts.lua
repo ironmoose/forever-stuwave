@@ -18,9 +18,10 @@
 -- Left out on purpose, because the mockup shows a computed or invented display and the rule for this pass is "keep the
 -- functionality the same as vanilla": the level up banner (no LevelUpDisplay on this client), the achievement toast (the content
 -- has no achievements), the toast acts beyond the icon flash (coin spin, scroll unroll, gem glint), the "need 87 / 4g 12s" chips,
--- the death recap health chart, the death, resurrect and corpse popup objects (candle, ankh, compass), the durability knight and
--- its percent chip, the mirror timer glyphs, bubbles, grains, monitor trace and time text, the marching hazard stripes and the
--- tooltip chip of the exit key, the error scrim and the stamped zone text with its territory pip.
+-- the death recap health chart, the death, resurrect and corpse popup objects (candle, ankh, compass), the mirror timer glyphs,
+-- bubbles, grains, monitor trace and time text, the marching hazard stripes and the tooltip chip of the exit key, the error scrim
+-- and the stamped zone text with its territory pip.
+-- The durability knight and its percent chip are DurabilityKnight.lua, which wears this file's palette (HA.C).
 
 local _, FS = ...
 
@@ -47,6 +48,9 @@ local C = {
     violet = Theme.COLOR_BORDER, blue = Copy((Theme.COLOR_TOTEM and Theme.COLOR_TOTEM.water) or { 0.29, 0.66, 1, 1 }),
     white = { 1, 1, 1, 1 },
 }
+
+-- The palette is shared: DurabilityKnight.lua draws with these same tables, so a picked theme's swap below reaches it too.
+HA.C = C
 
 -- The control kit's violets, Synthwave's amber and the water blue are Synthwave's; a picked theme writes its own colours over the
 -- copies at the swap: the ink the bar track, the idle edge and the unlit cells steps from its line colour toward it, the selected
