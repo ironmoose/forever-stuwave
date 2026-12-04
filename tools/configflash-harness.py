@@ -125,7 +125,7 @@ local NOT_SHOWN = "Not on screen right now."
 
 local GROUPS = {
     "player", "target", "focus", "boss", "party", "raid", "pet", "pcast", "tcast", "plate", "regen", "bufftab", "ammo",
-    "thunderclap", "totem1", "totem2", "forms", "callpet", "portals", "conjure", "poisons", "demons", "databar", "minimap",
+    "thunderclap", "totem1", "totem2", "totemelements", "forms", "callpet", "portals", "conjure", "poisons", "demons", "databar", "minimap",
     "chat", "tracker", "bags", "console", "grid", "gs.you", "gs.tgt", "gs.class",
 }
 
@@ -173,6 +173,8 @@ function T.a_key_prefix_picks_the_frame_and_the_longest_prefix_wins()
     eq(names(Tg.Providers({ key = "totems.dialPlate" })), "totems")
     eq(names(Tg.Providers({ key = "totems.gnarly" })), "totem2")
     eq(names(Tg.Providers({ key = "totems.gnarlySet2" })), "totem2")
+    eq(names(Tg.Providers({ key = "totems.alert.callout" })), "totemelements")
+    eq(names(Tg.Providers({ key = "totems.remind.water" })), "totemelements")
     eq(names(Tg.Providers({ key = "tabs.mage.conjureCount" })), "conjure")
     eq(names(Tg.Providers({ key = "tabs.mage.travelRunes" })), "portals")
     eq(names(Tg.Providers({ key = "tabs.druid.formsLit" })), "forms")

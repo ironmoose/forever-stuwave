@@ -252,6 +252,20 @@ restart, not /reload. If your Shaman has the Call of the Elements spell
 8. `/fsconsole off`: the tab goes back to sit above the stance bar, and
    `/fsconsole on` returns it to the shoulder. Other classes see no tab.
 9. Two more cells sit at the right end of the tab: Preset 1 and Preset 2. They are checked in the next section.
+10. When a totem goes away, an alert shows. It is checked in the section after the next one.
+
+## Shaman: totem gone alert
+
+Use a Shaman who knows at least two totems of different elements (Earth 4, Fire 10). This adds a file, so do a FULL client restart, not /reload. Nothing here has been seen in the game yet: the look, the seat and the timing are for you to judge, so say what feels wrong. `/fsconfig`, Addon tabs, Shaman has two new groups: "Remind me about" (Fire, Earth, Water, Air, all on) and "Alert" (Totem gone alert, with Centre callout, Totem button flare, Play a sound and Flash and glow under it).
+
+1. Defaults: Totem gone alert on, Centre callout on, Totem button flare off, Play a sound on, Flash and glow on. Hover a row for its tip.
+2. Drop Stoneskin or any totem, then walk away from it until it runs out, or let something kill it. A plate appears above your character: the totem name with GONE under or beside it, in the element's colour, three quick rings round it at the start, one sound. It holds for about 4 seconds, fades over about 2, and is gone. Say whether it is clearly noticeable without looking at the bars.
+3. Drop the same totem again while the plate shows: the plate clears at once. Let two totems of different elements run out close together: two plates stack downward, the older one on top.
+4. Dropping the same element again right after it expired, or replacing a totem with another of the same element, must NOT flash the plate. Say if you ever see it flash for a replaced totem.
+5. These must stay silent: Totemic Recall (Recall button), Shift-right click on a totem button (dismiss all), a right click on one totem button, and a loading screen (zone in with totems down, or log in). Say if any of them flashes.
+6. Turn off Centre callout and let a totem go: no plate. Turn on Totem button flare: the element's button floods with its colour, rings and a GONE flag, blinks for about 4 seconds, then stays steady until you drop the totem again. Try it in combat too: the flare must still appear, and clicking the button must still drop the totem.
+7. Turn off Fire in "Remind me about" and let a Fire totem go: no alert for Fire, the other elements still alert. Turn off Play a sound: the plate shows with no sound. Turn off Flash and glow: no rings and no blinking, a steady border. Turn off Totem gone alert: nothing at all.
+8. Change the theme (`/fsconfig`, Look): the plate and the flare follow its colours. Report with `/fsbug` if a loss in combat does not alert at all (the game may hide whether a totem stands during a fight), and say whether it alerts after the fight.
 
 ## Shaman: click a totem pole
 

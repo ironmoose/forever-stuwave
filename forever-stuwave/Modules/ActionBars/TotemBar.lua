@@ -804,6 +804,13 @@ local function StyleButton(button, size, scale)
         if FS.TotemPiece then FS.TotemPiece.Seat(arrow, scale) end
     end
 
+    -- the totem gone alert's flare (TotemAlert.lua): a plain overlay on an element button, built here out of combat and only
+    -- written by alpha afterwards
+    if def.slot and FS.TotemAlert and FS.TotemAlert.StyleFlare then
+        local ok, err = pcall(FS.TotemAlert.StyleFlare, button, textHost, scale)
+        if not ok then WarnOnce("totemalert_flare", "the totem gone flare could not be built (" .. tostring(err) .. ")") end
+    end
+
     -- a cell (TotemDial.lua) wears its own face on this chrome
     if def.cell and FS.TotemDial and FS.TotemDial.StyleCell then FS.TotemDial.StyleCell(button, textHost, scale) end
 end

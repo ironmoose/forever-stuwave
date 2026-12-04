@@ -1,9 +1,9 @@
 -- Forever STUwave: Shaman totem state (data only, no drawing)
 --
 -- One record per totem slot (Fire 1, Earth 2, Water 3, Air 4): is a totem up, its name, icon and spell when readable, the
--- duration object, and plain seconds when they are knowable. The Gunsight Shaman module (GunsightShaman.lua) draws it; a totem
--- gone alert and Next Cast are meant to read the same records, so this file draws nothing and keeps listening while that
--- module is hidden (it only records data).
+-- duration object, and plain seconds when they are knowable. The Gunsight Shaman module (GunsightShaman.lua) draws it and the totem
+-- gone alert (ActionBars/TotemAlert.lua) subscribes to it; Next Cast is meant to read the same records and the shared reminder list
+-- below. This file draws nothing and keeps listening while that module is hidden (it only records data).
 --
 -- WHAT THE CLIENT SAYS (measured on this client; mocked checks only pin the logic below, tools/shamantotems-harness.py):
 --   * Out of combat, PLAYER_TOTEM_UPDATE and GetTotemInfo(slot) are fully plain: haveTotem, name, start, duration, icon,
@@ -61,6 +61,29 @@ local DEFAULT_RANGE = 20            -- yards: the aura / buff totem default
 T.NSLOTS, T.BLOCKS = NSLOTS, BLOCKS
 T.ELEMENTS = { "fire", "earth", "water", "air" }
 T.UNLOCK = { 10, 4, 20, 30 }        -- the level each element opens at (Fire 10, Earth 4, Water 20, Air 30)
+
+-- The shared "remind me about" list: one switch per element, for every reminder about the player's own totems (the totem gone
+-- alert, TotemAlert.lua, and Next Cast later), so the player says once which elements they care about. A switch is on unless
+-- the player turned it off. T.Remind(element or slot) answers a plain boolean; a name the list does not know answers false.
+T.REMIND = {
+    fire = { key = "totems.remind.fire", default = true, label = "Fire", tip = "Include the Fire totem in the reminders." },
+    earth = { key = "totems.remind.earth", default = true, label = "Earth", tip = "Include the Earth totem in the reminders." },
+    water = { key = "totems.remind.water", default = true, label = "Water", tip = "Include the Water totem in the reminders." },
+    air = { key = "totems.remind.air", default = true, label = "Air", tip = "Include the Air totem in the reminders." },
+}
+
+if FS.Config and FS.Config.RegisterDefault then
+    for _, def in pairs(T.REMIND) do FS.Config.RegisterDefault(def.key, def.default) end
+end
+
+function T.Remind(which)
+    local element = type(which) == "number" and T.ELEMENTS[which] or which
+    local def = type(element) == "string" and T.REMIND[element] or nil
+    if not def then return false end
+    local value = FS.Config and FS.Config.Get and FS.Config.Get(def.key)
+    if type(value) == "boolean" then return value end
+    return def.default
+end
 
 -- One row per totem up to level 30: slot, rank 1 spell id (the same ids as TotemBar.lua), English name, base duration in seconds,
 -- how sure that duration is, and the range in yards (nil = DEFAULT_RANGE).

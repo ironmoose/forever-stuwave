@@ -36,7 +36,7 @@ LOAD_ORDER = (
     "ShamanTotems.lua", "GunsightDots.lua", "CooldownData.lua", "GunsightCooldowns.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
     "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",
     "ClassShoulder.lua", "ClassTabs.lua", "LayoutPresetData.lua", "LayoutPresets.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
-    "DemonTab.lua", "TotemPiece.lua", "TotemBar.lua", "TotemPresets.lua", "TotemDial.lua", "ShamanBuffs.lua", "BuffTab.lua",
+    "DemonTab.lua", "TotemPiece.lua", "TotemBar.lua", "TotemPresets.lua", "TotemDial.lua", "TotemAlert.lua", "ShamanBuffs.lua", "BuffTab.lua",
     "FiveSecondTab.lua", "ThunderClapTab.lua", "AmmoTab.lua", "CombatHud.lua", "GunsightClass.lua", "GunsightShamanShocks.lua",
     "GunsightShaman.lua", "GunsightShamanDrop.lua", "WarriorShouts.lua", "WarriorWindows.lua", "WarriorPowerUpArt.lua",
     "WarriorPowerUps.lua", "GunsightWarrior.lua", "GunsightWarriorClick.lua", "PriestShields.lua", "PriestRight.lua",

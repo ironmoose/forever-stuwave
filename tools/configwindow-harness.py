@@ -1651,6 +1651,80 @@ function T.the_unit_frames_page_has_the_totem_presets_group_with_one_switch_and_
     no(row("Preset 1"), "a client without the presets has no row")
 end
 
+-- ---- the Shaman "Remind me about" and "Alert" groups (ShamanTotems.lua's REMIND, TotemAlert.lua's SETTINGS) ----
+
+local REMIND_ROWS = { "Fire", "Earth", "Water", "Air" }
+local ALERT_ROWS = { "Totem gone alert", "Centre callout", "Totem button flare", "Play a sound", "Flash and glow" }
+
+local function withTotemAlert()
+    unitFramesDefaults()
+    local R = {}
+    for _, label in ipairs(REMIND_ROWS) do
+        local key = "totems.remind." .. label:lower()
+        R[label:lower()] = { key = key, default = true, label = label, tip = "Tip " .. label .. "." }
+        FS.Config.RegisterDefault(key, true)
+    end
+    FS.ShamanTotems = { REMIND = R }
+    local keys = { "master", "callout", "flare", "sound", "flash" }
+    local S = {}
+    for i, name in ipairs(keys) do
+        local key = name == "master" and "totems.alert" or ("totems.alert." .. name)
+        S[name] = { key = key, default = name ~= "flare", label = ALERT_ROWS[i], tip = "Tip " .. name .. "." }
+        FS.Config.RegisterDefault(key, S[name].default)
+    end
+    FS.TotemAlert = { SETTINGS = S }
+end
+
+function T.the_shaman_has_the_remind_list_and_the_alert_group_with_the_four_parts_under_the_master()
+    local W = boot({ preWindow = withTotemAlert })
+    W.UIState("tabsCls", "SHAMAN")
+    openOld(W, "unitframes")
+    yes(headerY("REMIND ME ABOUT"), "a Remind me about header")
+    yes(headerY("ALERT"), "an Alert header")
+    for _, label in ipairs(REMIND_ROWS) do
+        local r = row(label)
+        yes(r, label .. ": a row")
+        yes(r.control.fsChecked, label .. " is on by default")
+        eq(#texts(r), 3, label .. ": label, state and the ? icon only, no helper line")
+    end
+    local last = headerY("REMIND ME ABOUT")
+    for _, label in ipairs(REMIND_ROWS) do
+        yes(yOf(label) > last, label .. " follows the one before it")
+        last = yOf(label)
+    end
+    yes(headerY("ALERT") > yOf("Air"), "the Alert group follows the list")
+    last = headerY("ALERT")
+    for _, label in ipairs(ALERT_ROWS) do
+        yes(row(label), label .. ": a row")
+        yes(yOf(label) > last, label .. " follows the one before it")
+        last = yOf(label)
+    end
+    yes(row("Totem gone alert").control.fsChecked, "the alert is on by default")
+    yes(row("Centre callout").control.fsChecked, "the callout is on by default")
+    no(row("Totem button flare").control.fsChecked, "the button flare is off by default")
+    for _, label in ipairs({ "Centre callout", "Totem button flare", "Play a sound", "Flash and glow" }) do
+        yes(row(label).control.enabled, label .. " takes input while the alert is on")
+    end
+    press("Totem gone alert")
+    eq(FS.Config.Get("totems.alert"), false)
+    for _, label in ipairs({ "Centre callout", "Totem button flare", "Play a sound", "Flash and glow" }) do
+        no(row(label).control.enabled, label .. " waits for the alert switch")
+        yes(row(label).fsRowOff, label .. " is dimmed")
+    end
+    press("Fire")
+    eq(FS.Config.Get("totems.remind.fire"), false)
+    eq(FS.Config.Get("totems.remind.earth"), true, "a list switch touches only itself")
+    W = boot({ preWindow = withTotemAlert })
+    W.UIState("tabsCls", "MAGE")
+    openOld(W, "unitframes")
+    no(row("Centre callout"), "another class on the strip has no alert row")
+    no(headerY("ALERT"), "and no header")
+    W = boot({ preWindow = unitFramesDefaults })
+    openOld(W, "unitframes")
+    no(row("Centre callout"), "a client without the module has no row")
+    no(headerY("REMIND ME ABOUT"), "and no list")
+end
+
 -- ---- the nameplates switch on the Unit Frames page (Nameplates.lua's SETTING) ----
 
 local PLATES_KEY = "nameplates.enabled"

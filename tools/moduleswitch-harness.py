@@ -1447,11 +1447,18 @@ function TouchesOn(label, file)
 end
 
 -- frames this file's code created after the files finished loading (at ADDON_LOADED, login or later); `except` names a
--- file whose calls into this one do not count (another module using this module's API)
+-- file (or a list of files) whose calls into this one do not count (another module using this module's API)
 function BuiltBy(file, except)
+    local skip = type(except) == "table" and except or { except }
     local n = 0
     for _, m in ipairs(__made) do
-        if m.phase == "run" and m.files[file] and not (except and m.files[except]) then n = n + 1 end
+        if m.phase == "run" and m.files[file] then
+            local excused = false
+            for _, other in ipairs(skip) do
+                if m.files[other] then excused = true end
+            end
+            if not excused then n = n + 1 end
+        end
     end
     return n
 end
@@ -2068,9 +2075,10 @@ local B5B = {
             "Modules/ActionBars/PortalsTab.lua", "Modules/ActionBars/ConjureTab.lua", "Modules/ActionBars/PoisonsTab.lua",
             "Modules/ActionBars/DemonTab.lua", "Modules/ActionBars/TotemBar.lua", "Modules/ActionBars/TotemDial.lua",
             "Modules/ActionBars/ShamanBuffs.lua", "Modules/ActionBars/BuffTab.lua", "Modules/ActionBars/FiveSecondTab.lua",
-            "Modules/ActionBars/ThunderClapTab.lua", "Modules/ActionBars/AmmoTab.lua" },
+            "Modules/ActionBars/ThunderClapTab.lua", "Modules/ActionBars/AmmoTab.lua", "Modules/ActionBars/TotemAlert.lua" },
         named = { "FSShapeshiftTab", "FSCallPetTab", "FSPortalsTab", "FSConjureTab", "FSPoisonsTab", "FSDemonTab", "FSSealBar",
-            "FSTotemBar", "FSBuffTab", "FSFiveSecondTab", "FSThunderClapTab", "FSAmmoTab", "FSTotemDialTicker" },
+            "FSTotemBar", "FSBuffTab", "FSFiveSecondTab", "FSThunderClapTab", "FSAmmoTab", "FSTotemDialTicker",
+            "FSTotemAlertCallout", "FSTotemAlertTicker" },
         blizzard = {},
     },
 }
@@ -2285,7 +2293,7 @@ function T.addon_tabs_on_draw_the_hunter_tab() tabsOnRow("HUNTER") end
 function T.addon_tabs_on_draw_the_mage_tabs() tabsOnRow("MAGE"); yes(MadeNamed("FSConjureTab")) end
 function T.addon_tabs_on_draw_the_paladin_seal_bar() tabsOnRow("PALADIN") end
 function T.addon_tabs_on_draw_the_rogue_tab() tabsOnRow("ROGUE") end
-function T.addon_tabs_on_draw_the_shaman_totem_and_buff_tabs() tabsOnRow("SHAMAN"); yes(MadeNamed("FSBuffTab")); yes(MadeNamed("FSTotemDialTicker")) end
+function T.addon_tabs_on_draw_the_shaman_totem_and_buff_tabs() tabsOnRow("SHAMAN"); yes(MadeNamed("FSBuffTab")); yes(MadeNamed("FSTotemDialTicker")); yes(MadeNamed("FSTotemAlertTicker")) end
 function T.addon_tabs_on_draw_the_warlock_tab() tabsOnRow("WARLOCK") end
 function T.addon_tabs_on_draw_the_warrior_tab() tabsOnRow("WARRIOR") end
 
@@ -2316,7 +2324,8 @@ function T.addon_tabs_need_the_action_bars_because_every_tab_stands_on_the_conso
     yes(found, "turning the action bars off lists the tabs")
 end
 
--- The Gunsight HUD is every file of Modules/CombatHud except HunterState, which the Hunter's ammo tab (Addon tabs) also runs.
+-- The Gunsight HUD is every file of Modules/CombatHud except HunterState, which the Hunter's ammo tab (Addon tabs) also runs
+-- (ShamanTotems is the Shaman's totem state, which the Addon tabs' totem gone alert starts when the HUD is off).
 local function hudFiles()
     local list = {}
     for _, rel in ipairs(__toc) do
@@ -2336,7 +2345,8 @@ local function gunsightNotBuilt()
     eq(FS.ModuleSwitch.Built("m.gs"), false, "nothing was built")
     for _, f in ipairs(hudFiles()) do
         loaded(f)
-        eq(BuiltBy(f, "Modules/ActionBars/AmmoTab.lua"), 0, f .. " made no frame after the files loaded")
+        eq(BuiltBy(f, { "Modules/ActionBars/AmmoTab.lua", "Modules/ActionBars/TotemAlert.lua" }), 0,
+            f .. " made no frame after the files loaded")
     end
     for _, name in pairs(B5B_GS_HOST) do no(MadeNamed(name), name .. " exists") end
     for _, name in ipairs({ "ForeverSTUwaveCombatHud", "ForeverSTUwaveWarriorPowerUps", "ForeverSTUwaveDruidClearcasting",

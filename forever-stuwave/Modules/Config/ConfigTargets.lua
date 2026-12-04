@@ -463,6 +463,7 @@ P.thunderclap = Named("FSThunderClapTab")
 P.totem1 = Named("FSTotemButton7")
 P.totem2 = Named("FSTotemButton8")
 P.totems = All(P.totem1, P.totem2)
+P.totemelements = All(Named("FSTotemButton1"), Named("FSTotemButton2"), Named("FSTotemButton3"), Named("FSTotemButton4"))
 P.forms = Named("FSShapeshiftTab")
 P.callpet = Named("FSCallPetTab")
 P.portals = Named("FSPortalsTab")
@@ -526,6 +527,7 @@ local KEYS = {
     { "nameplates.", "plate" }, { "plates.aggro", "plate" },
     { "fivesecond.", "regen" }, { "ammotab.", "ammo" }, { "thunderclap.", "thunderclap" }, { "buffs.combatstate", "bufftab" },
     { "totems.dialPlate", "totems" }, { "totems.dial", "totem1" }, { "totems.gnarly", "totem2" },
+    { "totems.alert", "totemelements" }, { "totems.remind", "totemelements" },
     { "tabs.druid.", "forms" }, { "tabs.hunter.", "callpet" }, { "tabs.mage.conjure", "conjure" },
     { "tabs.mage.", "portals" }, { "tabs.rogue.", "poisons" }, { "tabs.warlock.", "demons" },
     { "gunsight.enabled", "gs.hud" },

@@ -213,6 +213,28 @@ CW.RegisterCategory({
             UI.Toggle(content, { label = P.set2.label, key = P.set2.key, tip = P.set2.tip, sub = true,
                 needs = P.preset2.key, nl = P.preset2.label })
         end
+        local remind = Module("ShamanTotems", "REMIND")
+        if remind then
+            UI.Section(content, {
+                title = "Remind me about", when = CW.ClassWhen("SHAMAN"),
+                tip = "Which totem elements the reminders cover. The totem gone alert uses this list.",
+            })
+            for _, element in ipairs({ "fire", "earth", "water", "air" }) do
+                local def = remind.REMIND[element]
+                if def then UI.Toggle(content, { label = def.label, key = def.key, tip = def.tip }) end
+            end
+        end
+        local alert = Module("TotemAlert", "SETTINGS")
+        if alert then
+            UI.Section(content, { title = "Alert", when = CW.ClassWhen("SHAMAN") })
+            local A = alert.SETTINGS
+            UI.Toggle(content, { label = A.master.label, key = A.master.key, tip = A.master.tip })
+            for _, name in ipairs({ "callout", "flare", "sound", "flash" }) do
+                local def = A[name]
+                UI.Toggle(content, { label = def.label, key = def.key, tip = def.tip, sub = true,
+                    needs = A.master.key, nl = A.master.label })
+            end
+        end
         -- Warrior
         UI.Section(content, {
             title = "Stance tab", when = CW.ClassWhen("WARRIOR"),
