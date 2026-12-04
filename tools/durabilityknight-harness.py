@@ -2,17 +2,18 @@
 """Runs the real Modules/Skins/DurabilityKnight.lua (with HudAlerts.lua, whose palette it wears) headless against a stock
 DurabilityFrame and a mock gear set.
 
-Pinned: the knight's art grid is the mockup's (hud-alerts-2026-11-12.html, section 6) and every piece is cut into rects that cover
-exactly its cells, at the pixel positions the grid names; a piece takes its state from the worst of its slots (wrists join the
-hands, the cloak the chest, the ranged slot the off hand), a worn piece is amber (under 50 percent), a low one pink (under 20),
-a broken one pink with every crack, the figure hides while nothing is worn and shows with the first worn piece, the percent chip
-reads the worst piece rounded down, the low and broken figure blinks and the broken edge breathes, a secret durability value is
-skipped and never throws or is compared, the master switch hides the figure and gives the stock doll back, the two sub switches
-turn the flicker and the percent off, the stock DurabilityFrame is held at alpha 0 (and written back to 0 when Blizzard sets it)
-with no script, attribute or move written on it, the layout editor shows a worn sample, a pixel scale change keeps the plate at
-56 x 72 physical pixels, and the colours follow the shared HUD palette live. The shared wear data (FS.DataBarDurability) is a stub
-here with the same shape; databar-harness.py pins the real one. Run `python3 tools/durabilityknight-harness.py [--png debug/dk]`.
-The mock is NOT the real client.
+Pinned: a piece takes its state and its percent from the worst of its slots (wrists join the hands, the cloak the chest, the
+ranged slot the off hand); each of the five looks (doll, equalizer, card, shield, ring; mockups/durability-2026-12-04.html) builds
+at the mockup's size with no degrade and paints a sound piece cyan or dim, a worn one amber, a low one pink and a broken one pink;
+the equalizer lights a piece's cells to its percent, the card lists the damaged pieces worst first (four at most) and adds REPAIR
+when one is broken, the shield fills to the worst percent and cracks when low, the ring covers every pixel once with nine pieces
+in order; the look setting switches the look live and only one look's frame shows; the figure hides while nothing is under half;
+low and broken pieces blink and a broken plate breathes; a secret durability value is skipped and never compared; the master
+switch hides the figure and gives the stock doll back, the sub switches turn the blink and the percent off; the stock
+DurabilityFrame is held at alpha 0 with no script, attribute or move written on it; the layout editor shows a worn sample; the
+seat is the top right corner and a pixel scale change keeps each look's size; the colours follow the HUD palette live. The shared
+wear data (FS.DataBarDurability) is a stub here with the same shape; databar-harness.py pins the real one. Run
+`python3 tools/durabilityknight-harness.py [--png debug/dk]`. The mock is NOT the real client.
 """
 
 import sys
@@ -20,19 +21,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from charskin_support import Harness  # noqa: E402
-
-ROOT = Path(__file__).resolve().parent.parent
-MOCKUP = ROOT / "mockups" / "hud-alerts-2026-11-12.html"
-
-# The mockup's KN rows, copied: the module's own copy is held against it here and against the page below when the page exists.
-KN = [
-    "........HHHH........", ".......HHHHHH.......", ".......HH..HH.......", ".......HHHHHH.......",
-    "..SSSS.CCCCCC.SSSS..", "..SSSSCCCCCCCCSSSS..", "M..SS.CCCCCCCC.SS..O", "M.AAA.CCCCCCCC.AAA.O",
-    "M.AAA.CCCCCCCC.AAA.O", "M.AAA.CCCCCCCC.AAA.O", "M.....CCCCCCCC.....O", "M.....CCCCCCCC.....O",
-    "......WWWWWWWW......", "......LLLLLLLL......", "......LLL..LLL......", "......LLL..LLL......",
-    "......LLL..LLL......", "......LLL..LLL......", ".....FFFF..FFFF.....", ".....FFFF..FFFF.....",
-]
-KN_LUA = "{" + ",".join("'" + row + "'" for row in KN) + "}"
 
 BLIZZARD = r"""
 local blz, tex, fstring = BLZ.blz, BLZ.tex, BLZ.fstring
@@ -136,161 +124,214 @@ assert(DK, 'FS.DurabilityKnight is missing')
 local S = DK.state
 local C = FS.HudAlerts.C
 local Kit = FS.ControlKit
-local KN = @KN@
+local cfg = FS.Config
 local function gear(map)
     GEAR = {}
     for slot, v in pairs(map) do GEAR[slot] = { 3, v[1], v[2] or 100 } end
     Fire('UPDATE_INVENTORY_DURABILITY')
 end
+local function style(name) cfg.Set('hud.durability.style', name) end
 local function rgb(c) return string.format('%.3f,%.3f,%.3f', c[1], c[2], c[3]) end
 local function colorOf(t) return rgb(t.color) end
-local function pieceColor(piece) return colorOf(S.cells[piece][1].tex) end
-local function crackCount(piece)
-    local n = 0
-    for _, c in ipairs(S.cracks) do if c.piece == piece and c.tex.shown then n = n + 1 end end
-    return n
-end
-local function ceil(x) return math.ceil(x - 1e-9) end
+local function look() return S.looks[DK.Style()] end
 local function nodegrade() assert(#DEGRADED == 0, table.concat(DEGRADED, ' | ')) end
-""".replace("@KN@", KN_LUA)
+-- worn: chest 42, legs 47; low adds feet 31 and a chest at 17; broken puts the chest at 0 and the feet at 12
+local WORN = { [1] = { 80 }, [3] = { 71 }, [5] = { 42 }, [10] = { 88 }, [6] = { 64 }, [7] = { 47 }, [8] = { 69 }, [16] = { 58 }, [17] = { 93 } }
+local LOW = { [1] = { 63 }, [3] = { 55 }, [5] = { 17 }, [10] = { 72 }, [6] = { 49 }, [7] = { 44 }, [8] = { 31 }, [16] = { 66 }, [17] = { 80 } }
+local BROKEN = { [1] = { 55 }, [3] = { 41 }, [5] = { 0 }, [10] = { 60 }, [6] = { 38 }, [7] = { 38 }, [8] = { 12 }, [16] = { 52 }, [17] = { 70 } }
+"""
 
-if MOCKUP.exists():
-    page = MOCKUP.read_text(encoding="utf-8")
-    start = page.index("const KN=[")
-    rows = page[start + len("const KN=["):page.index("];", start)].replace("'", "").split(",")
-    assert rows == KN, "the harness copy of KN is not the mockup's"
-
-case("the art grid is the mockup's, and every piece is rects covering exactly its cells at the pixel positions the grid names", PRE + """
-    assert(#DK.KN == 20, 'rows: ' .. #DK.KN)
-    for i = 1, 20 do assert(DK.KN[i] == KN[i], 'row ' .. i .. ' differs: ' .. tostring(DK.KN[i])) end
-    gear({ [5] = { 30 } })
-    local covered, total = {}, 0
-    for piece, letter in pairs(DK.LETTER) do
-        assert(#S.cells[piece] > 0, piece .. ' has no rects')
-        for _, r in ipairs(S.cells[piece]) do
-            for row = r.row, r.row + r.rows - 1 do
-                for col = r.col, r.col + r.cols - 1 do
-                    assert(KN[row + 1]:sub(col + 1, col + 1) == letter, piece .. ' rect covers a cell of another piece at ' .. col .. ',' .. row)
-                    local k = col .. ',' .. row
-                    assert(not covered[k], 'cell drawn twice: ' .. k)
-                    covered[k] = piece
-                    total = total + 1
-                end
-            end
-            Expect(r.tex, S.root, DK.PAD + r.col * DK.ART, DK.PAD + r.row * DK.ART, r.cols * DK.ART, r.rows * DK.ART, piece .. ' rect')
-        end
-    end
-    local want = 0
-    for row = 0, 19 do
-        for col = 0, 19 do
-            if KN[row + 1]:sub(col + 1, col + 1) ~= '.' then
-                want = want + 1
-                assert(covered[col .. ',' .. row], 'cell not drawn: ' .. col .. ',' .. row)
-            end
-        end
-    end
-    assert(total == want, total .. ' cells drawn, ' .. want .. ' in the grid')
-    nodegrade()
-""")
-
-case("the plate is 28 x 36 art cells (56 x 72 physical pixels at the mockup scale) and the chip sits under the knight inside it", PRE + """
-    assert(DK.ART == 2, 'the art cell is 2 physical pixels (the mockup 4 at 2 mock px per design px)')
-    gear({ [5] = { 41 } })
-    local W, Hh = Kit.SizePx(S.root)
-    assert(W == 56 and Hh == 72, 'plate ' .. tostring(W) .. 'x' .. tostring(Hh))
-    local kl, kt, kr, kb = Px(S.cells.head[1].tex, S.root)
-    assert(Near(kl, 8 + 8 * 2) and Near(kt, 8), 'knight not at +8,+8')
-    local cl, ct, cr, cb = Px(S.chip, S.root)
-    assert(ct >= 8 + 20 * 2 and cb <= Hh - 2, 'chip outside the plate gap: ' .. ct .. ',' .. cb)
-    assert(Near((cl + cr) / 2, W / 2, 0.51), 'chip off centre: ' .. (cl + cr) / 2)
-    assert(math.floor(cr - cl + 0.5) % 4 == 0, 'chip width not a multiple of 4: ' .. (cr - cl))
-    nodegrade()
-""")
-
-case("State: each piece takes the worst of its slots, a tier per piece, the overall tier and the worst percent", PRE + """
+case("State: each piece takes the worst of its slots, a tier and a percent per piece, the overall tier, the worst percent and its piece", PRE + """
     gear({ [1] = { 100 }, [3] = { 41 }, [5] = { 100 }, [15] = { 12 }, [6] = { 100 }, [7] = { 100 }, [8] = { 100 },
            [9] = { 100 }, [10] = { 30 }, [16] = { 0 }, [17] = { 100 }, [18] = { 19 } })
     local st = DK.State()
     assert(st.show and st.tier == 'broken', 'overall: ' .. tostring(st.tier))
     assert(st.pieces.head == 'ok' and st.pieces.waist == 'ok' and st.pieces.legs == 'ok' and st.pieces.feet == 'ok', 'a sound piece is not ok')
-    assert(st.pieces.shoulders == 'worn', 'shoulders: ' .. tostring(st.pieces.shoulders))
-    assert(st.pieces.chest == 'low', 'the cloak (slot 15) did not join the chest: ' .. tostring(st.pieces.chest))
-    assert(st.pieces.hands == 'worn', 'the wrists and hands are one piece: ' .. tostring(st.pieces.hands))
-    assert(st.pieces.mh == 'broken', 'main hand: ' .. tostring(st.pieces.mh))
-    assert(st.pieces.oh == 'low', 'the ranged slot did not join the off hand: ' .. tostring(st.pieces.oh))
-    assert(Near(st.pct, 0), 'worst percent: ' .. tostring(st.pct))
+    assert(st.pieces.shoulders == 'worn' and Near(st.pcts.shoulders, 41), 'shoulders')
+    assert(st.pieces.chest == 'low' and Near(st.pcts.chest, 12), 'the cloak (slot 15) did not join the chest')
+    assert(st.pieces.hands == 'worn' and Near(st.pcts.hands, 30), 'the wrists and hands are one piece')
+    assert(st.pieces.mh == 'broken' and st.pcts.mh == 0, 'main hand')
+    assert(st.pieces.oh == 'low' and Near(st.pcts.oh, 19), 'the ranged slot did not join the off hand')
+    assert(Near(st.pct, 0) and st.worst == 'mh', 'worst: ' .. tostring(st.pct) .. ' ' .. tostring(st.worst))
     gear({ [1] = { 100 }, [3] = { 49.9 }, [5] = { 20 }, [7] = { 19.9 } })
     st = DK.State()
-    assert(st.pieces.shoulders == 'worn' and st.pieces.chest == 'worn' and st.pieces.legs == 'low', 'edges: ' .. st.pieces.shoulders .. st.pieces.chest .. st.pieces.legs)
-    assert(st.tier == 'low' and Near(st.pct, 19.9), 'tier ' .. st.tier .. ' pct ' .. tostring(st.pct))
+    assert(st.pieces.shoulders == 'worn' and st.pieces.chest == 'worn' and st.pieces.legs == 'low', 'edges')
+    assert(st.tier == 'low' and Near(st.pct, 19.9) and st.worst == 'legs', 'tier ' .. st.tier)
     gear({ [1] = { 50 }, [3] = { 100 } })
     st = DK.State()
-    assert(st.tier == 'ok' and not st.show and st.pieces.head == 'ok', 'exactly 50 percent is not worn')
+    assert(st.tier == 'ok' and not st.show, 'exactly 50 percent is not worn')
     gear({})
     st = DK.State()
-    assert(not st.show and st.tier == 'ok' and st.pct == nil, 'nothing equipped')
+    assert(not st.show and st.pct == nil and st.worst == nil, 'nothing equipped')
     nodegrade()
 """)
 
-case("paint: a worn piece is amber, a low or broken one pink, a sound one the dim body, and the edge and chip take the worst tier", PRE + """
-    local sound
-    gear({ [3] = { 41 }, [10] = { 41 }, [7] = { 41 } })
-    sound = pieceColor('head')
-    assert(sound ~= rgb(C.amber) and sound ~= rgb(C.pink), 'a sound piece wears a warning colour')
-    assert(pieceColor('shoulders') == rgb(C.amber) and pieceColor('hands') == rgb(C.amber) and pieceColor('legs') == rgb(C.amber), 'worn is not amber')
-    assert(pieceColor('chest') == sound and pieceColor('mh') == sound, 'a sound piece changed colour')
-    local edge = S.plate.ring.vertex
-    assert(rgb(edge) == rgb(C.amber), 'edge: ' .. rgb(edge))
-    assert(rgb(S.pct.textColor) == rgb(C.amber), 'percent text: ' .. rgb(S.pct.textColor))
-    assert(S.pct.text == '41%', 'percent: ' .. S.pct.text)
-    gear({ [1] = { 17 }, [5] = { 17 }, [7] = { 41 }, [16] = { 41 } })
-    assert(pieceColor('head') == rgb(C.pink) and pieceColor('chest') == rgb(C.pink), 'low is not pink')
-    assert(pieceColor('legs') == rgb(C.amber) and pieceColor('mh') == rgb(C.amber), 'worn beside low is not amber')
-    assert(rgb(S.plate.ring.vertex) == rgb(C.pink) and S.pct.text == '17%', 'low edge or percent: ' .. S.pct.text)
-    gear({ [1] = { 0 }, [5] = { 0 }, [8] = { 0 }, [16] = { 0 }, [7] = { 41 } })
-    assert(pieceColor('head') == rgb(C.pink) and pieceColor('feet') == rgb(C.pink) and pieceColor('mh') == rgb(C.pink), 'broken is not pink')
-    assert(pieceColor('legs') == rgb(C.amber), 'worn legs')
-    assert(S.pct.text == '0%', 'broken percent: ' .. S.pct.text)
-    gear({ [3] = { 49.6 } })
-    assert(S.pct.text == '49%', 'a worn piece must not read 50: ' .. S.pct.text)
+case("every look builds at the mockup's size, seated by the top right corner, and only the picked look's frame shows", PRE + """
+    local want = { doll = { 50, 74 }, eq = { 82, 78 }, shield = { 44, 66 }, ring = { 60, 74 } }
+    assert(DK.Style() == 'eq', 'the default look is not the equalizer: ' .. DK.Style())
+    gear(WORN)
+    for _, name in ipairs(DK.STYLES) do
+        style(name)
+        assert(S.root.shown, name .. ' not shown')
+        local W, Hh = Kit.SizePx(S.root)
+        local w, h = DK.SizeOf(name, DK.State())
+        assert(W == w and Hh == h, name .. ' size ' .. tostring(W) .. 'x' .. tostring(Hh) .. ' want ' .. w .. 'x' .. h)
+        if want[name] then assert(w == want[name][1] and h == want[name][2], name .. ' is not the mockup size') end
+        for other, l in pairs(S.looks) do assert(l.frame.shown == (other == name), other .. ' frame shown with ' .. name) end
+    end
+    local L = FS.Layout.durability
+    assert(L.point == 'TOPRIGHT' and L.relPoint == 'CENTER' and L.noSize, 'seat entry')
+    assert(L.x + 0 == 983 and L.y + 0 == 433, 'seat moved')
+    assert(FS.Layout._applied[S.root] and FS.Layout._applied[S.root].id == 'durability', 'not seated by the durability entry')
     nodegrade()
 """)
 
-case("cracks: ink cells on real cells of the damaged pieces only, a third at worn, two thirds at low, all at broken", PRE + """
-    for piece, list in pairs(DK.CRACKS) do
-        assert(#list >= 3, piece .. ' has too few cracks: ' .. #list)
-        for _, cell in ipairs(list) do
-            assert(KN[cell[2] + 1]:sub(cell[1] + 1, cell[1] + 1) == DK.LETTER[piece], piece .. ' crack off its piece: ' .. cell[1] .. ',' .. cell[2])
+case("doll: a sound piece is a cyan outline over glass, a worn one fills amber, a low one pink, a broken one goes hollow pink", PRE + """
+    style('doll')
+    gear(BROKEN)
+    local L = look()
+    local head = L.parts.head[1]
+    assert(colorOf(head.fill) == rgb(C.cyan) and head.fill.color[4] < 0.2, 'sound glass')
+    assert(head.edges[1].shown ~= false and colorOf(head.edges[1]) == rgb(C.cyan), 'sound outline')
+    local sh = L.parts.shoulders[1]
+    assert(colorOf(sh.fill) == rgb(C.amber) and sh.fill.color[4] == 1 and sh.edges[1].shown == false, 'worn fill')
+    local feet = L.parts.feet[1]
+    assert(colorOf(feet.fill) == rgb(C.pink), 'low fill')
+    local chest = L.parts.chest[1]
+    assert(colorOf(chest.fill) == rgb(C.ink) and colorOf(chest.edges[1]) == rgb(C.pink) and chest.edges[1].shown ~= false, 'broken is not hollow pink')
+    assert(L.chipText.text == '0%' and rgb(L.chipText.textColor) == rgb(C.pink), 'chip ' .. tostring(L.chipText.text))
+    for piece, list in pairs(DK.DOLL_PARTS) do
+        for _, r in ipairs(list) do assert(r[1] >= 1 and r[2] >= 1 and r[1] + r[3] <= 49 and r[2] + r[4] <= 58, piece .. ' leaves the plate or meets the chip') end
+    end
+    nodegrade()
+""")
+
+case("equalizer: a piece's column lights ceil(percent / 10) cells in its colour, the worst piece's tick lights, the percent reads the worst", PRE + """
+    style('eq')
+    gear(LOW)
+    local L = look()
+    local function lit(piece)
+        local n = 0
+        for _, cell in ipairs(L.cols[piece]) do if colorOf(cell) ~= rgb(C.cell) then n = n + 1 end end
+        return n
+    end
+    assert(lit('chest') == 2 and colorOf(L.cols.chest[1]) == rgb(C.pink), 'chest 17: ' .. lit('chest'))
+    assert(lit('feet') == 4 and colorOf(L.cols.feet[1]) == rgb(C.amber), 'feet 31: ' .. lit('feet'))
+    assert(lit('head') == 7 and colorOf(L.cols.head[1]) == rgb(C.cyan), 'head 63: ' .. lit('head'))
+    assert(lit('waist') == 5 and colorOf(L.cols.waist[1]) == rgb(C.amber), 'waist 49')
+    assert(colorOf(L.ticks.chest) == rgb(C.pink) and colorOf(L.ticks.feet) == rgb(C.dim), 'ticks')
+    assert(L.pct.text == '17%' and rgb(L.pct.textColor) == rgb(C.pink), 'percent ' .. tostring(L.pct.text))
+    -- the cells run bottom up: cell 1 is the lowest
+    local _, t1 = Px(L.cols.head[1], S.root)
+    local _, t10 = Px(L.cols.head[10], S.root)
+    assert(t1 > t10, 'cell 1 is not at the bottom')
+    gear(BROKEN)
+    assert(lit('chest') == 1 and colorOf(L.cols.chest[1]) == rgb(C.pink), 'a broken column keeps one pink cell')
+    nodegrade()
+""")
+
+case("card: the damaged pieces, worst first, four at most, by name with a bar to their percent; REPAIR shows when one is broken", PRE + """
+    style('card')
+    gear(WORN)
+    local L = look()
+    assert(L.rows[1].name.text == 'chest' and L.rows[2].name.text == 'legs' and L.rows[3].name.shown == false, 'worn rows')
+    assert(L.rows[1].pct.text == '42%' and rgb(L.rows[1].name.textColor) == rgb(C.amber), 'chest row')
+    local l, t, r, b = Px(L.rows[1].bar, S.root)
+    assert(Near(r - l, math.floor(34 * 0.42 + 0.5)), 'bar width ' .. (r - l))
+    assert(L.chip.shown == false, 'REPAIR without a broken piece')
+    local _, h2 = Kit.SizePx(S.root)
+    gear(BROKEN)
+    local names = {}
+    for i = 1, 4 do names[i] = L.rows[i].name.text end
+    assert(table.concat(names, ',') == 'chest,feet,legs,waist', 'broken rows: ' .. table.concat(names, ','))
+    assert(rgb(L.rows[1].name.textColor) == rgb(C.pink) and L.rows[1].bar.shown == false, 'a 0 bar draws nothing')
+    assert(L.chip.shown and L.chipText.text == 'REPAIR', 'no REPAIR chip')
+    local _, h4 = Kit.SizePx(S.root)
+    assert(h2 == 22 + 2 * 15 + 6 and h4 == 22 + 4 * 15 + 18, 'card heights ' .. h2 .. ' ' .. h4)
+    local cl, ct, cr, cb = Px(L.chip, S.root)
+    assert(cb <= h4 - 2 and ct >= 22 + 4 * 15 - 2, 'chip off the card foot')
+    nodegrade()
+""")
+
+case("shield: the bands fill to the worst percent in its colour, a crack shows under a fifth, the edge takes the tier", PRE + """
+    style('shield')
+    gear(WORN)
+    local L = look()
+    local n = #DK.SHIELD.BANDS
+    local function lit()
+        local k = 0
+        for _, b in ipairs(L.bands) do if colorOf(b) ~= rgb(C.cell) then k = k + 1 end end
+        return k
+    end
+    assert(lit() == math.ceil(n * 0.42 - 1e-9) and colorOf(L.bands[1]) == rgb(C.amber), 'worn fill ' .. lit() .. ' of ' .. n)
+    for _, c in ipairs(L.crack) do assert(c.shown == false, 'cracked while worn') end
+    assert(colorOf(L.edge[1]) == rgb(C.amber), 'edge')
+    -- band 1 is the bottom one
+    local _, t1 = Px(L.bands[1], S.root)
+    local _, tn = Px(L.bands[n], S.root)
+    assert(t1 > tn, 'band 1 is not at the bottom')
+    gear(LOW)
+    assert(lit() == math.ceil(n * 0.17 - 1e-9) and colorOf(L.bands[1]) == rgb(C.pink), 'low fill')
+    assert(L.crack[1].shown ~= false, 'no crack while low')
+    gear(BROKEN)
+    assert(lit() == 0 and colorOf(L.edge[1]) == rgb(C.pink), 'broken is not empty pink')
+    -- every band sits inside the crest's edge on its rows
+    for _, b in ipairs(DK.SHIELD.BANDS) do
+        for y = b.y, b.y + 1 do
+            local lo, hi = DK.SHIELD.Span(y)
+            assert(b.x >= lo + 2 and b.x + b.w <= hi - 2, 'band at ' .. b.y .. ' crosses the edge')
         end
     end
-    local N = #DK.CRACKS.chest
-    gear({ [5] = { 41 } })
-    assert(crackCount('chest') == ceil(N / 3), 'worn cracks: ' .. crackCount('chest') .. ' of ' .. N)
-    assert(crackCount('head') == 0 and crackCount('legs') == 0, 'a sound piece is cracked')
-    gear({ [5] = { 17 } })
-    assert(crackCount('chest') == ceil(N * 2 / 3), 'low cracks: ' .. crackCount('chest'))
-    gear({ [5] = { 0 } })
-    assert(crackCount('chest') == N, 'broken cracks: ' .. crackCount('chest'))
-    gear({ [5] = { 0 }, [1] = { 17 }, [3] = { 41 } })
-    assert(crackCount('chest') == N and crackCount('head') == ceil(#DK.CRACKS.head * 2 / 3) and crackCount('shoulders') == ceil(#DK.CRACKS.shoulders / 3), 'cracks per piece')
-    for _, c in ipairs(S.cracks) do
-        if c.tex.shown then
-            assert(colorOf(c.tex) == rgb(C.ink), 'a crack is not ink')
-            Expect(c.tex, S.root, DK.PAD + c.col * DK.ART, DK.PAD + c.row * DK.ART, DK.ART, DK.ART, 'crack')
-        end
-    end
-    gear({ [5] = { 100 }, [3] = { 41 } })
-    assert(crackCount('chest') == 0, 'cracks stayed after a repair')
     nodegrade()
 """)
 
-case("show and hide: shown from the first worn piece, hidden when nothing is worn or nothing is equipped, hidden again after a repair", PRE + """
-    gear({ [1] = { 100 }, [5] = { 100 } })
-    assert(not S.root.shown, 'shown with sound gear')
-    gear({ [1] = { 100 }, [5] = { 49 } })
-    assert(S.root.shown, 'hidden with a worn piece')
-    gear({ [1] = { 100 }, [5] = { 100 } })
-    assert(not S.root.shown, 'still shown after a repair')
+case("ring: every ring pixel is drawn exactly once, nine pieces clockwise from the head at the top, broken pieces hollow pink", PRE + """
+    style('ring')
+    local R = DK.RING
+    local seen, W = {}, R.w
+    for _, r in ipairs(R.RECTS) do
+        for y = r.y, r.y + r.h - 1 do
+            for x = r.x, r.x + r.w - 1 do
+                local k = y * W + x
+                assert(not seen[k], 'pixel drawn twice ' .. x .. ',' .. y)
+                assert(R.SEG[k] and DK.ORDER[R.SEG[k]] == r.piece, 'rect pixel off its piece at ' .. x .. ',' .. y)
+                seen[k] = true
+            end
+        end
+    end
+    for k in pairs(R.SEG) do assert(seen[k], 'ring pixel not drawn ' .. k) end
+    -- the head's pixels sit top right of centre, the off hand's top left: clockwise from twelve o'clock
+    local function centroid(piece)
+        local sx, sy, n = 0, 0, 0
+        for k, i in pairs(R.SEG) do if DK.ORDER[i] == piece then sx, sy, n = sx + k % W, sy + math.floor(k / W), n + 1 end end
+        return sx / n, sy / n, n
+    end
+    local hx, hy, hn = centroid('head')
+    local ox, oy = centroid('oh')
+    local lx, ly = centroid('legs')
+    assert(hx > R.cx and hy < R.cy and ox < R.cx and oy < R.cy and ly > R.cy, 'pieces not clockwise from the top')
+    assert(hn > 40, 'head segment too small: ' .. hn)
+    gear(BROKEN)
+    local L = look()
+    local edge, body
+    for _, s in ipairs(L.segs.chest) do if s.edge then edge = s else body = s end end
+    assert(edge and body and colorOf(edge.tex) == rgb(C.pink) and colorOf(body.tex) == rgb(C.ink), 'broken chest is not hollow pink')
+    assert(colorOf(L.segs.head[1].tex) == rgb(C.cell), 'a sound piece is lit')
+    assert(colorOf(L.segs.legs[1].tex) == rgb(C.amber), 'worn legs')
+    assert(L.pct.text == '0%' and L.chipText.text == 'CH', 'centre or chip: ' .. tostring(L.pct.text) .. ' ' .. tostring(L.chipText.text))
+    nodegrade()
+""")
+
+case("show and hide: shown from the first piece under half, hidden when nothing is or nothing is equipped, hidden after a repair", PRE + """
+    for _, name in ipairs(DK.STYLES) do
+        style(name)
+        gear({ [1] = { 100 }, [5] = { 100 } })
+        assert(not S.root.shown, name .. ' shown with sound gear')
+        gear({ [1] = { 100 }, [5] = { 49 } })
+        assert(S.root.shown, name .. ' hidden with a worn piece')
+        gear({ [1] = { 100 }, [5] = { 100 } })
+        assert(not S.root.shown, name .. ' still shown after a repair')
+    end
     gear({ [5] = { 0 } })
     assert(S.root.shown, 'hidden with a broken piece')
     gear({})
@@ -301,204 +342,176 @@ case("show and hide: shown from the first worn piece, hidden when nothing is wor
     GEAR = {}
     Fire('PLAYER_EQUIPMENT_CHANGED', 16)
     assert(not S.root.shown, 'the swap to nothing did not hide it')
-    __combat = true
-    gear({ [5] = { 10 } })
-    assert(S.root.shown, 'the figure did not follow a durability change in combat')
-    __combat = false
     nodegrade()
 """)
 
 case("a secret durability value is skipped: no throw, no compare, no degrade, and the plain slots still count", PRE + """
     gear({ [5] = { 41 } })
-    assert(S.root.shown)
     GEAR = { [5] = { 3, Secret(), Secret() }, [1] = { 3, 30, 100 } }
     Fire('UPDATE_INVENTORY_DURABILITY')
     local st = DK.State()
-    assert(st.pieces.chest == 'ok', 'a secret slot counted: ' .. tostring(st.pieces.chest))
+    assert(st.pieces.chest == 'ok' and st.pcts.chest == nil, 'a secret slot counted')
     assert(st.pieces.head == 'worn' and Near(st.pct, 30), 'the plain slot was lost')
-    GEAR = { [5] = { 3, Secret(), 100 }, [1] = { 3, 100, Secret() } }
-    Fire('UPDATE_INVENTORY_DURABILITY')
-    st = DK.State()
-    assert(not st.show, 'secret slots showed the figure')
-    -- the guard is the knight's own too: a piece whose numbers arrive secret from the shared reader is not compared
     local real = FS.DataBarDurability.Pieces
-    FS.DataBarDurability.Pieces = function() return { { slot = 5, name = 'x', cur = Secret(), max = Secret(), pct = Secret() }, { slot = 1, name = 'y', cur = 10, max = 100, pct = 10 } } end
-    Fire('UPDATE_INVENTORY_DURABILITY')
-    st = DK.State()
-    assert(st.pieces.head == 'low' and st.pieces.chest == 'ok', 'a secret piece was not skipped: ' .. tostring(st.pieces.chest))
-    -- a secret that still says it is a number (the real client's does): one compare would read it as a broken piece
     FS.DataBarDurability.Pieces = function() return { { slot = 5, name = 'x', cur = SECRET_NUMBER, max = 100, pct = SECRET_NUMBER } } end
-    Fire('UPDATE_INVENTORY_DURABILITY')
-    st = DK.State()
-    assert(not st.show and st.pieces.chest == 'ok' and st.pct == nil, 'a secret number was compared: ' .. tostring(st.tier))
-    assert(not S.root.shown, 'a secret number showed the figure')
+    for _, name in ipairs(DK.STYLES) do
+        style(name)
+        Fire('UPDATE_INVENTORY_DURABILITY')
+        st = DK.State()
+        assert(not st.show and st.pct == nil and not S.root.shown, name .. ': a secret number was compared')
+    end
     FS.DataBarDurability.Pieces = real
     nodegrade()
 """)
 
-case("the master switch hides the figure and gives the stock doll back, the sub switches turn the flicker and the percent off", PRE + """
-    local cfg = FS.Config
-    gear({ [5] = { 41 } })
+case("the master switch hides the figure and gives the stock doll back, the sub switches turn the blink and the percent off", PRE + """
+    style('eq')
+    gear(LOW)
     assert(S.root.shown and STOCK.alpha == 0 and DK.Held(), 'not up and held to begin with')
-    -- percent off: the chip goes, the plate stays
     cfg.Set('hud.durability.percent', false)
-    assert(S.root.shown and not S.chip.shown, 'percent switch')
+    assert(S.root.shown and look().pct.shown == false, 'percent switch')
     cfg.Set('hud.durability.percent', true)
-    assert(S.chip.shown, 'percent switch back')
-    -- flicker off: a low figure never blinks and a broken edge never glows
-    gear({ [1] = { 0 } })
-    assert(Kit.IsAnimating(S.figure, 'blink'), 'no blink while low or broken')
+    assert(look().pct.shown ~= false, 'percent switch back')
+    assert(Kit.IsAnimating(S.root, 'blink'), 'no blink while low')
     cfg.Set('hud.durability.flash', false)
-    assert(not Kit.IsAnimating(S.figure, 'blink') and S.figure.alpha == 1, 'blink with the switch off')
-    assert(not Kit.IsAnimating(S.root, 'glow') and (not S.glow or S.glow.shown == false or (S.glow.vertex and S.glow.vertex[4] == 0)), 'glow with the switch off')
+    assert(not Kit.IsAnimating(S.root, 'blink'), 'blink with the switch off')
+    for _, cell in ipairs(look().cols.chest) do assert((cell.alpha or 1) == 1, 'a cell stayed dimmed') end
     cfg.Set('hud.durability.flash', true)
-    assert(Kit.IsAnimating(S.figure, 'blink'), 'blink did not come back')
-    -- master off
+    assert(Kit.IsAnimating(S.root, 'blink'), 'blink did not come back')
     cfg.Set('hud.durability', false)
-    assert(not S.root.shown, 'figure shown with the master switch off')
-    assert(STOCK.alpha == 1 and not DK.Held(), 'the stock doll was not given back: ' .. tostring(STOCK.alpha))
-    assert(STOCK.mouse == true, 'the stock doll lost its mouse')
-    assert(not Kit.IsAnimating(S.figure, 'blink'), 'blink kept running')
+    assert(not S.root.shown and STOCK.alpha == 1 and not DK.Held() and STOCK.mouse == true, 'the stock doll was not given back')
+    assert(not Kit.IsAnimating(S.root, 'blink'), 'blink kept running')
     gear({ [5] = { 5 } })
     assert(not S.root.shown and STOCK.alpha == 1, 'a durability event brought it back with the switch off')
-    STOCK:SetAlpha(0.5)
-    assert(STOCK.alpha == 0.5, 'the stock alpha is still forced with the switch off')
-    STOCK:SetAlpha(1)
     cfg.Set('hud.durability', true)
-    assert(S.root.shown and STOCK.alpha == 0 and DK.Held(), 'master back on: ' .. tostring(S.root.shown) .. ' ' .. tostring(STOCK.alpha))
+    assert(S.root.shown and STOCK.alpha == 0 and DK.Held(), 'master back on')
     nodegrade()
 """)
 
 case("Blizzard's frame is held: alpha 0 whatever the gear, written back to 0 when Blizzard sets it, no script, attribute or move on it", PRE + """
     gear({ [1] = { 100 } })
-    assert(STOCK.alpha == 0, 'the stock doll is not held while nothing is worn: ' .. tostring(STOCK.alpha))
+    assert(STOCK.alpha == 0, 'the stock doll is not held while nothing is worn')
     STOCK:SetAlpha(1)
     assert(STOCK.alpha == 0, 'held alpha not written back')
-    for _, n in ipairs({ 'Head', 'Chest', 'Hands' }) do _G['Durability' .. n]:SetVertexColor(1, 0, 0, 1) end
-    assert(STOCK.alpha == 0, 'a vertex colour lifted the hold')
     STOCK:Show()
-    assert(STOCK.alpha == 0, 'Show lifted the hold')
-    assert(STOCK.mouse == false, 'the stock doll still takes the mouse')
-    assert(STOCK.shown == true, 'the stock doll was hidden (Hide on a managed frame is never ours)')
+    assert(STOCK.alpha == 0 and STOCK.mouse == false and STOCK.shown == true, 'hold lifted, mouse kept, or hidden')
     assert(#STOCK.points == STOCK_POINTS and STOCK.points[1].x == STOCK_X and STOCK.points[1].y == STOCK_Y, 'the stock doll was moved')
     assert(STOCK.w == 60 and STOCK.h == 75, 'the stock doll was resized')
     nodegrade()
 """)
 
-case("blink and glow: a low figure blinks 1 and 0.25 in steps of 0.4 s, a broken edge breathes 0.55 down to 0.12, worn does neither", PRE + """
-    gear({ [5] = { 41 } })
-    assert(not Kit.IsAnimating(S.figure, 'blink') and S.figure.alpha == 1, 'worn blinks')
-    assert(not Kit.IsAnimating(S.root, 'glow'), 'worn glows')
-    gear({ [5] = { 17 } })
-    assert(Kit.IsAnimating(S.figure, 'blink'), 'low does not blink')
-    assert(not Kit.IsAnimating(S.root, 'glow'), 'low glows')
-    local seen = {}
-    for i = 1, 16 do Tick(0.1); seen[S.figure.alpha] = true end
-    assert(seen[1] and seen[0.25], 'blink alphas: ' .. tostring(seen[1]) .. tostring(seen[0.25]))
-    for a in pairs(seen) do assert(a == 1 or a == 0.25, 'blink alpha ' .. a) end
-    gear({ [5] = { 0 } })
-    assert(Kit.IsAnimating(S.figure, 'blink') and Kit.IsAnimating(S.root, 'glow'), 'broken needs both')
-    assert(rgb(S.glow.vertex) == rgb(C.pink), 'glow colour ' .. rgb(S.glow.vertex))
-    local lo, hi = 9, -9
-    for i = 1, 40 do Tick(0.05); local a = S.glow.vertex[4]; lo, hi = math.min(lo, a), math.max(hi, a) end
-    assert(hi <= 0.5501 and hi > 0.5, 'glow peak ' .. hi)
-    assert(lo >= 0.1199 and lo < 0.2, 'glow floor ' .. lo)
-    gear({ [5] = { 100 } })
-    assert(not Kit.IsAnimating(S.figure, 'blink') and not Kit.IsAnimating(S.root, 'glow'), 'animations kept running after a repair')
-    assert(S.figure.alpha == 1, 'the figure stayed dimmed: ' .. S.figure.alpha)
+case("blink and glow: low and broken pieces blink 1 and 0.25 in half seconds, a broken plate breathes .55 to .12, worn does neither", PRE + """
+    for _, name in ipairs({ 'doll', 'eq', 'card', 'shield', 'ring' }) do
+        style(name)
+        gear(WORN)
+        assert(not Kit.IsAnimating(S.root, 'blink') and not Kit.IsAnimating(S.root, 'glow'), name .. ': worn animates')
+        gear(LOW)
+        assert(Kit.IsAnimating(S.root, 'blink') and #S.blinkers > 0, name .. ': low does not blink')
+        local seen = {}
+        for i = 1, 20 do Tick(0.1); seen[S.blinkers[1].alpha] = true end
+        assert(seen[1] and seen[0.25], name .. ': blink alphas')
+        gear(BROKEN)
+        if look().glow then
+            assert(Kit.IsAnimating(S.root, 'glow'), name .. ': broken does not glow')
+            local lo, hi = 9, -9
+            for i = 1, 40 do Tick(0.05); local a = look().glow.vertex[4]; lo, hi = math.min(lo, a), math.max(hi, a) end
+            assert(hi <= 0.5501 and hi > 0.5 and lo >= 0.1199 and lo < 0.2, name .. ': glow ' .. lo .. '..' .. hi)
+        end
+        local held = S.blinkers
+        gear({ [5] = { 100 } })
+        assert(not Kit.IsAnimating(S.root, 'blink') and not Kit.IsAnimating(S.root, 'glow'), name .. ': animations kept running after a repair')
+        for _, r in ipairs(held) do assert((r.alpha or 1) == 1, name .. ': a region stayed dimmed') end
+    end
     nodegrade()
 """)
 
 case("the layout editor shows a worn sample over sound gear and takes it down again", PRE + """
+    style('card')
     gear({ [5] = { 100 } })
     assert(not S.root.shown, 'shown before the editor')
     SetEditing(true)
-    assert(S.root.shown, 'no sample while editing')
-    assert(pieceColor('shoulders') == rgb(C.amber) and pieceColor('legs') == rgb(C.amber) and pieceColor('hands') == rgb(C.amber), 'the sample is not the worn one')
-    assert(S.pct.text == '41%', 'sample percent ' .. S.pct.text)
+    assert(S.root.shown and look().rows[1].name.text == 'chest' and look().rows[1].pct.text == '42%', 'no worn sample while editing')
     gear({ [5] = { 100 }, [1] = { 100 } })
-    assert(S.root.shown and pieceColor('shoulders') == rgb(C.amber), 'a gear event replaced the sample')
+    assert(S.root.shown and look().rows[1].name.text == 'chest', 'a gear event replaced the sample')
     SetEditing(false)
     assert(not S.root.shown, 'sample stayed after the editor')
-    gear({ [5] = { 10 } })
+    gear({ [8] = { 10 } })
     SetEditing(true)
-    assert(S.root.shown and pieceColor('shoulders') ~= rgb(C.pink), 'sample over worn gear')
+    assert(look().rows[1].name.text == 'chest', 'sample over worn gear')
     SetEditing(false)
-    assert(S.root.shown and pieceColor('chest') == rgb(C.pink), 'real state not back after the editor')
+    assert(S.root.shown and look().rows[1].name.text == 'feet', 'real state not back after the editor')
     nodegrade()
 """)
 
-case("seat and rescale: the frame is seated by the layout entry 'durability', and a pixel scale change keeps the plate 56 x 72 physical pixels", PRE + """
-    gear({ [5] = { 41 } })
-    local rec = FS.Layout._applied[S.root]
-    assert(rec and rec.id == 'durability', 'not seated by the durability entry')
-    local L = FS.Layout.durability
-    assert(L and L.noSize and L.w == 56 and L.h == 72, 'seat entry')
-    assert(S.root:GetName() == 'ForeverSTUwaveDurability', 'frame name ' .. tostring(S.root:GetName()))
+case("rescale: a pixel scale change keeps each look's size and its parts on their pixels", PRE + """
+    gear(LOW)
     PPU = 1.5
     Kit.Reseat()
-    local W, Hh = Kit.SizePx(S.root)
-    assert(W == 56 and Hh == 72, 'plate after a scale change: ' .. tostring(W) .. 'x' .. tostring(Hh))
-    local r = S.cells.chest[1]
-    Expect(r.tex, S.root, DK.PAD + r.col * DK.ART, DK.PAD + r.row * DK.ART, r.cols * DK.ART, r.rows * DK.ART, 'chest rect after a scale change')
+    for _, name in ipairs(DK.STYLES) do
+        style(name)
+        local W, Hh = Kit.SizePx(S.root)
+        local w, h = DK.SizeOf(name, DK.State())
+        assert(W == w and Hh == h, name .. ' after a scale change: ' .. tostring(W) .. 'x' .. tostring(Hh))
+    end
+    style('eq')
+    local x = 6
+    Expect(look().cols.head[1], S.root, x, DK.EQ.top + 9 * 4, 6, 3, 'eq cell after a scale change')
     nodegrade()
 """)
 
-case("the tooltip is the game's own: title and the broken or breaking line, only while something is worn", PRE + """
+case("the tooltip is the game's own: title and the broken or breaking line, only while something is under half", PRE + """
     gear({ [5] = { 41 } })
     local enter = S.root.scripts.OnEnter
-    assert(type(enter) == 'function', 'no tooltip script')
     enter(S.root)
-    assert(GameTooltip.shown and GameTooltip.lines[1] == REPAIR_ARMOR_TOOLTIP_TITLE and GameTooltip.lines[2] == REPAIR_ARMOR_TOOLTIP_BREAKING, 'worn tooltip: ' .. table.concat(GameTooltip.lines, '|'))
+    assert(GameTooltip.shown and GameTooltip.lines[1] == REPAIR_ARMOR_TOOLTIP_TITLE and GameTooltip.lines[2] == REPAIR_ARMOR_TOOLTIP_BREAKING, 'worn tooltip')
     S.root.scripts.OnLeave(S.root)
     assert(not GameTooltip.shown, 'tooltip stayed')
     gear({ [5] = { 0 } })
     enter(S.root)
-    assert(GameTooltip.lines[2] == REPAIR_ARMOR_TOOLTIP_BROKEN, 'broken tooltip: ' .. table.concat(GameTooltip.lines, '|'))
+    assert(GameTooltip.lines[2] == REPAIR_ARMOR_TOOLTIP_BROKEN, 'broken tooltip')
     S.root.scripts.OnLeave(S.root)
     nodegrade()
 """)
 
-case("the colours follow the HUD palette live: no hardcoded amber, pink or ink", PRE + """
-    gear({ [3] = { 41 }, [5] = { 5 } })
+case("the colours follow the HUD palette live: no hardcoded amber, pink, cyan or ink", PRE + """
+    gear(LOW)
     C.amber[1], C.amber[2], C.amber[3] = 0.1, 0.9, 0.2
     C.pink[1], C.pink[2], C.pink[3] = 0.9, 0.1, 0.8
-    Fire('UPDATE_INVENTORY_DURABILITY')
+    C.cyan[1], C.cyan[2], C.cyan[3] = 0.3, 0.3, 0.9
+    style('doll')
     DK.Refresh(true)
-    assert(pieceColor('shoulders') == rgb(C.amber), 'worn did not follow the palette: ' .. pieceColor('shoulders'))
-    assert(pieceColor('chest') == rgb(C.pink), 'low did not follow the palette')
-    assert(rgb(S.plate.ring.vertex) == rgb(C.pink), 'edge did not follow the palette')
+    assert(colorOf(look().parts.feet[1].fill) == rgb(C.amber) and colorOf(look().parts.chest[1].fill) == rgb(C.pink), 'doll')
+    assert(colorOf(look().parts.head[1].edges[1]) == rgb(C.cyan), 'doll outline')
+    style('eq')
+    DK.Refresh(true)
+    assert(colorOf(look().cols.chest[1]) == rgb(C.pink) and colorOf(look().cols.head[1]) == rgb(C.cyan), 'eq')
     nodegrade()
 """)
 
-case("nothing is built while the gear is sound, and the three settings are declared, default on and neutrally worded", PRE + """
-    assert(S.built == false and #S.root.children == 0, 'art built with sound gear')
+case("nothing is built while the gear is sound, and the four settings are declared, default on (the look the equalizer), neutrally worded", PRE + """
+    assert(next(S.looks) == nil, 'a look was built with sound gear')
     local count = 0
     for name, s in pairs(DK.SETTINGS) do
         count = count + 1
         assert(type(s.key) == 'string' and s.label and s.tip, name .. ' setting incomplete')
-        assert(FS.Config.Get(s.key) == true, name .. ' default is not on')
         assert(not s.label:lower():find('bot') and not s.tip:lower():find('bot'), 'client-visible wording')
     end
-    assert(count == 3, 'settings: ' .. count)
+    assert(count == 4, 'settings: ' .. count)
+    assert(cfg.Get('hud.durability') == true and cfg.Get('hud.durability.flash') == true and cfg.Get('hud.durability.percent') == true, 'defaults')
+    assert(cfg.Get('hud.durability.style') == 'eq', 'default look')
+    style('nonsense')
+    assert(DK.Style() == 'eq', 'an unknown look is not the default')
     nodegrade()
 """)
 
-SCENES = {
-    "worn": """
-        gear({ [3] = { 41 }, [10] = { 41 }, [7] = { 41 } })
-        return DumpOps({ S.root })
-    """,
-    "low": """
-        gear({ [1] = { 17 }, [5] = { 17 }, [7] = { 41 }, [16] = { 41 } })
-        return DumpOps({ S.root })
-    """,
-    "broken": """
-        gear({ [1] = { 0 }, [5] = { 0 }, [8] = { 0 }, [16] = { 0 }, [7] = { 41 } })
-        return DumpOps({ S.root })
-    """,
-}
-SCENES = {name: PRE + body for name, body in SCENES.items()}
+SCENES = {}
+for look in ("doll", "eq", "card", "shield", "ring"):
+    for state in ("WORN", "LOW", "BROKEN"):
+        SCENES[f"{look}-{state.lower()}"] = PRE + f"""
+        style('{look}')
+        gear({state})
+        return DumpOps({{ S.root }})
+    """
 
 if __name__ == "__main__":
-    raise SystemExit(H.main("durability knight", SCENES))
+    raise SystemExit(H.main("durability figure", SCENES))

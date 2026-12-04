@@ -14,8 +14,8 @@ The strip pinned to the bottom of the screen: the data bar (time, gold, rested, 
 - `tools/databar-harness.py` (icons, secure attributes, combat deferral, hover), `tools/xpbar-harness.py` (hover) and `tools/databarpage-harness.py` (the config preview shows the same icons and numbers) cover it.
 
 ## Durability data
-- `FS.DataBarDurability` (`DataBar.lua`) is the one reader of equipped-gear wear: `WARN` (50), `LOW` (20), `SLOT_NAMES` and `Pieces()` (a list of `{ slot, name, cur, max, pct }`, secret or empty slots skipped). The DUR segment's value and tooltip and the durability knight (`Modules/Skins/DurabilityKnight.lua`, the stock armor doll's replacement) both read it, so the thresholds stay in one place. It is defined at file scope, so it exists whether or not the bar is built.
-- `tools/databar-harness.py` pins the export; `tools/durabilityknight-harness.py` covers the knight.
+- `FS.DataBarDurability` (`DataBar.lua`) is the one reader of equipped-gear wear: `WARN` (50), `LOW` (20), `SLOT_NAMES` and `Pieces()` (a list of `{ slot, name, cur, max, pct }`, secret or empty slots skipped). The DUR segment's value and tooltip and the durability figure (`Modules/Skins/DurabilityKnight.lua`, the stock armor doll's replacement, five looks) both read it, so the thresholds stay in one place. It is defined at file scope, so it exists whether or not the bar is built.
+- `tools/databar-harness.py` pins the export; `tools/durabilityknight-harness.py` covers the durability figure.
 
 ## Module power
 One switch, `m.data` (`Core/ModuleSwitch.lua`; the store and the gate shape are in `Modules/Config/CLAUDE.md` "Module power"), covers both bars. Decision (B5d): there is no separate XP bar switch, the XP bar is built to stand on the data bar and is drawn as its second half, so keeping it alone would leave a 20 unit hole under it and make the XP bar impossible to turn off. Off, neither bar exists and the game's own XP and reputation tracking bar is left as the game has it.

@@ -71,7 +71,7 @@ local MOVABLE = {
     { id = "objectives",   label = "Objectives" },
     { id = "warriorpowerup", label = "Warrior power-up alerts" },
     { id = "druidclearcasting", label = "Clearcasting alert" },
-    { id = "durability",   label = "Durability knight" },
+    { id = "durability",   label = "Durability" },
 }
 
 -- The ids of the raid layouts: only the previewed size's handle is ever up.

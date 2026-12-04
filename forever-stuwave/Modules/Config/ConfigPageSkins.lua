@@ -67,12 +67,17 @@ local tabs = {
                 if setting then UI.Toggle(content, { label = setting.label, key = setting.key, tip = setting.tip }) end
             end
         end
-        -- The durability knight (Skins/DurabilityKnight.lua): the master switch, then its flicker and percent
-        local knight = FS.DurabilityKnight and FS.DurabilityKnight.SETTINGS
-        if knight then
+        -- The durability figure (Skins/DurabilityKnight.lua): the master switch, the look, then its blink and percent
+        local dk = FS.DurabilityKnight
+        local dur = dk and dk.SETTINGS
+        if dur then
             UI.Section(content, { title = "Durability" })
-            for _, name in ipairs({ "master", "flash", "percent" }) do
-                local setting = knight[name]
+            UI.Toggle(content, { label = dur.master.label, key = dur.master.key, tip = dur.master.tip })
+            if dk.STYLES then
+                UI.Segmented(content, { label = dur.style.label, key = dur.style.key, tip = dur.style.tip, options = StyleOptions(dk) })
+            end
+            for _, name in ipairs({ "flash", "percent" }) do
+                local setting = dur[name]
                 if setting then UI.Toggle(content, { label = setting.label, key = setting.key, tip = setting.tip }) end
             end
         end

@@ -21,7 +21,7 @@
 -- the death recap health chart, the death, resurrect and corpse popup objects (candle, ankh, compass), the mirror timer glyphs,
 -- bubbles, grains, monitor trace and time text, the marching hazard stripes and the tooltip chip of the exit key, the error scrim
 -- and the stamped zone text with its territory pip.
--- The durability knight and its percent chip are DurabilityKnight.lua, which wears this file's palette (HA.C).
+-- The durability figure (five looks) is DurabilityKnight.lua, which wears this file's palette (HA.C).
 
 local _, FS = ...
 
