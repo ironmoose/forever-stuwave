@@ -6,6 +6,8 @@ import re
 import signal
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +19,9 @@ ROOT = HERE.parent
 # with either present, a missing mockup file is a real failure.
 MISSING_MOCKUP = re.compile(r"No such file or directory: '([^']*[/\\]mockups[/\\][^']*)'")
 MOCKUPS_ENV = "FS_MOCKUPS_DIR"
+
+# Harnesses that take 15 s or more (measured 2026-12-03); the rest finish in a few seconds.
+SLOW_FIRST = {"moduleswitch-harness.py", "ironlast-harness.py", "ironfinal-harness.py", "themeiron-harness.py"}
 
 
 def missing_mockup(output: str) -> str | None:
@@ -45,7 +50,7 @@ def unlink_mockups() -> None:
 
 
 def main() -> int:
-    """Stop on the first failed gate, harness, or Python test suite."""
+    """Run every gate, harness and the Python tests; nonzero when any of them failed."""
     source = os.environ.get(MOCKUPS_ENV)
     if source and not Path(source).is_dir():
         print(f"{MOCKUPS_ENV} is set to {source!r}, which is not an existing directory")
@@ -65,34 +70,67 @@ def main() -> int:
 
 
 def run_all() -> int:
-    """Run every gate in order; skipped harnesses are counted and reported at the end."""
+    """Run every gate in parallel; failures and skipped harnesses are reported at the end.
+
+    Nothing here shares an output file (harnesses write only to their own temp dirs), so the
+    gates, ~100 harnesses and pytest (itself spread over cores by xdist) run side by side.
+    Output is printed per command as each one finishes, never interleaved. After the first
+    failure no new command starts; the ones already running finish and are reported.
+    """
     can_skip = not (ROOT / "mockups").exists() and not os.environ.get(MOCKUPS_ENV)
-    skipped = 0
-    commands = [
+    # pytest is the longest single job, so it goes in first.
+    commands = [[sys.executable, "-m", "pytest", "-q", "-n", "5"]]
+    commands += [
         [sys.executable, str(HERE / "private-name-gate.py")],
         [sys.executable, str(HERE / "parse-gate.py")],
         [sys.executable, str(HERE / "lua-lint.py"), "--fail-on", "high"],
     ]
-    commands.extend(
-        [sys.executable, str(path)] for path in sorted(HERE.glob("*-harness.py"))
-    )
-    commands.append([sys.executable, "-m", "pytest", "-q"])
-    for command in commands:
-        print("Running", " ".join(command), flush=True)
+    # The longest harnesses go first so none of them starts last and sets the wall time.
+    harnesses = sorted(HERE.glob("*-harness.py"), key=lambda p: (p.name not in SLOW_FIRST, p.name))
+    commands.extend([sys.executable, str(path)] for path in harnesses)
+    failed = threading.Event()
+
+    def run(command: list[str]):
+        if failed.is_set():
+            return command, None
         result = subprocess.run(
             command, cwd=ROOT, check=False, text=True, errors="replace",
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
-        sys.stdout.write(result.stdout)
-        if result.returncode:
-            absent = missing_mockup(result.stdout)
-            if can_skip and absent and command[1].endswith("-harness.py"):
-                print(f"SKIPPED {Path(command[1]).name}: mockup not present ({absent})", flush=True)
-                skipped += 1
-                continue
-            return result.returncode
+        return command, result
+
+    skipped, failures, not_run = 0, [], 0
+    with ThreadPoolExecutor(max_workers=min(10, os.cpu_count() or 4)) as pool:
+        futures = [pool.submit(run, c) for c in commands]
+        try:
+            for future in as_completed(futures):
+                command, result = future.result()
+                if result is None:
+                    not_run += 1
+                    continue
+                print("Ran", " ".join(command), flush=True)
+                sys.stdout.write(result.stdout)
+                if not result.returncode:
+                    continue
+                absent = missing_mockup(result.stdout)
+                if can_skip and absent and command[1].endswith("-harness.py"):
+                    print(f"SKIPPED {Path(command[1]).name}: mockup not present ({absent})", flush=True)
+                    skipped += 1
+                    continue
+                failures.append((command, result.returncode))
+                failed.set()
+        except BaseException:
+            # SIGTERM arrives as SystemExit: start nothing new so the pool only waits on running jobs.
+            failed.set()
+            raise
     if skipped:
         print(f"{skipped} harnesses SKIPPED (no mockups/; set {MOCKUPS_ENV} for full coverage)", flush=True)
+    if failures:
+        for command, code in failures:
+            print(f"FAILED (exit {code}): {' '.join(command)}", flush=True)
+        if not_run:
+            print(f"{not_run} commands not started after the first failure", flush=True)
+        return failures[0][1]
     return 0
 
 
