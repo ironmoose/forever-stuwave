@@ -4,7 +4,10 @@
 tools/lfgskin-harness.py pins the window chrome, the text buttons, the scroll bar and the category rings against a stub of the
 shared skins. This one adds what needs the real kits: the Browse page's result rows become ink cards (stock row art held, labels in
 mono, the role icons kept, a row the pool makes later skinned too), the controls sweep reaches the window, the scroll bar sweep never
-does (the Listing activity bar stays stock), and no script or attribute is written on a Blizzard widget. Run
+does (the Listing activity bar stays stock), and no script or attribute is written on a Blizzard widget. It also pins the
+stock shell of this client: the metal frame, portrait ring, tile streaks, stone backdrop and category cover held by atlas
+however deep they sit, the gold role ring tinted with the glyph kept, each page's plain fill held (our panel fill is not), and
+the three side tabs wearing the character window's page tab restyle, the light following a new pick. Run
 `python3 tools/lfgrows-harness.py [--png debug/lfg]`. The mock is NOT the real client.
 """
 
@@ -67,7 +70,40 @@ function BuildBlizzard()
     -- a scroll bar the listing page owns: must stay stock
     local bar = blz("Frame", "LFGListingFrameActivityViewScrollBar", listing, 12, 300, "TOPRIGHT", -4, -60)
     bar.Track = blz("Frame", nil, bar, 12, 300)
+
+    -- this client's shell (the atlas names EllesmereUI's WoW Forever skin of this window reads): the metal frame on a border
+    -- child, the portrait ring, the tile streaks, the stone backdrop two levels down, a category button cover
+    local atex = BLZ.atex
+    local border = blz("Frame", nil, win, 420, 500)
+    local roles = blz("Frame", nil, listing, 400, 60, "TOPLEFT", 10, -40)
+    local roleButton = blz("Button", nil, roles, 40, 40)
+    local stone = blz("Frame", nil, roles, 400, 60)
+    SHELL = {
+        atex(border, nil, "BORDER", "UI-Frame-Metal-CornerTopLeft"),
+        atex(border, nil, "BORDER", "UI-Frame-PortraitMetal-CornerTopLeft"),
+        atex(win, nil, "BACKGROUND", "_UI-Frame-TopTileStreaks"),
+        atex(stone, nil, "BACKGROUND", "groupfinder-stat-stonebg"),
+        atex(listing, nil, "ARTWORK", "groupfinder-button-cover"),
+    }
+    ROLE_RING = atex(roleButton, nil, "BACKGROUND", "groupfinder-roleicon-background")
+    ROLE_GLYPH = atex(roleButton, nil, "ARTWORK", "groupfinder-icon-role-large-tank")
+    -- the page's plain grey fill (no atlas), and atlas art of the page that is information, not shell
+    LISTING_FILL = tex(listing, nil, "BACKGROUND")
+    LISTING_ICON = atex(listing, nil, "BACKGROUND", "groupfinder-icon-quest")
+    -- the three common side tabs, by their key on the window; the first one picked
+    SIDE = {}
+    for i, key in ipairs({ "ListingTab", "BrowsingTab", "WhoListingTab" }) do
+        local tab = blz("Button", nil, win, 40, 40, "TOPRIGHT", 44, -40 - (i - 1) * 50)
+        tab.Background = atex(tab, nil, "BACKGROUND", "common-sidetab")
+        tab.TabGlow = atex(tab, nil, "OVERLAY", "common-sidetab-glow")
+        tab.SelectedTexture = atex(tab, nil, "OVERLAY", "common-sidetab-selected")
+        tab.SelectedTexture.shown = i == 1
+        tab.Icon = tex(tab, nil, "ARTWORK")
+        win[key] = tab
+        SIDE[i] = tab
+    end
 end
+if not Obj.GetDrawLayer then function Obj:GetDrawLayer() return self.layer, 0 end end
 """
 
 H = Harness({
@@ -131,6 +167,47 @@ case("the controls sweep reaches the window and the scroll bar sweep never does"
     assert(sweeps >= 1, 'controls not swept')
     assert(bars == 0, 'scroll bars swept: ' .. bars)
     assert(not (FS.ScrollBarSkins.Parts and FS.ScrollBarSkins.Parts(LFGListingFrameActivityViewScrollBar)), 'activity bar skinned')
+""")
+
+case("shell: the metal frame, portrait ring, streaks, stone and cover are held by atlas however deep; the role ring is tinted, the glyph kept", f"""
+    {SHOW}
+    for i, t in ipairs(SHELL) do assert(t.alpha == 0, 'shell piece ' .. i .. ' (' .. t.atlas .. ') not held') end
+    local dim = FS.GroupSkin.C.dim
+    assert(ROLE_RING.alpha ~= 0 and ROLE_RING.vertex and math.abs(ROLE_RING.vertex[3] - dim[3]) < 1e-6, 'role ring not tinted')
+    assert(ROLE_GLYPH.alpha ~= 0 and not ROLE_GLYPH.vertex, 'role glyph touched')
+    assert(LISTING_ICON.alpha ~= 0, 'an information atlas was held')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("page fills: the plain grey fill of a page is held, our own panel fill is not", f"""
+    {SHOW}
+    assert(LISTING_FILL.alpha == 0, 'page fill kept')
+    local ours = 0
+    for _, r in ipairs(LFGParentFrame.regions) do
+        if r.layer == 'BACKGROUND' and type(r.path) == 'string' and r.path:find('AddOns', 1, true) then
+            ours = ours + 1
+            assert(r.alpha ~= 0, 'our panel fill was held')
+        end
+    end
+    assert(ours > 0, 'no panel fill of ours on the window')
+""")
+
+case("side tabs: the gold art held, the icon kept, the picked tab lit and the light follows a new pick", f"""
+    {SHOW}
+    local tabs = FS.CharacterSkin.state.tabs
+    for i, tab in ipairs(SIDE) do
+        assert(tabs[tab], 'side tab ' .. i .. ' not skinned')
+        assert(tab.Background.alpha == 0 and tab.TabGlow.alpha == 0 and tab.SelectedTexture.alpha == 0, 'gold art kept on tab ' .. i)
+        assert(tab.Icon.alpha ~= 0, 'icon held on tab ' .. i)
+    end
+    local function edge(tab) local c = tabs[tab].box.edges[1].color; return c[1], c[2], c[3] end
+    local r1, g1, b1 = edge(SIDE[1])
+    local r2, g2, b2 = edge(SIDE[2])
+    assert(r1 ~= r2 or g1 ~= g2 or b1 ~= b2, 'picked tab not lit apart from the others')
+    SIDE[1].SelectedTexture:Hide(); SIDE[2].SelectedTexture:Show()
+    local r3, g3, b3 = edge(SIDE[2])
+    assert(r3 == r1 and g3 == g1 and b3 == b1, 'the light did not follow the new pick')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("a client without the shared group kit still gets the chrome and logs nothing", f"""

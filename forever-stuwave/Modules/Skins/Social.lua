@@ -377,10 +377,46 @@ local function SkinRaidInfo()
 end
 
 -------------------------------------------------------------------------------
+-- The stock shell past the panel skin
+-------------------------------------------------------------------------------
+
+-- The 2026-11-23 live screenshot showed the window still in its gold metal frame with the round portrait and the red Add Friend
+-- button. On this client that shell is atlas art spread over child frames, out of reach of the panel strip (one level deep), and
+-- the portrait ring and the Battle.net corner icon are their own regions; EllesmereUI's WoW Forever friends skin clears the same
+-- pieces. So: the shell held by atlas through the tree (G.HoldShellArt), the portrait container held as a frame and its portrait
+-- and the corner icon held, Add Friend and Send Message as shared text buttons, and a page tab that is built as the common side
+-- tab (it has a SelectedTexture) restyled like the character window's. Idempotent; run again on every show.
+local function SkinShell()
+    local frame = Named("FriendsFrame")
+    if not frame then return end
+    G.HoldShellArt(frame)
+    local container = Region(frame, "PortraitContainer")
+    if container then
+        Kit.HoldFrame(container)
+        HeldArt.Hold(Region(container, "portrait"))
+    end
+    HeldArt.Hold(Region(frame, "portrait"))
+    HeldArt.Hold(Named("FriendsFramePortrait"))
+    HeldArt.Hold(Named("FriendsFrameIcon"))
+    local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
+    if skin then
+        if Named("FriendsFrameAddFriendButton") then skin(Named("FriendsFrameAddFriendButton"), { accent = "cyan" }) end
+        if Named("FriendsFrameSendMessageButton") then skin(Named("FriendsFrameSendMessageButton"), {}) end
+    end
+    for i = 1, 4 do
+        local tab = Named("FriendsFrameTab" .. i)
+        if tab and Region(tab, "SelectedTexture") then G.SideTab(tab) end
+    end
+    local ignore = Region(frame, "IgnoreListWindow")
+    if ignore then G.HoldShellArt(ignore) end
+end
+
+-------------------------------------------------------------------------------
 -- Drive
 -------------------------------------------------------------------------------
 
 local function Build()
+    Step("shell", SkinShell)
     Step("banner", SkinBanner)
     Step("friends", SkinFriendsList)
     Step("ignore", SkinIgnoreWindow)

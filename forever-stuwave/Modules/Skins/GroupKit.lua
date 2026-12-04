@@ -66,6 +66,42 @@ function G.HoldRegions(frame, keep)
     end
 end
 
+-- The stock window shell of this client is atlas art spread over a window's child frames: the metal frame and its portrait ring,
+-- the tile streaks and the textured backdrops (the atlas names EllesmereUI's WoW Forever group finder skin reads on this client).
+-- A name match is a lower case substring of the region's atlas.
+G.SHELL_ATLASES = {
+    "ui-frame-metal", "ui-frame-portraitmetal", "toptilestreaks", "groupfinder-background", "groupfinder-stat-stonebg",
+    "common-insideframe", "gamepad-uiframemetal", "groupfinder-button-cover",
+}
+
+local function AtlasOf(region)
+    if type(region.GetAtlas) ~= "function" then return nil end
+    local atlas = Plain(Try(region.GetAtlas, region))
+    return type(atlas) == "string" and atlas ~= "" and atlas:lower() or nil
+end
+G.AtlasOf = AtlasOf
+
+-- Holds every texture region under `frame` (its own and its child frames', `depth` levels down, 5 by default) whose atlas matches
+-- one of `atlases` (G.SHELL_ATLASES by default). Our own textures carry no atlas, so they are never matched. `each(region, atlas)`,
+-- when given, sees every atlas texture the walk meets (to tint one rather than hold it). Idempotent: a held region stays held.
+function G.HoldShellArt(frame, atlases, depth, each)
+    if type(frame) ~= "table" then return end
+    atlases = atlases or G.SHELL_ATLASES
+    depth = depth or 5
+    for _, region in ipairs(List(frame, "GetRegions")) do
+        local atlas = Kit.TypeOf(region) == "Texture" and AtlasOf(region)
+        if atlas then
+            local held = false
+            for _, match in ipairs(atlases) do
+                if atlas:find(match, 1, true) then HeldArt.Hold(region); held = true; break end
+            end
+            if not held and each then each(region, atlas) end
+        end
+    end
+    if depth <= 0 then return end
+    for _, child in ipairs(List(frame, "GetChildren")) do G.HoldShellArt(child, atlases, depth - 1, each) end
+end
+
 -- Holds the keyed art of `frame`: each key that names a texture is held, a key that names a frame is held as one.
 function G.HoldKeys(frame, keys)
     if type(frame) ~= "table" then return end
@@ -200,6 +236,13 @@ function G.Square(btn, opts)
 end
 
 G.PaintSquare = PaintSquare
+
+-- A side tab of this client (the common side tab of the group finder: a gold `Background`, a `TabGlow`, the `SelectedTexture` the
+-- stock code shows on the picked tab, and the tab's `Icon`): the character window's page tab restyle (Char.SkinModeTab), so the two
+-- windows' side tabs look and light alike. A client without it keeps the stock tab.
+function G.SideTab(tab)
+    if type(tab) == "table" and Char.SkinModeTab then Char.SkinModeTab(tab) end
+end
 
 -------------------------------------------------------------------------------
 -- Column header: the sortable heading of a list

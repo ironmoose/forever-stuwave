@@ -5,7 +5,9 @@ Pinned: friends rows get a card with an LED bar in the status colour and a retic
 and highlight are held while the game icon and favourite star are kept, rows are painted again after a ScrollBox update, request
 rows and their header are amber cards with Accept and Decline keys, the banner is a band card, the ignore list window wears the
 panel skin and its rows are cards, the Who headings are band keys with their stock art held, Who rows are cards, the raid cells
-are cards, no script or attribute is written on a Blizzard widget, and nothing is built in combat. Run
+are cards, the shell past the panel strip (the metal frame atlas art on a child frame, the portrait and the corner icon) is held,
+Add Friend and Send Message are text keys, a page tab built as the common side tab wears the character window's tab restyle,
+no script or attribute is written on a Blizzard widget, and nothing is built in combat. Run
 `python3 tools/socialskin-harness.py [--png debug/social]`. The mock is NOT the real client.
 """
 
@@ -268,6 +270,21 @@ function BuildBlizzard()
         b.GetFontString = function(self) return self.fs end
         b.scripts.OnClick = function() end
     end
+    -- this client's shell past the panel strip: the metal frame on a border child, the portrait container and its portrait, the
+    -- bottom buttons, and a page tab built as the common side tab next to a plain one
+    local border = blz("Frame", nil, win, 385, 424)
+    SHELL = { atex(border, nil, "BORDER", "UI-Frame-Metal-CornerTopLeft"), atex(border, nil, "BORDER", "UI-Frame-PortraitMetal-EdgeTop") }
+    win.PortraitContainer = blz("Frame", nil, win, 62, 62, "TOPLEFT", -5, 7)
+    win.PortraitContainer.portrait = tex(win.PortraitContainer, "FriendsFramePortrait", "ARTWORK")
+    ADD_FRIEND = blz("Button", "FriendsFrameAddFriendButton", win, 131, 21, "BOTTOMLEFT", 4, 4)
+    ADD_FRIEND.text = "Add Friend"
+    SEND_MESSAGE = blz("Button", "FriendsFrameSendMessageButton", win, 131, 21, "BOTTOMRIGHT", -4, 4)
+    SEND_MESSAGE.text = "Send Message"
+    SIDE_TAB = blz("Button", "FriendsFrameTab1", win, 40, 40, "TOPRIGHT", 44, -40)
+    SIDE_TAB.Background = atex(SIDE_TAB, nil, "BACKGROUND", "common-sidetab")
+    SIDE_TAB.SelectedTexture = atex(SIDE_TAB, nil, "OVERLAY", "common-sidetab-selected")
+    SIDE_TAB.Icon = tex(SIDE_TAB, nil, "ARTWORK")
+    PLAIN_TAB = blz("Button", "FriendsFrameTab3", win, 80, 30, "BOTTOMLEFT", 10, -28)
     win.shown = false
 end
 """
@@ -437,6 +454,19 @@ case("raid info: the window is a dialog, headings and keys are skinned", f"""
     assert(info.Border.alpha == 0, 'border kept')
     assert(FS.GroupSkin.headers[RaidInfoInstanceLabel], 'heading')
     assert(FS.ButtonSkins.Parts(RaidInfoExtendButton) and FS.ButtonSkins.Parts(RaidInfoCancelButton), 'keys')
+""")
+
+case("shell: the metal frame and portrait are held, the corner icon too, the bottom buttons are text keys, a side tab is restyled", f"""
+    {SHOW}
+    for i, t in ipairs(SHELL) do assert(t.alpha == 0, 'shell piece ' .. i .. ' not held') end
+    assert(FriendsFramePortrait.alpha == 0, 'portrait kept')
+    assert(FriendsFrameIcon.alpha == 0 or FriendsFrameIcon.shown == false, 'corner icon kept')
+    local parts = FS.ButtonSkins.Parts
+    assert(parts(ADD_FRIEND) and parts(SEND_MESSAGE), 'Add Friend or Send Message not a text key')
+    assert(FS.CharacterSkin.state.tabs[SIDE_TAB], 'side tab not restyled')
+    assert(SIDE_TAB.Background.alpha == 0 and SIDE_TAB.Icon.alpha ~= 0, 'side tab art or icon wrong')
+    assert(not FS.CharacterSkin.state.tabs[PLAIN_TAB], 'a plain tab was restyled as a side tab')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("combat: nothing is built while in combat, the build runs when it ends", """

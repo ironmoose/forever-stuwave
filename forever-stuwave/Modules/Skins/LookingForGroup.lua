@@ -24,8 +24,15 @@
 -- selection, the labels in mono; the role icons and every click stay stock). Those two pieces need the shared kits and are skipped
 -- on a client without them. From the SOCIAL / GROUP mockup (mockups/social-group-2026-11-12.html, section 3).
 --
+-- The stock shell of this window is atlas art spread over its child frames (the metal frame, the portrait ring, the tile streaks, the
+-- stone and textured backdrops, the category button covers), which the panel strip, one level deep, never reached: the 2026-11-23
+-- live screenshot showed our title band under a stock portrait ring and the gold metal border. FS.GroupSkin.HoldShellArt holds it by
+-- atlas through the tree, each page's plain grey BACKGROUND fill is held, the gold rings behind the role icons are tinted to the
+-- dim edge colour (the glyphs stay), and the three side tabs (ListingTab, BrowsingTab, WhoListingTab) wear the character window's
+-- page tab restyle (pink on the picked one, cyan on hover). The atlas list and the side tab keys are the ones EllesmereUI's WoW Forever skin of this window reads.
+--
 -- NOT skinned here: the refresh, options and search icon buttons (the icon IS the button's normal texture, which a held key would
--- hide), the three side tabs, and the role, tab and category icons. They keep their Blizzard look. Left out because the mockup
+-- hide), and the role, tab and category icons. They keep their Blizzard look. Left out because the mockup
 -- shows a computed display and the rule for this pass is "keep the functionality the same as vanilla": the role pips on a listing
 -- with the open slot that pulses, the header three way switch that would replace the side tabs, and the comment counter.
 
@@ -47,6 +54,11 @@ if not FS.PanelSkins.RequireExport(SkinPanel, "LookingForGroup.lua disabled: FS.
 
 local WINDOW = "LFGParentFrame"
 local PAGES = { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame" }
+-- The side tabs, by their key on the window.
+local SIDE_TABS = { "ListingTab", "BrowsingTab", "WhoListingTab" }
+-- The pages and sub views whose plain grey fill (a BACKGROUND texture with no atlas) sits over the panel fill.
+local FILL_VIEWS = { "LFGListingFrame", "LFGBrowseFrame", "LFGWhoListFrame", "LFGListingFrameCategoryView",
+    "LFGListingFrameActivityView", "LFGListingFrameLockedView" }
 
 -- The art of the window that sits OVER the panel fill: the pages' own backgrounds (opaque, they would hide our
 -- fill), the Browse page's silhouette, the role row's band, the Listing divider bars, the round portraits and
@@ -191,6 +203,47 @@ local function HookCategoryButtons()
 end
 
 -------------------------------------------------------------------------------
+-- The stock shell: metal frame and backdrops, page fills, role rings, side tabs
+-------------------------------------------------------------------------------
+
+local function TintRoleRing(region, atlas)
+    if atlas:find("roleicon", 1, true) and atlas:find("background", 1, true) and type(region.SetVertexColor) == "function" then
+        local c = FS.GroupSkin.C.dim
+        pcall(region.SetVertexColor, region, c[1], c[2], c[3], 1)
+    end
+end
+
+local function HoldShell()
+    local G, frame = FS.GroupSkin, _G[WINDOW]
+    if not (G and G.HoldShellArt and frame) then return end
+    G.HoldShellArt(frame, nil, 5, TintRoleRing)
+end
+
+local function HoldPageFills()
+    local held = FS.HeldArt
+    local G = FS.GroupSkin
+    if not (held and G and G.AtlasOf) then return end
+    for _, name in ipairs(FILL_VIEWS) do
+        local view = _G[name]
+        if type(view) == "table" and type(view.GetRegions) == "function" then
+            for _, region in ipairs({ view:GetRegions() }) do
+                if type(region.GetObjectType) == "function" and region:GetObjectType() == "Texture" and not G.AtlasOf(region)
+                    and type(region.GetDrawLayer) == "function" and region:GetDrawLayer() == "BACKGROUND" then
+                    held.Hold(region)
+                end
+            end
+        end
+    end
+end
+
+-- The side tabs follow their own selected texture once skinned, so this only has to reach each one (idempotent).
+local function SkinSideTabs()
+    local G, frame = FS.GroupSkin, _G[WINDOW]
+    if not (G and G.SideTab and frame) then return end
+    for _, key in ipairs(SIDE_TABS) do G.SideTab(frame[key]) end
+end
+
+-------------------------------------------------------------------------------
 -- Controls and result rows (the shared kits; skipped on a client without them)
 -------------------------------------------------------------------------------
 
@@ -233,6 +286,9 @@ end
 local function Scan()
     SkinWindow()
     HidePageChrome()
+    HoldShell()
+    HoldPageFills()
+    SkinSideTabs()
     SkinTextButtons()
     SkinResultsScrollBar()
     SkinFilterButton()

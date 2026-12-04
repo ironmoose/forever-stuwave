@@ -2027,6 +2027,8 @@ end)
 -- Exports the other windows read (Inspect shares the slot skin; the pages share the holds).
 Char.Box, Char.PaintBox, Char.SkinSquare, Char.PaintSquare, Char.PinColor = Box, PaintBox, SkinSquare, PaintSquare, PinColor
 Char.AtlasOf, Char.List = AtlasOf, List
+-- the round page tab restyle, shared with the other windows of this client that use the same common side tab (the group finder)
+Char.SkinModeTab = SkinModeTab
 
 PanelSkins.RegisterInspect("Character", { { name = "CharacterFrame", guard = "fsCharacterSkin" } })
 
