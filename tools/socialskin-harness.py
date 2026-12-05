@@ -92,7 +92,7 @@ function BuildBlizzard()
     build()
     atex = BLZ.atex
     for k in pairs(_G) do
-        if type(k) == "string" and (k:find("^Friends") or k:find("^Who") or k:find("^Raid") or k:find("^IgnoreList")) then _G[k] = nil end
+        if type(k) == "string" and (k:find("^Friends") or k:find("^Who") or k:find("^Raid") or k:find("^IgnoreList") or k:find("^Social")) then _G[k] = nil end
     end
     -- the window, as FriendsFrame.xml builds it (ButtonFrameTemplate 385 x 424)
     local win = blz("Frame", "FriendsFrame", UIParent, 385, 424)
@@ -286,6 +286,125 @@ function BuildBlizzard()
     SIDE_TAB.Icon = tex(SIDE_TAB, nil, "ARTWORK")
     PLAIN_TAB = blz("Button", "FriendsFrameTab3", win, 80, 30, "BOTTOMLEFT", 10, -28)
     win.shown = false
+
+    -- SocialUIFrame, the window the O key opens on this client, from the live 16001 tree (2026-12-04)
+    local ui = blz("Frame", "SocialUIFrame", UIParent, 410, 675)
+    ui.points[1] = { point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 520, y = -80 }
+    ui.shown = false
+    ui.Bg = tex(ui, nil, "BACKGROUND")
+    ui.TopFade = atex(ui, nil, "ARTWORK", "friends-frame-topTexBG")
+    ui.NineSlice = blz("Frame", nil, ui, 410, 675)
+    UI_SHELL = { atex(ui.NineSlice, nil, "OVERLAY", "UI-Frame-PortraitMetal-CornerTopLeft"), atex(ui.NineSlice, nil, "OVERLAY", "_UI-Frame-Metal-EdgeTop") }
+    ui.PortraitContainer = blz("Frame", nil, ui, 1, 1, "TOPLEFT", 0, 0)
+    ui.PortraitContainer.portrait = tex(ui.PortraitContainer, "SocialUIFramePortrait", "OVERLAY")
+    ui.TitleContainer = blz("Frame", nil, ui, 328, 20)
+    ui.CloseButton = blz("Button", "SocialUIFrameCloseButton", ui, 28, 28, "TOPRIGHT", 0, 0)
+    tex(ui.CloseButton, nil, "ARTWORK")
+    local bar = blz("Frame", nil, ui, 413, 50, "TOPLEFT", 0, -22)
+    ui.BattleNetBar = bar
+    bar.Background = atex(bar, nil, "BACKGROUND", "friends-frame-infoBG")
+    local controls = blz("Frame", nil, bar, 413, 32, "TOPLEFT", 0, -9)
+    bar.ControlsContainer = controls
+    controls.BattleNetBackground = tex(controls, nil, "BACKGROUND")
+    local menu2 = blz("Button", nil, controls, 34, 34, "RIGHT", -8, 0)
+    menu2.NormalTexture = atex(menu2, nil, "ARTWORK", "common-button-tertiary-square-normal")
+    menu2.Icon = atex(menu2, nil, "OVERLAY", "friends-icon-menu"); menu2.Icon.w, menu2.Icon.h = 11, 12
+    menu2.scripts.OnClick = function() end
+    controls.BattleNetMenuButton = menu2
+    local tagd = blz("Frame", nil, controls, 245, 29, "CENTER", 0, 0)
+    tagd.DisplayText = fstring(tagd, nil, "Stu#1234", 12, { 0.345, 0.667, 0.867, 1 })
+    tagd.DisplayText.points[1] = { point = "CENTER", rel = tagd, relPoint = "CENTER", x = 0, y = 0 }
+    controls.PersonalBattleTagDisplay = tagd
+
+    local function card(parent, y, name, line, presence)
+        local b = blz("Button", nil, parent, 365, 70, "TOPLEFT", 0, -y)
+        b.Background = atex(b, nil, "BACKGROUND", presence == "offline" and "friends-card-disabled" or "friends-card-battleNet")
+        atex(b, nil, "HIGHLIGHT", "friends-card-selected")
+        b.FriendName = fstring(b, nil, name, 14, { 0.51, 0.77, 1, 1 })
+        b.FriendName.points[1] = { point = "TOPLEFT", rel = b, relPoint = "TOPLEFT", x = 12, y = -8 }
+        b.Location = fstring(b, nil, line, 11, { 0.5, 0.5, 0.5, 1 })
+        b.Location.points[1] = { point = "TOPLEFT", rel = b, relPoint = "TOPLEFT", x = 12, y = -30 }
+        b.PresenceHolder = blz("Frame", nil, b, 19, 19, "TOPLEFT", 2, -2)
+        b.PresenceHolder.PresenceIcon = atex(b.PresenceHolder, nil, "OVERLAY", "friends-status-" .. presence)
+        b.PartyButton = blz("Button", nil, b, 34, 34, "RIGHT", -8, 0)
+        b.PartyButton.NormalTexture = atex(b.PartyButton, nil, "ARTWORK", "common-button-tertiary-square-normal")
+        b.PartyButton.ActionIcon = atex(b.PartyButton, nil, "OVERLAY", "friends-icon-friendsAvailable"); b.PartyButton.ActionIcon.w, b.PartyButton.ActionIcon.h = 21, 21
+        b.PartyButton.scripts.OnClick = function() end
+        b.scripts.OnClick = function() end
+        b.scripts.OnEnter = function() end
+        parent.rows[#parent.rows + 1] = b
+        return b
+    end
+    for k, key in ipairs({ "FriendsList", "RecentAlliesList", "FriendRequestsList" }) do
+        local page = blz("Frame", nil, ui, 410, 606, "TOPLEFT", 0, -70)
+        page.shown = k == 1
+        ui[key] = page
+        page.TopDivider = atex(page, nil, "BORDER", "perks-divider-short")
+        page.ActionButton = blz("Button", nil, page, 160, 30, "BOTTOM", 0, 8)
+        page.ActionButton.Left = atex(page.ActionButton, nil, "BACKGROUND", "128-RedButton-Left")
+        page.ActionButton.fs = fstring(page.ActionButton, nil, "Add New Friend", 12, { 1, 0.82, 0, 1 })
+        page.ActionButton.GetFontString = function(self) return self.fs end
+        page.ActionButton.scripts.OnClick = function() end
+        page.ScrollBox = scrollBox(page, 382, 490, 8, -60)
+    end
+    local box2 = ui.FriendsList.ScrollBox
+    local cat = blz("Button", nil, box2, 365, 24, "TOPLEFT", 0, 0)
+    atex(cat, nil, "ARTWORK", "common-button-list-collapseExpand")
+    cat.ButtonText = fstring(cat, nil, "Favorites 1/7", 12, { 1, 0.82, 0, 1 })
+    cat.ButtonText.points[1] = { point = "LEFT", rel = cat, relPoint = "LEFT", x = 8, y = 0 }
+    cat.CollapseButton = blz("Button", nil, cat, 20, 20, "RIGHT", -4, 0)
+    cat.CollapseButton.Icon = atex(cat.CollapseButton, nil, "ARTWORK", "common-button-list-minus"); cat.CollapseButton.Icon.w, cat.CollapseButton.Icon.h = 13, 4
+    cat.scripts.OnClick = function() end
+    box2.rows[#box2.rows + 1] = cat
+    UI_CARDS = {
+        card(box2, 26, "Ardani", "Undercity", "online"),
+        card(box2, 98, "Thrall", "Orgrimmar", "away"),
+        card(box2, 170, "Cairne", "Thunder Bluff", "busy"),
+        card(box2, 242, "Magatha", "last online 1 month ago", "offline"),
+    }
+    UI_CATEGORY = cat
+    UI_TABS = {}
+    for i, icon in ipairs({ "friends", "recentAllies", "friendRequest", "raid" }) do
+        local t = blz("Button", nil, ui, 55, 55, "TOPLEFT", 410, -60 - (i - 1) * 62)
+        t.Background = atex(t, nil, "BACKGROUND", "common-sidetab")
+        t.Icon = atex(t, nil, "ARTWORK", "friends-icon-tab-" .. icon)
+        t.SelectedTexture = atex(t, nil, "OVERLAY", "common-sidetab-selected")
+        t.SelectedTexture.shown = i == 1
+        t.TabGlow = atex(t, nil, "OVERLAY", "common-sidetab-selected"); t.TabGlow.alpha = 0
+        t.scripts.OnClick = function() end
+        UI_TABS[i] = t
+    end
+    local ign2 = blz("Frame", nil, ui, 320, 292, "TOPLEFT", 415, -40)
+    ign2.shown = false
+    ui.IgnoreListFrame = ign2
+    ign2.Bg = tex(ign2, nil, "BACKGROUND")
+    ign2.NineSlice = blz("Frame", nil, ign2, 320, 292)
+    UI_IGNORE_SHELL = atex(ign2.NineSlice, nil, "OVERLAY", "UI-Frame-Metal-CornerTopLeft")
+    ign2.TitleContainer = blz("Frame", nil, ign2, 320, 20)
+    ign2.Inset = blz("Frame", nil, ign2, 303, 226, "TOPLEFT", 8, -30)
+    ign2.Inset.NineSlice = blz("Frame", nil, ign2.Inset, 303, 226)
+    ign2.Inset.Bg = tex(ign2.Inset, nil, "BACKGROUND")
+    for _, key in ipairs({ "BlockButton", "UnblockButton" }) do
+        local b = blz("Button", nil, ign2, 128, 22, "BOTTOMLEFT", key == "BlockButton" and 8 or 160, 8)
+        tex(b, nil, "BACKGROUND")
+        b.fs = fstring(b, nil, key, 11, { 1, 0.82, 0, 1 })
+        b.GetFontString = function(self) return self.fs end
+        b.scripts.OnClick = function() end
+        ign2[key] = b
+    end
+    ign2.ScrollBox = scrollBox(ign2, 276, 219, 10, -34)
+    local raid2 = blz("Frame", nil, ui, 410, 606, "TOPLEFT", 0, -70)
+    raid2.shown = false
+    ui.RaidFrame = raid2
+    raid2.RaidDescription = fstring(raid2, nil, "Raids are groups of more than 5 people", 12, { 1, 0.82, 0, 1 })
+    for _, key in ipairs({ "ConvertToRaidButton", "RaidInfoButton" }) do
+        local b = blz("Button", nil, raid2, 150, 32, "BOTTOMLEFT", key == "ConvertToRaidButton" and 10 or 200, 8)
+        tex(b, nil, "BACKGROUND")
+        b.fs = fstring(b, nil, key, 11, { 1, 1, 1, 1 })
+        b.GetFontString = function(self) return self.fs end
+        b.scripts.OnClick = function() end
+        raid2[key] = b
+    end
 end
 """
 
@@ -469,6 +588,57 @@ case("shell: the metal frame and portrait are held, the corner icon too, the bot
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+UI_SHOW = "Fire('PLAYER_ENTERING_WORLD'); SocialUIFrame:Show(); FlushTimers()"
+
+case("SocialUIFrame: the metal shell, backdrops and portrait are held, the side tabs restyled, the action key a text key", f"""
+    {UI_SHOW}
+    for i, t in ipairs(UI_SHELL) do assert(t.alpha == 0, 'shell piece ' .. i .. ' not held') end
+    assert(SocialUIFrame.TopFade.alpha == 0, 'top backdrop kept')
+    assert(SocialUIFramePortrait.alpha == 0, 'portrait kept')
+    for i, t in ipairs(UI_TABS) do
+        assert(FS.CharacterSkin.state.tabs[t], 'side tab ' .. i .. ' not restyled')
+        assert(t.Background.alpha == 0 and t.Icon.alpha ~= 0, 'side tab ' .. i .. ' art or icon wrong')
+        assert(t.scripts.OnClick, 'side tab ' .. i .. ' click lost')
+    end
+    assert(FS.ButtonSkins.Parts(SocialUIFrame.FriendsList.ActionButton), 'Add New Friend not a text key')
+    assert(SocialUIFrame.fsSocialUISkin, 'inspect marker not set')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("SocialUIFrame: friend cards are held for a card with an LED in the presence colour, the party key squared", f"""
+    {UI_SHOW}
+    local S = FS.SocialSkin.state
+    local G = FS.GroupSkin
+    local want = {{ G.C.cyan, G.C.amber, G.C.pink, G.C.dim }}
+    for i, r in ipairs(UI_CARDS) do
+        local rec = S.cards[r]
+        assert(rec, 'card ' .. i .. ' not skinned')
+        assert(r.Background.alpha == 0, 'stock card kept on ' .. i)
+        for _, region in ipairs(r.regions) do
+            if region.atlas == 'friends-card-selected' then assert(region.alpha == 0, 'hover wash kept on ' .. i) end
+        end
+        local c = rec.led.t.color
+        assert(math.abs(c[1] - want[i][1]) < 0.01 and math.abs(c[2] - want[i][2]) < 0.01 and math.abs(c[3] - want[i][3]) < 0.01, 'LED colour wrong on ' .. i)
+        assert(r.FriendName.fontPath ~= 'stock.ttf', 'name not mono on ' .. i)
+        assert(G.squares[r.PartyButton] and r.PartyButton.ActionIcon.alpha ~= 0, 'party key on ' .. i)
+        assert(r.scripts.OnClick and r.scripts.OnEnter, 'click lost on ' .. i)
+    end
+    assert(S.cards[UI_CATEGORY] and UI_CATEGORY.ButtonText.fontPath ~= 'stock.ttf', 'category header not a card')
+""")
+
+case("SocialUIFrame: the Battle.net bar is a band card, the ignore window a panel, the raid keys text keys", f"""
+    {UI_SHOW}
+    local bar = SocialUIFrame.BattleNetBar
+    assert(bar.Background.alpha == 0 and bar.ControlsContainer.BattleNetBackground.alpha == 0, 'bar backdrops kept')
+    assert(FS.GroupSkin.squares[bar.ControlsContainer.BattleNetMenuButton], 'menu key not squared')
+    SocialUIFrame.IgnoreListFrame:Show(); SocialUIFrame.RaidFrame:Show(); FlushTimers()
+    assert(UI_IGNORE_SHELL.alpha == 0, 'ignore shell kept')
+    local parts = FS.ButtonSkins.Parts
+    assert(parts(SocialUIFrame.IgnoreListFrame.BlockButton) and parts(SocialUIFrame.IgnoreListFrame.UnblockButton), 'ignore keys')
+    assert(parts(SocialUIFrame.RaidFrame.ConvertToRaidButton) and parts(SocialUIFrame.RaidFrame.RaidInfoButton), 'raid keys')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 case("combat: nothing is built while in combat, the build runs when it ends", """
     Reset()
     __combat = true
@@ -501,6 +671,7 @@ SCENES = {
     "friends": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(FriendsFrame, {title='social'}); FriendsFrame:Show(); FriendsListFrame:Show(); FriendsListFrame.ScrollBox.rows[2]:LockHighlight(); FlushTimers(); return DumpOps({ FriendsFrame })",
     "ignore": "Fire('PLAYER_ENTERING_WORLD'); FriendsFrame:Show(); FriendsFrame.IgnoreListWindow:Show(); FriendsFrame.IgnoreListWindow.ScrollBox.rows[2]:LockHighlight(); FlushTimers(); return DumpOps({ FriendsFrame.IgnoreListWindow })",
     "who": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(FriendsFrame, {title='social'}); FriendsFrame:Show(); FriendsListFrame:Hide(); FriendsTabHeader:Hide(); WhoFrame:Show(); WhoFrame.ScrollBox.rows[1]:LockHighlight(); FlushTimers(); return DumpOps({ FriendsFrame })",
+    "socialui": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(SocialUIFrame, {title='social'}); SocialUIFrame:Show(); FlushTimers(); return DumpOps({ SocialUIFrame })",
     "raid": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(FriendsFrame, {title='social'}); FriendsFrame:Show(); FriendsListFrame:Hide(); FriendsTabHeader:Hide(); RaidFrame:Show(); RaidInfoFrame:Show(); FlushTimers(); return DumpOps({ FriendsFrame, RaidInfoFrame })",
 }
 

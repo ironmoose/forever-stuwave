@@ -43,6 +43,8 @@ local PANEL_FRAMES = {
     { name = "TradeFrame", title = "trade" },
     { name = "QuestFrame", title = "quest" },
     { name = "FriendsFrame", title = "social" },
+    -- The friends window the O key opens on this client (FriendsFrame stays hidden); its rows and shell are in Skins/Social.lua.
+    { name = "SocialUIFrame", title = "social" },
     { name = "WorldMapFrame", title = "map" },
     { name = "ItemTextFrame", title = "manuscript" },
 

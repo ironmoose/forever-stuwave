@@ -412,10 +412,194 @@ local function SkinShell()
 end
 
 -------------------------------------------------------------------------------
+-- SocialUIFrame: the friends window this client actually shows
+-------------------------------------------------------------------------------
+
+-- On the WoW Forever client (16001) the O key opens SocialUIFrame, not FriendsFrame (which stays hidden), so everything above
+-- never reached the screen (live tree and screenshot 2026-12-04). Its shape: a metal NineSlice with a portrait, a Battle.net bar
+-- (status dropdown, menu key, BattleTag), three list pages (FriendsList, RecentAlliesList, FriendRequestsList, each a FilterBar,
+-- an ActionButton and a ScrollBox of 365 x 70 friend cards and 365 x 24 category headers), a Raid page, an ignore list window and
+-- four anonymous common side tabs. The panel skin and the controls sweep come from Panels.lua (its PANEL_FRAMES entry); this pass
+-- holds the shell art past the one level strip, cards the rows, squares the small keys and restyles the side tabs.
+
+-- The window's own stock art, by lower case atlas substring: the shell atlases plus this window's backdrops, bands and dividers.
+local SOCIAL_ATLASES = {
+    "friends-frame-toptexbg", "friends-frame-bottomtexbg", "friends-frame-infobg", "ui-frame-diamondmetal", "perks-divider",
+    "ui-frame-inner",
+}
+for _, atlas in ipairs(G.SHELL_ATLASES) do SOCIAL_ATLASES[#SOCIAL_ATLASES + 1] = atlas end
+
+local LIST_PAGES = { "FriendsList", "RecentAlliesList", "FriendRequestsList" }
+
+-- The LED colour of a friend card, from the atlas of its presence icon.
+local function CardPresence(row)
+    local holder = Region(row, "PresenceHolder")
+    local icon = holder and Region(holder, "PresenceIcon")
+    local atlas = icon and G.AtlasOf(icon)
+    if not atlas or atlas:find("offline", 1, true) then return C.dim, true end
+    if atlas:find("away", 1, true) or atlas:find("afk", 1, true) then return C.amber, false end
+    if atlas:find("busy", 1, true) or atlas:find("dnd", 1, true) then return C.pink, false end
+    return C.cyan, false
+end
+
+local function PaintCard(row)
+    local rec = S.cards[row]
+    if not rec then return end
+    local color, offline = CardPresence(row)
+    local hover = rec.state and rec.state.hover
+    Char.PaintBox(rec.box, offline and C.row or C.ink, 1, hover and C.cyan or C.dim, offline and not hover and 0.6 or 1, hover and 2 or 1)
+    rec.led.Paint(color, offline and 0.55 or 1)
+end
+
+-- A friend card (FriendName, PresenceHolder, PartyButton): the stock card and its hover wash held, our card and LED in their place.
+local function SkinCard(row)
+    if S.cards[row] then return PaintCard(row) end
+    HeldArt.Hold(Region(row, "Background"))
+    for _, region in ipairs(List(row, "GetRegions")) do
+        local atlas = Kit.TypeOf(region) == "Texture" and G.AtlasOf(region)
+        if atlas and atlas:find("friends-card", 1, true) then HeldArt.Hold(region) end
+    end
+    local rec = { box = Char.Box(row, "BORDER"), led = G.Bar(row, C.dim, 3, 0) }
+    S.cards[row] = rec
+    Mono(row.FriendName, row, 13, C.text)
+    for _, key in ipairs({ "Name", "Level", "Class", "Location" }) do Mono(row[key], row, 11, C.muted) end
+    local party = Region(row, "PartyButton")
+    if party then G.Square(party, { icon = Region(party, "ActionIcon") }) end
+    rec.state = Kit.Track(row, PaintCard)
+    PaintCard(row)
+end
+
+-- A category header (Favorites, Online, Offline): a collapse button whose stock bar is held for a band card in mono.
+local function PaintCategory(btn)
+    local rec = S.cards[btn]
+    if not rec then return end
+    local hover = rec.state and (rec.state.hover or rec.state.pressed)
+    Char.PaintBox(rec.box, C.band, 1, hover and C.cyan or C.violet, 1, 1)
+end
+
+local function SkinCategory(btn)
+    if S.cards[btn] then return end
+    local collapse = Region(btn, "CollapseButton")
+    G.HoldRegions(btn)
+    local rec = { box = Char.Box(btn, "BORDER") }
+    S.cards[btn] = rec
+    Mono(btn.ButtonText, btn, 12, C.cyan)
+    local icon = collapse and Region(collapse, "Icon")
+    if icon and icon.SetVertexColor then pcall(icon.SetVertexColor, icon, C.cyan[1], C.cyan[2], C.cyan[3], 1) end
+    rec.state = Kit.Track(btn, PaintCategory)
+    PaintCategory(btn)
+end
+
+-- A row of a SocialUIFrame list page, told by its keys. Request rows reuse the old window's request card.
+local function SkinSocialRow(row)
+    if type(row) ~= "table" then return end
+    local kind = Kit.TypeOf(row)
+    if type(row.AcceptButton) == "table" and type(row.DeclineButton) == "table" then
+        Step("ui-invite", SkinInviteRow, row)
+    elseif kind == "Button" and type(row.FriendName) == "table" then
+        Step("ui-card", SkinCard, row)
+    elseif kind == "Button" and type(row.ButtonText) == "table" then
+        Step("ui-category", SkinCategory, row)
+    elseif kind == "Frame" and #List(row, "GetChildren") == 0 and #List(row, "GetRegions") <= 1 then
+        Step("ui-divider", SkinDivider, row)
+    end
+end
+
+-- The Battle.net bar: its two backdrops held, a band card with a cyan LED behind the controls, the menu a square key.
+local function SkinSocialBar(win)
+    local bar = Region(win, "BattleNetBar")
+    local controls = bar and Region(bar, "ControlsContainer")
+    if not controls or S.done.uibar then return end
+    S.done.uibar = true
+    HeldArt.Hold(Region(bar, "Background"))
+    HeldArt.Hold(Region(controls, "BattleNetBackground"))
+    Char.PaintBox(Char.Box(controls, "BACKGROUND"), C.band, 1, C.violet, 1, 1)
+    G.Bar(controls, C.cyan, 3, 0)
+    local tag = Region(controls, "PersonalBattleTagDisplay")
+    if tag then Mono(tag.DisplayText, tag, 12, C.cyan) end
+    local menu = Region(controls, "BattleNetMenuButton")
+    if menu then G.Square(menu, { icon = Region(menu, "Icon") }) end
+end
+
+-- The four side tabs are anonymous children of the window built as the common side tab (a SelectedTexture and a TabGlow).
+local function SkinSocialTabs(win)
+    for _, child in ipairs(List(win, "GetChildren")) do
+        if Kit.TypeOf(child) == "Button" and Region(child, "SelectedTexture") and Region(child, "TabGlow") then G.SideTab(child) end
+    end
+end
+
+local function SkinSocialIgnore(win)
+    local ign = Region(win, "IgnoreListFrame")
+    if not ign or S.done.uiignore then return end
+    S.done.uiignore = true
+    Theme.SkinPanel(ign, { fillColor = Theme.COLOR_BG, accent = C.pink, title = "ignored" })
+    G.HoldShellArt(ign, SOCIAL_ATLASES)
+    Kit.HoldFrame(Region(ign, "PortraitContainer"))
+    G.HoldInset(Region(ign, "Inset"))
+    local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
+    if skin then
+        if Region(ign, "BlockButton") then skin(ign.BlockButton, { accent = "cyan" }) end
+        if Region(ign, "UnblockButton") then skin(ign.UnblockButton, { accent = "pink" }) end
+    end
+    G.Rows(Region(ign, "ScrollBox"), SkinIgnoreRow)
+end
+
+local function SkinSocialRaid(win)
+    local raid = Region(win, "RaidFrame")
+    if not raid or S.done.uiraid then return end
+    S.done.uiraid = true
+    Mono(raid.RaidDescription, raid, 12, C.muted)
+    local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
+    if skin then
+        if Region(raid, "ConvertToRaidButton") then skin(raid.ConvertToRaidButton, { accent = "cyan" }) end
+        if Region(raid, "RaidInfoButton") then skin(raid.RaidInfoButton, {}) end
+    end
+    for _, key in ipairs({ "TankFrame", "HealerFrame", "DamagerFrame" }) do
+        local role = Region(raid, key)
+        if role then Mono(role.Count, role, 12, C.text) end
+    end
+end
+
+-- Idempotent; run again on every show of the window (pooled rows are painted again by G.Rows).
+local function SkinSocialUI()
+    local win = Named("SocialUIFrame")
+    if not win then return end
+    G.HoldShellArt(win, SOCIAL_ATLASES, 2)
+    local container = Region(win, "PortraitContainer")
+    if container then
+        Kit.HoldFrame(container)
+        HeldArt.Hold(Region(container, "portrait"))
+    end
+    Step("ui-bar", SkinSocialBar, win)
+    Step("ui-tabs", SkinSocialTabs, win)
+    local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
+    for _, key in ipairs(LIST_PAGES) do
+        local page = Region(win, key)
+        if page then
+            HeldArt.Hold(Region(page, "TopDivider"))
+            HeldArt.Hold(Region(page, "BottomDivider"))
+            local action = Region(page, "ActionButton")
+            if skin and action and not S.done[action] then
+                S.done[action] = true
+                skin(action, { accent = "cyan" })
+            end
+            G.Rows(Region(page, "ScrollBox"), SkinSocialRow)
+        end
+    end
+    Step("ui-ignore", SkinSocialIgnore, win)
+    Step("ui-raid", SkinSocialRaid, win)
+    if S.done.fsSocialUISkin == nil then
+        S.done.fsSocialUISkin = true
+        win.fsSocialUISkin = true
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Drive
 -------------------------------------------------------------------------------
 
 local function Build()
+    Step("socialui", SkinSocialUI)
     Step("shell", SkinShell)
     Step("banner", SkinBanner)
     Step("friends", SkinFriendsList)
@@ -436,10 +620,15 @@ local function Build()
         OnShowOnce(Named(name), "build", function() PanelSkins.DeferCombat(Soc.Build) end)
     end
     OnShowOnce(Region(Named("FriendsFrame"), "IgnoreListWindow"), "build", function() PanelSkins.DeferCombat(Soc.Build) end)
+    local ui = Named("SocialUIFrame")
+    OnShowOnce(ui, "build", function() PanelSkins.DeferCombat(Soc.Build) end)
+    for _, key in ipairs({ "IgnoreListFrame", "RaidFrame", "FriendsList", "RecentAlliesList", "FriendRequestsList" }) do
+        OnShowOnce(Region(ui, key), "build", function() PanelSkins.DeferCombat(Soc.Build) end)
+    end
 end
 Soc.Build = Build
 
-PanelSkins.RegisterInspect("Social", { { name = "FriendsFrame", guard = "fsSocialSkin" }, { name = "WhoFrame", guard = "fsSocialWhoSkin" },
+PanelSkins.RegisterInspect("Social", { { name = "SocialUIFrame", guard = "fsSocialUISkin" }, { name = "FriendsFrame", guard = "fsSocialSkin" }, { name = "WhoFrame", guard = "fsSocialWhoSkin" },
     { name = "RaidFrame", guard = "fsSocialRaidSkin" } })
 
 PanelSkins.DeferCombat(Build)
