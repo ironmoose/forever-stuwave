@@ -2,10 +2,14 @@
 
 ## Unreleased
 
-The stock armor doll (Blizzard's small durability figure) is replaced by a pixel knight that shows which pieces are worn.
+A durability figure with five looks to pick from in place of the stock armor doll, a totem gone alert for Shamans, and the group finder loses its stock gold shell.
 
 ### New
-- Durability knight (/fsconfig, Window skins, Alerts tab, Durability section): a small plate with a pixel knight, left of the minimap tray under your buffs. It shows only while some gear is worn, as the stock armor doll does, and the stock doll stays hidden. Each piece of the knight (head, shoulders, chest, hands, waist, legs, feet, weapon, off hand) takes the colour of its worst slot: amber under 50%, pink under 20% or broken, with cracks spreading as it gets worse. A chip under the knight reads the worst piece's percent. Pink pieces flicker and a broken one glows. Three switches: the knight itself (off gives the stock doll back), Flicker and glow, and Percent chip. Move it in the layout editor as "Durability knight"; the editor shows a worn sample so it can be placed with sound gear. Hovering it shows the game's own repair lines. It follows the theme colours.
+- Durability figure (/fsconfig, Window skins, Alerts tab, Durability section): replaces the stock armor doll with one of five looks, picked under Look. Doll (an outline figure whose parts take the colour of their worst slot), Equalizer (the default, one bar per armor slot), Card (a list of the worst pieces with their percent and a REPAIR chip when something is broken), Shield (one shield that fills and cracks as the worst piece wears) and Ring (a segmented ring round the worst percent). Amber under 50%, pink under 20% or broken. It shows only while some gear is worn, as the stock doll does. Switches: Gear durability (off gives the stock doll back), Blink and glow (pink parts blink and a broken piece glows) and Percent. Move it in the layout editor as "Durability"; it hangs from its top right corner, so a wider look grows left, away from the minimap, and the editor shows a worn sample. Hovering it shows the game's own repair lines. It follows the theme colours.
+- Totem gone alert for Shamans (/fsconfig, Addon tabs, Shaman, Alert): when a totem is killed or runs out, a plate above your character names it with GONE in the element's colour, with a sound, and fades after a few seconds. Dropping it again clears it at once. A Totem button flare (off by default) marks the element's totem button instead, steady until you drop it again. Totemic Recall, a dismissal and a loading screen stay silent. "Remind me about" picks which elements alert, and the sound and the flash each have their own switch.
+
+### Fixes
+- Group finder: the gold metal frame, portrait ring and stone backdrops still showed under the skin. They are cleared, the role rings follow the theme, and the side tabs match the character window's tabs.
 
 ## 1.0.0-beta.7.1 (2026-12-02)
 
