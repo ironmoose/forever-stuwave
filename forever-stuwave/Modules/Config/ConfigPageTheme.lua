@@ -319,6 +319,9 @@ local function BuildPick(content)
         tip = "How loud Synthwave is. 100 is the look STUwave ships; lower mutes the colors, the glow and the scanlines, down to a quiet violet at 0. The card below shows it as you slide. It applies at the next Reload UI.",
         get = function() return Tokens.Neon() or 100 end,
         set = function(value)
+            -- SetNeon also makes Synthwave the pick, so a late write from this row (its box saving as the row hides
+            -- after another theme was clicked) would undo that pick (GitHub #3). Under another theme it writes nothing, quietly.
+            if Tokens.Picked() ~= "synth" then return true end
             Tokens.SetNeon(value)
             return true
         end,

@@ -3062,6 +3062,28 @@ function T.typing_a_value_and_pressing_enter_commits_it_and_releases_focus()
     no(pinkEdges("Level"))
 end
 
+function T.a_box_hidden_with_its_row_by_when_puts_its_value_back_and_any_other_hide_still_commits()
+    -- GitHub #3: a click on a button keeps the box's focus, so a click that flips the row's `when` hid the box while it
+    -- held a number and the focus loss wrote it (the Neon row then set the theme back to Synthwave).
+    local W = boot()
+    FS.Config.RegisterDefault("demo.gated", 40)
+    local shown = true
+    W.RegisterCategory({ key = "gated", label = "Gated", order = 3, build = function(content)
+        W.UI.Slider(content, { label = "Gated", key = "demo.gated", min = 0, max = 100, step = 5,
+            when = function() return shown end })
+    end })
+    W.Open("gated")
+    local e = typeIn("Gated", "80")
+    shown = false
+    e.scripts.OnHide(e)
+    eq(FS.Config.Get("demo.gated"), 40, "the row no longer applies, so nothing is written")
+    no(e:HasFocus())
+    shown = true
+    e = typeIn("Gated", "60")
+    e.scripts.OnHide(e)
+    eq(FS.Config.Get("demo.gated"), 60, "a hide with the row still meant to show (the window closing) commits as before")
+end
+
 function T.a_typed_value_snaps_to_the_step()
     local d = sliderDemo()
     local e = typeIn("Coarse", "87")

@@ -983,7 +983,16 @@ function UI.Slider(content, o)
         Seat(snapped)
         Commit(snapped)
     end)
-    edit:SetScript("OnHide", function(self) self:ClearFocus() end)
+    edit:SetScript("OnHide", function(self)
+        -- A row hidden by its own `when` no longer applies: the box puts its value back (like Esc) instead of writing
+        -- what it held. Clicking a button does not take focus from a box, so a click that flips the `when` (another
+        -- theme picked under the Neon row, GitHub #3) used to save a stale number into the setting the row stood for.
+        if self:HasFocus() and type(o.when) == "function" then
+            local okWhen, shown = pcall(o.when)
+            if okWhen and not shown then self.fsEscaped = true end
+        end
+        self:ClearFocus()
+    end)
     row.fsReleaseFocus = Release
 
     track:SetScript("OnMouseDown", function(self, button)

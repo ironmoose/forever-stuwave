@@ -808,6 +808,9 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         eq(neon.when(), true, "shown under Synthwave")
         neon.set(40) eq(Tokens.Neon(), 40) eq(Tokens.Picked(), "synth") eq(Tokens.Pending(), true)
         Tokens.Pick("ice") eq(neon.when(), false, "hidden under another theme")
+        -- GitHub #3: a late write from the hidden row (its box saving as it hides) must not undo the pick
+        eq(neon.set(80), true, "quiet, no read-only notice") eq(Tokens.Picked(), "ice", "the pick stays")
+        eq(Config.Get("theme.base"), "ice", "and so does the base Your colors starts from")
         """
     )
 
