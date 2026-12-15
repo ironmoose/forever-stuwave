@@ -437,6 +437,23 @@ function T.extras_and_aggro_show_in_the_preview_only_when_their_switch_is_on()
     yes(p.extras.threat:IsShown() and not p.extras.pct:IsShown(), "the player frame has no percent")
 end
 
+function T.the_player_pvp_tag_is_on_and_counts_down_to_unflagged()
+    local S = boot()
+    yes(S.Get("player", "pvp") == true, "your own PvP tag is on by default")
+    yes(S.Get("target", "pvp") == false, "other frames keep it off")
+    local X = FS.FrameExtras
+    local oldRun, oldGet = IsPVPTimerRunning, GetPVPTimer
+    IsPVPTimerRunning = function() return true end
+    GetPVPTimer = function() return 272400 end
+    eq(X.PvpText("player"), "PVP 4:33", "minutes and seconds left, rounded up")
+    eq(X.PvpText("target"), "PVP", "only your own flag has a timer")
+    IsPVPTimerRunning = function() return false end
+    eq(X.PvpText("player"), "PVP", "flagged with no timer running is the plain tag")
+    IsPVPTimerRunning = nil
+    eq(X.PvpText("player"), "PVP", "a client without the timer API keeps the plain tag")
+    IsPVPTimerRunning, GetPVPTimer = oldRun, oldGet
+end
+
 function T.a_secret_threat_reading_is_never_compared()
     local S = boot()
     local f = FS.UnitFrames.NewPreview(CreateFrame("Frame"), "target")

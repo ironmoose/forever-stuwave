@@ -232,6 +232,36 @@ local function ThreatNow(f, x, key)
     end
 end
 
+-- The PvP flag's countdown on your own frame: the minutes and seconds until the flag drops (GetPVPTimer, in ms) while the
+-- timer runs, the plain tag otherwise. No event marks the timer starting, so while your own tag shows a slow ticker on the
+-- frame's event watcher reads it (as the stock player frame did); it stops when the tag hides.
+function Extras.PvpText(unit)
+    if unit ~= "player" or type(IsPVPTimerRunning) ~= "function" or type(GetPVPTimer) ~= "function" then return "PVP" end
+    local running, ms = IsPVPTimerRunning(), GetPVPTimer()
+    if IsSecret(running) or IsSecret(ms) or running ~= true or type(ms) ~= "number" or ms <= 0 then return "PVP" end
+    local sec = math.ceil(ms / 1000)
+    return ("PVP %d:%02d"):format(math.floor(sec / 60), sec % 60)
+end
+
+function Extras.PvpTimer(f, flagged)
+    local x, ev = f.extras, f.extrasEvents
+    x.pvp:SetText(flagged and Extras.PvpText(f.unit) or "PVP")
+    if not ev then return end
+    local tick = flagged and f.unit == "player"
+    if tick and not ev.fsPvpTick then
+        ev.fsPvpTick, ev.fsPvpWait = true, 0
+        ev:SetScript("OnUpdate", function(self, elapsed)
+            self.fsPvpWait = self.fsPvpWait + elapsed
+            if self.fsPvpWait < 0.25 then return end
+            self.fsPvpWait = 0
+            x.pvp:SetText(Extras.PvpText(f.unit))
+        end)
+    elseif not tick and ev.fsPvpTick then
+        ev.fsPvpTick = nil
+        ev:SetScript("OnUpdate", nil)
+    end
+end
+
 function Extras.Update(f)
     local x, key = f.extras, f.styleKey
     if not x or f.preview then return end
@@ -240,8 +270,10 @@ function Extras.Update(f)
     if On(key, "combat") then x.combat:SetShown(type(UnitAffectingCombat) == "function" and UnitAffectingCombat(unit) == true) else x.combat:Hide() end
     if On(key, "pvp") then
         local flagged = type(UnitIsPVP) == "function" and UnitIsPVP(unit)
-        x.pvp:SetShown(not IsSecret(flagged) and flagged == true)
-    else x.pvp:Hide() end
+        flagged = not IsSecret(flagged) and flagged == true
+        x.pvp:SetShown(flagged)
+        Extras.PvpTimer(f, flagged)
+    else x.pvp:Hide(); Extras.PvpTimer(f, false) end
     if On(key, "leader") then
         local lead = type(UnitIsGroupLeader) == "function" and UnitIsGroupLeader(unit)
         x.leader:SetShown(not IsSecret(lead) and lead == true)
@@ -274,9 +306,9 @@ function Extras.Wire(f)
     for _, e in ipairs({
         "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
         "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_THREAT_LIST_UPDATE",
-        "UNIT_THREAT_SITUATION_UPDATE", "UNIT_TARGET", "UNIT_PORTRAIT_UPDATE", "UNIT_FLAGS",
+        "UNIT_THREAT_SITUATION_UPDATE", "UNIT_TARGET", "UNIT_PORTRAIT_UPDATE", "UNIT_FLAGS", "UNIT_FACTION",
     }) do pcall(ev.RegisterUnitEvent, ev, e, unit) end
-    for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PARTY_LEADER_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED" }) do
+    for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PARTY_LEADER_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "PLAYER_FLAGS_CHANGED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
     ev:SetScript("OnUpdate", nil)
@@ -286,6 +318,7 @@ function Extras.Wire(f)
         if bar.timed then bar:SetValue(GetTime() * 1000) end
     end)
     f.extrasEvents = ev
+    if UnitExists(unit) then Extras.Update(f) end
 end
 
 -- Sample state for the Style tab: every switched-on piece drawn as it would look.
