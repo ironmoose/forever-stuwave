@@ -357,6 +357,10 @@ local function BuildPick(content)
         tip = "The dark row over panels, the chat terminal and the data bar.",
     })
     UI.Toggle(content, {
+        label = "Floor", key = "actionbars.grid", regKey = "actionbars.grid.theme",
+        tip = "The picture behind the action bars: the grid, the rune floor, the lava, the frozen lake. Off leaves the bars on bare screen. The same switch as Background grid on the Action bars page.",
+    })
+    UI.Toggle(content, {
         label = "Animations", key = Tokens.KEYS.anim,
         tip = "Off freezes the theme's own motion: caret pulse, cast bar march, embers, flicker, snow, glint sweep, rune glow. Cast progress still fills. Minimalist keeps none of these whatever this says.",
     })

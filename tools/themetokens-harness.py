@@ -552,13 +552,13 @@ def the_pick_row_offers_seven_and_writes_the_pick():
             Tokens.Pick(id)
             local out = {}
             for _, r in ipairs(__rows) do
-                if r.kind == "Toggle" and (r.o.when == nil or r.o.when()) then out[#out + 1] = r.o.key:gsub("^theme%.", "") end
+                if r.kind == "Toggle" and r.o.key:find("^theme%.") and (r.o.when == nil or r.o.when()) then out[#out + 1] = r.o.key:gsub("^theme%.", "") end
             end
             return table.concat(out, ",")
         end
         for _, r in ipairs(__rows) do if r.kind == "Toggle" then toggles[#toggles + 1] = r.o.key end end
         eq(table.concat(toggles, ","),
-            "theme.glow,theme.scan,theme.anim,theme.ember,theme.flick,theme.snow,theme.shine,theme.rune,theme.square")
+            "theme.glow,theme.scan,actionbars.grid,theme.anim,theme.ember,theme.flick,theme.snow,theme.shine,theme.rune,theme.square")
         eq(shown("viking"), "glow,scan,anim,rune") eq(shown("runestone"), "glow,scan,anim,rune")
         eq(shown("fire"), "glow,scan,anim,ember,flick") eq(shown("mini"), "glow,scan,anim,square")
         eq(shown("shades"), "glow,scan,anim") eq(shown("synth"), "glow,scan,anim")
