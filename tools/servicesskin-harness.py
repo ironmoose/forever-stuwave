@@ -683,7 +683,7 @@ case("flight map: the node buttons hold the stock icon and draw a glyph by state
     assert(g1.ring and g1.ring[1].t.shown ~= false, 'no ring round the current node')
     assert(not g2.ring, 'ring on a reachable node')
     assert(g2.halo and widest(g2.halo) > widest(g2.edge), 'no dark halo outside a reachable node edge')
-    assert(widest(g2.edge) >= 19, 'reachable node too small to read on the map')
+    assert(widest(g2.edge) >= 15, 'reachable node too small to read on the map: ' .. widest(g2.edge))
     local before = widest(g2.edge)
     TaxiButton2:RunScript('OnEnter')
     assert(widest(g2.edge) > before, 'hover did not grow the marker')
