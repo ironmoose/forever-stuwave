@@ -439,13 +439,23 @@ end
 
 function T.the_player_pvp_tag_is_on_and_counts_down_to_unflagged()
     local S = boot()
-    yes(S.Get("player", "pvp") == true, "your own PvP tag is on by default")
-    yes(S.Get("target", "pvp") == false, "other frames keep it off")
+    yes(S.Get("player", "pvp") == false and S.Get("player", "pvpTimer") == true, "the countdown is on, the flag tag stays off")
     local X = FS.FrameExtras
     local oldRun, oldGet = IsPVPTimerRunning, GetPVPTimer
     IsPVPTimerRunning = function() return true end
     GetPVPTimer = function() return 272400 end
     eq(X.PvpText("player"), "PVP 4:33", "minutes and seconds left, rounded up")
+    local f = FS.UnitFrames.NewPreview(CreateFrame("Frame"), "player")
+    f.preview = nil; f.unit = "player"
+    local oldIs = UnitIsPVP
+    UnitIsPVP = function() return true end
+    X.Update(f)
+    yes(f.extras.pvp:IsShown(), "flagged with the timer running shows the countdown with the flag tag off")
+    IsPVPTimerRunning = function() return false end
+    X.Update(f)
+    yes(not f.extras.pvp:IsShown(), "flagged with no timer and the flag tag off shows nothing")
+    UnitIsPVP = oldIs
+    IsPVPTimerRunning = function() return true end
     eq(X.PvpText("target"), "PVP", "only your own flag has a timer")
     IsPVPTimerRunning = function() return false end
     eq(X.PvpText("player"), "PVP", "flagged with no timer running is the plain tag")

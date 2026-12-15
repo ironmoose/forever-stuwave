@@ -126,8 +126,8 @@ local COMMON = {
 }
 
 local PER_FRAME = {
-    -- the player's PvP tag is on: it carries the countdown to unflagged, which the stock frame showed and nothing else does
-    player = { pvp = true },
+    -- the countdown to unflagged on your own frame: the stock frame showed it, so it is on; it draws only while the timer runs
+    player = { pvpTimer = true },
     focus = { w = 190 },
     -- Boss frames are 210 wide today (FS.Layout.boss; the prototype said 190): the default keeps today's size.
     boss = { w = 210 },

@@ -312,6 +312,8 @@ Bars.SECTIONS = {
           tip = "A thin cast bar under the frame with the spell name. Another unit's cast times may be hidden from addons." },
         { kind = "sw", suffix = "pvp", label = "PvP flag", frames = { "player", "target", "focus", "party" },
           tip = "A small PVP tag on the name row when the unit is flagged. On your own frame it counts down the minutes until you drop the flag." },
+        { kind = "sw", suffix = "pvpTimer", label = "PvP countdown", frames = { "player" },
+          tip = "After you leave a contested area, a PVP tag with the minutes and seconds until you drop the flag. Shows only while that timer runs, even with PvP flag off." },
         { kind = "sw", suffix = "leader", label = "Group leader crown", frames = { "player", "party" },
           tip = "A small crown on the leader of your group." },
     } },

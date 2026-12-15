@@ -140,6 +140,8 @@ function Extras.Seat(f)
     for _, name in ipairs({ "combat", "pvp", "leader" }) do
         if On(key, name) then Place(x[name]) end
     end
+    -- the countdown alone (PvP flag off) is hidden most of the time, so it goes last and leaves no gap in the chain
+    if not On(key, "pvp") and f.unit == "player" and On(key, "pvpTimer") then Place(x.pvp) end
 
     local icon = f.classIcon
     x.portrait:ClearAllPoints()
@@ -240,12 +242,24 @@ function Extras.PvpText(unit)
     local running, ms = IsPVPTimerRunning(), GetPVPTimer()
     if IsSecret(running) or IsSecret(ms) or running ~= true or type(ms) ~= "number" or ms <= 0 then return "PVP" end
     local sec = math.ceil(ms / 1000)
-    return ("PVP %d:%02d"):format(math.floor(sec / 60), sec % 60)
+    return ("PVP %d:%02d"):format(math.floor(sec / 60), sec % 60), true
 end
 
-function Extras.PvpTimer(f, flagged)
+-- `always`: the PvP flag switch is on, so the plain tag shows whenever flagged; without it only the running countdown shows.
+function Extras.PvpTimer(f, flagged, always)
     local x, ev = f.extras, f.extrasEvents
-    x.pvp:SetText(flagged and Extras.PvpText(f.unit) or "PVP")
+    local function Paint()
+        local text, running = "PVP", false
+        if ev and ev.fsPvpTick then
+            -- the ticker re-reads the flag, so a flag that drops between events takes the tag down
+            local now = type(UnitIsPVP) == "function" and UnitIsPVP(f.unit)
+            flagged = not IsSecret(now) and now == true
+        end
+        if flagged then text, running = Extras.PvpText(f.unit) end
+        x.pvp:SetText(text)
+        x.pvp:SetShown(flagged and (always or running))
+    end
+    Paint()
     if not ev then return end
     local tick = flagged and f.unit == "player"
     if tick and not ev.fsPvpTick then
@@ -254,7 +268,7 @@ function Extras.PvpTimer(f, flagged)
             self.fsPvpWait = self.fsPvpWait + elapsed
             if self.fsPvpWait < 0.25 then return end
             self.fsPvpWait = 0
-            x.pvp:SetText(Extras.PvpText(f.unit))
+            Paint()
         end)
     elseif not tick and ev.fsPvpTick then
         ev.fsPvpTick = nil
@@ -268,12 +282,12 @@ function Extras.Update(f)
     local unit = f.unit
     if On(key, "elite") then PaintElite(x, Classification(unit)) else x.elite:Hide() end
     if On(key, "combat") then x.combat:SetShown(type(UnitAffectingCombat) == "function" and UnitAffectingCombat(unit) == true) else x.combat:Hide() end
-    if On(key, "pvp") then
-        local flagged = type(UnitIsPVP) == "function" and UnitIsPVP(unit)
-        flagged = not IsSecret(flagged) and flagged == true
-        x.pvp:SetShown(flagged)
-        Extras.PvpTimer(f, flagged)
-    else x.pvp:Hide(); Extras.PvpTimer(f, false) end
+    local flagged = type(UnitIsPVP) == "function" and UnitIsPVP(unit)
+    flagged = not IsSecret(flagged) and flagged == true
+    local timer = unit == "player" and On(key, "pvpTimer")
+    if On(key, "pvp") or timer then
+        Extras.PvpTimer(f, flagged, On(key, "pvp"))
+    else x.pvp:Hide(); Extras.PvpTimer(f, false, false) end
     if On(key, "leader") then
         local lead = type(UnitIsGroupLeader) == "function" and UnitIsGroupLeader(unit)
         x.leader:SetShown(not IsSecret(lead) and lead == true)
