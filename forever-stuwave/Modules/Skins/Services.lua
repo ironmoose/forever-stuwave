@@ -742,10 +742,13 @@ end
 -- a thin ring round it, cyan where you can fly, dim where you cannot; hovered, the edge goes white, the diamond a step larger and the
 -- glow brighter. Built once per button or pin; the stock icon and highlight are held under it.
 local GLOW_TEX = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\glow_round.tga"
+-- Sized to read on any theme's map: a reachable node was 13 px across and its edge took the theme's accent, which on the gold
+-- and bronze themes sat on the parchment in the same hue (GitHub #6). Now larger, with a dark halo row outside the edge so the
+-- marker separates from the map whatever the accent is.
 local NODE_LOOK = {
-    radius = { current = 9, reachable = 6, unreachable = 4 },
-    glow = { current = 0.45, reachable = 0.25, unreachable = 0 },
-    ring = 15, rows = 11,
+    radius = { current = 11, reachable = 8, unreachable = 5 },
+    glow = { current = 0.5, reachable = 0.4, unreachable = 0 },
+    ring = 18, rows = 14,
 }
 
 local function DiamondRows(host, sub)
@@ -784,7 +787,8 @@ local function NewDiamond(host)
     local glow = host:CreateTexture(nil, "OVERLAY", nil, 3)
     glow:SetTexture(GLOW_TEX)
     if glow.SetBlendMode then glow:SetBlendMode("ADD") end
-    return { glow = glow, edge = DiamondRows(host, 5), plate = DiamondRows(host, 6), core = DiamondRows(host, 7) }
+    return { glow = glow, halo = DiamondRows(host, 4), edge = DiamondRows(host, 5), plate = DiamondRows(host, 6),
+        core = DiamondRows(host, 7) }
 end
 
 local function PaintRows(rows, host, radius, color, alpha)
@@ -805,6 +809,7 @@ local function PaintDiamond(g, host, kind, hover)
     local r = NODE_LOOK.radius[kind] or NODE_LOOK.radius.unreachable
     if hover then r = r + 1 end
     local color = (kind == "current" and C.pink) or (kind == "reachable" and C.cyan) or C.dim
+    if g.halo then PaintRows(g.halo, host, r + 2, C.ink, 0.85) end
     PaintRows(g.edge, host, r + 1, hover and C.text or color, 1)
     PaintRows(g.plate, host, r - 1, C.ink, 0.9)
     PaintRows(g.core, host, math.max(1, r - 5), color, 1)
