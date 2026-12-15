@@ -20,6 +20,8 @@ local tabs = {
         UI.Toggle(content, { label = "Professions panel", key = "professions.shown" })
         local pb = FS.ProfessionBar and FS.ProfessionBar.SETTING
         if pb then UI.Toggle(content, { label = pb.label, key = pb.key, tip = pb.tip }) end
+        local tt = FS.TooltipAnchor and FS.TooltipAnchor.SETTING
+        if tt then UI.Segmented(content, { label = tt.label, key = tt.key, tip = tt.tip, options = tt.options }) end
         local speed = FS.QuestSkin and FS.QuestSkin.SPEED_SETTING
         if speed then UI.Segmented(content, { label = speed.label, key = speed.key, tip = speed.tip, options = speed.options }) end
         -- The talent spec backgrounds (Skins/TalentBackdrops.lua) and the character window background (CharBackdrop.lua):

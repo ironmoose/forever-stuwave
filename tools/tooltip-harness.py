@@ -156,6 +156,18 @@ function(layoutSrc, anchorSrc, opts)
         end
     end
     FS = {}
+    __mode = opts.mode
+    __defaults = {}
+    if not opts.noConfig then
+        FS.Config = {
+            RegisterDefault = function(k, v) __defaults[k] = v end,
+            Get = function(k)
+                if opts.configThrows then error("config not ready") end
+                if k == "tooltip.anchor" and __mode ~= nil then return __mode end
+                return __defaults[k]
+            end,
+        }
+    end
     assert(load(layoutSrc, "@Layout.lua"))("forever-stuwave", FS)
     assert(load(anchorSrc, "@TooltipAnchor.lua"))("forever-stuwave", FS)
 end
@@ -347,6 +359,100 @@ function T.loading_in_combat_still_creates_and_seats_the_anchor()
     eq(#anchor()._points, 1)
 end
 
+-- GitHub #4: the Tooltip position setting.
+function T.the_position_setting_defaults_to_the_corner_and_lists_three_modes()
+    boot()
+    local S = FS.TooltipAnchor.SETTING
+    eq(S.key, "tooltip.anchor"); eq(S.default, "corner")
+    eq(__defaults["tooltip.anchor"], "corner", "registered as the default")
+    local values = {}
+    for i, o in ipairs(S.options) do values[i] = o.value end
+    eq(table.concat(values, ","), "corner,mouse,world")
+    eq(FS.TooltipAnchor.Mode(), "corner")
+    eq(S.tip:find("five second", 1, true), nil)
+end
+
+function T.mouse_mode_puts_every_default_anchored_tooltip_on_the_cursor_and_off_the_box()
+    boot({ mode = "mouse" })
+    local button = CreateFrame()
+    GameTooltip_SetDefaultAnchor(GameTooltip, button)
+    eq(GameTooltip._anchorType, "ANCHOR_CURSOR", "re-owned on the cursor")
+    eq(GameTooltip._owner, button, "the owner the game gave is kept")
+    for _, p in ipairs(GameTooltip._points) do eq(p.rel == anchor(), false, "not on the corner box") end
+    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+    eq(GameTooltip._anchorType, "ANCHOR_CURSOR", "a world tooltip too")
+    eq(GameTooltip._owner, UIParent)
+end
+
+function T.world_mode_moves_only_tooltips_owned_by_uiparent_to_the_cursor()
+    boot({ mode = "world" })
+    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+    eq(GameTooltip._anchorType, "ANCHOR_CURSOR", "a unit in the world follows the mouse")
+    eq(GameTooltip._owner, UIParent)
+    local button = CreateFrame()
+    GameTooltip_SetDefaultAnchor(GameTooltip, button)
+    eq(GameTooltip._anchorType, "ANCHOR_NONE", "a button keeps the corner")
+    eq(GameTooltip._points[1].rel, anchor(), "on the box")
+    eq(#GameTooltip._points, 1)
+end
+
+function T.the_mode_is_read_on_every_call_so_a_change_applies_to_the_next_tooltip()
+    boot({ mode = "corner" })
+    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+    eq(GameTooltip._points[1].rel, anchor(), "corner first")
+    __mode = "mouse"
+    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+    eq(GameTooltip._anchorType, "ANCHOR_CURSOR", "mouse after the change, no reload")
+    __mode = "corner"
+    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+    eq(GameTooltip._anchorType, "ANCHOR_NONE"); eq(GameTooltip._points[1].rel, anchor(), "and back")
+end
+
+function T.an_unknown_or_unreadable_mode_is_the_corner()
+    for _, opts in ipairs({ { mode = "sideways" }, { mode = 3 }, { noConfig = true }, { mode = "mouse", configThrows = true } }) do
+        boot(opts)
+        GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+        eq(GameTooltip._anchorType, "ANCHOR_NONE", "corner for " .. tostring(opts.mode))
+        eq(GameTooltip._points[1].rel, anchor())
+        eq(#__errors, 0, "nothing reported")
+    end
+end
+
+function T.a_game_cursor_tooltip_is_left_alone_in_every_mode()
+    for _, mode in ipairs({ "corner", "mouse", "world" }) do
+        boot({ cursor = true, mode = mode })
+        local calls = 0
+        local own = GameTooltip.SetOwner
+        GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+        function GameTooltip:SetOwner(...) calls = calls + 1; return own(self, ...) end
+        FS.TooltipAnchor.Repoint(GameTooltip, UIParent)
+        eq(calls, 0, "not re-owned in " .. mode)
+        eq(GameTooltip._clears, nil)
+    end
+end
+
+function T.a_cursor_mode_in_combat_with_a_secure_owner_attempts_nothing_protected()
+    boot({ mode = "mouse", combat = true })
+    local secure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    secure._protected = true
+    GameTooltip_SetDefaultAnchor(GameTooltip, secure)
+    eq(GameTooltip._anchorType, "ANCHOR_CURSOR")
+    eq(__blocked, 0); eq(secure._clears, nil)
+end
+
+function T.a_tooltip_without_setowner_falls_back_to_the_corner_in_mouse_mode()
+    boot({ mode = "mouse" })
+    local tt = CreateFrame("Frame")
+    tt.GetAnchorType = function() return "ANCHOR_NONE" end
+    tt.SetOwner = false   -- the mock answers a no-op for any unknown method; false is "no SetOwner"
+    FS.TooltipAnchor.Repoint(tt, UIParent)
+    eq(tt._points[1].rel, anchor())
+end
+
+function T.the_window_skins_page_lists_the_position_row()
+    eq(__skinsSrc:find("FS.TooltipAnchor and FS.TooltipAnchor.SETTING", 1, true) ~= nil, true, "the page reads the setting")
+end
+
 __checks = T
 """
 
@@ -356,6 +462,7 @@ def boot() -> "LuaRuntime":
     lua.execute(MOCK)
     lua.globals().__layoutSrc = LAYOUT_FILE.read_text(encoding="utf-8")
     lua.globals().__anchorSrc = ANCHOR_FILE.read_text(encoding="utf-8") if ANCHOR_FILE.exists() else "error('TooltipAnchor.lua missing')"
+    lua.globals().__skinsSrc = (ADDON / "Modules/Config/ConfigPageSkins.lua").read_text(encoding="utf-8")
     lua.globals().__session = lua.eval(SESSION)
     lua.execute(CHECKS)
     return lua
