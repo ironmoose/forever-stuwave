@@ -141,6 +141,20 @@ local function boot(opts)
     -- the chat module's own defaults (ChatWindowState.lua is not loaded here)
     FS.Config.RegisterDefault("chat.w", 677)
     FS.Config.RegisterDefault("chat.h", 373)
+    -- the frame, minimap and tracker sizes Compact writes, at their modules' defaults (FrameStyle.lua, Minimap.lua and
+    -- Tracker.lua are not loaded here), only where nothing registered them
+    local SIZES = {
+        ["raid.scale"] = 100, ["minimap.scale"] = 100, ["tracker.scale"] = 100,
+        ["bars.party.w"] = 187, ["bars.party.hpH"] = 9, ["bars.party.mpH"] = 9, ["bars.party.nameSize"] = 10.5,
+        ["bars.party.hpTs"] = 14, ["bars.party.iconSize"] = 16, ["bars.party.levelSize"] = 8.5,
+    }
+    for _, frame in ipairs({ "player", "target", "focus", "boss" }) do
+        SIZES["bars." .. frame .. ".w"] = ({ focus = 190, boss = 210 })[frame] or 260
+        SIZES["bars." .. frame .. ".hpH"], SIZES["bars." .. frame .. ".mpH"] = 16, 16
+    end
+    for key, value in pairs(SIZES) do
+        if FS.Config.GetDefault(key) == nil then FS.Config.RegisterDefault(key, value) end
+    end
     local reseatAll = FS.Layout.ReseatAll
     FS.Layout.ReseatAll = function(...) n.reseat = n.reseat + 1; return reseatAll(...) end
     FS.Config.OnAnyChange(function() n.changes = n.changes + 1 end)
@@ -369,22 +383,34 @@ function T.healer_columns_clear_the_chat_and_the_tracker()
     yes(overlap(barRect(2), TRACKER), "the shipped right column overlaps the tracker")
 end
 
-function T.compact_is_low_and_tight_with_a_short_chat_and_every_tab_floating()
+function T.compact_makes_everything_smaller()
     boot()
     applied("compact")
     no(FS.BarLayout.HubOn())
-    local one = FS.BarLayout.Bar(1)
-    eq(one.size, 48); eq(one.look, "borderless"); eq(one.plate, false)
-    eq(FS.BarLayout.Bar(2).idle, false); eq(FS.BarLayout.Bar(2).combat, true)
-    eq(FS.BarLayout.Bar(3).combat, false)
+    for n = 1, 3 do
+        local bar = FS.BarLayout.Bar(n)
+        eq(bar.size, 36, "bar " .. n .. " size"); eq(bar.gap, 3); eq(bar.look, "borderless"); eq(bar.plate, false)
+    end
+    yes(FS.BarLayout.Bar(1).idle and FS.BarLayout.Bar(2).idle, "bars 1 and 2 always up")
+    eq(FS.BarLayout.Bar(3).idle, false); eq(FS.BarLayout.Bar(3).combat, false)
+    for n = 1, 3 do print(("bar %d %d %d %d %d"):format(n, barRect(n).left, barRect(n).top, barRect(n).right, barRect(n).bottom)) end
+    yes(math.abs(barRect(1).left - 1047.5) <= 1, "bar 1 centred")
+    -- every frame is smaller than its default
+    for _, k in ipairs({ "bars.party.w", "bars.party.hpH", "bars.player.w", "bars.target.w", "bars.focus.w", "bars.boss.w",
+            "raid.scale", "minimap.scale", "tracker.scale", "chat.w", "chat.h" }) do
+        yes(Cfg(k) < FS.Config.GetDefault(k), k .. " smaller")
+    end
+    -- the chat keeps its bottom left corner (left 18.5, bottom 1394)
+    local c = chatRect()
+    near(c.bottom, 1394); near(1280 + seat("chat").x - Cfg("chat.w") / 2, 18.5)
     for _, tab in ipairs(FS.ClassTabs.LIST) do
         yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
         yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
-    eq(FS.ClassTabs.Look("shaman"), "framed")
+    eq(FS.ClassTabs.Look("shaman"), "mini")
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
-    eq(Cfg("chat.h"), 225)
-    near(seat("chat").y, -524)
+    -- the tab row stands above the third bar
+    yes(1440 - seat("classtab_shaman").y <= barRect(3).top, ("tabs above the bars: tab bottom %s, bars 1..3 top %s %s %s"):format(1440 - seat("classtab_shaman").y, barRect(1).top, barRect(2).top, barRect(3).top))
 end
 
 function T.wings_split_blocks_clear_the_gunsight_rails_and_the_totem_tab_is_a_mini_strip()
@@ -437,7 +463,7 @@ function T.no_layout_switches_off_an_optional_frame()
     for _, key in ipairs(LP().OwnedKeys().settings) do keys[key] = true end
     for key in pairs(keys) do
         no(key:find("^party") or key:find("^boss") or key:find("^focus") or key:find("^pet%.") or key:find("^unitFrames")
-            or key:find("^raid%.") or key:find("^actionbars%.stance") or key:find("^actionbars%.micro"), key .. " is owned by a layout")
+            or (key:find("^raid%.") and key ~= "raid.scale") or key:find("^actionbars%.stance") or key:find("^actionbars%.micro"), key .. " is owned by a layout")
     end
     -- a preset that does not hide the pet bar leaves its piece alone
     for _, key in ipairs({ "healer", "compact", "wings" }) do

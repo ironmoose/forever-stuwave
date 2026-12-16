@@ -97,14 +97,34 @@ FS.LayoutPresetData = {
     },
     {
         key = "compact", label = "Compact", ship = true,
-        tip = "Everything low. One borderless row of bar 1, bars 2 and 3 fading in on mouseover or in combat, a short chat, "
-            .. "and no quick keys. Your class tabs float as framed strips above the bars; turn any of them off on the Class tabs page.",
+        tip = "Everything smaller. Three tight rows of small borderless buttons at the bottom (bars 1 and 2 always on, bar 3 "
+            .. "on mouseover or in combat), slimmer party, raid and target frames, a smaller chat, minimap and quest list, no "
+            .. "quick keys, and your class tabs as mini strips just above the bars. Turn any tab off on the Class tabs page.",
         bars = "low", hub = false,
         pieces = { keys = "hidden" },
-        tabs = { detach = "all", look = "framed" },
-        settings = { ["chat.h"] = 225 },
-        -- GUESS: one row 8 px above the third bar (its top at screen y 1220), starting at the bars' left edge (x 970).
-        seats = TabSeats({ chat = CHAT_SHORT }, { x = 970, y = 228 }, { x = 1335.5, y = 228 }, { x = 1444.5, y = 228 }),
+        tabs = { detach = "all", look = "mini" },
+        settings = {
+            -- the bars: 36 px buttons, 3 apart (Low and tight builds 48 and 4), bar 2 always up
+            ["actionbars.bar.1.size"] = 36, ["actionbars.bar.1.gap"] = 3,
+            ["actionbars.bar.2.size"] = 36, ["actionbars.bar.2.gap"] = 3, ["actionbars.bar.2.idle"] = true,
+            ["actionbars.bar.3.size"] = 36, ["actionbars.bar.3.gap"] = 3,
+            -- a smaller chat window, its bottom left corner where the full one's is
+            ["chat.w"] = 560, ["chat.h"] = 190,
+            -- slimmer frames (defaults: party 187 wide, 9 + 9 bars; target and player 260, 16 + 16; focus 190; boss 210)
+            ["bars.party.w"] = 150, ["bars.party.hpH"] = 7, ["bars.party.mpH"] = 5, ["bars.party.nameSize"] = 9,
+            ["bars.party.hpTs"] = 11, ["bars.party.iconSize"] = 13, ["bars.party.levelSize"] = 7.5,
+            ["bars.player.w"] = 210, ["bars.player.hpH"] = 12, ["bars.player.mpH"] = 8,
+            ["bars.target.w"] = 210, ["bars.target.hpH"] = 12, ["bars.target.mpH"] = 8,
+            ["bars.focus.w"] = 160, ["bars.focus.hpH"] = 12, ["bars.focus.mpH"] = 8,
+            ["bars.boss.w"] = 170, ["bars.boss.hpH"] = 12, ["bars.boss.mpH"] = 8,
+            ["raid.scale"] = 85,
+            ["minimap.scale"] = 80,
+            ["tracker.scale"] = 85,
+        },
+        -- the bars' left edge is x 1047.5 (12 buttons of 36 and 11 gaps of 3, centred on x 1280); the mini strips stand on
+        -- one row 6 px above the third bar (its top at screen y 1256): the totems (349.6 x 28 / 38 = 258 wide), then the imbue tab, then the regen box
+        -- (it has no mini look and keeps its size). GUESS, from the harness rects.
+        seats = TabSeats({ chat = { x = -981.5, y = -541.5 } }, { x = 1047.5, y = 190 }, { x = 1310, y = 190 }, { x = 1390, y = 190 }),
     },
     {
         key = "wings", label = "Wings", ship = true,
