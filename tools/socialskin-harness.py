@@ -626,6 +626,43 @@ case("SocialUIFrame: friend cards are held for a card with an LED in the presenc
     assert(S.cards[UI_CATEGORY] and UI_CATEGORY.ButtonText.fontPath ~= 'stock.ttf', 'category header not a card')
 """)
 
+case("SocialUIFrame: the terminal card runs a trace online and away, a DND line busy, pips offline, and follows the theme", f"""
+    {UI_SHOW}
+    local S = FS.SocialSkin.state
+    local G = FS.GroupSkin
+    local on, away, busy, off = S.ui[UI_CARDS[1]], S.ui[UI_CARDS[2]], S.ui[UI_CARDS[3]], S.ui[UI_CARDS[4]]
+    assert(on and away and busy and off, 'cards not in the terminal record')
+    assert(on.trace.shown and on.head.shown and not on.flat.shown and not on.dots.shown, 'online lane wrong')
+    assert(away.trace.shown and away.trace.h < on.trace.h, 'away trace not lower than online')
+    assert(busy.flat.shown and busy.dnd.shown and not busy.trace.shown, 'busy lane wrong')
+    assert(off.dots.shown and not off.trace.shown and not off.flat.shown, 'offline lane wrong')
+    local lit = 0
+    for _, t in ipairs(off.pips) do
+        assert(t.shown, 'pip hidden on a friend with a last online time')
+        if math.abs(t.color[1] - G.C.violet[1]) < 0.01 and math.abs(t.color[3] - G.C.violet[3]) < 0.01 then lit = lit + 1 end
+    end
+    assert(lit > 0 and lit < 7, 'a month offline should burn some pips, lit ' .. lit)
+    for _, t in ipairs(on.pips) do assert(not t.shown, 'pips on an online friend') end
+    assert(on.trace.vertex[1] == G.C.cyan[1] and on.trace.vertex[3] == G.C.cyan[3], 'online trace not in the online colour')
+    -- the head moves while the window is open
+    local driver = S.driver
+    assert(driver and driver.scripts.OnUpdate, 'no trace driver')
+    local before = on.phase
+    driver.scripts.OnUpdate(driver, 0.5)
+    assert(on.phase ~= before, 'trace head did not move')
+    -- a picked theme rewrites the palette in place; the cards repaint in it
+    local P = FS.Theme.COLOR_POWER
+    local old = {{ P[1], P[2], P[3] }}
+    P[1], P[2], P[3] = 0.1, 0.9, 0.2
+    FS.Theme.RebindColors()
+    assert(G.C.cyan[1] == 0.1, 'the kit did not take the new power colour')
+    assert(on.led.t.color[1] == 0.1 and on.led.t.color[2] == 0.9, 'LED did not repaint on the theme swap')
+    assert(on.trace.vertex[1] == 0.1, 'trace did not repaint on the theme swap')
+    P[1], P[2], P[3] = old[1], old[2], old[3]
+    FS.Theme.RebindColors()
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 case("SocialUIFrame: the Battle.net bar is a band card, the ignore window a panel, the raid keys text keys", f"""
     {UI_SHOW}
     local bar = SocialUIFrame.BattleNetBar

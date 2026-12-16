@@ -39,6 +39,8 @@ TGA_HEADER_SIZE = 18
 #     slice_button, slice_border, slice_glow).
 EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "anti_corner": (64, 64),
+    # generate_presence_trace.py: the friends window heartbeat line (tiled, tinted) and the offline dotted line.
+    "presence_trace": {"presence_trace": (64, 32), "presence_dots": (8, 4)},
     # portrait_mosaic_grid.py: the Mosaic portrait look's 8 x 8 grid tile.
     "portrait_mosaic_grid": (8, 8),
     # generate_frame_style_bars.py: the Fighting game frame style's tapered health and power bars (track, edge, fill, each with an _r mirror).

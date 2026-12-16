@@ -431,61 +431,246 @@ for _, atlas in ipairs(G.SHELL_ATLASES) do SOCIAL_ATLASES[#SOCIAL_ATLASES + 1] =
 
 local LIST_PAGES = { "FriendsList", "RecentAlliesList", "FriendRequestsList" }
 
--- The LED colour of a friend card, from the atlas of its presence icon.
+-- The neon terminal look (mockups/social-2026-12-16.html, concept A, picked 2026-12-16): each friend a cut corner ink card with a
+-- presence LED down its left edge and a heartbeat trace across its right half (fast and tall online, slow and low away, a flat
+-- pink line marked DND when busy, a dotted dead line offline), the level in a chip in the presence colour, a lock-on reticle while
+-- the pointer is on the card, and for an offline friend a 7 pip meter that burns down with the time since they were last on.
+-- Every colour is a live theme table (G.C: the theme's accent, health, chrome, background and amber, and the picked "Your colors"),
+-- painted again on the theme swap (Theme.OnRebind), so every theme and every custom colour reaches the cards.
+local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+local TRACE_TEX, DOTS_TEX = MEDIA .. "presence_trace.tga", MEDIA .. "presence_dots.tga"
+local TRACE_PERIOD, DOTS_PERIOD = 64, 8          -- texture widths in texels, drawn one texel to one pixel
+-- The card's lanes in UI units of the stock 365 x 70 card (the mockup's numbers).
+local LANE_X, LANE_W, LANE_Y = 170, 150, 46      -- the trace lane: left edge, width, centre line from the card's top
+local HEAD_W = 40                                -- the bright head that runs along the trace
+local PIPS, PIP_W, PIP_H, PIP_GAP = 7, 7, 4, 3   -- the last online meter, top right of an offline card
+local SPEED = { online = 70, away = 30 }         -- head speed in pixels a second
+
+S.ui = Weak()   -- card -> its record, for the trace driver and the theme repaint
+
+-- The presence of a friend card, from the atlas of its presence icon: "online", "away", "busy" or "offline".
 local function CardPresence(row)
     local holder = Region(row, "PresenceHolder")
     local icon = holder and Region(holder, "PresenceIcon")
     local atlas = icon and G.AtlasOf(icon)
-    if not atlas or atlas:find("offline", 1, true) then return C.dim, true end
-    if atlas:find("away", 1, true) or atlas:find("afk", 1, true) then return C.amber, false end
-    if atlas:find("busy", 1, true) or atlas:find("dnd", 1, true) then return C.pink, false end
-    return C.cyan, false
+    if not atlas or atlas:find("offline", 1, true) then return "offline" end
+    if atlas:find("away", 1, true) or atlas:find("afk", 1, true) then return "away" end
+    if atlas:find("busy", 1, true) or atlas:find("dnd", 1, true) then return "busy" end
+    return "online"
+end
+local PRESENCE_COLOR = { online = "cyan", away = "amber", busy = "pink", offline = "dim" }
+
+-- Days since an offline friend was on, read from the stock "last online 3 days ago" line; nil when the line says no more.
+local UNIT_DAYS = { minute = 1 / 1440, hour = 1 / 24, day = 1, week = 7, month = 30, year = 365 }
+local function DaysOffline(row)
+    local fs = Region(row, "Location")
+    local text = fs and Plain(Try(fs.GetText, fs))
+    if type(text) ~= "string" then return nil end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
+    local n, unit = text:match("(%d+)%s+(%a+)")
+    if not n then return nil end
+    unit = unit:gsub("s$", "")
+    return UNIT_DAYS[unit] and tonumber(n) * UNIT_DAYS[unit] or nil
+end
+-- One pip burns out at each step: an hour, a day, three days, a week, two weeks, a month, three months.
+local PIP_STEPS = { 1 / 24, 1, 3, 7, 14, 30, 90 }
+local function LitPips(days)
+    if not days then return 0 end
+    local lit = PIPS
+    for _, step in ipairs(PIP_STEPS) do
+        if days >= step then lit = lit - 1 end
+    end
+    return lit
+end
+
+-- A whole number of pixels of `row`, as UI units (pixel snapped offsets for the card's own textures).
+local function Px(row, units) return Kit.U(row, math.floor(units * Kit.Ppu(row) + 0.5)) end
+local function PxCount(row, units) return math.floor(units * Kit.Ppu(row) + 0.5) end
+
+-- A chip around a stock label: a fill and four one pixel edges, `pad` pixels out from the text, following it as the text changes.
+local function Chip(host, fs, padX, padY)
+    local c = { fill = host:CreateTexture(nil, "BACKGROUND", nil, 2), edges = {} }
+    local x, y = Kit.U(host, padX), Kit.U(host, padY)
+    c.fill:SetPoint("TOPLEFT", fs, "TOPLEFT", -x, y)
+    c.fill:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", x, -y)
+    local u = Kit.U(host, 1)
+    for i = 1, 4 do c.edges[i] = host:CreateTexture(nil, "BACKGROUND", nil, 3) end
+    local e = c.edges
+    e[1]:SetPoint("TOPLEFT", c.fill, "TOPLEFT"); e[1]:SetPoint("TOPRIGHT", c.fill, "TOPRIGHT"); e[1]:SetHeight(u)
+    e[2]:SetPoint("BOTTOMLEFT", c.fill, "BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT", c.fill, "BOTTOMRIGHT"); e[2]:SetHeight(u)
+    e[3]:SetPoint("TOPLEFT", c.fill, "TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT", c.fill, "BOTTOMLEFT"); e[3]:SetWidth(u)
+    e[4]:SetPoint("TOPRIGHT", c.fill, "TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT", c.fill, "BOTTOMRIGHT"); e[4]:SetWidth(u)
+    function c.Paint(fill, edge, shown)
+        c.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
+        for _, t in ipairs(e) do t:SetColorTexture(edge[1], edge[2], edge[3], 1) end
+        c.fill:SetShown(shown)
+        for _, t in ipairs(e) do t:SetShown(shown) end
+    end
+    return c
+end
+
+local function Tinted(t, color, alpha) t:SetVertexColor(color[1], color[2], color[3], alpha or 1) end
+
+-- Builds the trace lane of a card: the dim full trace, the bright head, the busy line and its DND tag, the offline dots and pips.
+local function BuildLane(row, rec)
+    local laneW = PxCount(row, LANE_W)
+    rec.laneW = laneW
+    local function Lane(tex, period, layer, sub)
+        local t = row:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+        t:SetTexture(tex, "REPEAT", "CLAMP")
+        if t.SetHorizTile then t:SetHorizTile(false) end
+        t:SetPoint("LEFT", row, "TOPLEFT", Px(row, LANE_X), -Px(row, LANE_Y))
+        t:SetWidth(Kit.U(row, laneW))
+        t:SetTexCoord(0, laneW / period, 0, 1)
+        return t
+    end
+    rec.trace = Lane(TRACE_TEX, TRACE_PERIOD, "ARTWORK", 1)
+    rec.head = row:CreateTexture(nil, "ARTWORK", nil, 2)
+    rec.head:SetTexture(TRACE_TEX, "REPEAT", "CLAMP")
+    rec.headW = math.min(PxCount(row, HEAD_W), laneW)
+    rec.head:SetWidth(Kit.U(row, rec.headW))
+    rec.phase = 0
+    rec.dots = Lane(DOTS_TEX, DOTS_PERIOD, "ARTWORK", 1)
+    rec.dots:SetHeight(Kit.U(row, 4))
+    rec.flat = row:CreateTexture(nil, "ARTWORK", nil, 1)
+    rec.flat:SetPoint("LEFT", row, "TOPLEFT", Px(row, LANE_X), -Px(row, LANE_Y))
+    rec.flat:SetSize(Kit.U(row, laneW), Kit.U(row, 2))
+    rec.dnd = Kit.Label(row, "DND", 9, C.pink)
+    rec.dnd:SetPoint("BOTTOM", rec.flat, "TOP", 0, Kit.U(row, 3))
+    rec.pips = {}
+    for i = 1, PIPS do
+        local t = row:CreateTexture(nil, "ARTWORK", nil, 1)
+        t:SetSize(Kit.U(row, PxCount(row, PIP_W)), Kit.U(row, PxCount(row, PIP_H)))
+        t:SetPoint("TOPLEFT", row, "TOPLEFT", Px(row, LANE_X + LANE_W - PIPS * (PIP_W + PIP_GAP) + (i - 1) * (PIP_W + PIP_GAP)), -Px(row, 12))
+        rec.pips[i] = t
+    end
+end
+
+-- Seats the bright head at the record's phase (pixels along the lane), its tex coords matching the dim trace under it.
+local function SeatHead(row, rec)
+    local x = math.floor(rec.phase) % rec.laneW
+    local w = math.min(rec.headW, rec.laneW - x)
+    rec.head:ClearAllPoints()
+    rec.head:SetPoint("LEFT", rec.trace, "LEFT", Kit.U(row, x), 0)
+    rec.head:SetWidth(Kit.U(row, math.max(w, 1)))
+    rec.head:SetHeight(rec.trace:GetHeight())
+    rec.head:SetTexCoord(x / TRACE_PERIOD, (x + w) / TRACE_PERIOD, 0, 1)
 end
 
 local function PaintCard(row)
-    local rec = S.cards[row]
+    local rec = S.ui[row]
     if not rec then return end
-    local color, offline = CardPresence(row)
-    local hover = rec.state and rec.state.hover
-    Char.PaintBox(rec.box, offline and C.row or C.ink, 1, hover and C.cyan or C.dim, offline and not hover and 0.6 or 1, hover and 2 or 1)
+    local presence = CardPresence(row)
+    rec.presence = presence
+    local color = C[PRESENCE_COLOR[presence]]
+    local offline = presence == "offline"
+    local hover = rec.state and rec.state.hover or false
+    Kit.PaintPlate(rec.plate, offline and C.row or C.ink, offline and 0.8 or 1, hover and C.cyan or (offline and C.dim or C.violet),
+        hover and 1 or (offline and 0.6 or 0.8), hover and 2 or 1)
     rec.led.Paint(color, offline and 0.55 or 1)
+    Kit.PaintReticle(rec.reticle, C.cyan, 1)
+    Kit.ShowReticle(rec.reticle, hover)
+    -- the lane
+    local live = presence == "online" or presence == "away"
+    rec.trace:SetHeight(Kit.U(row, presence == "away" and 16 or 32))
+    Tinted(rec.trace, color, 0.22)
+    Tinted(rec.head, color, 1)
+    rec.trace:SetShown(live)
+    rec.head:SetShown(live)
+    if live then SeatHead(row, rec) end
+    rec.flat:SetColorTexture(C.pink[1], C.pink[2], C.pink[3], 1)
+    rec.flat:SetShown(presence == "busy")
+    rec.dnd:SetTextColor(C.pink[1], C.pink[2], C.pink[3], 1)
+    rec.dnd:SetShown(presence == "busy")
+    Tinted(rec.dots, C.dim, 1)
+    rec.dots:SetShown(offline)
+    local days = offline and DaysOffline(row) or nil
+    local lit = LitPips(days)
+    for i, t in ipairs(rec.pips) do
+        local c = i <= lit and C.violet or C.band
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        t:SetShown(offline and days ~= nil)
+    end
+    -- the level chip, only where the stock code shows a level
+    local level = Region(row, "Level")
+    local shown = level and Try(level.IsShown, level) == true and type(Plain(Try(level.GetText, level))) == "string"
+    rec.chip.Paint(C.band, color, shown and not offline and true or false)
+    rec.busyBlink = presence == "busy"
 end
 
--- A friend card (FriendName, PresenceHolder, PartyButton): the stock card and its hover wash held, our card and LED in their place.
+-- One driver for every visible card: runs the trace heads and blinks a busy friend's LED, only while the window is open.
+local driver
+local function Drive(_, elapsed)
+    local now = Kit.Now()
+    for row, rec in pairs(S.ui) do
+        if rec.presence == "online" or rec.presence == "away" then
+            local seen = Try(row.IsVisible, row)
+            if seen == nil then seen = Try(row.IsShown, row) end
+            if seen == true then
+                rec.phase = rec.phase + elapsed * SPEED[rec.presence]
+                if rec.phase > rec.laneW then rec.phase = rec.phase - rec.laneW end
+                SeatHead(row, rec)
+            end
+        end
+        if rec.busyBlink then rec.led.t:SetAlpha((math.floor(now / 0.6) % 2 == 0) and 1 or 0.25)
+        elseif rec.led.t:GetAlpha() ~= 1 then rec.led.t:SetAlpha(1) end
+    end
+end
+local function StartDriver(win)
+    if driver or type(CreateFrame) ~= "function" then return end
+    driver = CreateFrame("Frame", nil, win)
+    driver:SetScript("OnUpdate", Drive)
+    S.driver = driver
+end
+
+-- A friend card (FriendName, PresenceHolder, PartyButton): the stock card and its hover wash held, the terminal card in their place.
 local function SkinCard(row)
-    if S.cards[row] then return PaintCard(row) end
+    if S.ui[row] then return PaintCard(row) end
     HeldArt.Hold(Region(row, "Background"))
     for _, region in ipairs(List(row, "GetRegions")) do
         local atlas = Kit.TypeOf(region) == "Texture" and G.AtlasOf(region)
         if atlas and atlas:find("friends-card", 1, true) then HeldArt.Hold(region) end
     end
-    local rec = { box = Char.Box(row, "BORDER"), led = G.Bar(row, C.dim, 3, 0) }
+    local rec = { plate = Kit.Plate(row, 8), led = G.Bar(row, C.dim, 3, 8), reticle = Kit.Reticle(row, "OVERLAY", 6) }
+    S.ui[row] = rec
     S.cards[row] = rec
-    Mono(row.FriendName, row, 13, C.text)
-    for _, key in ipairs({ "Name", "Level", "Class", "Location" }) do Mono(row[key], row, 11, C.muted) end
+    local w, h = SizeOf(row, 365, 70)
+    Kit.SeatReticle(rec.reticle, 0, 0, w, h, 3, 10)
+    Mono(row.FriendName, row, 14, C.text)
+    Mono(row.Name, row, 11, C.text)
+    Mono(row.Level, row, 10, C.text)
+    Mono(row.Class, row, 11, C.text)
+    Mono(row.Location, row, 10, C.muted)
+    rec.chip = Chip(row, row.Level or row, 5, 2)
+    BuildLane(row, rec)
     local party = Region(row, "PartyButton")
     if party then G.Square(party, { icon = Region(party, "ActionIcon") }) end
     rec.state = Kit.Track(row, PaintCard)
     PaintCard(row)
 end
 
--- A category header (Favorites, Online, Offline): a collapse button whose stock bar is held for a band card in mono.
+-- A category header (Favorites, Online, Offline): the stock bar held for a band with a violet rule under it, the title in cyan mono.
 local function PaintCategory(btn)
     local rec = S.cards[btn]
     if not rec then return end
     local hover = rec.state and (rec.state.hover or rec.state.pressed)
-    Char.PaintBox(rec.box, C.band, 1, hover and C.cyan or C.violet, 1, 1)
+    Char.PaintBox(rec.box, C.band, 1, hover and C.cyan or C.violet, hover and 1 or 0.7, 1)
+    rec.rule:SetColorTexture(C.violet[1], C.violet[2], C.violet[3], 1)
+    local icon = rec.icon
+    if icon and icon.SetVertexColor then pcall(icon.SetVertexColor, icon, C.cyan[1], C.cyan[2], C.cyan[3], 1) end
+    if rec.label then rec.label:SetTextColor(C.cyan[1], C.cyan[2], C.cyan[3], 1) end
 end
 
 local function SkinCategory(btn)
     if S.cards[btn] then return end
     local collapse = Region(btn, "CollapseButton")
     G.HoldRegions(btn)
-    local rec = { box = Char.Box(btn, "BORDER") }
+    local rec = { box = Char.Box(btn, "BORDER"), rule = G.Rule(btn, C.violet, 1, -1, 0), icon = collapse and Region(collapse, "Icon") }
     S.cards[btn] = rec
+    S.headersUI = S.headersUI or Weak()
+    S.headersUI[btn] = true
     Mono(btn.ButtonText, btn, 12, C.cyan)
-    local icon = collapse and Region(collapse, "Icon")
-    if icon and icon.SetVertexColor then pcall(icon.SetVertexColor, icon, C.cyan[1], C.cyan[2], C.cyan[3], 1) end
+    rec.label = Region(btn, "ButtonText")
     rec.state = Kit.Track(btn, PaintCategory)
     PaintCategory(btn)
 end
@@ -572,6 +757,7 @@ local function SkinSocialUI()
     end
     Step("ui-bar", SkinSocialBar, win)
     Step("ui-tabs", SkinSocialTabs, win)
+    Step("ui-driver", StartDriver, win)
     local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
     for _, key in ipairs(LIST_PAGES) do
         local page = Region(win, key)
@@ -592,6 +778,14 @@ local function SkinSocialUI()
         S.done.fsSocialUISkin = true
         win.fsSocialUISkin = true
     end
+end
+
+-- A picked theme (or "Your colors") rewrites the palette tables in place; the cards and headers already drawn are painted again.
+if Theme.OnRebind then
+    Theme.OnRebind(function()
+        for row in pairs(S.ui) do Step("ui-repaint", PaintCard, row) end
+        for btn in pairs(S.headersUI or {}) do Step("ui-repaint", PaintCategory, btn) end
+    end)
 end
 
 -------------------------------------------------------------------------------
