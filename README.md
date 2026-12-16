@@ -27,6 +27,11 @@
 </p>
 
 <p align="center">
+  <strong>New: the Forever STUwave Discord is open!</strong> Ask questions, post bugs and ideas, and show off your UI.<br>
+  <a href="https://discord.gg/rzzhVc4Mb">Join the Discord</a>
+</p>
+
+<p align="center">
   <img src="docs/images/screenshots/01-full-ui.jpg" alt="The whole STUwave UI in a fight: the Gunsight around the character, the class module, action bars with quick keys, chat, minimap, quest tracker and damage meter" width="1000">
 </p>
 
