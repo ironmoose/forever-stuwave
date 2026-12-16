@@ -98,6 +98,7 @@ Modules/Skins/Bespoke.lua
 Modules/Skins/ProfessionBarArt.lua
 Modules/Skins/ProfessionBar.lua
 Modules/Skins/Services.lua
+Modules/Skins/TaxiAtlas.lua
 Modules/Skins/GroupKit.lua
 Modules/Skins/Social.lua
 Modules/Skins/Guild.lua

@@ -5,7 +5,7 @@ NEAREST, so every pixel stays crisp. The text and the neon glow are drawn at the
 the Discord logo from simple-icons (discord-mark.svg in tools/assets/discord_banner/), rasterised with ImageMagick and
 cut to a hard mask, as Discord's brand rules allow for linking to a server.
 
-    uv run python tools/assets/generate_discord_banner.py
+    uv run python tools/assets/discord_banner.py
 
 Writes docs/images/discord-banner.png.
 """
