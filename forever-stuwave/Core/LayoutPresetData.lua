@@ -48,8 +48,10 @@ end
 local CHAT_SHORT = { x = -923, y = -524 }     -- h 225: the visible top starts at screen y 1064 (GUESS, from the mockup)
 local CHAT_MEDIUM = { x = -923, y = -492 }    -- h 289: the visible top starts at screen y 1000 (GUESS, from the mockup)
 
--- The raid grid, every size, with its top at screen y 1040 and its middle on the Gunsight (x 1274). GUESS.
-local RAID_UNDER_CHARACTER = { cx = 1274, top = 1040 }
+-- Healer: the group, party stack and raid grid alike, straight under the Gunsight (its rails end at screen y 978), its middle
+-- on the character (x 1280), so health, target and group are one glance (the ElvUI healer idea: the group frames move in to the
+-- lower middle). The party stack (294 tall) ends at 1274, just above the class tab row. GUESS.
+local GROUP_UNDER_CHARACTER = { cx = 1280, top = 980 }
 
 FS.LayoutPresetData = {
     {
@@ -60,13 +62,14 @@ FS.LayoutPresetData = {
     },
     {
         key = "healer", label = "Healer", ship = true,
-        tip = "For healing. The raid grid sits under your character, bar 1 runs along the bottom and the other bars are one "
-            .. "button wide columns on the screen edges that show on mouseover. Short chat and no quick keys. Your class tabs "
-            .. "float as framed strips just above bar 1; turn any of them off on the Class tabs page.",
+        tip = "For healing. Your party and raid frames sit right under your character, so the group, your target and you are "
+            .. "one glance. Bar 1 runs along the bottom and the other bars are one button wide columns on the screen edges that "
+            .. "show on mouseover. Short chat and no quick keys. Your class tabs float as framed strips just above bar 1; turn any of them off "
+            .. "on the Class tabs page.",
         bars = "side", hub = false,
         pieces = { keys = "hidden" },
         tabs = { detach = "all", look = "framed" },
-        settings = { ["chat.h"] = 225 },
+        settings = { ["chat.h"] = 225 },     -- short: the full chat reaches up into the left column
         -- Side columns as built sit on the chat (left) and the tracker (right); stood 48 lower they clear both. The right
         -- column pair keeps the 6 px between columns and the 24 px edge margin of BarLayout.
         barSeats = {
@@ -74,12 +77,14 @@ FS.LayoutPresetData = {
             [3] = { right = 2490, top = 506 },
             [4] = { left = 24, top = 506 },
         },
-        -- GUESS: the tabs in one row 13 px above bar 1 (its top at screen y 1328), from its left edge (x 994).
+        -- GUESS: the tabs in one row 8 px above bar 1 (its top at screen y 1328), from its left edge (x 994), so they clear the
+        -- party stack above them.
         seats = TabSeats({
             chat = CHAT_SHORT,
-            raid5 = RAID_UNDER_CHARACTER, raid10 = RAID_UNDER_CHARACTER, raid15 = RAID_UNDER_CHARACTER,
-            raid20 = RAID_UNDER_CHARACTER, raid25 = RAID_UNDER_CHARACTER, raid40 = RAID_UNDER_CHARACTER,
-        }, { x = 994, y = 125 }, { x = 1359.5, y = 125 }, { x = 1468.5, y = 125 }),
+            party = GROUP_UNDER_CHARACTER,
+            raid5 = GROUP_UNDER_CHARACTER, raid10 = GROUP_UNDER_CHARACTER, raid15 = GROUP_UNDER_CHARACTER,
+            raid20 = GROUP_UNDER_CHARACTER, raid25 = GROUP_UNDER_CHARACTER, raid40 = GROUP_UNDER_CHARACTER,
+        }, { x = 994, y = 120 }, { x = 1359.5, y = 120 }, { x = 1468.5, y = 120 }),
     },
     {
         key = "compact", label = "Compact", ship = true,

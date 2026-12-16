@@ -324,12 +324,16 @@ function T.healer_takes_the_side_columns_and_puts_the_raid_grid_under_the_charac
     eq(FS.BarLayout.Bar(1).look, "borderless"); eq(FS.BarLayout.Bar(1).size, 44)
     eq(FS.BarLayout.Bar(2).edge, "R"); eq(FS.BarLayout.Bar(3).edge, "R"); eq(FS.BarLayout.Bar(4).edge, "L")
     eq(FS.BarLayout.Bar(2).idle, false); eq(FS.BarLayout.Bar(2).over, true); eq(FS.BarLayout.Bar(2).combat, false)
-    -- the raid grid of every size: top at screen y 1040, centred on the Gunsight (x 1274)
+    -- the group under the character: the raid grid of every size with its top at screen y 980 (just under the Gunsight
+    -- rails), centred on the character (x 1280), and the party stack the same (a CENTER seat: its middle 147 below 980)
     for _, id in ipairs({ "raid5", "raid10", "raid15", "raid20", "raid25", "raid40" }) do
         local L = FS.Layout[id]
-        near(seat(id).y, -320, id .. " top")
-        near(seat(id).x + L.w / 2, -6, id .. " centred")
+        near(seat(id).y, -260, id .. " top")
+        near(seat(id).x + L.w / 2, 0, id .. " centred")
     end
+    near(seat("party").x, 0, "party centred"); near(seat("party").y, -407, "party top at 980")
+    -- the party stack ends above the class tab row
+    near(seat("classtab_shaman").y, 120)
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
     for _, tab in ipairs(FS.ClassTabs.LIST) do
         yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
