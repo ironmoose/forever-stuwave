@@ -1,14 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.7.2 (2026-12-15)
 
-A durability figure with five looks to pick from in place of the stock armor doll, a totem gone alert for Shamans, and the group finder loses its stock gold shell.
+The Gunsight HUD can hide or fade out of combat, tooltips can follow the mouse, a PvP countdown on the player frame, bigger flight map markers, a Floor switch, reworked screen layouts, a durability figure, a totem gone alert for Shamans, and the friends window and group finder lose their stock shells.
 
 ### New
+- When it shows (/fsconfig, Gunsight, Pieces tab, under the master switch): Always (as before), Combat or target (in combat, while you have a target, or while you cast) or In combat. Outside that the HUD fades to Faded opacity, 0 to 100% (0 hides it). It stays up 1.5 s after the last reason so chained casts and loot do not flicker it, and it shows while the layout editor or the settings window is open. (#7)
+- Tooltip position (/fsconfig, Window skins, Windows tab): Corner (the tooltip box, as before), Mouse (every tooltip that would go to the corner follows the mouse) or World on mouse (only tooltips for things in the world follow the mouse; frames keep the corner). (#4)
+- PvP countdown on the player frame: after you leave a contested area, the PVP tag counts down the minutes and seconds until the flag drops. It shows only while that timer runs, and has its own switch (on for the player frame). The PvP tag is now on by default. (#5)
+- Floor switch (/fsconfig, Theme page): turns off the picture behind the action bars (the grid, the rune floor, the lava, the frozen lake) under any theme. The same switch as Background grid on the Action bars page. (#3)
+- Screen layouts reworked: Healer puts the party and raid frames straight under your character with a second row of heals, the tank and target's target beside the group and side columns for bars 3 and 4. Compact really is compact: smaller bars, frames, chat, minimap and quest list in three tight rows. Wings sets two mirrored blocks of smaller keys beside the Gunsight rails with bars 3 and 4 under them and the bottom of the screen clear. Classic is the original game's arrangement: two stacked rows at the bottom, side bars on the right, party on the left. Floating (renamed from Floating tabs) is see-through glass with the bars hidden until combat or the mouse.
+- Friends window: the window O opens on this client is now skinned like the others, with card rows and a presence light per friend, band headers and the side tabs of the group finder.
 - Durability figure (/fsconfig, Window skins, Alerts tab, Durability section): replaces the stock armor doll with one of five looks, picked under Look. Doll (an outline figure whose parts take the colour of their worst slot), Equalizer (the default, one bar per armor slot), Card (a list of the worst pieces with their percent and a REPAIR chip when something is broken), Shield (one shield that fills and cracks as the worst piece wears) and Ring (a segmented ring round the worst percent). Amber under 50%, pink under 20% or broken. It shows only while some gear is worn, as the stock doll does. Switches: Gear durability (off gives the stock doll back), Blink and glow (pink parts blink and a broken piece glows) and Percent. Move it in the layout editor as "Durability"; it hangs from its top right corner, so a wider look grows left, away from the minimap, and the editor shows a worn sample. Hovering it shows the game's own repair lines. It follows the theme colours.
 - Totem gone alert for Shamans (/fsconfig, Addon tabs, Shaman, Alert): when a totem is killed or runs out, a plate above your character names it with GONE in the element's colour, with a sound, and fades after a few seconds. Dropping it again clears it at once. A Totem button flare (off by default) marks the element's totem button instead, steady until you drop it again. Totemic Recall, a dismissal and a loading screen stay silent. "Remind me about" picks which elements alert, and the sound and the flash each have their own switch.
 
 ### Fixes
+- Theme page: picking Minimalist (or any theme other than Synthwave) and then setting your own colours snapped the theme back to Synthwave when the Neon box had focus. The Neon box now writes nothing under another theme. (#3)
+- Flight map: the flight point markers are larger and have a dark halo, so they stand out on every theme, Viking included. (#6)
 - Group finder: the gold metal frame, portrait ring and stone backdrops still showed under the skin. They are cleared, the role rings follow the theme, and the side tabs match the character window's tabs.
 
 ## 1.0.0-beta.7.1 (2026-12-02)
