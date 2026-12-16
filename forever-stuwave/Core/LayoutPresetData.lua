@@ -128,24 +128,40 @@ FS.LayoutPresetData = {
     },
     {
         key = "wings", label = "Wings", ship = true,
-        tip = "Two plated blocks of bar buttons either side of your character, set low enough to clear the Gunsight rails. "
-            .. "Your class tabs float as mini strips above the blocks; turn any of them off on the Class tabs page. Short chat, no quick keys.",
+        tip = "Everything mirrors round your character and the bottom of the screen stays clear. Each side is a wing: bar 1 "
+            .. "with bar 3 under it on the left, bar 2 with bar 4 under it on the right (bars 3 and 4 show on mouseover or in "
+            .. "combat), your party above the left wing and your focus and target's target above the right. Your class tabs "
+            .. "float as mini strips under your character, between the wings. Short chat, no quick keys.",
         bars = "split", hub = false,
         pieces = { keys = "hidden" },
         tabs = { detach = "all", look = "mini" },
-        settings = { ["chat.h"] = 225 },
-        -- Split as built stands bar 1 on the left rail; both blocks dragged to screen y 1030 stand under it (the rails end at 978).
-        -- The right block at x 1406 is the mirror of the left (GUESS).
+        settings = {
+            ["chat.h"] = 225,
+            -- the wings: 44 px keys in two rows of six (Split builds 60), and a smaller pair of rows under each
+            ["actionbars.bar.1.size"] = 44, ["actionbars.bar.1.gap"] = 4,
+            ["actionbars.bar.2.size"] = 44, ["actionbars.bar.2.gap"] = 4,
+            ["actionbars.bar.3.on"] = true, ["actionbars.bar.4.on"] = true,
+            ["actionbars.bar.3.size"] = 34, ["actionbars.bar.3.gap"] = 4, ["actionbars.bar.3.per"] = 6,
+            ["actionbars.bar.4.size"] = 34, ["actionbars.bar.4.gap"] = 4, ["actionbars.bar.4.per"] = 6,
+            ["actionbars.bar.3.idle"] = false, ["actionbars.bar.4.idle"] = false,
+            ["actionbars.bar.3.plate"] = false, ["actionbars.bar.4.plate"] = false,
+        },
+        -- The Gunsight rails run x 1010 to 1064 (left) and 1496 to 1550 (right), y 636 to 978. Each wing stands just outside
+        -- its rail, level with the rails' lower half; its small rows hang under it, centred on it. GUESS, from the harness.
         barSeats = {
-            [1] = { left = 763, top = 1030 },
-            [2] = { left = 1406, top = 1030 },
+            [1] = { right = 1000, top = 870 },
+            [2] = { left = 1560, top = 870 },
+            [3] = { cx = 858, top = 982 },
+            [4] = { cx = 1702, top = 982 },
         },
         seats = TabSeats({
             chat = CHAT_SHORT,
-            -- the stance bar (x 1120 to 1440, y 1128 to 1166) would sit under the left block's right end; stood just below it
-            stance = { cx = 1280, top = 1172 },     -- GUESS
-        }, { x = 763, y = 422 }, { x = 1018, y = 422 }, { x = 1701, y = 418 }),     -- GUESS: the mini strips above the left
-        -- block, the regen box above the right block's right end (clear of the Gunsight right rail)
+            party = { right = 1000, bottom = 856 },     -- above the left wing
+            focus = { left = 1560, bottom = 856 },      -- above the right wing, target's target on top of it
+            tot = { left = 1560, bottom = 784 },
+            stance = { cx = 1280, top = 1052 },         -- under the tab row
+        }, { x = 1064, y = 400 }, { x = 1326.5, y = 400 }, { x = 1406.5, y = 400 }),     -- GUESS: the mini strips centred
+        -- under the character, their bottoms at screen y 1040
     },
     {
         key = "classic", label = "Classic", ship = true,

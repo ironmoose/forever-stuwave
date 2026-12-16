@@ -413,28 +413,36 @@ function T.compact_makes_everything_smaller()
     yes(1440 - seat("classtab_shaman").y <= barRect(3).top, ("tabs above the bars: tab bottom %s, bars 1..3 top %s %s %s"):format(1440 - seat("classtab_shaman").y, barRect(1).top, barRect(2).top, barRect(3).top))
 end
 
-function T.wings_split_blocks_clear_the_gunsight_rails_and_the_totem_tab_is_a_mini_strip()
+function T.wings_mirrors_everything_round_the_character_and_keeps_the_bottom_clear()
     boot()
     applied("wings")
     no(FS.BarLayout.HubOn())
     local one, two = FS.BarLayout.Bar(1), FS.BarLayout.Bar(2)
-    eq(one.size, 60); eq(one.per, 6); eq(one.plate, true)
-    near(barRect(1).left, 763); near(barRect(1).top, 1030); near(barRect(1).right, 1154); near(barRect(1).bottom, 1161)
-    near(barRect(2).left, 1406); near(barRect(2).top, 1030)
-    for n = 1, 2 do
-        no(overlap(barRect(n), RAIL), "bar " .. n .. " clear of the left rail")
-        no(overlap(barRect(n), RAIL_R), "bar " .. n .. " clear of the right rail")
+    eq(one.size, 44); eq(one.per, 6); eq(two.size, 44); eq(two.per, 6)
+    yes(FS.BarLayout.Bar(3).on and FS.BarLayout.Bar(4).on, "bars 3 and 4 hang under the wings")
+    eq(FS.BarLayout.Bar(3).size, 34); eq(FS.BarLayout.Bar(3).idle, false); eq(FS.BarLayout.Bar(4).idle, false)
+    local r = {}
+    for n = 1, 4 do r[n] = barRect(n) end
+    local say = ("bars: %d,%d-%d,%d  %d,%d-%d,%d  %d,%d-%d,%d  %d,%d-%d,%d"):format(r[1].left, r[1].top, r[1].right, r[1].bottom,
+        r[2].left, r[2].top, r[2].right, r[2].bottom, r[3].left, r[3].top, r[3].right, r[3].bottom, r[4].left, r[4].top, r[4].right, r[4].bottom)
+    for n = 1, 4 do
+        no(overlap(r[n], RAIL), "bar " .. n .. " clear of the left rail " .. say)
+        no(overlap(r[n], RAIL_R), "bar " .. n .. " clear of the right rail " .. say)
     end
+    -- mirrored: the wings sit the same distance either side of the character, the small rows under them
+    near(1280 - r[1].right, r[2].left - 1280, "the wings mirror " .. say)
+    near(1280 - (r[3].left + r[3].right) / 2, (r[4].left + r[4].right) / 2 - 1280, "the small rows mirror " .. say)
+    yes(r[3].top >= r[1].bottom and r[4].top >= r[2].bottom, "the small rows hang under the wings " .. say)
+    -- the bottom middle stays clear: nothing below screen y 1100 between the wings
+    for n = 1, 4 do yes(r[n].bottom <= 1100, "bar " .. n .. " above the bottom " .. say) end
+    local c = chatRect()
+    no(overlap(r[3], { left = 24, right = 730, top = c.top, bottom = c.bottom }), "the left small row clear of the chat " .. say)
     for _, tab in ipairs(FS.ClassTabs.LIST) do
         yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
         yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
     eq(FS.ClassTabs.Look("shaman"), "mini")
-    no(overlap({ left = 1701, right = 1797, top = 1440 - 418 - 51, bottom = 1440 - 418 }, RAIL_R), "the regen box clear of the right rail")
-    near(seat("classtab_shaman").x, 763)
-    local strip = { left = seat("classtab_shaman").x, right = seat("classtab_shaman").x + 230, top = 1440 - seat("classtab_shaman").y - 33,
-        bottom = 1440 - seat("classtab_shaman").y }
-    no(overlap(strip, barRect(1)), "the strip stands above the left block")
+    near(seat("classtab_shaman").x, 1064); near(seat("classtab_shaman").y, 400)
     -- the shipped Split preset is untouched: it still sits on the rail
     FS.BarLayout.ApplyPreset("split")
     yes(overlap(barRect(1), RAIL), "the shipped Split still sits on the rail")
