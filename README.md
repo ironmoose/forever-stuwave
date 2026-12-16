@@ -16,7 +16,7 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#update">Update</a> ·
   <a href="#help-shape-it">Help shape it</a> ·
-  <a href="https://discord.gg/rzzhVc4Mb">Discord</a> ·
+  <a href="https://discord.gg/2X9ghSEyWw">Discord</a> ·
   <a href="docs/DEVELOPMENT.md">Development</a>
 </p>
 
@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.gg/rzzhVc4Mb">
+  <a href="https://discord.gg/2X9ghSEyWw">
     <img src="docs/images/discord-banner.gif" alt="New: the Forever STUwave Discord is open. Join the Discord for questions, bugs, ideas and screenshots." width="600">
   </a>
 </p>
@@ -323,7 +323,7 @@ For a Git install, run `git pull --ff-only` in your checkout and repeat the copy
 
 ### Join the Discord
 
-Ask questions, post bugs and ideas, and show off your UI on the [Forever STUwave Discord](https://discord.gg/rzzhVc4Mb).
+Ask questions, post bugs and ideas, and show off your UI on the [Forever STUwave Discord](https://discord.gg/2X9ghSEyWw).
 
 ### Report a bug
 
