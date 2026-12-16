@@ -16,6 +16,7 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#update">Update</a> ·
   <a href="#help-shape-it">Help shape it</a> ·
+  <a href="https://discord.gg/rzzhVc4Mb">Discord</a> ·
   <a href="docs/DEVELOPMENT.md">Development</a>
 </p>
 
@@ -313,6 +314,10 @@ Each prompt can be turned off on the Gunsight HUD page.
 For a Git install, run `git pull --ff-only` in your checkout and repeat the copy or deployment.
 
 ## Help shape it
+
+### Join the Discord
+
+Ask questions, post bugs and ideas, and show off your UI on the [Forever STUwave Discord](https://discord.gg/rzzhVc4Mb).
 
 ### Report a bug
 
