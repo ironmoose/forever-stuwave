@@ -1602,6 +1602,13 @@ case("books: the page keys hold the stock arrows and draw a cut key with a chevr
     assert(P[prev].glyph[1].alpha == 1, 'enable did not undim')
     assert(S.page, 'no page box')
     assert(ItemTextCurrentPage.fontPath ~= 'stock.ttf', 'page number not mono')
+    -- one pager row: the keys on the page's top corners, the labels beside them, the number centred between
+    assert(prev.points[1].rel == ItemTextScrollFrame and prev.points[1].point == 'TOPLEFT', 'prev key not on the page corner')
+    assert(nxt.points[1].rel == ItemTextScrollFrame and nxt.points[1].point == 'TOPRIGHT', 'next key not on the page corner')
+    assert(ItemTextCurrentPage.points[1].rel == ItemTextScrollFrame and ItemTextCurrentPage.points[1].point == 'CENTER'
+        and ItemTextCurrentPage.points[1].relPoint == 'TOP' and ItemTextCurrentPage.points[1].x == 0, 'page number not centred')
+    ItemTextCurrentPage:SetText('5')
+    assert(ItemTextCurrentPage:GetText() == 'Page 5', 'page number reads ' .. tostring(ItemTextCurrentPage:GetText()))
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 

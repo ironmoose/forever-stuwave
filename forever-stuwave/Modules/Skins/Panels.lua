@@ -419,6 +419,9 @@ local PANEL_GUTS = {
             { name = "ItemTextMaterialTopRight", alpha0 = true },
             { name = "ItemTextMaterialBotLeft", alpha0 = true },
             { name = "ItemTextMaterialBotRight", alpha0 = true },
+            -- the game Shows and re-atlases the parchment on every page (ITEM_TEXT_READY), with no OnShow to strip it again
+            -- (live 2026-12-16: page 2 came back on parchment); alpha 0 is the one thing it never writes back
+            { name = "ItemTextFramePageBg", alpha0 = true },
         },
         retint = {
             { name = "ItemTextPageText", opts = { simpleHTML = true, textTypes = { "P", "H1", "H2", "H3" } } },

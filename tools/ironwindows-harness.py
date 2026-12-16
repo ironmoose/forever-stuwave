@@ -40,7 +40,7 @@ PINNED = tuple(name for name in HARNESSES if name != "servicesskin")
 
 # Hash of every scene's ops per harness, taken from the code before Iron pass 7: (without the theme files, with them applied).
 SYNTH_PINS: dict[str, tuple[str, str]] = {
-    "questskin": ("2d9b35c4b8f3ed55", "2d9b35c4b8f3ed55"),
+    "questskin": ("d2f26b16ccac5e94", "d2f26b16ccac5e94"),   # moved on purpose: the book pager row (keys on the page corners, labels on their centre line, "Page N")
     "commerceskin": ("0da5a4469d6c5f96", "0da5a4469d6c5f96"),
     "talentsskin": ("7f0b9899628bfe5c", "7f0b9899628bfe5c"),
     "reputationskin": ("57a516fa53e7d3f8", "57a516fa53e7d3f8"),

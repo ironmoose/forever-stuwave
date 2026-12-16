@@ -274,6 +274,8 @@ end
 -- button, a cyan chevron of cells centred in it. Idle ink with a violet edge, hover lights the edge and glyph, disabled dims all.
 -- dir is "<" or ">". The stock label beside the button stays where the stock code puts it, in mono.
 local PAGER = { SIZE = 26, CUT = 5, STEP = 2, ROWS = 9, THICK = 2 }
+-- The book's pager row (physical px): the keys stand GAP above the page, a label LABEL from its key.
+local BOOK_ROW = { GAP = 12, LABEL = 6 }
 
 local function PaintPager(btn)
     local s = S.pagers[btn]
@@ -1427,17 +1429,44 @@ local function BuildBook()
     if type(win) ~= "table" or S.done.book then return end
     S.done.book = true
     win.fsQuestSkin = true
-    Q.PagerKey(_G.ItemTextPrevPageButton, "<")
-    Q.PagerKey(_G.ItemTextNextPageButton, ">")
+    local prev, nxt = _G.ItemTextPrevPageButton, _G.ItemTextNextPageButton
     local page = _G.ItemTextScrollFrame
+    local number = _G.ItemTextCurrentPage
+    local row = type(page) == "table" and BOOK_ROW or nil
+    -- One pager row over the page (live 2026-12-16 the stock seats left the keys, their labels and the page number off line
+    -- with each other): the keys sized to the cut key and seated on the page's two top corners, each label beside its key on
+    -- the key's centre line, the number centred between them. These are plain buttons, so seating them is legal any time.
+    if row then
+        local up = -(row.GAP + PAGER.SIZE)
+        if type(prev) == "table" then Kit.Place(prev, page, 0, up, PAGER.SIZE, PAGER.SIZE, "TOPLEFT", "TOPLEFT", win) end
+        if type(nxt) == "table" then Kit.Place(nxt, page, 0, up, PAGER.SIZE, PAGER.SIZE, "TOPRIGHT", "TOPRIGHT", win) end
+    end
+    Q.PagerKey(prev, "<")
+    Q.PagerKey(nxt, ">")
+    if row then
+        local lp, ln = S.pagers[prev] and S.pagers[prev].label, S.pagers[nxt] and S.pagers[nxt].label
+        if lp then Kit.Place(lp, prev, row.LABEL, 0, nil, nil, "LEFT", "RIGHT", win) end
+        if ln then Kit.Place(ln, nxt, -row.LABEL, 0, nil, nil, "RIGHT", "LEFT", win) end
+    end
     if type(page) == "table" and type(win.CreateTexture) == "function" then
         S.page = Char.Box(win, "OVERLAY", page)
         Char.PaintBox(S.page, C.ink, 0.5, C.violet, 1, 1)
     end
-    local number = _G.ItemTextCurrentPage
     if type(number) == "table" then
-        Mono(number, win, 12, C.muted)
-        Char.PinColor(number, C.muted)
+        Mono(number, win, 12, C.text)
+        Char.PinColor(number, C.text)
+        if row then Kit.Place(number, page, 0, -(row.GAP + PAGER.SIZE / 2), nil, nil, "CENTER", "TOP", win) end
+        -- the game writes the bare number; it reads as "Page 5" (the client's own PAGE_NUMBER)
+        local fmt = type(_G.PAGE_NUMBER) == "string" and _G.PAGE_NUMBER:find("%%d") and _G.PAGE_NUMBER or "Page %d"
+        Kit.HookFunc(number, "SetText", function(fs, text)
+            if S.pageWriting then return end
+            if FS.IsSecret and FS.IsSecret(text) then return end
+            local n = tonumber(text)
+            if not n then return end
+            S.pageWriting = true
+            pcall(fs.SetText, fs, fmt:format(n))
+            S.pageWriting = false
+        end)
     end
 end
 
