@@ -165,23 +165,57 @@ FS.LayoutPresetData = {
     },
     {
         key = "classic", label = "Classic", ship = true,
-        tip = "A familiar stacked arrangement: two rows of flat buttons always on, a third on mouseover or in combat, and "
-            .. "no plate. No quick keys, a slightly shorter chat, and your class tabs as plain buttons above the bars; turn any of "
-            .. "them off on the Class tabs page.",
-        bars = "minimal", hub = false,
+        tip = "The layout of the original game. Your frame and your target's frame in the top left corner, your party and "
+            .. "raid frames down the left side under them, two rows of bars at the bottom centre with your class tabs as "
+            .. "plain buttons above them, two always on bar columns on the right edge, the chat in the bottom left, the "
+            .. "minimap and quest list in the top right. No quick keys.",
+        bars = "side", hub = false,
         pieces = { keys = "hidden" },
         tabs = { detach = "all", look = "buttons" },
-        settings = { ["chat.h"] = 289 },
-        seats = TabSeats({ chat = CHAT_MEDIUM }, { x = 1018, y = 225 }, { x = 1374, y = 225 }, { x = 1471, y = 225 }),     -- GUESS
+        settings = {
+            ["chat.h"] = 289,
+            -- bars 1 and 2: two rows of 40 px flat keys at the bottom centre, both always up
+            ["actionbars.bar.1.size"] = 40, ["actionbars.bar.1.look"] = "minimal",
+            ["actionbars.bar.2.size"] = 40, ["actionbars.bar.2.look"] = "minimal", ["actionbars.bar.2.per"] = 12,
+            ["actionbars.bar.2.edge"] = "B", ["actionbars.bar.2.idle"] = true, ["actionbars.bar.2.combat"] = true,
+            -- bars 3 and 4: the two right edge columns, always up as they were
+            ["actionbars.bar.3.look"] = "minimal", ["actionbars.bar.3.idle"] = true, ["actionbars.bar.3.combat"] = true,
+            ["actionbars.bar.4.look"] = "minimal", ["actionbars.bar.4.idle"] = true, ["actionbars.bar.4.combat"] = true,
+            ["actionbars.bar.4.edge"] = "R",
+        },
+        -- The columns stand under the quest list (its bottom at screen y 498), the outer one on the screen edge.
+        barSeats = {
+            [1] = { cx = 1280, top = 1332 },
+            [2] = { cx = 1280, top = 1288 },
+            [3] = { right = 2536, top = 506 },
+            [4] = { right = 2490, top = 506 },
+        },
+        -- The player and target corners are already the original game's (top left). Party and raid go down the left side
+        -- under them; the class tab buttons stand on bar 2's left edge. GUESS.
+        seats = TabSeats({
+            chat = CHAT_MEDIUM,
+            party = { left = 20, top = 200 },
+            raid5 = { left = 20, top = 200 }, raid10 = { left = 20, top = 200 }, raid15 = { left = 20, top = 200 },
+            raid20 = { left = 20, top = 200 }, raid25 = { left = 20, top = 200 }, raid40 = { left = 20, top = 200 },
+        }, { x = 1018, y = 158 }, { x = 1374, y = 158 }, { x = 1471, y = 158 }),
     },
     {
-        key = "floating", label = "Floating tabs", ship = true,
-        tip = "No plate at all: flat bar rows, and every class tab floats by itself as a framed strip above them (totems, "
-            .. "imbue and shield, mana regen). Move each one in the layout editor.",
+        key = "floating", label = "Floating", ship = true,
+        tip = "A see-through interface that gets out of the way. Every background drops to glass (40%), the chat and the "
+            .. "quest list fade back, and the three flat bar rows stay hidden until you fight or point at them, so the world "
+            .. "shows through. Your class tabs float on their own as framed strips above the bars; move each one in the "
+            .. "layout editor.",
         bars = "minimal", hub = false,
         pieces = { keys = "hidden" },
         tabs = { detach = "all", look = "framed" },
-        settings = { ["chat.h"] = 289 },
+        settings = {
+            ["chat.h"] = 289,
+            ["bg.all"] = 40,                -- every background part at 40% unless the player gave a part its own value
+            ["chat.bgAlpha"] = 30,
+            ["tracker.alpha"] = 70,
+            -- every bar row out of sight until combat or the mouse (the minimal preset keeps bars 1 and 2 up)
+            ["actionbars.bar.1.idle"] = false, ["actionbars.bar.2.idle"] = false,
+        },
         -- Seats chosen on the mockup (GUESS): the totem tab (349.6 wide) above bar 1, the imbue and shield tab (92.8 wide) and
         -- the regen box one 16 px gap apart to its right, on the half pixel the layout saves to.
         seats = TabSeats({ chat = CHAT_MEDIUM }, { x = 1018, y = 225 }, { x = 1383.5, y = 225 }, { x = 1492.5, y = 225 }),

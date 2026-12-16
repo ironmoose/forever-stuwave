@@ -144,7 +144,8 @@ local function boot(opts)
     -- the frame, minimap and tracker sizes Compact writes, at their modules' defaults (FrameStyle.lua, Minimap.lua and
     -- Tracker.lua are not loaded here), only where nothing registered them
     local SIZES = {
-        ["raid.scale"] = 100, ["minimap.scale"] = 100, ["tracker.scale"] = 100,
+        ["raid.scale"] = 100, ["minimap.scale"] = 100, ["tracker.scale"] = 100, ["tracker.alpha"] = 100, ["chat.bgAlpha"] = 85,
+        ["bg.all"] = 100,
         ["bars.party.w"] = 187, ["bars.party.hpH"] = 9, ["bars.party.mpH"] = 9, ["bars.party.nameSize"] = 10.5,
         ["bars.party.hpTs"] = 14, ["bars.party.iconSize"] = 16, ["bars.party.levelSize"] = 8.5,
     }
@@ -268,16 +269,20 @@ end
 -- Floating tabs
 -------------------------------------------------------------------------------
 
-function T.floating_tabs_sets_the_hub_off_every_tab_detached_and_the_minimal_bars()
+function T.floating_is_see_through_and_fades_the_bars_out_of_combat()
     boot()
     applied("floating")
+    eq(Cfg("bg.all"), 40); eq(Cfg("chat.bgAlpha"), 30); eq(Cfg("tracker.alpha"), 70)
+    for n = 1, 3 do
+        local bar = FS.BarLayout.Bar(n)
+        eq(bar.idle, false, "bar " .. n .. " hidden at rest"); yes(bar.over and bar.combat, "bar " .. n .. " shows on mouseover and in combat")
+    end
     no(Cfg("actionbars.hub"), "hub off")
     no(FS.BarLayout.HubOn())
     local one = FS.BarLayout.Bar(1)
     eq(one.size, 40); eq(one.gap, 4); eq(one.look, "minimal"); eq(one.plate, false); eq(one.per, 12)
     yes(FS.BarLayout.Bar(2).on and FS.BarLayout.Bar(3).on, "three rows")
     no(FS.BarLayout.Bar(4).on, "no fourth bar")
-    eq(FS.BarLayout.Bar(3).idle, false, "the third row fades in")
     eq(FS.BarLayout.PieceMode("pet"), "hidden", "the minimal preset hides the pet bar")
     eq(FS.BarLayout.PieceMode("keys"), "hidden", "quick keys hidden")
     for _, tab in ipairs(FS.ClassTabs.LIST) do
@@ -448,18 +453,37 @@ function T.wings_mirrors_everything_round_the_character_and_keeps_the_bottom_cle
     yes(overlap(barRect(1), RAIL), "the shipped Split still sits on the rail")
 end
 
-function T.classic_is_stuwave_minimal_with_every_tab_as_buttons_and_a_tall_short_chat()
+function T.classic_is_the_original_game_arrangement()
     boot()
     applied("classic")
     no(FS.BarLayout.HubOn())
-    eq(FS.BarLayout.Bar(1).look, "minimal"); eq(FS.BarLayout.Bar(3).idle, false)
+    local r = {}
+    for n = 1, 4 do r[n] = barRect(n) end
+    local say = ("bars: %d,%d-%d,%d  %d,%d-%d,%d  %d,%d-%d,%d  %d,%d-%d,%d"):format(r[1].left, r[1].top, r[1].right, r[1].bottom,
+        r[2].left, r[2].top, r[2].right, r[2].bottom, r[3].left, r[3].top, r[3].right, r[3].bottom, r[4].left, r[4].top, r[4].right, r[4].bottom)
+    for n = 1, 4 do
+        local bar = FS.BarLayout.Bar(n)
+        eq(bar.look, "minimal", "bar " .. n); yes(bar.idle, "bar " .. n .. " always up")
+    end
+    -- two rows at the bottom centre, bar 2 on bar 1
+    eq(FS.BarLayout.Bar(2).edge, "B"); eq(FS.BarLayout.Bar(2).per, 12)
+    yes(math.abs((r[1].left + r[1].right) / 2 - 1280) <= 1, "bar 1 centred " .. say)
+    yes(math.abs((r[2].left + r[2].right) / 2 - 1280) <= 1, "bar 2 centred " .. say)
+    yes(r[2].bottom <= r[1].top, "bar 2 above bar 1 " .. say)
+    -- the two columns on the right edge, under the quest list
+    eq(FS.BarLayout.Bar(3).edge, "R"); eq(FS.BarLayout.Bar(4).edge, "R")
+    for n = 3, 4 do no(overlap(r[n], TRACKER), "bar " .. n .. " clear of the tracker " .. say) end
+    near(r[3].right, 2536)
+    -- party and raid down the left side under the corner frames
+    near(seat("party").x, 20 + FS.Layout.party.w / 2 - 1280, "party left 20")
+    for _, id in ipairs({ "raid5", "raid40" }) do near(seat(id).x, 20 - 1280, id .. " left") end
     for _, tab in ipairs(FS.ClassTabs.LIST) do
         yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
         yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
     eq(FS.ClassTabs.Look("shaman"), "buttons")
+    yes(1440 - seat("classtab_shaman").y <= r[2].top, "the tab buttons stand above bar 2 " .. say)
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
-    eq(FS.BarLayout.PieceMode("pet"), "hidden")
     eq(Cfg("chat.h"), 289); near(seat("chat").y, -492)
     local c = chatRect()
     near(c.top, 1000); near(c.bottom, 1394)
@@ -624,7 +648,7 @@ function T.the_six_layouts_are_listed_in_order_and_ship_by_default()
         yes(type(list[i].tip) == "string" and list[i].tip ~= "" and not list[i].tip:find("\n"), "a one line tip")
         yes(list[i].ship ~= false)
     end
-    eq(list[6].label, "Floating tabs")
+    eq(list[6].label, "Floating")
     eq(LP().Get("wings").key, "wings")
     eq(LP().Get("nope"), nil)
 end
