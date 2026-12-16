@@ -2693,6 +2693,7 @@ end
 -- off the one table RD (this file is near Lua's limit of 200 locals per chunk).
 
 local RD = {}
+RD.NS = select(2, ...)   -- the addon namespace, for `/fscheck release` only (read at run time)
 
 RD.NS = select(2, ...)         -- the addon table (FS): CharBackdrop and TalentBgArt are read from it when present
 RD.DELAYS = { 4, 12, 24 }      -- seconds into a pull for combat samples s1..s3
@@ -3992,6 +3993,147 @@ function RD.Panels()
     run.leftOpen = #left == 0 and "none" or table.concat(left, ",")
     Say("panels (" .. kind .. "): " .. table.concat(summary, ", ") .. "; left open: " .. run.leftOpen
         .. " | /reload or log out to save" .. (combat and "" or " | run it again in combat for the combat half"))
+end
+
+-------------------------------------------------------------------------------
+-- `/fscheck release` (out of combat): one live pass over the settings a release adds, saved in
+-- ForeverSTUwaveDB.fscheck.release and put back as they were. Tooltip position (every mode, a world owner and a frame
+-- owner), the HUD's When it shows (each mode faded, after the linger), the PvP countdown reads, and the theme pick with
+-- the Neon box focused. The lockdown at the start of the next fight is recorded when that fight comes (`regen`).
+-------------------------------------------------------------------------------
+
+function RD.Release()
+    local FS = RD.NS
+    if type(FS) ~= "table" then Say("no addon namespace") return end
+    if LockedDown(false) then Say("leave combat first") return end
+    local db = DB()
+    local run = { started = SafeDate() }
+    db.release = run
+    local Config = FS.Config
+    local function Raw(key) return { stored = Config.IsStored(key), value = Config.Get(key) } end
+    local function Put(key, was) Config.Set(key, was.stored and was.value or nil) end
+    local function Try(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then run[name .. "Error"] = ErrText(err) end
+    end
+    -- Tooltip position
+    Try("tooltip", function()
+        local key = "tooltip.anchor"
+        local was = Raw(key)
+        local frame = _G.ActionButton1 or _G.Minimap
+        local out = {}
+        for _, mode in ipairs({ "corner", "mouse", "world" }) do
+            Config.Set(key, mode)
+            for _, owner in ipairs({ { "world", UIParent }, { "frame", frame } }) do
+                GameTooltip:Hide()
+                GameTooltip_SetDefaultAnchor(GameTooltip, owner[2])
+                local anchor = GameTooltip.GetAnchorType and GameTooltip:GetAnchorType() or "?"
+                out[#out + 1] = mode .. "/" .. owner[1] .. "=" .. tostring(anchor)
+                GameTooltip:Hide()
+            end
+        end
+        Put(key, was)
+        run.tooltip = table.concat(out, " ")
+    end)
+    -- PvP countdown reads
+    Try("pvp", function()
+        local running = type(IsPVPTimerRunning) == "function" and IsPVPTimerRunning()
+        local ms = type(GetPVPTimer) == "function" and GetPVPTimer()
+        run.pvp = ("IsPVPTimerRunning=%s(%s) GetPVPTimer=%s(%s) UnitIsPVP=%s desired=%s text=%s"):format(
+            type(IsPVPTimerRunning), FS.IsSecret(running) and "secret" or tostring(running),
+            type(GetPVPTimer), FS.IsSecret(ms) and "secret" or tostring(ms),
+            tostring(UnitIsPVP("player")), tostring(type(GetPVPDesired) == "function" and GetPVPDesired()),
+            FS.FrameExtras and FS.FrameExtras.PvpText and FS.FrameExtras.PvpText("player") or "?")
+        local f = _G.ForeverSTUwavePlayerFrame
+        local tag = f and f.extras and f.extras.pvp
+        run.pvpFrame = ("frame=%s tag=%s text=%s"):format(tostring(f and f:IsShown()), tostring(tag and tag:IsShown()),
+            tostring(tag and tag:GetText()))
+    end)
+    -- The lockdown at the next PLAYER_REGEN_DISABLED (the HUD shows itself there when it was faded out)
+    if not RD.releaseWatch then
+        RD.releaseWatch = CreateFrame("Frame")
+        RD.releaseWatch:SetScript("OnEvent", function(self)
+            local rec = DB().release
+            if type(rec) == "table" and rec.regen == nil then
+                rec.regen = "lockdown at regen disabled=" .. tostring(InCombatLockdown())
+                self:UnregisterEvent("PLAYER_REGEN_DISABLED")
+            end
+        end)
+    end
+    RD.releaseWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    -- When it shows: each mode faded to 0 and to 30, read after the linger
+    local G = FS.Gunsight
+    local show, fade = Raw("gunsight.show"), Raw("gunsight.fade")
+    local steps = { { "always", 0 }, { "combat", 0 }, { "target", 0 }, { "combat", 30 } }
+    local hud = {}
+    local function Step(i)
+        if i > #steps then
+            Put("gunsight.show", show); Put("gunsight.fade", fade)
+            run.hud = table.concat(hud, " ")
+            RD.ReleaseTheme(run, Raw, Put)
+            return
+        end
+        Config.Set("gunsight.show", steps[i][1]); Config.Set("gunsight.fade", steps[i][2])
+        C_Timer.After((G.SHOW_LINGER or 1.5) + 0.5, function()
+            local root = G.root
+            hud[#hud + 1] = ("%s/%d:shown=%s,alpha=%.2f,active=%s"):format(steps[i][1], steps[i][2],
+                tostring(root and root:IsShown()), root and root:GetAlpha() or -1, tostring(G.IsActive()))
+            Step(i + 1)
+        end)
+    end
+    if G and G.root then Step(1) else run.hud = "no gunsight"; RD.ReleaseTheme(run, Raw, Put) end
+    Say("release check running (about 10 s)")
+end
+
+-- The theme pick with the Neon box focused (GitHub #3): Synthwave picked, a number typed in the Neon box, then a click on
+-- another theme's button. The pick must stay on that theme.
+function RD.ReleaseTheme(run, Raw, Put)
+    local FS = RD.NS
+    local Tokens, CW = FS.ThemeTokens, FS.ConfigWindow
+    local keys = { "theme.id", "theme.base", "theme.neon" }
+    local was = {}
+    for _, key in ipairs(keys) do was[key] = Raw(key) end
+    local function Finish(text)
+        run.theme = text
+        for _, key in ipairs(keys) do Put(key, was[key]) end
+        if CW and CW.Close then pcall(CW.Close) end
+        run.done = SafeDate()
+        Say("release check done: /reload to save")
+    end
+    local ok, err = pcall(function()
+        Tokens.Pick("synth")
+        CW.Open("theme", "pick")
+        local neon, pick
+        for _, entry in ipairs(CW.Rows()) do
+            if entry.page == "theme" and entry.label == "Neon" then neon = entry end
+            if entry.page == "theme" and entry.tab == "pick" and entry.kind == "segmented" and entry.label == "Theme" then pick = entry end
+        end
+        if not (neon and pick and neon.row.fsEdit and pick.row.control) then return Finish("rows not found") end
+        local edit = neon.row.fsEdit
+        edit:SetFocus()
+        edit:SetText("60")
+        local other
+        for _, b in ipairs({ pick.row.control:GetChildren() }) do
+            local fs = b.fsLabel or (b.GetFontString and b:GetFontString())
+            local label = fs and fs:GetText()
+            if b.Click and label and not label:find("Synth") then other = b; break end
+        end
+        if not other then
+            local seen = {}
+            for _, b in ipairs({ pick.row.control:GetChildren() }) do
+                local fs = b.fsLabel
+                seen[#seen + 1] = tostring(fs and fs:GetText())
+            end
+            return Finish("no other theme button among " .. table.concat(seen, ","))
+        end
+        local name = (other.fsLabel or other:GetFontString()):GetText()
+        other:Click()
+        C_Timer.After(0.5, function()
+            Finish(("clicked %s: picked=%s focus=%s neon=%s"):format(tostring(name), tostring(Tokens.Picked()),
+                tostring(edit:HasFocus()), tostring(FS.Config.Get("theme.neon"))))
+        end)
+    end)
+    if not ok then Finish("error " .. ErrText(err)) end
 end
 
 -------------------------------------------------------------------------------
@@ -7042,6 +7184,8 @@ local function Command(msg)
         RD.Stop("stopped")
     elseif arg == "panels" then
         RD.Panels()
+    elseif arg == "release" then
+        RD.Release()
     elseif arg == "hot" then
         HP.Start()
     elseif arg == "hot off" then
