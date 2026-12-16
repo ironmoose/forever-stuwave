@@ -668,6 +668,11 @@ case("SocialUIFrame: the Battle.net bar is a band card, the ignore window a pane
     local bar = SocialUIFrame.BattleNetBar
     assert(bar.Background.alpha == 0 and bar.ControlsContainer.BattleNetBackground.alpha == 0, 'bar backdrops kept')
     assert(FS.GroupSkin.squares[bar.ControlsContainer.BattleNetMenuButton], 'menu key not squared')
+    local band = FS.SocialSkin.state.uibar
+    assert(band and band.box.ref, 'no Battle.net band')
+    local sides = {{}}
+    for _, pt in ipairs(band.box.ref.points) do sides[pt.point] = pt.rel end
+    assert(sides.LEFT == SocialUIFrame and sides.RIGHT == SocialUIFrame, 'the band follows the 413 wide bar, not the window')
     SocialUIFrame.IgnoreListFrame:Show(); SocialUIFrame.RaidFrame:Show(); FlushTimers()
     assert(UI_IGNORE_SHELL.alpha == 0, 'ignore shell kept')
     local parts = FS.ButtonSkins.Parts

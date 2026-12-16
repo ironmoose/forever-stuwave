@@ -223,12 +223,13 @@ end
 -- Skins `btn` in place as a square key. opts.icon is the button's own picture (kept, not held), opts.accent the idle edge colour
 -- (violet by default), opts.selected a function that says it is the chosen one (a cyan edge and band). The stock art is held
 -- FIRST and the box made after it. Returns the record.
+-- opts.ref: a region the box follows instead of the button (a key drawn smaller than its stock hit rect).
 function G.Square(btn, opts)
     if type(btn) ~= "table" or type(btn.CreateTexture) ~= "function" then return nil end
     if squares[btn] then return squares[btn] end
     opts = opts or {}
     HeldArt.HoldButton(btn, opts.icon and { [opts.icon] = true } or nil)
-    local s = { box = Char.Box(btn, "BORDER"), icon = opts.icon, accent = opts.accent or C.violet, selected = opts.selected }
+    local s = { box = Char.Box(btn, "BORDER", opts.ref), icon = opts.icon, accent = opts.accent or C.violet, selected = opts.selected }
     squares[btn] = s
     s.state = Kit.Track(btn, PaintSquare)
     PaintSquare(btn)

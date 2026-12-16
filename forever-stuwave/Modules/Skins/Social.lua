@@ -690,6 +690,16 @@ local function SkinSocialRow(row)
     end
 end
 
+local MENU_INSET = 3  -- the menu key box inside the band, in pixels
+local BAR_INSET = 4   -- the Battle.net band's inset from the window's sides, in pixels
+
+local function PaintSocialBar()
+    local rec = S.uibar
+    if not rec then return end
+    Char.PaintBox(rec.box, C.band, 1, C.violet, 1, 1)
+    rec.led:SetColorTexture(C.cyan[1], C.cyan[2], C.cyan[3], 1)
+end
+
 -- The Battle.net bar: its two backdrops held, a band card with a cyan LED behind the controls, the menu a square key.
 local function SkinSocialBar(win)
     local bar = Region(win, "BattleNetBar")
@@ -698,12 +708,35 @@ local function SkinSocialBar(win)
     S.done.uibar = true
     HeldArt.Hold(Region(bar, "Background"))
     HeldArt.Hold(Region(controls, "BattleNetBackground"))
-    Char.PaintBox(Char.Box(controls, "BACKGROUND"), C.band, 1, C.violet, 1, 1)
-    G.Bar(controls, C.cyan, 3, 0)
+    -- The stock bar is 413 wide on a 410 window, so a band on the bar overhangs both window edges (live 2026-12-16). The band is
+    -- seated on the window instead: BAR_INSET in from each side, as tall as the controls, the menu key inside its right end.
+    local menu = Region(controls, "BattleNetMenuButton")
+    local u = Kit.U(win, BAR_INSET)
+    local seat = controls:CreateTexture(nil, "BACKGROUND", nil, -8)
+    seat:SetPoint("TOP", controls, "TOP", 0, 0)
+    seat:SetPoint("BOTTOM", controls, "BOTTOM", 0, 0)
+    seat:SetPoint("LEFT", win, "LEFT", u, 0)
+    seat:SetPoint("RIGHT", win, "RIGHT", -u, 0)
+    seat:SetColorTexture(0, 0, 0, 0)
+    local rec = { box = Char.Box(controls, "BACKGROUND", seat), led = controls:CreateTexture(nil, "BORDER", nil, 7) }
+    rec.led:SetPoint("TOPLEFT", seat, "TOPLEFT", 0, 0)
+    rec.led:SetPoint("BOTTOMLEFT", seat, "BOTTOMLEFT", 0, 0)
+    rec.led:SetWidth(Kit.U(win, 3))
+    S.uibar = rec
+    PaintSocialBar()
     local tag = Region(controls, "PersonalBattleTagDisplay")
     if tag then Mono(tag.DisplayText, tag, 12, C.cyan) end
-    local menu = Region(controls, "BattleNetMenuButton")
-    if menu then G.Square(menu, { icon = Region(menu, "Icon") }) end
+    -- the menu key's box sits inside the band, MENU_INSET in from its top, bottom and right end (the stock key is taller than the band)
+    if menu then
+        local m = Kit.U(win, MENU_INSET)
+        local fit = menu:CreateTexture(nil, "BACKGROUND", nil, -8)
+        fit:SetPoint("TOP", seat, "TOP", 0, -m)
+        fit:SetPoint("BOTTOM", seat, "BOTTOM", 0, m)
+        fit:SetPoint("RIGHT", seat, "RIGHT", -m, 0)
+        fit:SetPoint("LEFT", menu, "LEFT", 0, 0)
+        fit:SetColorTexture(0, 0, 0, 0)
+        G.Square(menu, { icon = Region(menu, "Icon"), ref = fit })
+    end
 end
 
 -- The four side tabs are anonymous children of the window built as the common side tab (a SelectedTexture and a TabGlow).
@@ -785,6 +818,7 @@ if Theme.OnRebind then
     Theme.OnRebind(function()
         for row in pairs(S.ui) do Step("ui-repaint", PaintCard, row) end
         for btn in pairs(S.headersUI or {}) do Step("ui-repaint", PaintCategory, btn) end
+        Step("ui-repaint", PaintSocialBar)
     end)
 end
 

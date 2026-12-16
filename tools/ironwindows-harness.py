@@ -46,7 +46,7 @@ SYNTH_PINS: dict[str, tuple[str, str]] = {
     "reputationskin": ("57a516fa53e7d3f8", "57a516fa53e7d3f8"),
     "currencyskin": ("2880538e6b93601b", "2880538e6b93601b"),
     "inspectskin": ("43b2a6d5972b3355", "43b2a6d5972b3355"),
-    "socialskin": ("e93de16682445963", "e93de16682445963"),
+    "socialskin": ("1b63d1fea0c9b9e3", "1b63d1fea0c9b9e3"),
     "guildskin": ("35efc7f6d7d0b537", "35efc7f6d7d0b537"),
     "guildbankskin": ("da86ab75a9f3c0ee", "da86ab75a9f3c0ee"),
     "settingsskin": ("54fd3297877ca32c", "54fd3297877ca32c"),
