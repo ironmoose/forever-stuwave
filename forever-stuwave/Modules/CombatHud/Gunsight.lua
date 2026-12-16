@@ -46,7 +46,7 @@
 --
 -- Slash: /fsgun [on | off | seat <dx> <dy> | piece <key> on|off | outlines]. Public surface (all
 -- FS.Gunsight.*): ui, Point, root, anchors, G, RegisterPiece, SetPiece, IsPieceOn, OnPieceChanged,
--- OnReady, IsEnabled, IsActive, OnActiveChanged, NeedsReload, SetSeat, Reseat, CONFIG_ENABLED, PieceConfigKey,
+-- OnReady, IsEnabled, IsActive, OnActiveChanged, NeedsReload, ShowMode, WantShown, RefreshVisibility, SHOW_SETTING, FADE_SETTING, SetSeat, Reseat, CONFIG_ENABLED, PieceConfigKey,
 -- AREA_IDS, AreaFamily, GetArea, SetArea, OnAreaChanged. ReleasePiece and ResumePiece are still defined, but nothing
 -- calls them.
 
@@ -674,25 +674,146 @@ local function SetActive(now)
     end
 end
 
--- Puts the root (so the whole HUD) in the master switch's state. In combat the root, a parent of the
--- protected target of target button, takes ALPHA ONLY: a hide is owed to PLAYER_REGEN_ENABLED, and a show
--- that needs a real Show waits for it too (inactive meanwhile, so the casts stay on Stack A rather than on
--- tapes nobody can see). A root still shown from an earlier off-in-combat comes straight back by alpha.
-local function ApplyMaster()
+-------------------------------------------------------------------------------
+-- When it shows (GitHub #7)
+-------------------------------------------------------------------------------
+-- `gunsight.show` picks when the HUD is up: "always" (default, the HUD as it always was), "target" (in combat, with a
+-- target, or casting) or "combat" (in combat or casting). Outside that it is drawn at `gunsight.fade` percent (default 0).
+-- The HUD also comes up while the layout editor or the config window is open, so it can be placed and tuned, and stays up
+-- LINGER seconds after the last reason went, so chained casts and the loot after a fight do not flicker it. All of it is
+-- root alpha, except one thing: faded to 0 OUT OF combat the root is hidden for real, so the invisible secure click
+-- catchers under it (the target menu, target of target, class module clicks) go with it. It comes back with a real Show
+-- at PLAYER_REGEN_DISABLED, which runs before the lockdown starts. If the lockdown already holds there (unverified on this
+-- client), the root cannot show: that fight the HUD is inactive and the casts go to the standard cast bars, exactly as a
+-- master switch turned on in combat, and the Show waits for PLAYER_REGEN_ENABLED. A fade the rule asks for does NOT make
+-- the HUD inactive: the casts stay on the Gunsight tapes, and a cast brings the HUD up.
+local CFG_SHOW, CFG_FADE = "gunsight.show", "gunsight.fade"
+local SHOW_MODES = { always = true, target = true, combat = true }
+local LINGER = 1.5
+FS.Config.RegisterDefault(CFG_SHOW, "always")
+FS.Config.RegisterDefault(CFG_FADE, 0)
+Gunsight.CONFIG_SHOW, Gunsight.CONFIG_FADE, Gunsight.SHOW_LINGER = CFG_SHOW, CFG_FADE, LINGER
+Gunsight.SHOW_SETTING = {
+    key = CFG_SHOW, label = "When it shows", default = "always",
+    tip = "Always: the HUD stays up. Combat or target: it shows in combat, while you have a target, or while you cast. "
+        .. "In combat: it shows in combat or while you cast. Outside those times it fades to the opacity below. "
+        .. "It also shows while the layout editor or this window is open.",
+    options = { { value = "always", text = "Always" }, { value = "target", text = "Combat or target" }, { value = "combat", text = "In combat" } },
+}
+Gunsight.FADE_SETTING = {
+    key = CFG_FADE, label = "Faded opacity", default = 0, min = 0, max = 100, step = 5, unit = "%",
+    tip = "How much of the HUD stays visible while it is faded. 0 hides it.",
+}
+local vis = { fighting = false, casting = false, lastWant = nil, editing = false, config = false, owed = false, timer = 0 }
+
+function Gunsight.ShowMode()
+    local v = FS.Config.Get(CFG_SHOW)
+    if type(v) == "string" and SHOW_MODES[v] then return v end
+    return "always"
+end
+
+local function FadeAlpha()
+    local v = FS.Config.Get(CFG_FADE)
+    if type(v) ~= "number" or v ~= v then return 0 end
+    if v < 0 then v = 0 elseif v > 100 then v = 100 end
+    return v / 100
+end
+
+local function Now()
+    return type(GetTime) == "function" and GetTime() or 0
+end
+
+local function Casting()
+    for _, fn in ipairs({ _G.UnitCastingInfo, _G.UnitChannelInfo }) do
+        if type(fn) == "function" then
+            local ok, name = pcall(fn, "player")
+            if ok and name then return true end   -- a truth test: legal even on a secret string
+        end
+    end
+    return vis.casting
+end
+
+local function HasTarget()
+    if type(FS.GateTarget) == "function" then
+        local ok, yes = pcall(FS.GateTarget)
+        if ok then return yes == true end
+    end
+    if type(UnitExists) == "function" then
+        local ok, yes = pcall(UnitExists, "target")
+        return ok and yes == true
+    end
+    return false
+end
+
+-- The reasons to be up, now (no linger).
+local function Reasons()
+    local mode = Gunsight.ShowMode()
+    if mode == "always" or vis.editing or vis.config then return true end
+    if vis.fighting or (type(InCombatLockdown) == "function" and InCombatLockdown()) then return true end
+    if Casting() then return true end
+    return mode == "target" and HasTarget()
+end
+
+local ApplyMaster   -- forward: the linger timer re-runs it
+
+-- True while the rule wants the HUD up, the linger included. When a linger is running it schedules one re-check at its end.
+local function WantShown()
+    local now = Now()
+    if Reasons() then
+        vis.lastWant = now
+        return true
+    end
+    if vis.lastWant and now - vis.lastWant < LINGER then
+        vis.timer = vis.timer + 1
+        local token = vis.timer
+        if C_Timer and type(C_Timer.After) == "function" then
+            C_Timer.After(LINGER - (now - vis.lastWant) + 0.01, function()
+                if token == vis.timer then ApplyMaster() end
+            end)
+        end
+        return true
+    end
+    return false
+end
+Gunsight.WantShown = WantShown
+
+-- The root comes back from a real Hide: an animated piece stopped by it redraws (SetActive does it for an inactive HUD).
+local function RedrawPieces()
+    for _, key in ipairs(PIECE_KEYS) do
+        local piece = pieces[key]
+        if piece and pieceState[key] and not piece.released then RunHook(piece, "onShow") end
+    end
+end
+
+-- Puts the root (so the whole HUD) in the master switch's state, and, while on, in the state the When it shows rule asks
+-- for. In combat the root, a parent of the protected target of target button, takes ALPHA ONLY: a hide is owed to
+-- PLAYER_REGEN_ENABLED, and a show that needs a real Show waits for it too (inactive meanwhile, so the casts stay on
+-- Stack A rather than on tapes nobody can see). A root still shown from an earlier off-in-combat comes straight back by alpha.
+ApplyMaster = function()
     if not inited then return end
     masterOwed = false
     if not enabled then return end      -- nothing was built: nothing to show or hide
     local combat = type(InCombatLockdown) == "function" and InCombatLockdown()
     if masterOn then
-        if root:IsShown() then
+        local want = WantShown()
+        local alpha = want and 1 or FadeAlpha()
+        if alpha <= 0 and not combat then
+            -- Faded out of combat: hidden for real, so no invisible catcher takes a click. Still the display.
+            if root:IsShown() then root:Hide() end
             root:SetAlpha(1)
+            SetActive(true)
+        elseif root:IsShown() then
+            root:SetAlpha(alpha)
             SetActive(true)
         elseif combat then
             masterOwed = true
+            -- An active HUD here was faded out of combat and the lockdown came first (see When it shows).
+            if active then LogOnce("fade_lockdown", "the HUD could not come back at the start of combat; it shows after this fight") end
             SetActive(false)
         else
-            root:SetAlpha(1)
+            root:SetAlpha(alpha)
             root:Show()
+            if active then RedrawPieces() end
             SetActive(true)
         end
     else
@@ -707,6 +828,71 @@ local function ApplyMaster()
     end
 end
 
+-- Re-reads the rule; a no-op until init, for a Gunsight never built, or while the master switch is off.
+local function Revisit()
+    if inited and enabled and masterOn then ApplyMaster() end
+end
+Gunsight.RefreshVisibility = Revisit
+
+local WatchEvents
+FS.Config.OnChange(CFG_SHOW, function()
+    vis.lastWant = nil
+    if vis.watching then WatchEvents() end
+    Revisit()
+end)
+FS.Config.OnChange(CFG_FADE, function() Revisit() end)
+
+local visEvents = CreateFrame("Frame")
+local CAST_ON = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_EMPOWER_START = true }
+local CAST_EVENTS = {
+    "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP",
+}
+-- The events follow the mode: none under "always" (the HUD as it was costs nothing), the fight start and the player's casts
+-- under both fading modes, the target only under "target".
+WatchEvents = function()
+    local mode = Gunsight.ShowMode()
+    local fading, target = mode ~= "always", mode == "target"
+    if fading then visEvents:RegisterEvent("PLAYER_REGEN_DISABLED") else visEvents:UnregisterEvent("PLAYER_REGEN_DISABLED") end
+    if target then visEvents:RegisterEvent("PLAYER_TARGET_CHANGED") else visEvents:UnregisterEvent("PLAYER_TARGET_CHANGED") end
+    for _, e in ipairs(CAST_EVENTS) do
+        if not fading then
+            pcall(visEvents.UnregisterEvent, visEvents, e)
+        elseif visEvents.RegisterUnitEvent then
+            pcall(visEvents.RegisterUnitEvent, visEvents, e, "player")
+        else
+            pcall(visEvents.RegisterEvent, visEvents, e)
+        end
+    end
+    if not fading then vis.casting, vis.fighting = false, false end
+end
+
+local function WatchVisibility()
+    if vis.watching then return end
+    vis.watching = true
+    WatchEvents()
+    visEvents:SetScript("OnEvent", function(_, event, unit)
+        if event == "PLAYER_REGEN_DISABLED" then
+            vis.fighting = true
+        elseif event ~= "PLAYER_TARGET_CHANGED" then
+            if unit ~= "player" then return end
+            vis.casting = CAST_ON[event] == true
+        end
+        Revisit()
+    end)
+    if type(FS.OnTargetGate) == "function" then FS.OnTargetGate(function() Revisit() end) end
+    local LE = FS.LayoutEdit
+    if LE and type(LE.OnEditChanged) == "function" then
+        LE.OnEditChanged(function(editing) vis.editing = editing == true; Revisit() end)
+        if type(LE.IsEditing) == "function" then vis.editing = LE.IsEditing() == true end
+    end
+    local CW = FS.ConfigWindow
+    if CW and type(CW.On) == "function" then
+        CW.On("show", function() vis.config = true; Revisit() end)
+        CW.On("hide", function() vis.config = false; Revisit() end)
+    end
+end
+
 FS.Config.OnChange(CFG_ENABLED, function(new)
     if not inited then return end
     masterOn = new == true
@@ -715,7 +901,8 @@ end)
 
 -- Out of combat again: finish whatever a protected frame could not do under lockdown.
 local function Reconcile()
-    if masterOwed then ApplyMaster() end
+    vis.fighting = false
+    if masterOwed then ApplyMaster() else Revisit() end
     for _, key in ipairs(PIECE_KEYS) do
         local piece = pieces[key]
         if piece and piece.deferred then ApplyFrame(piece, Wanted(piece)) end
@@ -792,6 +979,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
         Init()
         loggedIn = true
         Reseat()
+        WatchVisibility()
+        Revisit()
         if not ready then
             ready = true
             local list = readyCallbacks

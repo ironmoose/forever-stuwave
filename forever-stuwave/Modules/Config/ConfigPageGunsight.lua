@@ -51,6 +51,19 @@ local tabs = {
             tip = "Master switch for the whole HUD. Off hands the cast bars back to the standard ones at once. "
                 .. "A Gunsight that was off at login, or the classic combat HUD, needs /reload.",
         })
+        local show, fade = Gunsight.SHOW_SETTING, Gunsight.FADE_SETTING
+        if show and fade then
+            UI.Segmented(content, {
+                label = show.label, key = show.key, tip = show.tip, options = show.options,
+                needs = Gunsight.CONFIG_ENABLED, nl = MASTER_LABEL,
+            })
+            UI.Slider(content, {
+                label = fade.label, key = fade.key, tip = fade.tip, min = fade.min, max = fade.max, step = fade.step, fmt = "%d%%",
+                sub = true, needs = Gunsight.CONFIG_ENABLED, nl = MASTER_LABEL,
+                enabled = function() return Gunsight.ShowMode() ~= "always" end,
+                reason = "Only applies when When it shows is not Always.",
+            })
+        end
         UI.Section(content, { title = "Pieces", two = true })
         local known = {}
         for _, key in ipairs(Gunsight.PIECES) do known[key] = true end

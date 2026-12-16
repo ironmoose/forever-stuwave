@@ -3866,6 +3866,28 @@ function T.a_slider_in_a_sub_frame_still_scrolls_its_page_with_the_wheel()
     eq(sf:GetVerticalScroll(), STEP, "the page above its sub-frame scrolled")
 end
 
+-- GitHub #7: the Gunsight HUD's When it shows rule and its faded opacity, on the Pieces tab under the master switch.
+function T.the_gunsight_when_it_shows_rows_write_their_keys_and_fade_the_live_hud()
+    local W = boot()
+    openOld(W, "gunsight")
+    local show = assert(row("When it shows"), "the When it shows row")
+    yes(row("Faded opacity"), "the Faded opacity row")
+    yes(row("Faded opacity").fsRowOff, "faded opacity is greyed while the HUD always shows")
+    yes(row("Gunsight HUD").points[1].y > show.points[1].y, "under the master switch")
+    yes(show.points[1].y > row("Your cast bar").points[1].y, "above the pieces")
+    yes(click("In combat", win()), "pick In combat")
+    eq(FS.Config.Get("gunsight.show"), "combat")
+    no(row("Faded opacity").fsRowOff, "the slider is live now")
+    eq(FS.Gunsight.root:IsShown(), true, "the HUD shows while this window is open")
+    clickTrack(sliderRow("Faded opacity").control, 0.4)
+    eq(FS.Config.Get("gunsight.fade") % 5, 0, "a multiple of 5")
+    yes(FS.Config.Get("gunsight.fade") >= 35 and FS.Config.Get("gunsight.fade") <= 45, "near the pointer")
+    yes(click("Always", win()), "back to Always")
+    yes(row("Faded opacity").fsRowOff, "greyed again")
+    press("Gunsight HUD")
+    yes(row("When it shows").fsRowOff, "the rule greys with the master switch off")
+end
+
 __checks = T
 """
 

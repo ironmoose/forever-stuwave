@@ -221,6 +221,18 @@ function print(...)
     PRINTED[#PRINTED + 1] = table.concat(t, " ")
 end
 function InCombatLockdown() return IN_COMBAT end
+-- The When it shows rule (#7) reads the clock, the target and the player's cast; TIMERS holds C_Timer.After callbacks.
+NOW, HAS_TARGET, CASTING, TIMERS = 100, false, nil, {}
+function GetTime() return NOW end
+function UnitExists(unit) return unit == "target" and HAS_TARGET end
+function UnitCastingInfo(unit) if unit == "player" then return CASTING end end
+C_Timer = { After = function(sec, fn) TIMERS[#TIMERS + 1] = { at = NOW + sec, fn = fn } end }
+function advance(sec)
+    NOW = NOW + sec
+    local due = {}
+    for i = #TIMERS, 1, -1 do if TIMERS[i].at <= NOW then due[#due + 1] = TIMERS[i]; table.remove(TIMERS, i) end end
+    for i = #due, 1, -1 do due[i].fn() end
+end
 function check(c, msg) if not c then error(msg or "check failed", 2) end end
 function near(a, b, msg)
     check(type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-6,
@@ -1086,6 +1098,137 @@ Gs.RegisterPiece("you", { frame = f })
 IN_COMBAT = true
 Gs.SetPiece("you", false, true)
 check(not f:IsShown(), "an unprotected frame hides normally in combat")
+""")
+
+case("when_it_shows_defaults_to_always_and_changes_nothing")(r"""
+local Gs = boot({ height = 1440, db = {} })
+check(Gs.ShowMode() == "always", "default mode")
+check(FS.Config.Get("gunsight.fade") == 0, "default fade")
+check(Gs.root:IsShown(), "shown"); near(Gs.root:GetAlpha(), 1, "full")
+HAS_TARGET = false; fire("PLAYER_TARGET_CHANGED"); advance(10)
+check(Gs.root:IsShown() and Gs.IsActive(), "always stays up with no target, out of combat")
+check(Gs.SHOW_SETTING.key == "gunsight.show" and #Gs.SHOW_SETTING.options == 3, "the setting")
+""")
+
+case("in_combat_mode_hides_the_root_out_of_combat_and_brings_it_back_for_a_fight")(r"""
+local Gs = boot({ height = 1440, db = {} })
+Gs.root.protected = true
+local seen = {}
+Gs.OnActiveChanged(function(a) seen[#seen + 1] = tostring(a) end)
+FS.Config.Set("gunsight.show", "combat")
+check(not Gs.root:IsShown(), "faded to 0 out of combat: hidden for real, so the click catchers go too")
+check(Gs.IsActive() == true, "still the display: the casts stay on the tapes")
+fire("PLAYER_REGEN_DISABLED")            -- runs before the lockdown
+IN_COMBAT = true
+check(Gs.root:IsShown(), "back at the start of the fight"); near(Gs.root:GetAlpha(), 1, "full")
+IN_COMBAT = false
+fire("PLAYER_REGEN_ENABLED")
+check(Gs.root:IsShown(), "lingers right after the fight")
+advance(Gs.SHOW_LINGER + 0.1)
+check(not Gs.root:IsShown(), "gone after the linger")
+check(#seen == 0, "a fade never announces inactive: " .. table.concat(seen, ","))
+check(#BLOCKED == 0, "nothing protected in combat")
+""")
+
+case("a_cast_out_of_combat_brings_the_hud_up_and_chained_casts_do_not_flicker")(r"""
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.show", "combat")
+check(not Gs.root:IsShown(), "faded")
+CASTING = "Healing Wave"; fire("UNIT_SPELLCAST_START", "player")
+check(Gs.root:IsShown(), "a cast shows it")
+CASTING = nil; fire("UNIT_SPELLCAST_STOP", "player")
+advance(0.5)
+check(Gs.root:IsShown(), "still up between casts")
+CASTING = "Healing Wave"; fire("UNIT_SPELLCAST_START", "player")
+CASTING = nil; fire("UNIT_SPELLCAST_STOP", "player")
+advance(Gs.SHOW_LINGER - 0.2)
+check(Gs.root:IsShown(), "the linger restarts from the last cast")
+advance(0.4)
+check(not Gs.root:IsShown(), "and ends")
+fire("UNIT_SPELLCAST_START", "party1")
+check(not Gs.root:IsShown(), "someone else's cast is not ours")
+""")
+
+case("without_the_cast_info_api_the_cast_events_alone_show_the_hud")(r"""
+UnitCastingInfo = nil
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.show", "combat")
+fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+check(Gs.root:IsShown(), "a channel shows it")
+advance(10)
+check(Gs.root:IsShown(), "held up while the channel runs")
+fire("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+advance(Gs.SHOW_LINGER + 0.1)
+check(not Gs.root:IsShown(), "faded after it stops")
+""")
+
+case("combat_or_target_mode_follows_the_target")(r"""
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.show", "target")
+check(not Gs.root:IsShown(), "no target: faded")
+HAS_TARGET = true; fire("PLAYER_TARGET_CHANGED")
+check(Gs.root:IsShown(), "a target shows it")
+HAS_TARGET = false; fire("PLAYER_TARGET_CHANGED")
+advance(Gs.SHOW_LINGER + 0.1)
+check(not Gs.root:IsShown(), "target gone: faded after the linger")
+FS.Config.Set("gunsight.show", "combat")
+HAS_TARGET = true; fire("PLAYER_TARGET_CHANGED")
+check(not Gs.root:IsShown(), "In combat mode ignores the target")
+""")
+
+case("a_faded_opacity_above_zero_keeps_the_root_shown_at_that_alpha")(r"""
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.fade", 30)
+FS.Config.Set("gunsight.show", "combat")
+check(Gs.root:IsShown(), "shown"); near(Gs.root:GetAlpha(), 0.3, "faded alpha")
+FS.Config.Set("gunsight.fade", 55); near(Gs.root:GetAlpha(), 0.55, "follows the slider live")
+FS.Config.Set("gunsight.fade", 0); check(not Gs.root:IsShown(), "0 hides for real")
+FS.Config.Set("gunsight.fade", "junk"); check(not Gs.root:IsShown(), "junk reads as 0")
+FS.Config.Set("gunsight.show", "always"); check(Gs.root:IsShown(), "always brings it back"); near(Gs.root:GetAlpha(), 1, "full")
+""")
+
+case("a_lockdown_that_comes_before_the_show_hands_the_casts_to_stack_a_until_the_fight_ends")(r"""
+local Gs = boot({ height = 1440, db = {} })
+Gs.root.protected = true
+FS.Config.Set("gunsight.show", "combat")
+local seen = {}
+Gs.OnActiveChanged(function(a) seen[#seen + 1] = tostring(a) end)
+IN_COMBAT = true
+fire("PLAYER_REGEN_DISABLED")
+check(not Gs.root:IsShown(), "cannot show a protected root under lockdown")
+check(Gs.IsActive() == false and table.concat(seen, ",") == "false", "inactive, so Stack A draws the casts")
+check(DEGRADED.gunsight_fade_lockdown ~= nil, "logged once")
+check(#BLOCKED == 0, "no protected call attempted")
+IN_COMBAT = false
+fire("PLAYER_REGEN_ENABLED")
+check(Gs.root:IsShown() and Gs.IsActive() == true, "shown and active after the fight")
+advance(Gs.SHOW_LINGER + 0.1)
+check(not Gs.root:IsShown() and Gs.IsActive() == true, "then faded, still the display")
+""")
+
+case("the_layout_editor_and_the_config_window_bring_the_hud_up")(r"""
+local editFns, cwFns = {}, {}
+FS.LayoutEdit = { OnEditChanged = function(fn) editFns[#editFns + 1] = fn end, IsEditing = function() return false end }
+FS.ConfigWindow = { On = function(ev, fn) cwFns[ev] = fn end }
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.show", "combat")
+check(not Gs.root:IsShown(), "faded")
+editFns[1](true); check(Gs.root:IsShown(), "editor on: shown")
+editFns[1](false); advance(Gs.SHOW_LINGER + 0.1); check(not Gs.root:IsShown(), "editor off: faded")
+cwFns.show(); check(Gs.root:IsShown(), "config window open: shown")
+cwFns.hide(); advance(Gs.SHOW_LINGER + 0.1); check(not Gs.root:IsShown(), "closed: faded")
+""")
+
+case("master_off_wins_over_the_rule_and_master_on_returns_to_it")(r"""
+local Gs = boot({ height = 1440, db = {} })
+FS.Config.Set("gunsight.show", "combat")
+FS.Config.Set("gunsight.enabled", false)
+check(not Gs.root:IsShown() and Gs.IsActive() == false, "off: hidden, inactive")
+CASTING = "Smite"; fire("UNIT_SPELLCAST_START", "player")
+check(not Gs.root:IsShown() and Gs.IsActive() == false, "a cast does not bring an off HUD back")
+CASTING = nil; fire("UNIT_SPELLCAST_STOP", "player"); advance(5)
+FS.Config.Set("gunsight.enabled", true)
+check(not Gs.root:IsShown() and Gs.IsActive() == true, "on again: active and faded by the rule")
 """)
 
 case("master_switch_applies_live_to_the_root_and_tells_listeners")(r"""
