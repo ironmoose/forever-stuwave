@@ -27,8 +27,9 @@
 </p>
 
 <p align="center">
-  <strong>New: the Forever STUwave Discord is open!</strong> Ask questions, post bugs and ideas, and show off your UI.<br>
-  <a href="https://discord.gg/rzzhVc4Mb">Join the Discord</a>
+  <a href="https://discord.gg/rzzhVc4Mb">
+    <img src="docs/images/discord-banner.gif" alt="New: the Forever STUwave Discord is open. Join the Discord for questions, bugs, ideas and screenshots." width="600">
+  </a>
 </p>
 
 <p align="center">
