@@ -217,7 +217,7 @@ M.CLASS = CLASS
 -- tooltip and the unit frames among them, read them as stray dots); the Console's cracks keep to its foot at this alpha; and the
 -- colour the heat reaches at the foot of the Console (the corner cell the heat does not cover is tinted with it).
 -- charA: the charred tile's strength on a plate (at full strength its blotches read as bubbles behind text, live 2026-11-29)
-M.FIRE = { charA = 0.3, slantGlowA = 0.8, heatRow = { 1, 137 / 255, 42 / 255, 156 / 255 }, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
+M.FIRE = { charA = 0.3, heatRow = { 1, 137 / 255, 42 / 255, 156 / 255 }, consoleCracks = "m_cracks_s", consoleCrackA = 0.55, heatFoot = { 1, 0.5, 0.15, 0.55 } }
 
 local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
@@ -1012,21 +1012,28 @@ local function FireConsole(art, parts, L, top)
         s.disc:Hide()
         s.slash:Hide()
     end
-    -- The tab's slant: the baked foot carries only the plain thin halo, so beside the Fire rim it read as unlit (live
-    -- 2026-11-29). A copy of the foot added on in the rim's colour lights it, and flickers with the rim below.
+    -- The tab's slant: the baked foot carries its halo at full strength, but the straight runs are at fx.haloScale, so the slant
+    -- glowed brighter and wider than the rest of the rim (live 2026-12-16; the 11-29 add-on copy made it worse). The foot is
+    -- drawn as its two halves instead: the rail as the foot drew it, the halo at the straight runs' strength and flicker.
     local foot = parts.foot
-    local footFile = FS.Console and FS.Console.TEX and FS.Console.TEX.foot
-    if L.hasTab and foot and foot:IsShown() and footFile then
-        local t = Piece(art, "slantGlow", "BACKGROUND", -8)
-        t:SetTexture(Theme.Tex and Theme.Tex(footFile) or footFile)
-        t:SetBlendMode("ADD")
-        local g = (Theme.fx and Theme.fx.glowColor) or { 1, 0.416, 0.122 }
-        t:SetVertexColor(g[1], g[2], g[3], M.FIRE.slantGlowA)
-        t:ClearAllPoints()
-        t:SetAllPoints(foot)
-        t:Show()
+    local railFile, haloFile = FS.Console and FS.Console.TEX and FS.Console.TEX.footRail, FS.Console and FS.Console.TEX and FS.Console.TEX.footHalo
+    if L.hasTab and foot and foot:IsShown() and railFile and haloFile then
+        local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
+        local rail = Piece(art, "slantRail", "BORDER", 1)
+        rail:SetTexture(railFile)
+        rail:SetVertexColor(r, g, b, 1)
+        rail:ClearAllPoints()
+        rail:SetAllPoints(foot)
+        rail:Show()
+        local halo = Piece(art, "slantHalo", "BACKGROUND", -8)
+        halo:SetTexture(haloFile)
+        halo:SetVertexColor(r, g, b, (Theme.fx and (Theme.fx.haloScale or Theme.fx.glowScale)) or 1)
+        halo:ClearAllPoints()
+        halo:SetAllPoints(foot)
+        halo:Show()
+        foot:Hide()
         if On("flick") and not state.groups.flickSlant then
-            state.groups.flickSlant = AlphaLoop(t, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
+            state.groups.flickSlant = AlphaLoop(halo, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
         end
     end
     local char = File("m_char")

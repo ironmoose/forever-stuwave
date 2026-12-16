@@ -31,6 +31,9 @@ Nothing else in media/ fits, so these are new:
     console_tab_foot.tga     128x128 the slanted left foot of the stepped shoulder tab,
                                      the rail line and its outside halo on the 45
                                      degree diagonal. See below.
+    console_tab_foot_rail.tga / _halo.tga  the same foot split into its rail
+                                     and its halo (they add back up to the foot), for
+                                     a theme that thins the Console halo (Fire).
 
 Existing pieces that DO NOT fit and why: slice_cut2_{outline,fill,glow} are chamfer
 6, and generate_cut_pieces.py only bakes chamfers 2, 3, 4 and 6; a nine-slice margin
@@ -221,7 +224,9 @@ def strip_alpha(profile, dist):
     return profile[lo] + (profile[lo + 1] - profile[lo]) * (pos - lo)
 
 
-def build_tab_foot():
+def build_tab_foot(part="both"):
+    """The foot texture. `part` "rail" keeps only the rail line, "halo" only the halo outside it (the two add back up to
+    "both" texel for texel), so a theme that thins the Console halo (fx.haloScale) can thin the foot's halo alone."""
     line = [(FOOT_PAD, FOOT_H), (FOOT_PAD + FOOT_TH, FOOT_TOP), (FOOT_W, FOOT_TOP)]
     tab = line + [(FOOT_W, FOOT_H)]
     # The straight runs (the chassis top line, running off the left edge, and the stub) carry the
@@ -240,8 +245,8 @@ def build_tab_foot():
         dist = poly_dist(x, y, line[:2], closed=False)
         # the stub's core is lineTabTop's own 1 unit stroke; the diagonal keeps the mockup's core
         if dist <= CORE_HALF or seg_dist(x, y, line[1], line[2]) <= 0.5 * STROKE:
-            return 1.0
-        if poly_inside(x, y, tab):
+            return 0.0 if part == "halo" else 1.0
+        if poly_inside(x, y, tab) or part == "rail":
             return 0.0
         return max(halo_alpha(dist),
                    strip_alpha(profile, poly_dist(x, y, top, closed=False)),
@@ -269,6 +274,8 @@ def main():
     write_tga(os.path.join(here, "console_outline_c14.tga"), build_outline())
     write_tga(os.path.join(here, "console_glow_c14.tga"), build_glow())
     write_tga(os.path.join(here, "console_tab_foot.tga"), build_tab_foot())
+    write_tga(os.path.join(here, "console_tab_foot_rail.tga"), build_tab_foot("rail"))
+    write_tga(os.path.join(here, "console_tab_foot_halo.tga"), build_tab_foot("halo"))
 
 
 if __name__ == "__main__":

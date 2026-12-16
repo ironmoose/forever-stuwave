@@ -142,6 +142,8 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
         "console_outline_c14": (64, 64),
         "console_glow_c14": (64, 64),
         "console_tab_foot": (128, 128),
+        "console_tab_foot_rail": (128, 128),
+        "console_tab_foot_halo": (128, 128),
     },
     "cell_slant": (32, 32),
     "deck_chrome": {
@@ -3465,3 +3467,15 @@ def test_theme_argument_refuses_a_name_it_does_not_know(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     assert not list(tmp_path.rglob("*.tga"))
+
+
+def test_console_tab_foot_rail_and_halo_add_up_to_the_foot(console_outputs):
+    """Fire draws the foot as its rail plus its halo (the halo thinned like the straight runs), so the two halves must be
+    the foot split texel for texel: no rail in the halo, no halo in the rail."""
+    foot = _alpha_grid(console_outputs / "console_tab_foot.tga")
+    rail = _alpha_grid(console_outputs / "console_tab_foot_rail.tga")
+    halo = _alpha_grid(console_outputs / "console_tab_foot_halo.tga")
+    for y, row in enumerate(foot):
+        for x, a in enumerate(row):
+            assert abs(a - rail[y][x] - halo[y][x]) <= 1, (x, y)
+    assert any(any(r) for r in rail) and any(any(h) for h in halo)

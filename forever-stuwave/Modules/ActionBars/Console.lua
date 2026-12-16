@@ -73,6 +73,8 @@ local TEX = {
     outline = MEDIA .. "console_outline_c14.tga", -- 64x64 1 texel rail on the same shape
     glow = MEDIA .. "console_glow_c14.tga",       -- 64x64 hollow halo, outline 11 texels in
     foot = MEDIA .. "console_tab_foot.tga",       -- 128x128 over 59.2 x 50.2 design units
+    footRail = MEDIA .. "console_tab_foot_rail.tga", -- the foot's rail alone and its halo alone (they add up to foot), for
+    footHalo = MEDIA .. "console_tab_foot_halo.tga", -- a theme that thins the Console halo (Core/ThemeMaterials.lua FireConsole)
     slant = MEDIA .. "tab_slant.tga",             -- 32x32 wedge, 45 degrees stretched square
     round = MEDIA .. "glow_round.tga",            -- soft round dot for the screws
 }
