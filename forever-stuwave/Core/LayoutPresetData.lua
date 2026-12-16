@@ -50,7 +50,7 @@ local CHAT_MEDIUM = { x = -923, y = -492 }    -- h 289: the visible top starts a
 
 -- Healer: the group, party stack and raid grid alike, straight under the Gunsight (its rails end at screen y 978), its middle
 -- on the character (x 1280), so health, target and group are one glance (the ElvUI healer idea: the group frames move in to the
--- lower middle). The party stack (294 tall) ends at 1274, just above the class tab row. GUESS.
+-- lower middle). The party stack (294 tall) ends at 1274, just above bar 2. GUESS.
 local GROUP_UNDER_CHARACTER = { cx = 1280, top = 980 }
 
 FS.LayoutPresetData = {
@@ -62,29 +62,38 @@ FS.LayoutPresetData = {
     },
     {
         key = "healer", label = "Healer", ship = true,
-        tip = "For healing. Your party and raid frames sit right under your character, so the group, your target and you are "
-            .. "one glance. Bar 1 runs along the bottom and the other bars are one button wide columns on the screen edges that "
-            .. "show on mouseover. Short chat and no quick keys. Your class tabs float as framed strips just above bar 1; turn any of them off "
-            .. "on the Class tabs page.",
+        tip = "Built for healing, everything a healer watches in one glance at the middle of the screen. Your party and raid "
+            .. "frames sit right under your character, bars 1 and 2 are two rows straight under them for your heals, the tank "
+            .. "(your focus) and your target's target sit left of the group and your class tabs with the mana regen box right "
+            .. "of it. Bars 3 and 4 are one button wide columns on the screen edges that show on mouseover. Short chat, no "
+            .. "quick keys. Turn any class tab off on the Class tabs page.",
         bars = "side", hub = false,
         pieces = { keys = "hidden" },
         tabs = { detach = "all", look = "framed" },
-        settings = { ["chat.h"] = 225 },     -- short: the full chat reaches up into the left column
-        -- Side columns as built sit on the chat (left) and the tracker (right); stood 48 lower they clear both. The right
-        -- column pair keeps the 6 px between columns and the 24 px edge margin of BarLayout.
+        settings = {
+            ["chat.h"] = 225,     -- short: the full chat reaches up into the left column
+            -- bar 2 is a second always on row like bar 1 (the side preset made it a mouseover column)
+            ["actionbars.bar.2.per"] = 12, ["actionbars.bar.2.edge"] = "B", ["actionbars.bar.2.size"] = 44,
+            ["actionbars.bar.2.idle"] = true, ["actionbars.bar.2.combat"] = true,
+        },
+        -- Bar 1 stands at the bottom (its top at screen y 1328, left edge x 994); bar 2 one row above it. The columns stood 48
+        -- lower than built clear the chat (left) and the tracker (right); bar 3 takes the outer right edge bar 2 left.
         barSeats = {
-            [2] = { right = 2536, top = 506 },
-            [3] = { right = 2490, top = 506 },
+            [2] = { left = 994, top = 1280 },
+            [3] = { right = 2536, top = 506 },
             [4] = { left = 24, top = 506 },
         },
-        -- GUESS: the tabs in one row 8 px above bar 1 (its top at screen y 1328), from its left edge (x 994), so they clear the
-        -- party stack above them.
+        -- GUESS: the class tabs right of the group (clear of the 485 wide raid grid, which ends at x 1523): the first tab with
+        -- its bottom at screen y 1120, the second tab and the mana regen box one row under it.
         seats = TabSeats({
             chat = CHAT_SHORT,
             party = GROUP_UNDER_CHARACTER,
             raid5 = GROUP_UNDER_CHARACTER, raid10 = GROUP_UNDER_CHARACTER, raid15 = GROUP_UNDER_CHARACTER,
             raid20 = GROUP_UNDER_CHARACTER, raid25 = GROUP_UNDER_CHARACTER, raid40 = GROUP_UNDER_CHARACTER,
-        }, { x = 994, y = 120 }, { x = 1359.5, y = 120 }, { x = 1468.5, y = 120 }),
+            -- the tank side, left of the group (clear of the raid grid's left edge at x 1037): target's target, then focus
+            tot = { right = 1030, top = 980 },
+            focus = { right = 1030, top = 1044 },
+        }, { x = 1530, y = 320 }, { x = 1530, y = 265 }, { x = 1650, y = 265 }),
     },
     {
         key = "compact", label = "Compact", ship = true,

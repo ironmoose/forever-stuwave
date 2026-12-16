@@ -317,13 +317,17 @@ end
 -- The other layouts
 -------------------------------------------------------------------------------
 
-function T.healer_takes_the_side_columns_and_puts_the_raid_grid_under_the_character()
+function T.healer_puts_the_group_bars_and_tabs_round_the_character()
     boot()
     applied("healer")
     no(FS.BarLayout.HubOn())
     eq(FS.BarLayout.Bar(1).look, "borderless"); eq(FS.BarLayout.Bar(1).size, 44)
-    eq(FS.BarLayout.Bar(2).edge, "R"); eq(FS.BarLayout.Bar(3).edge, "R"); eq(FS.BarLayout.Bar(4).edge, "L")
-    eq(FS.BarLayout.Bar(2).idle, false); eq(FS.BarLayout.Bar(2).over, true); eq(FS.BarLayout.Bar(2).combat, false)
+    eq(FS.BarLayout.Bar(3).edge, "R"); eq(FS.BarLayout.Bar(4).edge, "L")
+    -- bar 2 is a second always on row of heals, straight above bar 1
+    local two = FS.BarLayout.Bar(2)
+    eq(two.edge, "B"); eq(two.per, 12); eq(two.size, 44); eq(two.idle, true); eq(two.combat, true)
+    near(barRect(2).left, 994); near(barRect(2).top, 1280); yes(barRect(2).bottom <= 1328, "bar 2 sits above bar 1")
+    eq(FS.BarLayout.Bar(3).idle, false); eq(FS.BarLayout.Bar(3).over, true)
     -- the group under the character: the raid grid of every size with its top at screen y 980 (just under the Gunsight
     -- rails), centred on the character (x 1280), and the party stack the same (a CENTER seat: its middle 147 below 980)
     for _, id in ipairs({ "raid5", "raid10", "raid15", "raid20", "raid25", "raid40" }) do
@@ -332,15 +336,16 @@ function T.healer_takes_the_side_columns_and_puts_the_raid_grid_under_the_charac
         near(seat(id).x + L.w / 2, 0, id .. " centred")
     end
     near(seat("party").x, 0, "party centred"); near(seat("party").y, -407, "party top at 980")
-    -- the party stack ends above the class tab row
-    near(seat("classtab_shaman").y, 120)
+    -- the party stack ends above bar 2; the class tabs stand right of the group, the tank side left of it
+    yes(1274 <= barRect(2).top, "the party stack ends above bar 2")
+    near(seat("classtab_shaman").x, 1530); near(seat("classtab_shaman").y, 320)
+    near(seat("classtab_shamanbuff").x, 1530); near(seat("classtab_fivesecond").x, 1650)
     eq(FS.BarLayout.PieceMode("keys"), "hidden")
     for _, tab in ipairs(FS.ClassTabs.LIST) do
         yes(FS.ClassTabs.IsShown(tab.key), tab.key .. " shown")
         yes(FS.ClassTabs.IsDetachedSetting(tab.key), tab.key .. " detached")
     end
     eq(FS.ClassTabs.Look("shaman"), "framed")
-    near(seat("classtab_shaman").x, 994); near(seat("classtab_fivesecond").x, 1468.5)
     eq(Cfg("chat.h"), 225); near(seat("chat").y, -524)
     local c = chatRect()
     near(c.top, 1064); near(c.bottom, 1394)
@@ -351,12 +356,12 @@ function T.healer_columns_clear_the_chat_and_the_tracker()
     applied("healer")
     local c = chatRect()
     local chat = { left = 24, right = 730, top = c.top, bottom = c.bottom }
-    for n = 2, 4 do
+    for n = 3, 4 do
         local r = barRect(n)
         no(overlap(r, chat), "bar " .. n .. " clear of the chat")
         no(overlap(r, TRACKER), "bar " .. n .. " clear of the tracker")
     end
-    near(barRect(2).right, 2536); near(barRect(3).right, 2490); near(barRect(4).left, 24)
+    near(barRect(3).right, 2536); near(barRect(4).left, 24)
     -- the finding is only true of the shipped Side columns, which stay as built
     FS.BarLayout.ApplyPreset("side")
     FS.BarLayout.ClearSeat(2); FS.BarLayout.ClearSeat(3); FS.BarLayout.ClearSeat(4)
