@@ -294,7 +294,10 @@ local function FitPairs(mapID)
         local pos = node.position
         local u, v = pos and Plain(pos.x), pos and Plain(pos.y)
         if type(slot) == "number" and type(u) == "number" and type(v) == "number" and not node.isMapLayerTransition then
-            local x, y = Plain(Try(_G.TaxiNodePosition, slot))
+            -- Plain passes one value on, so each coordinate is checked on its own (live 2026-12-16: a single
+            -- Plain(Try(...)) dropped y and left the fit with no nodes)
+            local x, y = Try(_G.TaxiNodePosition, slot)
+            x, y = Plain(x), Plain(y)
             if type(x) == "number" and type(y) == "number" and (x ~= 0 or y ~= 0) then
                 list[#list + 1] = { u, v, x, y, name = node.name }
             end
