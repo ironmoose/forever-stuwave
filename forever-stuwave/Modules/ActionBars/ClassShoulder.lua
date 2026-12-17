@@ -331,6 +331,14 @@ local function Wanted()
     return console, list, loose, reserved
 end
 
+-- The halo's alpha: the Console's own (ThemeMaterials SeatConsole thins it by fx.haloScale, Fire's half, else by fx.glowScale,
+-- Shades' third), so a shoulder glows as strongly as the rim it stands on (live 2026-12-16: Fire's tabs glowed at full).
+local function HaloAlpha()
+    local fx = FS.Theme.fx
+    if fx and fx.haloScale then return C.HALO_ALPHA * fx.haloScale end
+    return FS.Theme.GlowScaled and FS.Theme.GlowScaled(C.HALO_ALPHA) or C.HALO_ALPHA
+end
+
 local function Build(console, def)
     if failed then return nil end
     local dock = FS.PetDock
@@ -351,7 +359,7 @@ local function Build(console, def)
         chassis = {
             fill = { top[1], top[2], top[3], top[4] },
             strokeAlpha = stroke,
-            haloAlpha = FS.Theme.GlowScaled and FS.Theme.GlowScaled(C.HALO_ALPHA) or C.HALO_ALPHA,   -- Shades' third, as the Console's own halo
+            haloAlpha = HaloAlpha(),   -- Shades' third and Fire's half, as the Console's own halo
             halo = glow,
         },
     })
@@ -365,6 +373,9 @@ local function Build(console, def)
     if FS.Theme.MuteGlow and type(made.halo) == "table" then
         for _, tex in ipairs(made.halo) do FS.Theme.MuteGlow(tex) end
     end
+    -- and it flickers with the Console's rim on a theme whose rim flickers (Fire)
+    local TM = FS.ThemeMaterials
+    if TM and TM.FlickHalo and FS.Theme.FxOn and FS.Theme.FxOn("glow") then pcall(TM.FlickHalo, made.halo) end
     return made
 end
 

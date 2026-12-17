@@ -1122,6 +1122,7 @@ local function FireConsole(art, parts, L, top)
                 if group then group:Stop(); group:Play() end
             end
             if state.groups.flickSlant then state.groups.flickSlant:Stop(); state.groups.flickSlant:Play() end
+            for _, group in pairs(state.flickers or {}) do group:Stop(); group:Play() end
         end
     end
     -- embers off the tab and the left side
@@ -1223,6 +1224,35 @@ local function IceConsole(art, parts, L, top)
 end
 
 local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole }
+
+-- The halo of a block that wears the Console's chassis look (the class shoulders, ClassShoulder.lua) flickers with the Console's
+-- rim on a theme whose rim flickers (Fire), on the same steps and in phase: every rim loop restarts with it (live 2026-12-16:
+-- the tabs' glow stood still while the Console's flickered). The loop moves the region's alpha, which multiplies the vertex
+-- alpha the halo already carries (the theme's halo strength), exactly as on the Console's halo pieces. Nothing happens with the
+-- flick switch off.
+local FLICK_STEPS = { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } }
+function M.FlickHalo(list)
+    if not On("flick") or type(list) ~= "table" then return end
+    local steps = FLICK_STEPS
+    local made = false
+    for _, tex in ipairs(list) do
+        if type(tex) == "table" and not tex.fsFlick then
+            tex.fsFlick = AlphaLoop(tex, steps)
+            if tex.fsFlick then
+                state.flickers = state.flickers or setmetatable({}, { __mode = "k" })
+                state.flickers[tex] = tex.fsFlick
+                made = true
+            end
+        end
+    end
+    if made then
+        for key, group in pairs(state.groups) do
+            if key:find("^flick") then group:Stop(); group:Play() end
+        end
+        for _, group in pairs(state.flickers) do group:Stop(); group:Play() end
+    end
+end
+
 
 -- Seats the picked theme's materials on the Console, after Console.lua has seated its own pieces (Console.onSeat). `L` is the
 -- layout (design px, y down from the chassis top left, the tab at negative y), `art` the design px frame and `parts` the
