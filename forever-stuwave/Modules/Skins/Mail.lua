@@ -687,8 +687,11 @@ local function BuildHeader(win)
         band = Rect(win, x, top, W - 2 * x, H - top, C.head, 1, "ARTWORK", 0)
         rule = Rect(win, x, H, W - 2 * x, 1, C.violet, 1, "ARTWORK", 1)
     else
-        -- The band is flush against the ring; its top left stops short of the 6 px chamfer.
-        tl = Rect(win, 7, 1, W - 8, 5, C.head, 1, "ARTWORK", 0)
+        -- The band is flush against the ring; its top strip stops short of the 6 px chamfer at whichever top corner the theme
+        -- cuts (top left for Synthwave, top right for Fire).
+        local cutL, cutR = 6, 0
+        if Theme.CornerCut then cutL, cutR = Theme.CornerCut("TOPLEFT", 6), Theme.CornerCut("TOPRIGHT", 6) end
+        tl = Rect(win, 1 + cutL, 1, W - 2 - cutL - cutR, 5, C.head, 1, "ARTWORK", 0)
         band = Rect(win, 1, 6, W - 2, H - 6, C.head, 1, "ARTWORK", 0)
         rule = Rect(win, 1, H, W - 2, 1, C.violet, 1, "ARTWORK", 1)
     end

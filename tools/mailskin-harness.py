@@ -611,6 +611,8 @@ function Load(opts)
         local chunk, err = load(SOURCES[name], "=" .. name .. ".lua")
         if not chunk then error(err) end
         chunk("forever-stuwave", FS)
+        -- the picked theme's chrome shape, set before the mail skin builds (it builds as it loads)
+        if name == "Theme" and opts.shape then FS.Theme.shapeKind = opts.shape end
     end
     return FS
 end
@@ -896,6 +898,22 @@ case("the_header_band_switch_and_close_key_keep_the_mocks_margins_and_are_centre
         local sx, sy = CenterOf(sw.segs[i].button, W)
         assert(Near(lx, sx, 0.5) and Near(ly, sy, 0.5), "segment label " .. i)
     end
+""")
+
+case("the_header_band_leaves_the_cut_top_corner_clear_for_each_shape", PRELUDE + """
+    -- Synthwave cuts the top left corner: the band's top strip starts past its chamfer and runs to the ring on the right
+    Expect(S.header.band[1], W, 7, 1, 424, 5, "cut: top strip")
+""")
+
+case("under_a_blade_shape_the_band_stops_short_of_the_cut_top_right_corner", """
+    Load({ shape = "blade" })
+    ShowInbox()
+    Fire("PLAYER_ENTERING_WORLD")
+    ShowInbox()
+    local S = Mine()
+    local W = MailFrame
+    -- Fire cuts the top right corner: the top strip starts at the ring and stops 6 px short of the right edge
+    Expect(S.header.band[1], W, 1, 1, 424, 5, "blade: top strip")
 """)
 
 case("a_letter_card_keeps_the_mocks_inner_spacing", PRELUDE + """
