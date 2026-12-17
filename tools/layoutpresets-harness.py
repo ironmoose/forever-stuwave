@@ -262,14 +262,13 @@ function T.a_customised_owned_key_is_replaced_by_stuwave()
     FS.Layout.SetOverride("classtab_shaman", 300, 300)
     FS.Layout.SetOverride("raid25", -100, 100)
     applied("stuwave")
-    -- the player's own look setting stays (2026-12-16); everything else is back to the pristine profile
+    -- the player's own look setting stays; everything else is back to the pristine profile
     eq(Cfg("chat.h"), 250)
     FS.Config.Set("chat.h", nil)
     eqt(snap(), pristine)
 end
 
--- A look setting the player set is theirs: no layout resets it or overwrites it (2026-12-16: trying Compact, then STUwave,
--- wiped the party frame sizes).
+-- A look setting the player set is theirs: no layout resets it or overwrites it.
 function T.a_players_own_look_setting_survives_every_layout()
     boot()
     FS.Config.Set("bars.party.w", 148)

@@ -332,7 +332,7 @@ local function Wanted()
 end
 
 -- The halo's alpha: the Console's own (ThemeMaterials SeatConsole thins it by fx.haloScale, Fire's half, else by fx.glowScale,
--- Shades' third), so a shoulder glows as strongly as the rim it stands on (live 2026-12-16: Fire's tabs glowed at full).
+-- Shades' third), so a shoulder glows as strongly as the rim it stands on.
 local function HaloAlpha()
     local fx = FS.Theme.fx
     if fx and fx.haloScale then return C.HALO_ALPHA * fx.haloScale end

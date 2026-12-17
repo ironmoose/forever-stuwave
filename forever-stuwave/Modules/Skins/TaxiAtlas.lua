@@ -7,8 +7,8 @@
 -- right, left, above and below its marker and takes the spot that covers the fewest other markers and plates and stays
 -- inside the map. They sit on our own mouse-disabled frame above the node buttons, so every click and tooltip is stock.
 --
--- MAP ART (`skins.taxiMap`): the parchment is swapped for the continent's own world map art. (Zone names at each zone's centre were
--- dropped 2026-12-16: they overlapped into a mess on the live map.) The
+-- MAP ART (`skins.taxiMap`): the parchment is swapped for the continent's own world map art, with no zone names of
+-- our own (the art already carries its painted names; ours overlapped them). The
 -- art is placed by FITTING, not by a table: C_TaxiMap.GetAllTaxiNodes(continent) gives each node in continent map space
 -- and TaxiNodePosition(slot) gives the same node in flight map space, so a least squares fit per axis says where the
 -- continent's art sits on the flight map. The fit needs three nodes that spread out on both axes and must land every node

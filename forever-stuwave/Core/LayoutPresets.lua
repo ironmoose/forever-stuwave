@@ -383,8 +383,7 @@ end
 
 -- The look settings a layout wrote and still holds, per profile: { [key] = the value it wrote }. A layout's own look settings
 -- (sizes, fonts, alphas: the keys in a layout's `settings` that are not a bar, piece or class tab setting) are the player's
--- the moment the player sets them, so a layout never resets or overwrites one the player set (2026-12-16: trying
--- the layouts wiped his party frame sizes). Only a value a layout wrote, and that the player has not changed since, goes.
+-- the moment the player sets them, so a layout never resets or overwrites one the player set. Only a value a layout wrote, and that the player has not changed since, goes.
 local WROTE = "layouts.wrote"
 if FS.Config and FS.Config.RegisterDefault then FS.Config.RegisterDefault(WROTE, false) end
 
