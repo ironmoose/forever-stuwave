@@ -9,9 +9,11 @@
 -- (actionbars.bar.<n>.x and .y) and frame seats (FS.Layout.SetOverride, which is what the layout-only export carries).
 --
 -- Apply, in this order:
---   1. every seat any layout names goes back to its shipped seat, and every setting any layout names (plus every bar, piece and
---      class tab setting) goes back to its default: this is what makes STUwave a no-op on a default profile and what lets one
---      layout replace another without leftovers. Keys nobody names are the player's and stay.
+--   1. every seat any layout names goes back to its shipped seat, and every bar, piece and class tab setting goes back to its
+--      default: this is what makes STUwave a no-op on a default profile and what lets one layout replace another without
+--      leftovers. A look setting (a key in a layout's `settings` that is none of those: sizes, fonts, alphas) goes back only when
+--      it still holds the value a layout wrote (`layouts.wrote`); one the player set stays, and the new layout leaves it alone.
+--      Keys nobody names are the player's and stay.
 --   2. the bar preset, the hub switch, the pieces, the class tabs, the settings, the bar seats, the frame seats.
 --   3. when a seat moved, the applied frames are seated again and the chat is asked to re-seat itself (what Reset all positions
 --      does in the layout editor).
@@ -90,7 +92,7 @@ end
 -- What a layout may own: { settings = sorted keys, seats = sorted ids }. Read from the table each time, so a layout added at
 -- run time is owned from then on.
 function LP.OwnedKeys()
-    local settings, seen = {}, {}
+    local settings, seen, frame = {}, {}, {}
     local function add(key)
         if type(key) == "string" and not seen[key] then
             seen[key] = true
@@ -110,10 +112,15 @@ function LP.OwnedKeys()
     for _, tab in ipairs(TabList()) do
         add(tab.showKey); add(tab.detachKey); add(tab.lookKey)
     end
+    local structural = {}
+    for key in pairs(seen) do structural[key] = true end
     local seats, seatSeen = {}, {}
     for _, preset in ipairs(Data()) do
         if type(preset) == "table" then
-            for key in pairs(type(preset.settings) == "table" and preset.settings or {}) do add(key) end
+            for key in pairs(type(preset.settings) == "table" and preset.settings or {}) do
+                add(key)
+                if not structural[key] then frame[key] = true end
+            end
             for id in pairs(type(preset.seats) == "table" and preset.seats or {}) do
                 if type(id) == "string" and not seatSeen[id] then
                     seatSeen[id] = true
@@ -124,7 +131,10 @@ function LP.OwnedKeys()
     end
     table.sort(settings)
     table.sort(seats)
-    return { settings = settings, seats = seats }
+    local look = {}
+    for key in pairs(frame) do look[#look + 1] = key end
+    table.sort(look)
+    return { settings = settings, seats = seats, look = look, structural = structural }
 end
 
 -------------------------------------------------------------------------------
@@ -371,19 +381,51 @@ local function Reseat()
     end
 end
 
+-- The look settings a layout wrote and still holds, per profile: { [key] = the value it wrote }. A layout's own look settings
+-- (sizes, fonts, alphas: the keys in a layout's `settings` that are not a bar, piece or class tab setting) are the player's
+-- the moment the player sets them, so a layout never resets or overwrites one the player set (2026-12-16: trying
+-- the layouts wiped his party frame sizes). Only a value a layout wrote, and that the player has not changed since, goes.
+local WROTE = "layouts.wrote"
+if FS.Config and FS.Config.RegisterDefault then FS.Config.RegisterDefault(WROTE, false) end
+
+local function Wrote()
+    local held = FS.Config.Get(WROTE)
+    local copy = {}
+    if type(held) == "table" then
+        for key, value in pairs(held) do copy[key] = value end
+    end
+    return copy
+end
+
 local function Run(preset)
     local Config, layout, bars = FS.Config, FS.Layout, FS.BarLayout
     local owned = LP.OwnedKeys()
     local before = SeatPrint(owned.seats)
     for _, id in ipairs(owned.seats) do layout.ClearOverride(id) end
-    for _, key in ipairs(owned.settings) do Config.Set(key, nil) end
+    for _, key in ipairs(owned.settings) do
+        if owned.structural[key] then Config.Set(key, nil) end
+    end
+    -- a look setting goes back to its default only when it still holds what a layout wrote; the player's own stays
+    local wrote = Wrote()
+    for key, value in pairs(wrote) do
+        if Config.Get(key) == value then Config.Set(key, nil) end
+        wrote[key] = nil
+    end
     if bars then
         bars.ApplyPreset(preset.bars or "hub")
         if preset.hub ~= nil then Config.Set("actionbars.hub", preset.hub) end
         for piece, mode in pairs(preset.pieces or {}) do bars.SetPiece(piece, mode) end
     end
     ApplyTabs(preset.tabs)
-    for key, value in pairs(preset.settings or {}) do Config.Set(key, value) end
+    for key, value in pairs(preset.settings or {}) do
+        if owned.structural[key] then
+            Config.Set(key, value)
+        elseif not Config.IsStored(key) then
+            Config.Set(key, value)
+            if Config.IsStored(key) then wrote[key] = value end
+        end
+    end
+    Config.Set(WROTE, next(wrote) and wrote or nil)
     ApplyBarSeats(preset.barSeats)
     local refused
     for id, spec in pairs(preset.seats or {}) do

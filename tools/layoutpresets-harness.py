@@ -262,7 +262,41 @@ function T.a_customised_owned_key_is_replaced_by_stuwave()
     FS.Layout.SetOverride("classtab_shaman", 300, 300)
     FS.Layout.SetOverride("raid25", -100, 100)
     applied("stuwave")
+    -- the player's own look setting stays (2026-12-16); everything else is back to the pristine profile
+    eq(Cfg("chat.h"), 250)
+    FS.Config.Set("chat.h", nil)
     eqt(snap(), pristine)
+end
+
+-- A look setting the player set is theirs: no layout resets it or overwrites it (2026-12-16: trying Compact, then STUwave,
+-- wiped the party frame sizes).
+function T.a_players_own_look_setting_survives_every_layout()
+    boot()
+    FS.Config.Set("bars.party.w", 148)
+    FS.Config.Set("bars.party.hpH", 23)
+    applied("compact")
+    eq(Cfg("bars.party.w"), 148)
+    eq(Cfg("bars.party.hpH"), 23)
+    eq(Cfg("bars.party.mpH"), 5)        -- the ones the player never set take Compact's
+    applied("stuwave")
+    eq(Cfg("bars.party.w"), 148)
+    eq(Cfg("bars.party.hpH"), 23)
+    eq(Cfg("bars.party.mpH"), FS.Config.GetDefault("bars.party.mpH"))
+end
+
+-- What a layout wrote goes when another layout replaces it, unless the player changed it in between.
+function T.a_layouts_look_setting_goes_with_it_unless_the_player_changed_it()
+    boot()
+    local pristine = snap()
+    applied("compact")
+    eq(Cfg("bars.party.w"), 150)
+    applied("stuwave")
+    eqt(snap(), pristine)
+    applied("compact")
+    FS.Config.Set("bars.party.nameSize", 11)
+    applied("healer")
+    eq(Cfg("bars.party.nameSize"), 11)
+    eq(Cfg("bars.party.w"), FS.Config.GetDefault("bars.party.w"))
 end
 
 -------------------------------------------------------------------------------
