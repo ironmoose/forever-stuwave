@@ -677,21 +677,41 @@ local function RefreshHeader()
     h.switch.segs[1].label:SetText(unread and unread > 0 and ("inbox " .. unread) or "inbox")
 end
 
+-- The panel fill art's own `corner` (k physical px, its file is 32 texels a side and sliced one texel per pixel) at x on the
+-- window's top edge, in the header band colour: a cut corner of the band that matches the plate's exactly. nil for a square one.
+local function BandCorner(win, corner, k, x)
+    if not k or k <= 0 then return nil end
+    local t = win:CreateTexture(nil, "BACKGROUND", nil, 7)
+    t:SetTexture(Theme.SLICE_FILL_TEXTURE)
+    t:SetVertexColor(C.head[1], C.head[2], C.head[3], 1)
+    local f = k / 32
+    if corner == "TOPLEFT" then t:SetTexCoord(0, f, 0, f) else t:SetTexCoord(1 - f, 1, 0, f) end
+    Snap(t)
+    Place(t, win, x, 0, k, k)
+    return t
+end
+
 local function BuildHeader(win)
     local W, H = G.WIN_W, G.HEAD_H
-    local tl, band, rule
+    local tl, band, rule, corners
     if S.iron then
         -- Under an iron theme the band stays clear of the frame line and of the 6 pixel stair of the four corners: 8 pixels in from the
         -- sides and 5 down (13 along the two is past the stair's diagonal, as the damage meter's header), a plain strip and rule.
         local x, top = IronClear(8), IronClear(5)
         band = Rect(win, x, top, W - 2 * x, H - top, C.head, 1, "ARTWORK", 0)
         rule = Rect(win, x, H, W - 2 * x, 1, C.violet, 1, "ARTWORK", 1)
+    elseif Theme.CornerCut then
+        -- The band sits under the ring, edge to edge like the plate's own fill, so the stroke draws over it unbroken, and the
+        -- theme's cut top corner (top left for Synthwave, top right for Fire) is filled with the fill art's own corner in the band
+        -- colour.
+        local c = Theme.SLICE_MARGIN or 6
+        local cutL, cutR = Theme.CornerCut("TOPLEFT", c), Theme.CornerCut("TOPRIGHT", c)
+        tl = Rect(win, cutL, 0, W - cutL - cutR, c, C.head, 1, "BACKGROUND", 7)
+        band = Rect(win, 0, c, W, H - c, C.head, 1, "BACKGROUND", 7)
+        rule = Rect(win, 1, H, W - 2, 1, C.violet, 1, "ARTWORK", 1)
+        corners = { BandCorner(win, "TOPLEFT", cutL, 0), BandCorner(win, "TOPRIGHT", cutR, W - cutR) }
     else
-        -- The band is flush against the ring; its top strip stops short of the 6 px chamfer at whichever top corner the theme
-        -- cuts (top left for Synthwave, top right for Fire).
-        local cutL, cutR = 6, 0
-        if Theme.CornerCut then cutL, cutR = Theme.CornerCut("TOPLEFT", 6), Theme.CornerCut("TOPRIGHT", 6) end
-        tl = Rect(win, 1 + cutL, 1, W - 2 - cutL - cutR, 5, C.head, 1, "ARTWORK", 0)
+        tl = Rect(win, 7, 1, W - 8, 5, C.head, 1, "ARTWORK", 0)
         band = Rect(win, 1, 6, W - 2, H - 6, C.head, 1, "ARTWORK", 0)
         rule = Rect(win, 1, H, W - 2, 1, C.violet, 1, "ARTWORK", 1)
     end
@@ -723,7 +743,7 @@ local function BuildHeader(win)
         Above(close, win)
     end
 
-    S.header = { switch = sw, close = close, band = { tl, band, rule }, env = env, title = title }
+    S.header = { switch = sw, close = close, band = { tl, band, rule }, corners = corners, env = env, title = title }
 
     -- The stock tabs hang under the window and the switch replaces them; they stay clickable by script (the
     -- switch drives their own Click), just never drawn or hit.

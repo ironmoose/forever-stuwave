@@ -901,8 +901,14 @@ case("the_header_band_switch_and_close_key_keep_the_mocks_margins_and_are_centre
 """)
 
 case("the_header_band_leaves_the_cut_top_corner_clear_for_each_shape", PRELUDE + """
-    -- Synthwave cuts the top left corner: the band's top strip starts past its chamfer and runs to the ring on the right
-    Expect(S.header.band[1], W, 7, 1, 424, 5, "cut: top strip")
+    -- Synthwave cuts the top left corner: the band sits under the ring edge to edge, its top strip starts past the chamfer and
+    -- the fill art's own top left corner fills the chamfer in the band colour
+    local h = S.header
+    Expect(h.band[1], W, 6, 0, 426, 6, "cut: top strip")
+    Expect(h.band[2], W, 0, 6, 432, 42, "cut: band")
+    assert(h.band[1].layer == "BACKGROUND" and h.band[2].layer == "BACKGROUND", "band drawn over the ring")
+    Expect(h.corners[1], W, 0, 0, 6, 6, "cut: top left corner")
+    assert(h.corners[2] == nil, "a square top right got a corner piece")
 """)
 
 case("under_a_blade_shape_the_band_stops_short_of_the_cut_top_right_corner", """
@@ -912,8 +918,16 @@ case("under_a_blade_shape_the_band_stops_short_of_the_cut_top_right_corner", """
     ShowInbox()
     local S = Mine()
     local W = MailFrame
-    -- Fire cuts the top right corner: the top strip starts at the ring and stops 6 px short of the right edge
-    Expect(S.header.band[1], W, 1, 1, 424, 5, "blade: top strip")
+    -- Fire cuts the top right corner: the band sits under the ring edge to edge, its top strip stops at the 6 px chamfer and
+    -- the fill art's own top right corner fills the chamfer in the band colour
+    local h = S.header
+    Expect(h.band[1], W, 0, 0, 426, 6, "blade: top strip")
+    Expect(h.band[2], W, 0, 6, 432, 42, "blade: band")
+    assert(h.band[1].layer == "BACKGROUND" and h.band[2].layer == "BACKGROUND", "band drawn over the ring")
+    assert(h.corners[1] == nil, "a square top left got a corner piece")
+    local tr = h.corners[2]
+    Expect(tr, W, 426, 0, 6, 6, "blade: top right corner")
+    assert(tr.layer == "BACKGROUND", "corner drawn over the ring")
 """)
 
 case("a_letter_card_keeps_the_mocks_inner_spacing", PRELUDE + """

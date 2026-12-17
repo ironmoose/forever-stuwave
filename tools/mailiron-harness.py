@@ -66,17 +66,17 @@ EPS = 0.002
 PICKED = {
     "shades": ("shades", {}), "ice": ("ice", {}), "fire": ("fire", {}), "mini": ("mini", {}), "minisq": ("mini", {"square": True}),
 }
-# What Synthwave's mail windows drew before the theme work (mailiron_support.scene_sha of the recorded scene).
+# What Synthwave's mail windows draw (mailiron_support.scene_sha of the recorded scene).
 PINS = {
     "synth": {
-        "inbox": "e0ca6333ea2feaf0c42814a5b0b7cb297202a7015c1efa5c3723d8962bd940a4",
-        "letter": "1474fc5ed113d5eab2c651c6996f6505169308a141e7f35a39d474f5ee8c1ca7",
-        "send": "4b1d96bf235d784f0ac65298a510a3b4a6405b0fab84a44ef42140b057067eef",
-        "receipt": "b429a39cf19bd62ea887da34f97b7b36d7f0be6a5c303f5b8cb0baf7d9dab70c",
-        "states": "2d27d408a5d0a3a3a1a953454c41a8b375352a9b6910dce6ef4f3bc788083b5f",
+        "inbox": "3d8179b4dcd3c0addb34481a9716a6f9b7f77c306ea3a5da40a57cb71ab390a6",
+        "letter": "74031e9d844d228f0d3f53d4403218bbbbad8bc8845490b9982903f8bd898f30",
+        "send": "457cda7d0b852c900eb9dfd286549e7488af94fb9520bd6cf8af89633a9516b8",
+        "receipt": "d26efd508ac5e80d7d3a6282a5d25db641bb6c91fd604e7a6dcede02df239e82",
+        "states": "cfbe82044ef2e89159daca6d0c82b48fa30db4b54a9bac4949160bba250c2999",
     },
 }
-SYNTH_LETTER_AT_1 = "516e24fd0cd585bf20ba47eed7185af1178e89bdc421fdbad70c2d0d3f888846"
+SYNTH_LETTER_AT_1 = "3ace5f5eaf58b14975b39a1b6f2cf9992d1701177c98dd78472dd4823a7cc9ca"
 
 # The mail-only inks Synthwave draws (Mail.lua's palette literals, #07030e ... #5c5480): none may survive on an iron window.
 SYNTH_INKS = {
