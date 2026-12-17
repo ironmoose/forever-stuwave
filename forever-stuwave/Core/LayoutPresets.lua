@@ -9,12 +9,12 @@
 -- (actionbars.bar.<n>.x and .y) and frame seats (FS.Layout.SetOverride, which is what the layout-only export carries).
 --
 -- Apply, in this order:
---   1. every seat any layout names goes back to its shipped seat, and every bar, piece and class tab setting goes back to its
---      default: this is what makes STUwave a no-op on a default profile and what lets one layout replace another without
---      leftovers. A look setting (a key in a layout's `settings` that is none of those: sizes, fonts, alphas) goes back only when
---      it still holds the value a layout wrote (`layouts.wrote`); one the player set stays, and the new layout leaves it alone.
---      Keys nobody names are the player's and stay.
---   2. the bar preset, the hub switch, the pieces, the class tabs, the settings, the bar seats, the frame seats.
+--   1. everything any layout owns is saved as the copy of the layout in use, then every seat any layout names goes back to its
+--      shipped seat and every setting any layout owns to its default: this is what makes STUwave a no-op on a default profile
+--      and what lets one layout replace another without leftovers. Keys nobody names are the player's, shared by every layout,
+--      and stay. (The per-layout copies: see "EACH LAYOUT KEEPS ITS OWN COPY" below.)
+--   2. the layout's saved copy when it has one; else the player's base look, then the bar preset, the hub switch, the pieces,
+--      the class tabs, the settings, the bar seats, the frame seats.
 --   3. when a seat moved, the applied frames are seated again and the chat is asked to re-seat itself (what Reset all positions
 --      does in the layout editor).
 -- Nothing is read from health or power. Nothing here is a secure call: the secure parts (bars, class tab hosts) follow the
@@ -107,7 +107,7 @@ function LP.OwnedKeys()
         end
         for _, piece in ipairs(bars.PIECES) do add("actionbars.piece." .. piece) end
     end
-    add("actionbars.piece.keys.x"); add("actionbars.piece.keys.y")
+    add("actionbars.piece.keys.x"); add("actionbars.piece.keys.y"); add("actionbars.hub")
     add("tabs.look")
     for _, tab in ipairs(TabList()) do
         add(tab.showKey); add(tab.detachKey); add(tab.lookKey)
@@ -381,56 +381,101 @@ local function Reseat()
     end
 end
 
--- The look settings a layout wrote and still holds, per profile: { [key] = the value it wrote }. A layout's own look settings
--- (sizes, fonts, alphas: the keys in a layout's `settings` that are not a bar, piece or class tab setting) are the player's
--- the moment the player sets them, so a layout never resets or overwrites one the player set. Only a value a layout wrote, and that the player has not changed since, goes.
-local WROTE = "layouts.wrote"
-if FS.Config and FS.Config.RegisterDefault then FS.Config.RegisterDefault(WROTE, false) end
+-- EACH LAYOUT KEEPS ITS OWN COPY, per profile. Everything a layout owns (the bar, piece and class tab settings, the look
+-- settings any layout names, every seat any layout names) is saved under the layout in use when the player switches away
+-- (`layouts.saved[key]`), and comes back exactly when they switch to it again. So a tweak made on Compact stays Compact's, and
+-- STUwave comes back as the player left it. A layout never seen before starts from its own table: its named look settings
+-- take its values, and every look setting it does not name takes the STUwave copy's value (the player's base look, which no
+-- layout's leftovers can reach). Applying the layout already in use starts it over from its table, dropping its tweaks.
+-- `layouts.current` is the layout in use; a profile that never applied one is on STUwave.
+local SAVED, CURRENT, BASE = "layouts.saved", "layouts.current", "stuwave"
+if FS.Config and FS.Config.RegisterDefault then
+    FS.Config.RegisterDefault(SAVED, false)
+    FS.Config.RegisterDefault(CURRENT, BASE)
+end
 
-local function Wrote()
-    local held = FS.Config.Get(WROTE)
-    local copy = {}
+-- The key of the layout in use on this profile.
+function LP.Current()
+    local key = FS.Config and FS.Config.Get(CURRENT)
+    return LP.Get(key) and key or BASE
+end
+
+-- True when the layout `key` has a saved copy on this profile (switching to it brings the player's tweaks back).
+function LP.HasSaved(key)
+    local saved = FS.Config and FS.Config.Get(SAVED)
+    return type(saved) == "table" and type(saved[key]) == "table"
+end
+
+local function Saved()
+    local held, copy = FS.Config.Get(SAVED), {}
     if type(held) == "table" then
-        for key, value in pairs(held) do copy[key] = value end
+        for key, snap in pairs(held) do
+            if type(snap) == "table" then copy[key] = snap end
+        end
     end
     return copy
+end
+
+-- What the profile holds for everything a layout owns: { s = stored settings, f = seats off their shipped place }.
+local function Capture(owned)
+    local Config, layout = FS.Config, FS.Layout
+    local snap = { s = {}, f = {} }
+    for _, key in ipairs(owned.settings) do
+        if Config.IsStored(key) then
+            local value = Config.Get(key)
+            if type(value) ~= "table" then snap.s[key] = value end
+        end
+    end
+    for _, id in ipairs(owned.seats) do
+        local entry = layout[id]
+        if layout.IsOverridden(id) and type(entry) == "table" then snap.f[id] = { x = entry.x, y = entry.y } end
+    end
+    return snap
 end
 
 local function Run(preset)
     local Config, layout, bars = FS.Config, FS.Layout, FS.BarLayout
     local owned = LP.OwnedKeys()
     local before = SeatPrint(owned.seats)
+    local current = LP.Current()
+    local saved = Saved()
+    local live = Capture(owned)
+    if current ~= preset.key then saved[current] = live end
+    local back = current ~= preset.key and saved[preset.key] or nil
+    -- the player's base look: STUwave's copy, or what is live when STUwave is the one in use
+    local base = (current == BASE and live) or saved[BASE] or { s = {}, f = {} }
     for _, id in ipairs(owned.seats) do layout.ClearOverride(id) end
-    for _, key in ipairs(owned.settings) do
-        if owned.structural[key] then Config.Set(key, nil) end
-    end
-    -- a look setting goes back to its default only when it still holds what a layout wrote; the player's own stays
-    local wrote = Wrote()
-    for key, value in pairs(wrote) do
-        if Config.Get(key) == value then Config.Set(key, nil) end
-        wrote[key] = nil
-    end
-    if bars then
-        bars.ApplyPreset(preset.bars or "hub")
-        if preset.hub ~= nil then Config.Set("actionbars.hub", preset.hub) end
-        for piece, mode in pairs(preset.pieces or {}) do bars.SetPiece(piece, mode) end
-    end
-    ApplyTabs(preset.tabs)
-    for key, value in pairs(preset.settings or {}) do
-        if owned.structural[key] then
-            Config.Set(key, value)
-        elseif not Config.IsStored(key) then
-            Config.Set(key, value)
-            if Config.IsStored(key) then wrote[key] = value end
+    for _, key in ipairs(owned.settings) do Config.Set(key, nil) end
+    local refused
+    if back then
+        for key, value in pairs(back.s or {}) do Config.Set(key, value) end
+        -- a module that follows the bars may have written a key while the copy went in (the hub switch); the copy wins
+        for _, key in ipairs(owned.settings) do
+            if back.s[key] == nil and Config.IsStored(key) then Config.Set(key, nil) end
+        end
+        for id, xy in pairs(back.f or {}) do
+            if not (type(xy) == "table" and layout.SetOverride(id, xy.x, xy.y)) then refused = id end
+        end
+    else
+        for _, key in ipairs(owned.look) do
+            if base.s[key] ~= nil then Config.Set(key, base.s[key]) end
+        end
+        if bars then
+            bars.ApplyPreset(preset.bars or "hub")
+            if preset.hub ~= nil then Config.Set("actionbars.hub", preset.hub) end
+            for piece, mode in pairs(preset.pieces or {}) do bars.SetPiece(piece, mode) end
+        end
+        ApplyTabs(preset.tabs)
+        for key, value in pairs(preset.settings or {}) do Config.Set(key, value) end
+        ApplyBarSeats(preset.barSeats)
+        for id, spec in pairs(preset.seats or {}) do
+            local x, y = SeatXY(id, spec)
+            if not (x and layout.SetOverride(id, x, y)) then refused = id end
         end
     end
-    Config.Set(WROTE, next(wrote) and wrote or nil)
-    ApplyBarSeats(preset.barSeats)
-    local refused
-    for id, spec in pairs(preset.seats or {}) do
-        local x, y = SeatXY(id, spec)
-        if not (x and layout.SetOverride(id, x, y)) then refused = id end
-    end
+    saved[preset.key] = nil   -- the live profile is this layout's copy now; it is saved again when the player switches away
+    Config.Set(SAVED, next(saved) and saved or nil)
+    Config.Set(CURRENT, preset.key)
     if SeatPrint(owned.seats) ~= before then Reseat() end
     if refused then error("layout " .. preset.key .. ": could not save the seat of " .. tostring(refused), 0) end
 end

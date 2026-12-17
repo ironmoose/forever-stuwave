@@ -235,7 +235,9 @@ function T.stuwave_after_another_layout_brings_every_owned_key_back_and_leaves_t
     for _, key in ipairs({ "healer", "compact", "wings", "classic", "floating" }) do
         applied(key)
         applied("stuwave")
-        eqt(snap(), mine, "after " .. key .. " then STUwave")
+        local now = snap()
+        now.settings["layouts.saved"] = nil   -- the other layout's own copy, kept for when the player switches back
+        eqt(now, mine, "after " .. key .. " then STUwave")
     end
     eq(Cfg("demo.keep"), 5)
     eq(Cfg("actionbars.keys"), false)
@@ -245,6 +247,7 @@ function T.stuwave_after_another_layout_brings_every_owned_key_back_and_leaves_t
     FS.Config.Set("actionbars.keys", nil)
     FS.Config.Set("actionbars.splitGap", nil)
     FS.Layout.ClearOverride("minimap")
+    FS.Config.Set("layouts.saved", nil)
     eqt(snap(), pristine, "back to a default profile")
 end
 
@@ -268,34 +271,67 @@ function T.a_customised_owned_key_is_replaced_by_stuwave()
     eqt(snap(), pristine)
 end
 
--- A look setting the player set is theirs: no layout resets it or overwrites it.
-function T.a_players_own_look_setting_survives_every_layout()
+-- Each layout keeps its own copy: the player's STUwave look comes back after trying another layout.
+function T.stuwave_comes_back_as_the_player_left_it()
     boot()
     FS.Config.Set("bars.party.w", 148)
     FS.Config.Set("bars.party.hpH", 23)
+    FS.Config.Set("chat.h", 250)
+    FS.Layout.SetOverride("party", -408, -80)
     applied("compact")
-    eq(Cfg("bars.party.w"), 148)
-    eq(Cfg("bars.party.hpH"), 23)
-    eq(Cfg("bars.party.mpH"), 5)        -- the ones the player never set take Compact's
+    eq(Cfg("bars.party.w"), 150)          -- Compact's own
     applied("stuwave")
     eq(Cfg("bars.party.w"), 148)
     eq(Cfg("bars.party.hpH"), 23)
-    eq(Cfg("bars.party.mpH"), FS.Config.GetDefault("bars.party.mpH"))
+    eq(Cfg("chat.h"), 250)
+    eq(seat("party").x, -408)
+    eq(LP().Current(), "stuwave")
 end
 
--- What a layout wrote goes when another layout replaces it, unless the player changed it in between.
-function T.a_layouts_look_setting_goes_with_it_unless_the_player_changed_it()
+-- A tweak made on a layout stays that layout's, and comes back when the player returns to it.
+function T.a_tweak_on_a_layout_comes_back_with_it()
+    boot()
+    applied("compact")
+    FS.Config.Set("bars.party.w", 160)
+    FS.Layout.SetOverride("chat", -700, -300)
+    applied("healer")
+    eq(LP().HasSaved("compact"), true)
+    applied("compact")
+    eq(Cfg("bars.party.w"), 160)
+    eq(seat("chat").x, -700)
+    eq(LP().HasSaved("compact"), false)    -- the live profile is Compact's copy again
+end
+
+-- A layout seen for the first time takes the player's STUwave look for what it does not name, never another layout's.
+function T.a_new_layout_takes_the_base_look_not_the_last_layouts()
+    boot()
+    FS.Config.Set("bars.party.w", 148)
+    applied("compact")
+    eq(Cfg("bars.party.w"), 150)
+    applied("healer")
+    eq(Cfg("bars.party.w"), 148)
+end
+
+-- Apply on the layout in use starts it over from its table.
+function T.applying_the_layout_in_use_starts_it_over()
+    boot()
+    applied("compact")
+    FS.Config.Set("bars.party.w", 160)
+    applied("compact")
+    eq(Cfg("bars.party.w"), 150)
+end
+
+-- Back on STUwave with nothing changed, the profile is the pristine one plus the other layout's saved copy.
+function T.trying_a_layout_and_coming_back_leaves_only_its_copy()
     boot()
     local pristine = snap()
     applied("compact")
-    eq(Cfg("bars.party.w"), 150)
     applied("stuwave")
-    eqt(snap(), pristine)
-    applied("compact")
-    FS.Config.Set("bars.party.nameSize", 11)
-    applied("healer")
-    eq(Cfg("bars.party.nameSize"), 11)
-    eq(Cfg("bars.party.w"), FS.Config.GetDefault("bars.party.w"))
+    local now = snap()
+    eq(type(now.settings["layouts.saved"]), "table")
+    eq(type(now.settings["layouts.saved"].compact), "table")
+    now.settings["layouts.saved"] = nil
+    eqt(now, pristine)
 end
 
 -------------------------------------------------------------------------------
@@ -739,7 +775,9 @@ function T.adding_a_preset_needs_only_table_data()
     near((r.left + r.right) / 2, 1280); near(r.bottom, 1300)
     -- the next layout takes back everything the new one owns, seats too
     applied("stuwave")
-    eqt(snap(), pristine, "STUwave resets what the new preset wrote")
+    local now = snap()
+    now.settings["layouts.saved"] = nil
+    eqt(now, pristine, "STUwave resets what the new preset wrote")
     yes(LP().OwnedKeys().settings[1] ~= nil)
     local seen = false
     for _, id in ipairs(ownedSeats()) do if id == "minimap" then seen = true end end

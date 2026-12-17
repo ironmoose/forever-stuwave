@@ -13,8 +13,8 @@ if not LP then return end
 
 local TIPS = {
     layouts = "A layout sets the action bars, the class tabs, the chat size and the places of the frames it names, in one go. "
-        .. "It replaces those settings and nothing else, takes effect at once (no Reload UI), and you can move any piece afterwards "
-        .. "in the layout editor.",
+        .. "Each layout keeps your changes to it: switch away and back and it comes back as you left it. Everything no layout "
+        .. "sets is shared by all of them. Apply on the layout you are using starts it over. No Reload UI is needed.",
     share = "A layout string carries frame places only. In the Share box choose Layout to send just those; choose All to send the "
         .. "action bar and class tab settings a layout sets as well.",
     editor = "Move or resize any piece after a layout has been applied. The layout stays yours.",
@@ -38,14 +38,25 @@ local function NoteText()
     return "A layout applied in combat waits until combat ends."
 end
 
+-- What Apply will do: start the layout in use over, bring a layout back as the player left it, or try one for the first time.
+local function Confirm(p)
+    local key = LP.Current and LP.Current()
+    local current = key and LP.Get(key)
+    if key == p.key then
+        return "Start " .. p.label .. " over? Your changes to it are dropped and it goes back to how it shipped."
+    end
+    local keep = "Your changes to " .. (current and current.label or "this layout") .. " are kept for when you switch back."
+    if LP.HasSaved and LP.HasSaved(p.key) then return "Switch to " .. p.label .. " as you left it? " .. keep end
+    return "Switch to the " .. p.label .. " layout? " .. keep
+end
+
 local function BuildPage(content)
     UI.Section(content, { title = "Layouts", tip = TIPS.layouts })
     for _, preset in ipairs(LP.List()) do
         local p = preset
         UI.Button(content, {
             label = p.label, text = "Apply", tip = p.tip,
-            confirm = "Apply the " .. p.label .. " layout? It replaces your action bar, class tab and chat settings and the "
-                .. "frame places it sets.",
+            confirm = function() return Confirm(p) end,
             onClick = function() LP.Apply(p.key) end,
         })
     end
