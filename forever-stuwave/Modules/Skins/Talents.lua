@@ -993,7 +993,10 @@ function Tal.Refresh()
     if not win then return end
     Step("size", SkinSizeButtons, win)
     if win.TalentsFrame then Step("talents", SkinTalents, win.TalentsFrame) end
-    if win.SpellBookFrame then Step("book", SkinBook, win.SpellBookFrame) end
+    -- The spell cards seat the stock spell buttons, which may be protected: in combat that part waits for the fight to end.
+    if win.SpellBookFrame then
+        if InCombatLockdown() then PanelSkins.DeferCombat(Tal.Refresh) else Step("book", SkinBook, win.SpellBookFrame) end
+    end
 end
 
 local function Relayout()
@@ -1037,5 +1040,7 @@ end)
 
 PanelSkins.RegisterInspect("Talents", { { name = "PlayerSpellsFrame", guard = "fsTalentsSkin" } })
 
-PanelSkins.DeferCombat(Build)
-PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build) end)
+-- Built at once, in combat too: the window loads the first time it opens, often mid-fight, and the talent skin only post-hooks
+-- and draws on frames of ours. The one part that touches stock buttons waits for the fight (see Tal.Refresh).
+PanelSkins.WhenSkinsOn(Build)
+PanelSkins.WatchAddonLoad(Build)

@@ -11,8 +11,8 @@ spec headers are a row of square icon plate, name and points chip, the Unspent T
 the Primary and Secondary tabs lose the inline check and lock markup for glyphs of ours and fit their text (alone and under
 TabSkins). The minimise and maximise buttons wear the close button's key in cyan, the spellbook parchment is held and dark text
 retinted with state colours left alone, each spell entry is a cut card whose edge follows its state (learned, passive, trainable,
-level locked, hover) with its icon button on the shared slot layer and the page keys of the paging controls cut keys, and nothing
-is built in combat.
+level locked, hover) with its icon button on the shared slot layer and the page keys of the paging controls cut keys. Opened in
+combat, the talents are skinned at once and only the spellbook cards wait for the fight to end.
 Run `python3 tools/talentsskin-harness.py [--png /tmp/tal]`. The mock is NOT the real client.
 """
 
@@ -752,14 +752,20 @@ case("spellbook paging: page keys are cut keys with a chevron, stock arrows held
     assert(pc.PageText.fontPath ~= 'stock.ttf', 'page text not mono')
 """)
 
-case("nothing is built in combat; it is built when combat ends", f"""
+case("opened in combat the talents are skinned at once; the spellbook cards wait for the fight to end", f"""
     Reset()
     __combat = true
     Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'Character', 'Talents' }})
-    assert(not PlayerSpellsFrame.fsTalentsSkin, 'built in combat')
+    assert(PlayerSpellsFrame.fsTalentsSkin, 'talents left stock in combat')
+    PlayerSpellsFrame:Show(); FlushTimers()
+    local S = FS.TalentsSkin.state
+    assert(next(S.nodes), 'talent buttons not skinned in combat')
+    local book = PlayerSpellsFrame.SpellBookFrame
+    book:Show(); FlushTimers()
+    assert(book.BookBGLeft.alpha ~= 0, 'spellbook skinned in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
-    assert(PlayerSpellsFrame.fsTalentsSkin, 'not built when combat ended')
+    assert(book.BookBGLeft.alpha == 0, 'spellbook not skinned when combat ended')
 """)
 
 SCENES = {
