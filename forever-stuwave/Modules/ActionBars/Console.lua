@@ -138,6 +138,7 @@ Console.GLOW = GLOW
 -- other way: it loads first and Console.lua only owns the art).
 Console.EXTENT = { left = C.PAD + C.MARG + GP, right = C.PAD + GP }
 local FOOT_W, FOOT_H, FOOT_PAD = 59.2, 50.2, 10
+Console.FOOT_PAD = FOOT_PAD   -- the stub of the top edge the foot carries past the diagonal's top (Core/ThemeMaterials.lua FireConsole)
 local LINE = 1                 -- outline thickness, one texel
 local SEAM = 0.5               -- the foot ends half way down the chassis top line
 

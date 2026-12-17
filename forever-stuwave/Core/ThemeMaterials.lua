@@ -1014,27 +1014,39 @@ local function FireConsole(art, parts, L, top)
     end
     -- The tab's slant: the baked foot carries its halo at full strength, but the straight runs are at fx.haloScale, so the slant
     -- glowed brighter and wider than the rest of the rim (live 2026-12-16; the 11-29 add-on copy made it worse). The foot is
-    -- drawn as its two halves instead: the rail as the foot drew it, the halo at the straight runs' strength and flicker.
-    local foot = parts.foot
-    local railFile, haloFile = FS.Console and FS.Console.TEX and FS.Console.TEX.footRail, FS.Console and FS.Console.TEX and FS.Console.TEX.footHalo
+    -- drawn as its parts instead, each matched to the straight runs (live 2026-12-16, second look): the rail at the outline's
+    -- alpha (the foot draws it at 1, the lines at Console.OUTLINE_ALPHA), the halo at the runs' strength and on their flicker,
+    -- and the stub of the top edge as a solid line seated on the tab's top line (from the texture it landed on a half pixel,
+    -- two dim rows where the top line is one crisp row, so the border read as missing after the slant).
+    local foot, Con = parts.foot, FS.Console
+    local railFile, haloFile = Con and Con.TEX and Con.TEX.footRail, Con and Con.TEX and Con.TEX.footHalo
+    local slantHalo
     if L.hasTab and foot and foot:IsShown() and railFile and haloFile then
         local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
+        local lineA = Con.OUTLINE_ALPHA or 0.72
         local rail = Piece(art, "slantRail", "BORDER", 1)
         rail:SetTexture(railFile)
-        rail:SetVertexColor(r, g, b, 1)
+        rail:SetVertexColor(r, g, b, lineA)
         rail:ClearAllPoints()
         rail:SetAllPoints(foot)
         rail:Show()
-        local halo = Piece(art, "slantHalo", "BACKGROUND", -8)
-        halo:SetTexture(haloFile)
-        halo:SetVertexColor(r, g, b, (Theme.fx and (Theme.fx.haloScale or Theme.fx.glowScale)) or 1)
-        halo:ClearAllPoints()
-        halo:SetAllPoints(foot)
-        halo:Show()
-        foot:Hide()
-        if On("flick") and not state.groups.flickSlant then
-            state.groups.flickSlant = AlphaLoop(halo, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
+        local top, pad = parts.lineTabTop, Con.FOOT_PAD
+        if top and top:IsShown() and pad then
+            local stub = Piece(art, "slantStub", "BORDER", 0)
+            stub:SetColorTexture(r, g, b, lineA)
+            stub:ClearAllPoints()
+            stub:SetPoint("TOPRIGHT", top, "TOPLEFT")
+            stub:SetPoint("BOTTOMRIGHT", top, "BOTTOMLEFT")
+            stub:SetWidth(pad)
+            stub:Show()
         end
+        slantHalo = Piece(art, "slantHalo", "BACKGROUND", -8)
+        slantHalo:SetTexture(haloFile)
+        slantHalo:SetVertexColor(r, g, b, (Theme.fx and (Theme.fx.haloScale or Theme.fx.glowScale)) or 1)
+        slantHalo:ClearAllPoints()
+        slantHalo:SetAllPoints(foot)
+        slantHalo:Show()
+        foot:Hide()
     end
     local char = File("m_char")
     if char then
@@ -1088,12 +1100,28 @@ local function FireConsole(art, parts, L, top)
         end
     end
     -- the flickering rim: the halo steps through 1 / .75 / .95 / .65 (0.2 s each)
+    -- (the slant's halo steps with them: every loop is restarted together whenever one is made, so no piece runs out of phase,
+    -- which read as a step in the glow where the slant meets the top run)
     if On("flick") then
+        local steps = { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } }
+        local made = false
         for _, key in ipairs(HALO) do
             local p = parts[key]
             if p and not state.groups["flick" .. key] then
-                state.groups["flick" .. key] = AlphaLoop(p, { { 1, 1, 0.2 }, { 0.75, 0.75, 0.2 }, { 0.95, 0.95, 0.2 }, { 0.65, 0.65, 0.2 } })
+                state.groups["flick" .. key] = AlphaLoop(p, steps)
+                made = true
             end
+        end
+        if slantHalo and not state.groups.flickSlant then
+            state.groups.flickSlant = AlphaLoop(slantHalo, steps)
+            made = true
+        end
+        if made then
+            for _, key in ipairs(HALO) do
+                local group = state.groups["flick" .. key]
+                if group then group:Stop(); group:Play() end
+            end
+            if state.groups.flickSlant then state.groups.flickSlant:Stop(); state.groups.flickSlant:Play() end
         end
     end
     -- embers off the tab and the left side

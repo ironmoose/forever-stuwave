@@ -225,8 +225,10 @@ def strip_alpha(profile, dist):
 
 
 def build_tab_foot(part="both"):
-    """The foot texture. `part` "rail" keeps only the rail line, "halo" only the halo outside it (the two add back up to
-    "both" texel for texel), so a theme that thins the Console halo (fx.haloScale) can thin the foot's halo alone."""
+    """The foot texture. `part` "rail" keeps only the 45 degree rail (not the stub of the top edge), "halo" only the halo
+    outside the rail and the stub, so a theme that thins the Console halo (fx.haloScale) can thin the foot's halo alone and
+    draw the stub as a solid line on the tab's top line (Fire: the stub in the texture landed on a half pixel, two dim rows
+    where the top line is one crisp row, live 2026-12-16). Rail + halo is the foot less the stub's core."""
     line = [(FOOT_PAD, FOOT_H), (FOOT_PAD + FOOT_TH, FOOT_TOP), (FOOT_W, FOOT_TOP)]
     tab = line + [(FOOT_W, FOOT_H)]
     # The straight runs (the chassis top line, running off the left edge, and the stub) carry the
@@ -244,8 +246,10 @@ def build_tab_foot(part="both"):
     def fn(x, y):
         dist = poly_dist(x, y, line[:2], closed=False)
         # the stub's core is lineTabTop's own 1 unit stroke; the diagonal keeps the mockup's core
-        if dist <= CORE_HALF or seg_dist(x, y, line[1], line[2]) <= 0.5 * STROKE:
+        if dist <= CORE_HALF:
             return 0.0 if part == "halo" else 1.0
+        if seg_dist(x, y, line[1], line[2]) <= 0.5 * STROKE:
+            return 0.0 if part != "both" else 1.0
         if poly_inside(x, y, tab) or part == "rail":
             return 0.0
         return max(halo_alpha(dist),

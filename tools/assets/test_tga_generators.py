@@ -3470,12 +3470,25 @@ def test_theme_argument_refuses_a_name_it_does_not_know(tmp_path: Path) -> None:
 
 
 def test_console_tab_foot_rail_and_halo_add_up_to_the_foot(console_outputs):
-    """Fire draws the foot as its rail plus its halo (the halo thinned like the straight runs), so the two halves must be
-    the foot split texel for texel: no rail in the halo, no halo in the rail."""
+    """Fire draws the foot as its rail plus its halo (the halo thinned like the straight runs) plus a solid line for the stub
+    of the top edge, so rail + halo must be the foot texel for texel everywhere but the stub's core rows right of the
+    diagonal's top, where the rail is empty (the solid line draws it)."""
     foot = _alpha_grid(console_outputs / "console_tab_foot.tga")
     rail = _alpha_grid(console_outputs / "console_tab_foot_rail.tga")
     halo = _alpha_grid(console_outputs / "console_tab_foot_halo.tga")
+    size = len(foot)
+    top_x = (10.0 + 39.2) / 59.2 * size                     # the diagonal's top end
+    stub_rows = range(int(10.0 / 50.2 * size), int(11.5 / 50.2 * size) + 2)   # the stub's centreline at 10.5 of 50.2
+    gap = 0
     for y, row in enumerate(foot):
         for x, a in enumerate(row):
+            if x >= top_x - 4 and y in stub_rows:
+                # where the diagonal meets the stub the two only lose texels; past its end the rail is empty
+                assert rail[y][x] + halo[y][x] <= a + 1, (x, y)
+                if x >= top_x + 2:
+                    assert rail[y][x] == 0, ("rail drew the stub", x, y)
+                gap = max(gap, a - rail[y][x] - halo[y][x])
+                continue
             assert abs(a - rail[y][x] - halo[y][x]) <= 1, (x, y)
+    assert gap > 200, "the stub's core is what rail + halo leave out"
     assert any(any(r) for r in rail) and any(any(h) for h in halo)
