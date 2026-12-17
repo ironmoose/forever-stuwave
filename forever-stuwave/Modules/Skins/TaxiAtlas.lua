@@ -7,7 +7,8 @@
 -- right, left, above and below its marker and takes the spot that covers the fewest other markers and plates and stays
 -- inside the map. They sit on our own mouse-disabled frame above the node buttons, so every click and tooltip is stock.
 --
--- MAP ART (`skins.taxiMap`): the parchment is swapped for the continent's own world map art with the zone names on it. The
+-- MAP ART (`skins.taxiMap`): the parchment is swapped for the continent's own world map art. (Zone names at each zone's centre were
+-- dropped 2026-12-16: they overlapped into a mess on the live map.) The
 -- art is placed by FITTING, not by a table: C_TaxiMap.GetAllTaxiNodes(continent) gives each node in continent map space
 -- and TaxiNodePosition(slot) gives the same node in flight map space, so a least squares fit per axis says where the
 -- continent's art sits on the flight map. The fit needs three nodes that spread out on both axes and must land every node
@@ -34,7 +35,7 @@ TA.SETTINGS = {
     names = { key = "skins.taxiNames", default = true, label = "Flight map names",
         tip = "Shows the name of every flight point on the flight map, so you do not have to hover each one." },
     map = { key = "skins.taxiMap", default = true, label = "Flight map world art",
-        tip = "Draws the continent's world map, with zone names, under the flight points in place of the parchment. "
+        tip = "Draws the continent's world map under the flight points in place of the parchment. "
             .. "Where the map cannot be lined up with the flight points the parchment stays." },
 }
 if Config and Config.RegisterDefault then
@@ -50,7 +51,7 @@ local function On(which)
 end
 
 local LOOK = {
-    namePx = 11, zonePx = 12,
+    namePx = 11,
     padX = 3, padY = 1,             -- physical px of plate round the name
     gap = 13,                       -- physical px from a marker's centre to its plate
     marker = 11,                    -- physical px half size of a marker, for the layout
@@ -70,7 +71,7 @@ local function Step(name, fn, ...)
     return ok
 end
 
-local S = { plates = {}, tiles = {}, zones = {}, last = {}, hooked = setmetatable({}, { __mode = "k" }) }
+local S = { plates = {}, tiles = {}, last = {}, hooked = setmetatable({}, { __mode = "k" }) }
 TA.state = S
 
 -------------------------------------------------------------------------------
@@ -309,7 +310,6 @@ TA.FitPairs = FitPairs
 
 local function HideArt()
     for _, t in ipairs(S.tiles) do t:Hide() end
-    for _, z in ipairs(S.zones) do z:Hide() end
     if S.sea then S.sea:Hide() end
 end
 
@@ -320,15 +320,6 @@ local function Tile(i, map)
         S.tiles[i] = t
     end
     return t
-end
-
-local function Zone(i, map)
-    local z = S.zones[i]
-    if not z then
-        z = map:CreateFontString(nil, "BORDER")
-        S.zones[i] = z
-    end
-    return z
 end
 
 function TA.RefreshArt()
@@ -394,30 +385,7 @@ function TA.RefreshArt()
     end
     S.sea:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 1)
     S.sea:Show()
-    -- zone names at the middle of each zone's rect on the continent
-    local zones = Try(C_Map.GetMapChildrenInfo, mapID, _G.Enum and _G.Enum.UIMapType and _G.Enum.UIMapType.Zone or 3, false)
-    local z = 0
-    if type(zones) == "table" then
-        for _, info in ipairs(zones) do
-            local minX, maxX, minY, maxY = Try(C_Map.GetMapRectOnMap, info.mapID, mapID)
-            minX, maxX, minY, maxY = Plain(minX), Plain(maxX), Plain(minY), Plain(maxY)
-            if type(minX) == "number" and type(maxY) == "number" and type(info.name) == "string" then
-                local x = artL + (minX + maxX) / 2 * artW
-                local y = artT + (minY + maxY) / 2 * artH
-                if x > 0 and x < w and y > 0 and y < h then
-                    z = z + 1
-                    local fs = Zone(z, map)
-                    Q.Mono(fs, map, LOOK.zonePx, C.text)
-                    fs:SetTextColor(1, 0.95, 0.85, 0.7)
-                    fs:SetText(info.name)
-                    fs:ClearAllPoints()
-                    fs:SetPoint("CENTER", map, "TOPLEFT", math.floor(x + 0.5), -math.floor(y + 0.5))
-                    fs:Show()
-                end
-            end
-        end
-    end
-    S.last.art = ("drawn: %d tiles, %d zones, fit within %.1f px"):format(n, z, fit.worst)
+    S.last.art = ("drawn: %d tiles, fit within %.1f px"):format(n, fit.worst)
 end
 
 -------------------------------------------------------------------------------
