@@ -1163,22 +1163,19 @@ local function UpdateClassIcon(frame)
     local unit = frame.unit
     -- Player: always its own class. Target/focus: only for player units,
     -- hidden for creatures.
-    -- A secret answer (a battleground) draws the badge without a class: the stock cut and the border glow.
+    -- A secret answer (a battleground) hides the badge: with no plain class there is no cut to pick, and the whole sheet
+    -- is every class at once.
     local isPlayer = UnitIsPlayer(unit)
     local show = frame.isPlayer or IsSecret(isPlayer) or isPlayer
     if not Style.Get(frame.styleKey, "classIcon") then show = false end
-    if not show then
+    local classFile = show and PlainClassFile(unit)
+    local coords = HAS_CLASS_ICON_TCOORDS and classFile and CLASS_ICON_TCOORDS[classFile]
+    if not coords then
         frame.classIcon:Hide()
         frame.classGlow:Hide()
         return
     end
-
-    local classFile = PlainClassFile(unit)
-    if HAS_CLASS_ICON_TCOORDS and classFile and CLASS_ICON_TCOORDS[classFile] then
-        frame.classIcon:SetTexCoord(unpack(CLASS_ICON_TCOORDS[classFile]))
-    else
-        frame.classIcon:SetTexCoord(0, 1, 0, 1)
-    end
+    frame.classIcon:SetTexCoord(unpack(coords))
 
     local classColor = HAS_RAID_CLASS_COLORS and classFile and RAID_CLASS_COLORS[classFile]
     if classColor then

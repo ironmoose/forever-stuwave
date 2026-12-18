@@ -802,7 +802,12 @@ function Chat.BuildSocialTab()
     watcher:RegisterEvent("FRIENDLIST_UPDATE")
     watcher:RegisterEvent("BN_FRIEND_INFO_CHANGED")
     watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
-    watcher:SetScript("OnEvent", function() LayoutSocialTab() end)
+    -- A count that gains or loses a digit changes the tab's width, and the channel tabs are seated from that width, so
+    -- they have to move with it or the wider tab slides under the first one.
+    watcher:SetScript("OnEvent", function()
+        local before = tab:GetWidth()
+        if LayoutSocialTab() ~= before then Chat.ApplyDockState() end
+    end)
 
     LayoutSocialTab()
 end

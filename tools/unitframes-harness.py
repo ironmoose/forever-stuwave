@@ -134,7 +134,7 @@ __guid = "Player-1-AAAA"
 SESSION = r"""
 function(unitFramesSrc, configSrc, targetAurasSrc, opts)
     opts = opts or {}
-    __frames, __log, __printed, __errors, __watched, __blocked = {}, {}, {}, {}, {}, 0
+    __frames, __log, __printed, __errors, __watched, __blocked, __stepErrors = {}, {}, {}, {}, {}, 0, {}
     __frames[1] = UIParent
     __combat = opts.combatAtLoad == true
     __exists, __tooltips = opts.exists or {}, 0
@@ -167,7 +167,7 @@ function(unitFramesSrc, configSrc, targetAurasSrc, opts)
     FS.OnAurasReadable = function() end
     FS.FrameHelpers = {
         DimBlizzardFrame = function() end,
-        NewStepRunner = function() return function() end, function() end end,
+        NewStepRunner = function() return function(frame, label, fn) local ok, err = pcall(fn, frame) if not ok then __stepErrors[#__stepErrors + 1] = label .. ": " .. tostring(err) end end, function() end end,
         SetAuraLabel = function() end,
         SeatAuraTile = function() end,
         SafeRegisterUnitEvent = function() end,
@@ -497,6 +497,31 @@ function T.a_target_aura_slot_reused_by_another_aura_shows_no_stale_spell()
     button._scripts.OnEnter(button)
     eq(GameTooltip._spell, nil, "Rend's id must not survive onto Corruption")
     eq(GameTooltip._text, "Corruption", "the new aura's name instead")
+end
+
+-- A battleground answers UnitClass with a secret: no cut can be picked, so the badge hides rather than drawing the
+-- whole sheet (every class at once, small).
+function T.a_target_with_a_secret_class_hides_the_class_badge()
+    CLASS_ICON_TCOORDS = { PRIEST = { 0.5, 0.75, 0.25, 0.5 } }
+    UnitIsPlayer = function() return true end
+    UnitClass = function() return "Priest", "PRIEST" end
+    boot({ exists = { target = true } })
+    local icon = rawget(FS.target, "classIcon")
+    eq(type(icon), "table", "the target has a class badge")
+    local cut, shownIcon
+    icon.SetTexCoord = function(_, ...) cut = { ... } end
+    icon.Show = function() shownIcon = true end
+    icon.Hide = function() shownIcon = false end
+    Fire("PLAYER_TARGET_CHANGED")
+    eq(shownIcon, true, "a plain class shows the badge")
+    eq(cut and cut[1], 0.5, "cut to the priest")
+    UnitIsPlayer = function() return __SECRET end
+    UnitClass = function() return __SECRET, __SECRET end
+    cut = nil
+    Fire("PLAYER_TARGET_CHANGED")
+    eq(shownIcon, false, "a secret class hides the badge")
+    eq(cut, nil, "and never cuts the sheet to the whole of it")
+    UnitIsPlayer, UnitClass, CLASS_ICON_TCOORDS = nil, nil, nil
 end
 
 __checks = T

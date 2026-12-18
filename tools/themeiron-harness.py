@@ -314,6 +314,37 @@ def the_iron_prompt_and_friends_glyph_start_where_the_message_text_does():
         assert abs(text - (pl + pad)) < EPS, "the message text starts PAD_X in"
 
 
+
+@check
+def a_friends_count_that_gains_a_digit_moves_the_channel_tabs_over():
+    for pick in ("synth",) + IRON:
+        lua = S.chat_world(pick)
+        lua.execute(
+            """
+            __made = {}
+            local make = CreateFrame
+            CreateFrame = function(...) local f = make(...) __made[#__made + 1] = f return f end
+            __online = 9
+            C_FriendList.GetNumOnlineFriends = function() return __online end
+            """
+        )
+        S.build_chat(lua, S.CHAT_RECT)
+        def seat():
+            return float(lua.eval("FS.Chat.socialTab:GetWidth()")), float(lua.eval("FS.Chat.termTabs.pills[1].points[1][4]"))
+        width9, at9 = seat()
+        lua.execute(
+            """
+            __online = 10
+            for _, f in ipairs(__made) do
+                if f._events and f._events.FRIENDLIST_UPDATE then f._scripts.OnEvent(f, "FRIENDLIST_UPDATE") end
+            end
+            """
+        )
+        width10, at10 = seat()
+        assert width10 > width9, (pick, "two digits make the friends tab wider", width9, width10)
+        assert abs((at10 - at9) - (width10 - width9)) < EPS, (pick, "the first channel tab moved with it", at9, at10)
+
+
 @check
 def the_iron_tab_cells_wear_the_plates_line_colours_and_no_synthwave_art():
     for pick in IRON:
