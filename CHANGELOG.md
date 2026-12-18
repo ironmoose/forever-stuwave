@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-beta.7.3 (2026-12-18)
+
+Flight point names and the world map on the flight map, a neon friends list, layouts that keep your own settings, and fixes for talents in combat, the mail corners, the book window, the chat friends count and enemy class icons in battlegrounds.
+
+### New
+- Flight map: every flight point shows its name, and the continent's world map is drawn under the points in place of the parchment. Each has its own switch (/fsconfig, Window skins, Windows tab: Flight map names, Flight map world art). Where the map cannot be lined up with the points the parchment stays.
+- Friends window: each friend is a card with a presence light and a heartbeat trace (fast when online, slow when away, flat when busy, dotted with a last online meter when offline), a level chip and a hover outline. The colours follow the theme.
+
+### Changes
+- Screen layouts no longer reset or overwrite a look setting you set yourself. Each layout keeps its own copy of what it sets, per profile, so switching back to a layout brings it back as you left it.
+- Fire theme: the Console's slanted edge and its halo match the straight edges, and the class tabs' halo flickers with the Console rim.
+
+### Fixes
+- Talents opened in combat showed the stock talent window. The skin now applies at once; only the spellbook cards wait for the fight to end.
+- Mail window: the cut top corner of the header (top left under Synthwave, top right under Fire) now draws a clean border line like the other corners.
+- Book window: later pages came back on parchment, and the page keys now sit in one row with the page number between them.
+- Friends window: the Battle.net band and its menu key sit inside the window.
+- Chat: when your online friends count gained a digit (9 to 10), the count slid under the first chat tab. The tabs now move over.
+- Target frame: in battlegrounds an enemy player's class icon drew every class icon at once, tiny. The game hides their class there, so the icon is now left off.
+- Flight map: the zone names are gone; they overlapped into a mess.
+
 ## 1.0.0-beta.7.2 (2026-12-15)
 
 The Gunsight HUD can hide or fade out of combat, tooltips can follow the mouse, a PvP countdown on the player frame, bigger flight map markers, a Floor switch, reworked screen layouts, a durability figure, a totem gone alert for Shamans, and the friends window and group finder lose their stock shells.
