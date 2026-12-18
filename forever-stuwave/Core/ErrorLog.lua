@@ -762,6 +762,46 @@ do
     end
 end
 
+-- World map tracer: the pin block in combat comes from the map's zoom and scroll fields (ScrollContainer.targetScale and the
+-- scroll extents) being written under this addon's taint some time before the fight. A plain map open (the M key, a tracker
+-- click) leaves them secure, so a post-hook on each method that writes them keeps the stack of the first call that left
+-- targetScale insecure. One record per session, the newest four sessions kept.
+local function InstallMapTracer()
+    local map = _G.WorldMapFrame
+    local sc = type(map) == "table" and rawget(map, "ScrollContainer") or nil
+    if type(sc) ~= "table" or type(hooksecurefunc) ~= "function" or type(issecurevariable) ~= "function" then return false end
+    local tripped = false
+    local function Check(method)
+        if tripped then return end
+        local ok, secure, by = pcall(issecurevariable, sc, "targetScale")
+        if not ok or secure ~= false then return end
+        tripped = true
+        local okStack, stack = pcall(debugstack, 2, 60, 20)
+        if not okStack or type(stack) ~= "string" or Secret(stack) then stack = "(stack unavailable)" end
+        ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+        local list = ForeverSTUwaveDB.mapTaintTrace or {}
+        ForeverSTUwaveDB.mapTaintTrace = list
+        list[#list + 1] = { method = method, by = tostring(by), stack = stack,
+            combat = (type(InCombatLockdown) == "function" and InCombatLockdown()) and true or false,
+            when = (type(date) == "function" and date("%Y-%m-%d %H:%M:%S")) or "?" }
+        while #list > 4 do table.remove(list, 1) end
+    end
+    local hooked = false
+    for _, method in ipairs({ "SetZoomTarget", "SetPanTarget", "CalculateScrollExtents", "ResetZoom", "ZoomIn", "ZoomOut",
+        "OnCanvasSizeChanged", "SetCanvasSize", "InstantPanAndZoom", "SetNormalizedZoom" }) do
+        if type(sc[method]) == "function" and pcall(hooksecurefunc, sc, method, function() Check(method) end) then hooked = true end
+    end
+    return hooked
+end
+
+local mapTraceFrame = CreateFrame("Frame")
+mapTraceFrame:RegisterEvent("PLAYER_LOGIN")
+mapTraceFrame:RegisterEvent("ADDON_LOADED")
+mapTraceFrame:SetScript("OnEvent", function(self)
+    local ok, hooked = pcall(InstallMapTracer)
+    if ok and hooked then self:UnregisterAllEvents() end
+end)
+
 local bankTraceFrame = CreateFrame("Frame")
 bankTraceFrame:RegisterEvent("PLAYER_LOGIN")
 bankTraceFrame:SetScript("OnEvent", function(self)
