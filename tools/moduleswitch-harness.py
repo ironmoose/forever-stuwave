@@ -3202,6 +3202,7 @@ local B5D_EVENTS = {
     { "UI_SCALE_CHANGED" }, { "DISPLAY_SIZE_CHANGED" }, { "ADDON_LOADED", "Blizzard_EditMode" }, { "PLAYER_ENTERING_WORLD", true, false },
     { "PLAYER_MONEY" }, { "UPDATE_FACTION" }, { "SKILL_LINES_CHANGED" }, { "PLAYER_XP_UPDATE", "player" }, { "PLAYER_LEVEL_UP" },
     { "UPDATE_EXHAUSTION" }, { "DISABLE_XP_GAIN" }, { "ENABLE_XP_GAIN" },
+    { "CHAT_MSG_COMBAT_XP_GAIN", "Boar dies, you gain 10 experience." },
 }
 
 -- Every way into the chat module from outside it: the API the console key, the layout editor and the config page call, the

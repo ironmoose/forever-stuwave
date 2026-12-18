@@ -28,6 +28,12 @@ widget method is a no-op). It pins the behaviour the bar promises:
     segment always stays on, titles are at most 10 characters, an empty one shows only the value, a long one is clipped
     before the value, a change in combat waits for regen; FS.DataBarSegments is the API the config page calls.
 
+  * LVL (the data bar's level estimate, LevelEta.lua and the ETA table in DataBar.lua): off by default and listed after
+    REST; a kill message adds a sample and a quest XP message does not; kills left comes from the last three kills; the
+    tally draws one skull per kill left and folds over twenty; the counter lights min(n, 20) of its cells; a dropped pace
+    turns the skulls and the time amber; "--" before any kill and "MAX" at the top level; a secret or unmatched message
+    falls back to the XP change; the look setting switches the bar live; a kill flashes the front skull; the tooltip.
+
     python3 tools/databar-harness.py
 
 Exit 0 = every check passed; otherwise the number of failures.
@@ -40,12 +46,13 @@ import sys
 from pathlib import Path
 
 try:
-    from lupa.luajit21 import LuaRuntime
+    from lupa.luajit21 import LuaRuntime, lua_type
 except ImportError:
     sys.exit("lupa is missing; see parse-gate.py for the venv recipe.")
 
 ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
 DATABAR = Path(os.environ.get("DATABAR_LUA", ADDON / "Modules/DataBars/DataBar.lua"))   # DATABAR_LUA: a mutated scratch copy
+LEVELETA = Path(os.environ.get("LEVELETA_LUA", ADDON / "Modules/DataBars/LevelEta.lua"))   # LEVELETA_LUA: the same for the LVL figures
 SCREEN_W, PHYS_H = 2560, 1440
 LABEL_W = 39.0          # the mock's GetStringWidth for "STATUS"
 PAD_X, LABEL_GAP, LINK_END_PAD_PX, RECESS_PAD_PX = 8, 6, 4, 4
@@ -111,6 +118,9 @@ function Region:SetAttribute(k, v)
     self.attrs = self.attrs or {}; self.attrs[k] = v
 end
 function Region:SetTexture(t) self.texture = t end
+function Region:SetVertexColor(r, g, b, a) self.vc = { r, g, b, a } end
+function Region:SetTextColor(r, g, b, a) self.tc = { r, g, b, a } end
+function Region:SetColorTexture(r, g, b, a) self.ct = { r, g, b, a } end
 function Region:SetTexCoord(...) self.texcoord = { ... } end
 function Region:SetSnapToPixelGrid(v) self.snap = v end
 function Region:GetHeight() return self.h end
@@ -183,7 +193,8 @@ local FS = {
     Layout = { OnRescale = function(fn) __rescale[#__rescale + 1] = fn end },
     LogDegradeOnce = function(key, msg) __logs[#__logs + 1] = key end,
     Theme = {
-        ApplyFontGeneric = noop, ApplyMono = noop,
+        ApplyFontGeneric = function(fs, font, size) fs.font, fs.size = font, size end,
+        ApplyMono = function(fs, size) fs.size = size end,
         AddRoundedFill = function(_, _, rad) __themeCalls[#__themeCalls + 1] = { fn = "AddRoundedFill", rad = rad } end,
         AddGradientBorder = function(_, _, _, rad) __themeCalls[#__themeCalls + 1] = { fn = "AddGradientBorder", rad = rad } end,
         AddPillCaps = function(_, _, _, rad, height)
@@ -204,13 +215,13 @@ local FS = {
 }
 __FS = FS
 
-function __load(src)
-    local chunk = assert(loadstring(src, "@DataBar.lua"))
+function __load(src, name)
+    local chunk = assert(loadstring(src, "@" .. (name or "DataBar.lua")))
     chunk("forever-stuwave", FS)
 end
-function __event(e)
+function __event(e, ...)
     for _, f in ipairs(__frames) do
-        if f.events and f.events[e] and f.scripts and f.scripts.OnEvent then f.scripts.OnEvent(f, e) end
+        if f.events and f.events[e] and f.scripts and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end
     end
 end
 -- The segment keys this client's globals can build, in SEGMENT_DEFS order (mirrors each def's `available`).
@@ -219,11 +230,12 @@ function __createdKeys()
         fps = GetFramerate ~= nil, mem = UpdateAddOnMemoryUsage ~= nil, cpu = GetAddOnCPUUsage ~= nil,
         latency = GetNetStats ~= nil, rested = GetXPExhaustion ~= nil, durability = GetInventoryItemDurability ~= nil,
         bags = (C_Container and C_Container.GetContainerNumFreeSlots) ~= nil, time = date ~= nil or GetGameTime ~= nil,
+        eta = UnitXP ~= nil and UnitXPMax ~= nil,
         gold = GetMoney ~= nil, rep = (C_Reputation and C_Reputation.GetWatchedFactionData) ~= nil,
         prof = GetProfessions ~= nil and GetProfessionInfo ~= nil,
     }
     local out = {}
-    for _, k in ipairs({ "fps", "mem", "cpu", "latency", "rested", "durability", "bags", "time", "gold", "rep", "prof" }) do
+    for _, k in ipairs({ "fps", "mem", "cpu", "latency", "rested", "eta", "durability", "bags", "time", "gold", "rep", "prof" }) do
         if has[k] then out[#out + 1] = k end
     end
     return out
@@ -311,6 +323,38 @@ function __profCells()
     table.sort(out, function(a, b) return (a.x or 1e9) < (b.x or 1e9) end)
     return out
 end
+-- The LVL segment's regions: every skull (a texture wearing eta_skull), every counter cell (a 4 by 2 texture), the font strings in
+-- creation order (title, value, the fold count, KILLS, the counter's count) and the strip frame the skulls hang from.
+function __etaView()
+    local seg = __etaSeg or (__segment("LVL"))
+    local out = { skulls = {}, cells = {}, fonts = {}, strip = false }
+    local function rel(pt)
+        if not (pt and pt.rel) then return nil end
+        if pt.rel.kind == "fontstring" then return "font:" .. tostring(pt.rel.text) end
+        return pt.rel.kind
+    end
+    for _, f in ipairs(__frames) do
+        if f.parent == seg then
+            local pt = f.pt
+            if f.kind == "texture" and tostring(f.texture or ""):find("eta_skull", 1, true) then
+                out.skulls[#out.skulls + 1] = { shown = f.shown, vc = f.vc, x = pt and pt.x, y = pt and pt.y, w = f.w, h = f.h,
+                    texcoord = f.texcoord, snap = f.snap, texture = f.texture, point = pt and pt.point, rel = rel(pt) }
+            elseif f.kind == "texture" and f.w == 4 and f.h == 2 then
+                out.cells[#out.cells + 1] = { shown = f.shown, ct = f.ct, x = pt and pt.x, y = pt and pt.y }
+            elseif f.kind == "fontstring" then
+                out.fonts[#out.fonts + 1] = { text = f.text, shown = f.shown, tc = f.tc, size = f.size, x = pt and pt.x, y = pt and pt.y,
+                    point = pt and pt.point, relPoint = pt and pt.relPoint, rel = rel(pt) }
+            elseif f.kind == "Frame" then
+                out.strip = { x = pt and pt.x, y = pt and pt.y, w = f.w, h = f.h, rel = rel(pt), point = pt and pt.point }
+            end
+        end
+    end
+    return out
+end
+function __etaStrip()
+    local seg = __etaSeg or (__segment("LVL"))
+    for _, f in ipairs(__frames) do if f.parent == seg and f.kind == "Frame" then return f end end
+end
 function __makeBridge(shown, footprint)
     local b = CreateFrame("Frame", "ForeverStatusStripFrame", UIParent)
     b.shown = shown
@@ -344,6 +388,7 @@ class Bar:
             self.rt.execute("__FS.Config = nil")
         if pre:
             self.rt.execute(pre)
+        self.rt.eval("__load")(LEVELETA.read_text(encoding="utf-8"), "LevelEta.lua")
         self.rt.eval("__load")(DATABAR.read_text(encoding="utf-8"))
 
     def run(self, code: str):
@@ -848,10 +893,10 @@ def test_gold_tooltip() -> None:
 # Settings (E1): which segments show, in what order, under what title
 # ---------------------------------------------------------------------------------------------------------------
 
-NINE = ["fps", "mem", "cpu", "latency", "rested", "durability", "bags", "time", "gold"]   # what FULL_PRE builds
-ALL = NINE + ["rep", "prof"]                                                              # every row of the page
+TEN = ["fps", "mem", "cpu", "latency", "rested", "eta", "durability", "bags", "time", "gold"]   # what FULL_PRE builds
+ALL = ["fps", "mem", "cpu", "latency", "rested", "eta", "durability", "bags", "time", "gold", "rep", "prof"]   # every row of the page
 DEFAULT_SHOWN = ["fps", "latency", "rested", "durability", "bags", "time", "gold"]   # MEM and CPU start off
-LABELS = {"fps": "FPS", "mem": "FS MEM", "cpu": "FS CPU", "latency": "MS", "rested": "REST", "durability": "DUR",
+LABELS = {"fps": "FPS", "mem": "FS MEM", "cpu": "FS CPU", "latency": "MS", "rested": "REST", "eta": "LVL", "durability": "DUR",
           "bags": "BAGS", "time": "TIME", "gold": "GOLD", "rep": "REP", "prof": "PROF"}
 TIPS = {
     "fps": "Frames per second.",
@@ -859,6 +904,8 @@ TIPS = {
     "cpu": "Share of one CPU core this addon uses. For bug reports.",
     "latency": "Home and world latency.",
     "rested": "Rested XP as a meter.",
+    "eta": "How far you are from the next level, worked out from the XP of your recent kills (quest and other XP are left out). "
+           "Hover for the figures.",
     "durability": "Durability across all your gear, as one percent. Hover for each piece.",
     "bags": "Free bag slots.",
     "time": "Realm and local time.",
@@ -868,11 +915,12 @@ TIPS = {
 }
 LOCK = "At least one segment stays on."
 
-# Every API the nine segments read, so all nine can be built.
+# Every API the ten segments read, so all ten can be built.
 FULL_PRE = """
 GetNetStats = function() return 0, 0, 40, 55 end
 GetXPExhaustion = function() return nil end
 UnitXPMax = function() return 1000 end
+UnitXP = function() return 0 end
 __dur = { [1] = { 40, 50 }, [5] = { 30, 100 } }
 function GetInventoryItemDurability(slot) local d = __dur[slot]; if d then return d[1], d[2] end end
 __fpsCalls, __memCalls, __cpuCalls = 0, 0, 0
@@ -937,8 +985,8 @@ def test_settings_defaults() -> None:
     for key in ("mem", "cpu"):
         seg = b.seg(key)
         check(seg["shown"] is False and seg["placed"] is False, f"{key} is built but parked (hidden, no anchors)", str(seg))
-    check(all(b.seg(k)["label"] == LABELS[k] for k in NINE), "every default title is today's label",
-          str({k: b.seg(k)["label"] for k in NINE}))
+    check(all(b.seg(k)["label"] == LABELS[k] for k in TEN), "every default title is today's label",
+          str({k: b.seg(k)["label"] for k in TEN}))
     check(all(b.seg(k)["labelShown"] for k in DEFAULT_SHOWN) and all(b.seg(k)["labelW"] == 0 for k in DEFAULT_SHOWN),
           "default titles are shown at their natural width (no clip)")
     check(all(b.seg(k)["firstPt"] == {"point": "LEFT", "rel": "label", "relPoint": "RIGHT", "x": 6, "y": 0}
@@ -967,11 +1015,11 @@ def test_settings_model() -> None:
     check(all(r["tip"] == TIPS[r["key"]] for r in rows), "tips are the row texts (no click sentence without the toggles)",
           str([r["tip"] for r in rows]))
     check([r["on"] for r in rows] == [k in DEFAULT_SHOWN for k in ALL], "on follows the defaults", str([r["on"] for r in rows]))
-    check(all(r["available"] and r.get("reason") is None and r.get("lock") is None for r in rows[:9]),
-          "the nine this mock can build are available and unlocked")
-    check([r["available"] for r in rows[9:]] == [False, False] and all(r["lock"] == r["reason"] for r in rows[9:]),
+    check(all(r["available"] and r.get("reason") is None and r.get("lock") is None for r in rows[:10]),
+          "the ten this mock can build are available and unlocked")
+    check([r["available"] for r in rows[10:]] == [False, False] and all(r["lock"] == r["reason"] for r in rows[10:]),
           "REP and PROF are unavailable here (no reputation or profession API): disabled with the reason")
-    check([r["canUp"] for r in rows] == [False] + [True] * 10 and [r["canDown"] for r in rows] == [True] * 10 + [False],
+    check([r["canUp"] for r in rows] == [False] + [True] * 11 and [r["canDown"] for r in rows] == [True] * 11 + [False],
           "the first row cannot go up and the last cannot go down")
     texts = " ".join(r["tip"] for r in rows).lower()
     check(not any(w in texts for w in ("bot", "automat", "macro")), "tips stay neutral", texts)
@@ -981,7 +1029,7 @@ def test_settings_model() -> None:
     b.login()
     rows = {r["key"]: r for r in model(b)}
     check([k for k in rows] == ALL, "unavailable segments still have a row", str(list(rows)))
-    for key in ("mem", "cpu", "latency", "rested", "durability", "rep", "prof"):
+    for key in ("mem", "cpu", "latency", "rested", "eta", "durability", "rep", "prof"):
         r = rows[key]
         check(r["available"] is False and r["on"] is False and r["reason"] and r["lock"] == r["reason"],
               f"{key}: unavailable, off, and the lock text names why", str(r))
@@ -1003,12 +1051,12 @@ def test_settings_order_live() -> None:
     check(all(abs(k["w"] - SCREEN_W / 7) < 1e-9 for k in lay) and contiguous(lay), "widths unchanged by a reorder")
     check(b.seg("gold")["dividerShown"] is False and b.seg("fps")["dividerShown"] is True,
           "the divider follows the position: GOLD first has none, FPS now has one")
-    check(len(stored(b, "databar.order")) == 11, "the stored order lists every segment")
+    check(len(stored(b, "databar.order")) == 12, "the stored order lists every segment")
     check([r["key"] for r in model(b)][:3] == ["gold", "fps", "mem"], "Model follows the order", str([r["key"] for r in model(b)]))
 
     ok, _ = api(b, 'SetOrder(__FS.DataBarSegments.Order())')
     check(ok is True and placed(b)[0] == "gold", "SetOrder(Order()) changes nothing")
-    api(b, 'SetOrder({"fps","mem","cpu","latency","rested","durability","bags","time","gold","rep","prof"})')
+    api(b, 'SetOrder({"fps","mem","cpu","latency","rested","eta","durability","bags","time","gold","rep","prof"})')
     check(placed(b) == DEFAULT_SHOWN and stored(b, "databar.order") is None,
           "the default order is stored as nothing and comes back as it was", str(placed(b)))
 
@@ -1847,6 +1895,550 @@ def test_bags_secure_click() -> None:
     check(b.rt.eval("__buttons") == 1 and b.rt.eval("__buttons2") == 1, "binding again makes no second overlay")
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# LVL: kills and time to level from the XP of recent kills (LevelEta.lua figures, the ETA table draws them)
+# ---------------------------------------------------------------------------------------------------------------
+
+# A client that reports XP: UnitXP / UnitXPMax read __xp / __xpMax, GetTime reads __now, the kill wording is the game's own
+# format, and "SECRET" stands for a secret string (99 stays the secret number). __matched stays false while no pattern was
+# ever tried on a secret message.
+ETA_PRE = """
+__xp, __xpMax, __now = 0, 1000, 1000
+UnitXP = function() return __xp end
+UnitXPMax = function() return __xpMax end
+GetTime = function() return __now end
+COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience."
+COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED = "You gain %d experience."
+__FS.IsSecret = function(v) return v == 99 or v == "SECRET" end
+__matched = false
+do
+    local match, find, gmatch = string.match, string.find, string.gmatch
+    string.match = function(s, ...) if s == "SECRET" then __matched = true end return match(s, ...) end
+    string.find = function(s, ...) if s == "SECRET" then __matched = true end return find(s, ...) end
+    string.gmatch = function(s, ...) if s == "SECRET" then __matched = true end return gmatch(s, ...) end
+end
+"""
+CYAN, AMBER, PINK, MUTED, UNLIT = (0, 1, 1), (1, 0.7137, 0.2824), (1, 0.180, 0.592), (0.6157, 0.5765, 0.7686), (0.1451, 0.0824, 0.2902)
+WHITE = (1, 1, 1)
+
+
+def plain_lua(v):
+    """A Lua table as a python list (keys 1..n) or dict, strings as str."""
+    if isinstance(v, bytes):
+        return v.decode()
+    if lua_type(v) == "table":
+        items = {k: plain_lua(x) for k, x in v.items()}
+        if items and all(isinstance(k, (int, float)) for k in items) and sorted(items) == list(range(1, len(items) + 1)):
+            return [items[i] for i in range(1, len(items) + 1)]
+        return {(k.decode() if isinstance(k, bytes) else k): x for k, x in items.items()}
+    return v
+
+
+def eta_bar(extra: str = "", on: bool = True, look: str | None = None, **kw) -> Bar:
+    """A bar whose client reports XP, logged in, with the LVL segment on the bar (the default is off) in the given look."""
+    b = full(ETA_PRE + extra, **kw)
+    b.login()
+    b.run('__etaSeg = __segment("LVL")')
+    if look:
+        b.run(f'__FS.Config.Set("databar.eta.look", "{look}")')
+    if on:
+        api(b, 'SetEnabled("eta", true)')
+    return b
+
+
+def eta_flashing(b: Bar) -> bool:
+    return bool(b.rt.eval("function() local s = __etaStrip(); return s.scripts ~= nil and s.scripts.OnUpdate ~= nil end")())
+
+
+def eta_kill(b: Bar, xp: int, advance: float = 0, name: str = "Boar", update: bool = True, settle: bool = True) -> None:
+    """One kill: time moves on, the XP rises, the game's message comes, then the XP update that follows it. A flash the kill
+    starts is run out (a second of frames) unless `settle` is off."""
+    b.run(f"__now = __now + {advance}; __xp = __xp + {xp}")
+    b.run(f'__event("CHAT_MSG_COMBAT_XP_GAIN", "{name} dies, you gain {xp} experience.")')
+    if update:
+        b.run('__event("PLAYER_XP_UPDATE", "player")')
+    if settle and eta_flashing(b):
+        b.run("local s = __etaStrip(); s.scripts.OnUpdate(s, 1)")
+
+
+def eta_view(b: Bar) -> dict:
+    return plain_lua(b.rt.eval("__etaView()"))
+
+
+def eta_shown_skulls(b: Bar) -> list[int]:
+    return [i + 1 for i, k in enumerate(eta_view(b)["skulls"]) if k["shown"]]
+
+
+def eta_samples(b: Bar) -> list[float]:
+    return [k["xp"] for k in plain_lua(b.rt.eval("__FS.DataBarEta.kills"))] if b.rt.eval("#__FS.DataBarEta.kills") else []
+
+
+def near(rgb, want, tol: float = 0.001) -> bool:
+    return rgb is not None and all(abs(a - b) <= tol for a, b in zip(rgb, want))
+
+
+def eta_value(b: Bar) -> tuple[str, list]:
+    f = eta_view(b)["fonts"][1]
+    return f["text"], f["tc"]
+
+
+def test_eta_segment_listing() -> None:
+    print("\n== LVL: listed after REST, off by default, built only where the client reports XP, always listening")
+    b = Bar()                                   # the base mock has no UnitXP
+    b.login()
+    rows = {r["key"]: r for r in model(b)}
+    check([r["key"] for r in model(b)].index("eta") == [r["key"] for r in model(b)].index("rested") + 1,
+          "LVL sits right after REST in the default order")
+    check(rows["eta"]["label"] == "LVL" and rows["eta"]["on"] is False and rows["eta"]["available"] is False
+          and rows["eta"]["lock"] == rows["eta"]["reason"] == "This client does not report XP.",
+          "without UnitXP LVL is a disabled row, off, not built, and the lock says why", str(rows["eta"]))
+    check(api(b, 'SetEnabled("eta", true)')[0] is False and stored(b, "databar.seg.eta") is None,
+          "switching it on there is refused and stores nothing")
+    b = eta_bar(on=False)
+    rows = {r["key"]: r for r in model(b)}
+    check(rows["eta"]["available"] is True and rows["eta"]["on"] is False and rows["eta"]["label"] == "LVL",
+          "with UnitXP and UnitXPMax LVL is available and starts off", str(rows["eta"]))
+    check(placed(b) == DEFAULT_SHOWN, "off, it is not on the default bar", str(placed(b)))
+    api(b, 'SetEnabled("eta", true)')
+    check(placed(b) == ["fps", "latency", "rested", "eta", "durability", "bags", "time", "gold"],
+          "switched on it takes its place after REST", str(placed(b)))
+    registered = {str(e) for e in b.rt.eval("function() local out = {} for _, f in ipairs(__frames) do if f.events then "
+                  "for e in pairs(f.events) do out[#out + 1] = e end end end return out end")().values()}
+    check({"CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP"} <= registered,
+          "the three XP events are registered", str(sorted(registered)))
+    check(b.rt.eval('__cfg.defaults["databar.eta.look"]') == "tally", "the look defaults to tally")
+    tip = rows["eta"]["tip"]
+    check(tip == TIPS["eta"] and not any(w in tip.lower() for w in ("bot", "automat", "macro", "farm")),
+          "the segment's tip is the row text and stays neutral", tip)
+    b = Bar(config=False, pre=FULL_PRE + ETA_PRE)
+    b.login()
+    check("eta" in [k["key"] for k in b.children() if k["key"]], "without FS.Config the segment still builds")
+
+
+def test_eta_dashes_before_any_kill() -> None:
+    print("\n== LVL: '--' before any kill (tally: no skulls; counter: '--' and an empty strip)")
+    b = eta_bar()
+    text, color = eta_value(b)
+    view = eta_view(b)
+    check(text == "--" and color[3] < 1, "tally: the value is a dim '--'", f"{text} {color}")
+    check(eta_shown_skulls(b) == [] and view["fonts"][2]["shown"] is False, "tally: no skull and no fold count")
+    seg = b.seg("eta")
+    check(seg["labelShown"] is True and seg["label"] == "LVL", "tally keeps the title")
+    check(view["strip"]["rel"] == "font:LVL" and view["strip"]["x"] == 6, "the skull row starts LABEL_GAP right of the title",
+          str(view["strip"]))
+    check(view["fonts"][1]["rel"] == "Frame" and view["fonts"][1]["x"] == 0, "with no skull the time sits at the row's start",
+          str(view["fonts"][1]))
+    b.run('__FS.Config.Set("databar.eta.look", "counter")')
+    view = eta_view(b)
+    count, kills, value = view["fonts"][4], view["fonts"][3], view["fonts"][1]
+    check(count["text"] == "--" and count["shown"] and kills["shown"] and kills["text"] == "KILLS" and value["shown"] is False,
+          "counter: '--', KILLS, no time", str((count, kills, value)))
+    check(len(view["cells"]) == 20 and all(c["shown"] and near(c["ct"], UNLIT) for c in view["cells"]),
+          "counter: all twenty cells show unlit", str(view["cells"][:2]))
+    check(eta_shown_skulls(b) == [], "counter: no skulls")
+
+
+def test_eta_kill_messages_and_quest_xp() -> None:
+    print("\n== LVL: a kill message adds a sample, quest XP does not")
+    b = eta_bar()
+    eta_kill(b, 50, 5)
+    check(eta_samples(b) == [50], "the kill's XP is one sample", str(eta_samples(b)))
+    b.run('__xp = __xp + 300; __event("CHAT_MSG_COMBAT_XP_GAIN", "You gain 300 experience."); __event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [50], "a quest style message (no 'dies') is not a kill", str(eta_samples(b)))
+    b.run('__xp = __xp + 70; __event("CHAT_MSG_COMBAT_XP_GAIN", "Boar dies, you gain 62 experience. (+8 exp Rested bonus)")')
+    check(eta_samples(b) == [50, 62], "the rested bonus text after a kill is ignored, the kill's own XP counts", str(eta_samples(b)))
+    b.run('__event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [50, 62], "the XP update after a readable message adds nothing (one kill, one sample)")
+    b.run('__event("PLAYER_XP_UPDATE", "target")')
+    check(eta_samples(b) == [50, 62], "another unit's XP update is not ours")
+    b.run('__event("PLAYER_LEVEL_UP", 2)')
+    check(eta_samples(b) == [50, 62], "a level up keeps the samples")
+    b = eta_bar()
+    b.run('__event("CHAT_MSG_COMBAT_XP_GAIN", 12)')
+    check(eta_samples(b) == [] and b.rt.eval("__FS.DataBarEta.sync.armedAt") is not None,
+          "a message that is not a string is not read as a kill (it waits for the XP change)")
+    # the event reaches a kill even with the segment off the bar, and shows once it is on
+    b = eta_bar(on=False)
+    eta_kill(b, 100, 2)
+    check(eta_samples(b) == [100], "a kill is recorded while LVL is off the bar")
+    api(b, 'SetEnabled("eta", true)')
+    check(eta_shown_skulls(b) == list(range(1, 10)) and eta_value(b)[0] == "9m",
+          "switched on, it shows that kill at once (900 left over 100 is nine kills, 9 minutes)", f"{eta_shown_skulls(b)} {eta_value(b)}")
+
+
+def test_eta_pattern() -> None:
+    print("\n== LVL: the kill pattern is built from the client's own wording")
+    b = eta_bar()
+    got = b.rt.eval('function() local p, n = __FS.DataBarEta.BuildPattern("%s dies, you gain %d experience."); return { p, n } end')()
+    check(got[1] == r"^(.-) dies, you gain (%d+) experience%." and got[2] == 2, "%s and %d become captures, the dot is escaped", str(list(got.values())))
+    got = b.rt.eval('function() local p, n = __FS.DataBarEta.BuildPattern("(%2$d) XP [%1$s] 100%% +"); return { p, n } end')()
+    check(got[1] == r"^%((%d+)%) XP %[(.-)%] 100%% %+" and got[2] == 1, "numbered forms and magic characters are handled", str(list(got.values())))
+    check(b.rt.eval('__FS.DataBarEta.BuildPattern("no number here")') is None and b.rt.eval("__FS.DataBarEta.BuildPattern(nil)") is None,
+          "a wording with no number gives no pattern")
+    b = eta_bar("COMBATLOG_XPGAIN_FIRSTPERSON = nil")
+    eta_kill(b, 40, 1, update=False)
+    check(eta_samples(b) == [], "no wording on this client: the message is not read as a kill")
+    b = eta_bar('COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience. (Mr. Boar)"')
+    b.run('__event("CHAT_MSG_COMBAT_XP_GAIN", "Mr. Smith dies, you gain 7 experience. (Mr. Boar)")')
+    check(eta_samples(b) == [7], "a name with a dot still reads", str(eta_samples(b)))
+
+
+def test_eta_kills_left_from_the_last_three() -> None:
+    print("\n== LVL: kills left is the XP to level over the average of the last three kills")
+    b = eta_bar()
+    eta_kill(b, 30, 10)
+    eta_kill(b, 60, 10)
+    check(eta_value(b)[0] != "--" and eta_view(b)["fonts"][2]["text"] == "x21",
+          "two kills: their average (45) over 910 left is 21 kills, so the tally is folded", str(eta_view(b)["fonts"][2]))
+    eta_kill(b, 90, 10)
+    # remaining 820, last three 30, 60, 90 -> avg 60 -> ceil(13.67) = 14
+    check(eta_shown_skulls(b) == list(range(1, 15)), "three kills: average of all three, 14 skulls", str(eta_shown_skulls(b)))
+    eta_kill(b, 120, 10)
+    # remaining 700, last three 60, 90, 120 -> avg 90 -> ceil(7.78) = 8
+    check(eta_shown_skulls(b) == list(range(1, 9)), "a fourth kill: the first one drops out of the average, 8 skulls",
+          str(eta_shown_skulls(b)))
+    check(eta_samples(b) == [30, 60, 90, 120], "all four samples stay for the pace")
+
+
+def test_eta_tally_row_and_fold() -> None:
+    print("\n== LVL tally: one skull per kill left, folded to one skull and a count over twenty")
+    b = eta_bar()
+    eta_kill(b, 50, 30)                      # 950 left over 50 = 19
+    check(eta_shown_skulls(b) == list(range(1, 20)), "19 left: 19 skulls", str(eta_shown_skulls(b)))
+    skulls = eta_view(b)["skulls"]
+    first, third = skulls[0], skulls[2]
+    check(first["w"] == 7 and first["h"] == 7 and first["x"] == 0 and first["y"] == 0 and first["point"] == "TOPLEFT"
+          and first["rel"] == "Frame", "the skull is 7 by 7, hung from the row's top left", str(first))
+    check(third["x"] == 18, "skulls are 9 apart", str(third))
+    check(near(first["texcoord"], (0, 7 / 8, 0, 7 / 8)) and first["snap"] is True
+          and str(first["texture"]).endswith("Media\\Textures\\eta_skull.tga"),
+          "the 7 by 7 art is cropped from its 8 texel canvas, pixel snapped", str(first))
+    value = eta_view(b)["fonts"][1]
+    check(value["x"] == 19 * 9 + 4 and value["point"] == "LEFT" and value["rel"] == "Frame",
+          "the time follows the last skull by the title gap", str(value))
+    check(all(near(k["vc"][:3], CYAN) and k["vc"][3] == 1 for k in skulls[:19]), "skulls are cyan",
+          str([k["vc"] for k in skulls[:2]]))
+    check(eta_value(b)[0] == "19m" and near(eta_value(b)[1][:3], WHITE), "the time reads in white", str(eta_value(b)))
+    # 20 is still a row, 21 folds
+    b = eta_bar()
+    eta_kill(b, 50, 30)
+    b.run("__xp = 0")                        # 1000 left over 50 = 20
+    b.run('__event("PLAYER_XP_UPDATE", "player")')
+    tick(b)
+    check(eta_shown_skulls(b) == list(range(1, 21)), "20 left: all twenty skulls, still a row", str(eta_shown_skulls(b)))
+    b = eta_bar()
+    eta_kill(b, 49, 30)                      # 951 left over 49 = 20 ... then 21
+    b.run("__xp = 0")                        # 1000 over 49 = 21
+    tick(b)
+    view = eta_view(b)
+    fold, value = view["fonts"][2], view["fonts"][1]
+    check(eta_shown_skulls(b) == [1] and fold["shown"] and fold["text"] == "x21" and near(fold["tc"][:3], WHITE),
+          "21 left: one skull and 'x21' in white", f"{eta_shown_skulls(b)} {fold}")
+    check(fold["x"] == 10 and fold["rel"] == "Frame", "the count sits 3 right of the lone skull", str(fold))
+    check(value["rel"] == "font:" + "x21" and value["x"] == 6 and near(value["tc"][:3], MUTED),
+          "the time follows the count in the muted colour", str(value))
+    b.run("__xp = 100")                      # 900 over 49 = 19: the row returns
+    tick(b)
+    check(eta_shown_skulls(b) == list(range(1, 19 + 1)) and eta_view(b)["fonts"][2]["shown"] is False
+          and near(eta_value(b)[1][:3], WHITE), "back at 19 the row returns, the count goes, the time is white again",
+          f"{eta_shown_skulls(b)} {eta_value(b)}")
+
+
+def test_eta_counter_look() -> None:
+    print("\n== LVL counter: count, KILLS and time over a strip of twenty cells, min(kills left, 20) lit")
+    b = eta_bar(look="counter")
+    eta_kill(b, 100, 60)                     # 900 left over 100 = 9
+    view = eta_view(b)
+    count, kills, value = view["fonts"][4], view["fonts"][3], view["fonts"][1]
+    check(count["text"] == "9" and near(count["tc"][:3], WHITE) and count["size"] == 12, "the count is 9, white, 12 point",
+          str(count))
+    check(kills["text"] == "KILLS" and kills["shown"] and kills["size"] == 9, "KILLS in 9 point", str(kills))
+    check(value["shown"] and value["text"] == "9m" and near(value["tc"][:3], MUTED) and value["size"] == 11,
+          "the time follows in the muted colour", str(value))
+    check(count["rel"] == "Frame" and count["y"] == 2 and kills["rel"] == "font:9" and kills["x"] == 4
+          and value["rel"] == "font:KILLS" and value["x"] == 4, "count, KILLS and time sit in a line, 4 apart, above the strip",
+          str((count, kills, value)))
+    cells = view["cells"]
+    check(len(cells) == 20 and all(c["shown"] for c in cells), "twenty cells")
+    check([near(c["ct"], CYAN) for c in cells] == [True] * 9 + [False] * 11 and all(near(c["ct"], UNLIT) for c in cells[9:]),
+          "nine lit cyan, eleven unlit", str([c["ct"] for c in cells[8:11]]))
+    check(cells[0]["x"] == 8 and cells[1]["x"] == 13 and cells[0]["y"] == -15, "cells are 4 wide, 1 apart, from the left padding",
+          str(cells[:2]))
+    check(b.seg("eta")["labelShown"] is False and b.seg("eta")["firstPt"]["rel"] == "segment" and b.seg("eta")["firstPt"]["x"] == 8,
+          "the counter has no title: the strip starts at the left padding", str(b.seg("eta")))
+    check(eta_shown_skulls(b) == [], "no skulls in the counter look")
+    # over twenty: every cell lit
+    b.run("__xp = 0; __xpMax = 5000")
+    tick(b)
+    view = eta_view(b)
+    check(view["fonts"][4]["text"] == "50" and all(near(c["ct"], CYAN) for c in view["cells"]),
+          "50 left: the count says 50 and all twenty cells are lit", str(view["fonts"][4]))
+    b.run("__xp = 0; __xpMax = 2000")
+    tick(b)
+    check(sum(near(c["ct"], CYAN) for c in eta_view(b)["cells"]) == 20 and eta_view(b)["fonts"][4]["text"] == "20",
+          "exactly twenty left lights twenty")
+    b.run("__xp = 1900; __xpMax = 2000")
+    tick(b)
+    check(sum(near(c["ct"], CYAN) for c in eta_view(b)["cells"]) == 1 and eta_view(b)["fonts"][4]["text"] == "1",
+          "one left lights one cell")
+
+
+def test_eta_pace_drop_turns_amber() -> None:
+    print("\n== LVL: a dropped pace turns the skulls and the time amber")
+    b = eta_bar("__xpMax = 100000")
+    eta_kill(b, 100, 0)
+    skulls = eta_view(b)["skulls"]
+    check(eta_shown_skulls(b) == [1] and eta_view(b)["fonts"][2]["shown"], "a long way to go folds to one skull")
+    check(near(skulls[0]["vc"][:3], CYAN), "a fresh kill: cyan", str(skulls[0]["vc"]))
+    # three minutes without a kill is a drop
+    b.run("__now = __now + 179"); tick(b)
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], CYAN), "179 seconds without a kill: not yet a drop")
+    b.run("__now = __now + 1"); tick(b)
+    view = eta_view(b)
+    check(near(view["skulls"][0]["vc"][:3], AMBER) and near(view["fonts"][1]["tc"][:3], AMBER),
+          "180 seconds without a kill: skulls and time amber", f"{view['skulls'][0]['vc']} {view['fonts'][1]['tc']}")
+    check(near(view["fonts"][2]["tc"][:3], WHITE), "the count stays white")
+
+    # the last three minutes against the window's pace, once there are three minutes of samples
+    b = eta_bar("__xpMax = 100000")
+    for i in range(15):                       # a kill every 20 seconds for 280 seconds
+        eta_kill(b, 100, 0 if i == 0 else 20)
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], CYAN), "a steady pace of 15 kills in 280 seconds is not a drop")
+    eta_kill(b, 100, 170)                     # then one kill after 170 seconds
+    view = eta_view(b)
+    check(near(view["skulls"][0]["vc"][:3], AMBER), "the last 3 minutes under 60 percent of the window's pace: amber",
+          str(view["skulls"][0]["vc"]))
+    check(near(view["fonts"][1]["tc"][:3], AMBER), "and so is the time")
+
+    # fewer than three minutes of samples never compares
+    b = eta_bar("__xpMax = 100000")
+    eta_kill(b, 1000, 0)
+    eta_kill(b, 10, 120)
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], CYAN), "under 3 minutes of samples: no drop, however slow the last kill")
+
+
+def test_eta_time_text() -> None:
+    print("\n== LVL: the time reads 38m, 1h02, >9h")
+    b = eta_bar()
+    cases = [(30, "1m"), (60, "1m"), (61, "2m"), (37.2 * 60, "38m"), (59 * 60 + 1, "1h00"), (62 * 60, "1h02"), (9 * 3600, "9h00"),
+             (9 * 3600 + 1, ">9h"), (30 * 3600, ">9h")]
+    for seconds, want in cases:
+        got = b.rt.eval(f"__FS.DataBarEta.FormatTime({seconds})")
+        check(got == want, f"{seconds} seconds reads {want}", str(got))
+    check(b.rt.eval("__FS.DataBarEta.FormatTime(0 / 0)") is None and b.rt.eval("__FS.DataBarEta.FormatTime(-1)") is None
+          and b.rt.eval("__FS.DataBarEta.FormatTime(99)") is None and b.rt.eval("__FS.DataBarEta.FormatTime(nil)") is None,
+          "no time for nan, a negative, a secret or nothing")
+    # on the bar: 100 XP in 100 seconds is 1 XP a second; 3720 left is 62 minutes
+    b = eta_bar("__xpMax = 3820")
+    eta_kill(b, 100, 0)
+    b.run("__now = __now + 100"); tick(b)
+    check(eta_value(b)[0] == "1h02", "62 minutes at one XP a second", str(eta_value(b)))
+    b = eta_bar("__xpMax = 100000")
+    eta_kill(b, 100, 0)
+    b.run("__now = __now + 100"); tick(b)
+    check(eta_value(b)[0] == ">9h", "past nine hours", str(eta_value(b)))
+    b = eta_bar()
+    eta_kill(b, 100, 0)
+    b.run("__now = __now + 100"); tick(b)
+    check(eta_value(b)[0] == "15m", "900 left at one XP a second is 15 minutes", str(eta_value(b)))
+    b = eta_bar()
+    eta_kill(b, 100, 0)
+    b.run("__now = __now + 10"); tick(b)
+    check(eta_value(b)[0] == "9m", "a single early kill is not read as a flood (the span is at least 60 seconds): 900 left at 100 XP a minute",
+          str(eta_value(b)))
+
+
+def test_eta_max_level_and_disabled_xp() -> None:
+    print("\n== LVL: MAX at the top level, '--' with XP gain turned off")
+    b = eta_bar("__xpMax = 0")
+    check(eta_value(b)[0] == "MAX" and eta_shown_skulls(b) == [], "no XP to the next level reads MAX (tally)", str(eta_value(b)))
+    b.run('__FS.Config.Set("databar.eta.look", "counter")')
+    view = eta_view(b)
+    check(view["fonts"][4]["text"] == "MAX" and view["fonts"][3]["shown"] is False and view["fonts"][1]["shown"] is False
+          and not any(c["shown"] for c in view["cells"]), "counter: MAX alone", str(view["fonts"][3:]))
+    b = eta_bar("IsPlayerAtEffectiveMaxLevel = function() return true end")
+    check(eta_value(b)[0] == "MAX", "the client's own max level answer reads MAX")
+    b = eta_bar("GetMaxPlayerLevel = function() return 60 end; UnitLevel = function() return 60 end")
+    check(eta_value(b)[0] == "MAX", "the player's level at the max level reads MAX")
+    b = eta_bar("GetMaxPlayerLevel = function() return 60 end; UnitLevel = function() return 59 end")
+    check(eta_value(b)[0] == "--", "below the max level it does not")
+    b = eta_bar("IsXPUserDisabled = function() return true end")
+    eta_kill(b, 50, 1)
+    check(eta_value(b)[0] == "--" and eta_shown_skulls(b) == [], "XP gain turned off reads '--'", str(eta_value(b)))
+    b = eta_bar("IsXPUserDisabled = function() return false end")
+    eta_kill(b, 50, 1)
+    check(eta_value(b)[0] != "--", "XP gain on reads the estimate")
+    b = eta_bar("UnitXPMax = function() return 99 end")
+    check(eta_value(b)[0] == "--", "a secret XP maximum reads '--' without error")
+    b = eta_bar("UnitXP = function() return 99 end")
+    eta_kill(b, 50, 1)
+    check(eta_value(b)[0] == "--" and not any("eta" in l for l in b.logs()), "a secret XP reads '--' without error")
+
+
+def test_eta_unreadable_message_falls_back_to_the_xp_change() -> None:
+    print("\n== LVL: a secret or unmatched message falls back to the next XP change")
+    b = eta_bar()
+    b.run('__xp = 80; __event("CHAT_MSG_COMBAT_XP_GAIN", "SECRET"); __event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [80], "a secret message then the XP update: one kill of the XP that moved", str(eta_samples(b)))
+    check(b.rt.eval("__matched") is False, "the secret message is never matched or searched")
+    b.run('__now = __now + 10; __xp = __xp + 40; __event("PLAYER_XP_UPDATE", "player"); __event("CHAT_MSG_COMBAT_XP_GAIN", "SECRET")')
+    check(eta_samples(b) == [80, 40], "the XP update first, then the secret message: the same kill", str(eta_samples(b)))
+    b.run('__now = __now + 10; __xp = __xp + 5; __event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [80, 40], "an XP change with no message beside it is not a kill (quest XP, exploring)")
+    b.run('__now = __now + 60; __event("CHAT_MSG_COMBAT_XP_GAIN", "SECRET"); __now = __now + 5; __xp = __xp + 7; '
+          '__event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [80, 40], "an update later than the claim window does not join a message")
+    check(eta_value(b)[0] != "--", "and the bar still reads")
+    # no wording: same path
+    b = eta_bar("COMBATLOG_XPGAIN_FIRSTPERSON = nil")
+    b.run('__xp = 25; __event("CHAT_MSG_COMBAT_XP_GAIN", "Boar dies, you gain 25 experience."); __event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [25], "no wording to match against: the XP change is the kill", str(eta_samples(b)))
+    # a level up wraps: 900 of 1000, a kill of 150 rolls over to 50 of 1200
+    b = eta_bar("__xp = 900")
+    b.run('__event("PLAYER_ENTERING_WORLD")')
+    b.run('__event("CHAT_MSG_COMBAT_XP_GAIN", "SECRET"); __xp = 50; __xpMax = 1200; __event("PLAYER_LEVEL_UP", 2); '
+          '__event("PLAYER_XP_UPDATE", "player")')
+    check(eta_samples(b) == [150], "a level up adds the old level's spent XP back: 50 + 100 = 150", str(eta_samples(b)))
+    eta_kill(b, 30, 5)
+    check(eta_samples(b) == [150, 30], "the samples survive the level up")
+    check(eta_view(b)["skulls"] and eta_shown_skulls(b), "and the tally reads on the new level")
+
+
+def test_eta_samples_stay_bounded() -> None:
+    print("\n== LVL: the samples are a bounded ring")
+    b = eta_bar("__xpMax = 10000000")
+    b.run("for i = 1, 400 do __FS.DataBarEta.AddKill(10, 1000 + i * 0.01) end")
+    check(b.rt.eval("#__FS.DataBarEta.kills") == 300, "400 kills in a window leave the newest 300",
+          str(b.rt.eval("#__FS.DataBarEta.kills")))
+    b.run("__FS.DataBarEta.AddKill(10, 5000)")
+    check(b.rt.eval("#__FS.DataBarEta.kills") == 3, "kills older than the window go, the latest three stay whatever their age",
+          str(b.rt.eval("#__FS.DataBarEta.kills")))
+
+
+def test_eta_look_switches_live() -> None:
+    print("\n== LVL: the look setting changes the bar at once")
+    b = eta_bar()
+    eta_kill(b, 100, 30)
+    check(len(eta_shown_skulls(b)) == 9 and b.seg("eta")["labelShown"], "tally: nine skulls and the title")
+    b.run('__FS.Config.Set("databar.eta.look", "counter")')
+    view = eta_view(b)
+    check(eta_shown_skulls(b) == [] and b.seg("eta")["labelShown"] is False and view["fonts"][4]["text"] == "9"
+          and view["fonts"][4]["shown"], "counter: no skulls, no title, the count shows", str(view["fonts"][4]))
+    b.run('__FS.Config.Set("databar.eta.look", "tally")')
+    check(len(eta_shown_skulls(b)) == 9 and b.seg("eta")["labelShown"] and eta_view(b)["fonts"][4]["shown"] is False
+          and not any(c["shown"] for c in eta_view(b)["cells"]) and eta_view(b)["fonts"][1]["shown"],
+          "tally again: the skulls and the title are back, the counter's parts are gone")
+    check(eta_view(b)["fonts"][1]["x"] == 9 * 9 + 4 and eta_view(b)["fonts"][1]["rel"] == "Frame",
+          "and the time is seated after the skulls again", str(eta_view(b)["fonts"][1]))
+    b.run("__cfg.settings['databar.eta.look'] = 'sideways'")
+    tick(b)
+    check(b.rt.eval("__FS.DataBarEta.Look()") == "tally" and len(eta_shown_skulls(b)) == 9, "an unknown saved look reads as tally")
+    check(b.rt.eval("__cfg.defaults['databar.eta.look']") == "tally", "the default is tally")
+
+
+def test_eta_flash_on_a_kill() -> None:
+    print("\n== LVL tally: a kill flashes the front skull white then pink, then the row loses one")
+    b = eta_bar()
+    eta_kill(b, 200, 30)                      # 800 left over 200 = 4
+    check(eta_shown_skulls(b) == [1, 2, 3, 4], "four skulls")
+    strip = "__etaStrip()"
+    check(not eta_flashing(b), "no flash running")
+    eta_kill(b, 200, 5, settle=False)         # 600 left over 200 = 3
+    check(eta_flashing(b), "a kill starts the flash")
+    view = eta_view(b)
+    check(eta_shown_skulls(b) == [1, 2, 3, 4] and near(view["skulls"][0]["vc"][:3], WHITE) and view["skulls"][0]["vc"][3] == 1,
+          "the row is held at four, the front skull white", f"{eta_shown_skulls(b)} {view['skulls'][0]['vc']}")
+    check(near(view["skulls"][1]["vc"][:3], CYAN), "the other skulls keep their colour")
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.05)")
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], WHITE), "still white before 0.12 seconds")
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.10)")           # 0.15 in
+    vc = eta_view(b)["skulls"][0]["vc"]
+    check(near(vc[:3], PINK) and 0.8 < vc[3] < 1, "then pink, starting to fade", str(vc))
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.15)")           # 0.30 in
+    vc = eta_view(b)["skulls"][0]["vc"]
+    check(near(vc[:3], PINK) and 0.2 < vc[3] < 0.6, "fading", str(vc))
+    check(eta_shown_skulls(b) == [1, 2, 3, 4], "the row still holds four")
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.15)")           # 0.45 in: over
+    check(eta_shown_skulls(b) == [1, 2, 3], "after 0.4 seconds the row has one fewer", str(eta_shown_skulls(b)))
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], CYAN) and eta_view(b)["skulls"][0]["vc"][3] == 1,
+          "the front skull is cyan again")
+    check(not eta_flashing(b), "and the flash stops ticking")
+    check(eta_view(b)["fonts"][1]["x"] == 3 * 9 + 4, "the time moved up with the row", str(eta_view(b)["fonts"][1]))
+    # a kill while folded flashes nothing; so does one with the segment off the bar or in the counter look
+    b = eta_bar("__xpMax = 100000")
+    eta_kill(b, 100, 1)
+    eta_kill(b, 100, 1)
+    check(not eta_flashing(b), "a folded tally has no skull row to flash")
+    b = eta_bar(look="counter")
+    eta_kill(b, 100, 1)
+    eta_kill(b, 100, 1)
+    check(not eta_flashing(b), "the counter look does not flash")
+    b = eta_bar(on=False)
+    eta_kill(b, 100, 1)
+    eta_kill(b, 100, 1)
+    check(eta_samples(b) == [100, 100], "off the bar the kills still count")
+    api(b, 'SetEnabled("eta", true)')
+    check(not eta_flashing(b) and eta_shown_skulls(b) == list(range(1, 9)), "and switching on starts with no flash")
+    # a second kill during a flash starts it over and the row still lands on the right count
+    b = eta_bar()
+    eta_kill(b, 200, 30)
+    eta_kill(b, 200, 1, settle=False)
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.3)")
+    eta_kill(b, 200, 1, settle=False)
+    check(near(eta_view(b)["skulls"][0]["vc"][:3], WHITE) and eta_shown_skulls(b) == [1, 2, 3, 4], "a second kill restarts the flash on the held row",
+          f"{eta_shown_skulls(b)}")
+    b.run(f"{strip}.scripts.OnUpdate({strip}, 0.5)")
+    check(eta_shown_skulls(b) == [1, 2], "the row ends at what is left (1000 - 600 = 400 over 200 = 2)", str(eta_shown_skulls(b)))
+
+
+def test_eta_tooltip() -> None:
+    print("\n== LVL tooltip: kills left, XP per kill, XP per hour, time to level and the look")
+    b = eta_bar()
+    hover(b, "LVL")
+    got = lines(b)
+    check(got[0] == ("Level", None) and ("Look", "Kill tally") in got and len(got) == 3 and got[1][0].startswith("No kills"),
+          "before a kill: a plain line and the look", str(got))
+    b.run('local f = __segment("LVL"); f.scripts.OnLeave(f)')
+    eta_kill(b, 100, 0)
+    b.run("__now = __now + 100")
+    hover(b, "LVL")
+    got = dict(lines(b))
+    check(list(got)[:5] == ["Level", "Kills left", "XP per kill (last 3)", "XP per hour", "Time to level"],
+          "header then the four figures", str(list(got)))
+    check(got["Kills left"] == "9" and got["XP per kill (last 3)"] == "100" and got["XP per hour"] == "3600"
+          and got["Time to level"] == "15m" and got["Look"] == "Kill tally", "the figures", str(got))
+    clears = b.rt.eval("GameTooltip.clears")
+    tick(b)
+    check(b.rt.eval("GameTooltip.clears") == clears, "a tick with nothing changed rewrites nothing")
+    eta_kill(b, 100, 0)
+    tick(b)
+    check(dict(lines(b))["Kills left"] == "8", "a kill while hovering rewrites it", str(lines(b)))
+    b.run('__FS.Config.Set("databar.eta.look", "counter")')
+    tick(b)
+    check(dict(lines(b))["Look"] == "Kill counter", "and so does a change of look", str(lines(b)))
+    b.run("__now = __now + 400"); tick(b)
+    texts = " ".join(f"{l} {r or ''}" for l, r in lines(b)).lower()
+    check(any(c["left"] and "pace" in str(c["left"]) for c in plain_lua(b.rt.eval("GameTooltip.lines"))),
+          "a dropped pace gets its line", str(lines(b)))
+    check(not any(w in texts for w in ("bot", "automat", "macro", "farm", "grind")), "client text stays neutral", texts)
+    b.run('local f = __segment("LVL"); f.scripts.OnLeave(f)')
+    check(b.rt.eval("GameTooltip.shown") is False, "leave: the tooltip hides")
+    b = eta_bar("__xpMax = 0")
+    hover(b, "LVL")
+    check(lines(b)[1][0].startswith("You are at the highest level") and ("Look", "Kill tally") in lines(b), "at the top level it says so",
+          str(lines(b)))
+
+
+
+
+def guarded(test) -> None:
+    """Runs one test; a crash is one failure (with where it stopped), so the rest still run."""
+    try:
+        test()
+    except Exception as err:   # noqa: BLE001 - any error in a test body is a failed check, not a harness crash
+        check(False, f"{test.__name__} stopped", f"{type(err).__name__}: {err}")
+
+
 def main() -> int:
     test_equal_without_bridge()
     test_link_between_bags_and_time()
@@ -1886,6 +2478,12 @@ def main() -> int:
     test_click_opens()
     test_click_in_combat()
     test_bags_secure_click()
+    for test in (test_eta_segment_listing, test_eta_dashes_before_any_kill, test_eta_kill_messages_and_quest_xp,
+                 test_eta_pattern, test_eta_kills_left_from_the_last_three, test_eta_tally_row_and_fold,
+                 test_eta_counter_look, test_eta_pace_drop_turns_amber, test_eta_time_text,
+                 test_eta_max_level_and_disabled_xp, test_eta_unreadable_message_falls_back_to_the_xp_change,
+                 test_eta_samples_stay_bounded, test_eta_look_switches_live, test_eta_flash_on_a_kill, test_eta_tooltip):
+        guarded(test)
     print(f"\n{CHECKS} checks, {len(FAILURES)} failed")
     for f in FAILURES:
         print(f"  - {f}")

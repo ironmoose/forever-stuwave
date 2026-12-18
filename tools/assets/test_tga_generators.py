@@ -62,6 +62,8 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "loc_tick": {"loc_tick": (64, 64), "loc_tick_flat": (64, 64)},
     # generate_combo_pips.py: the nameplate combo pip, rest and lit (white mask) diamonds and its soft glow.
     "combo_pips": {"combo_pip_rest": (16, 16), "combo_pip_lit": (16, 16), "combo_pip_glow": (32, 32)},
+    # generate_eta_skull.py: the data bar LVL segment's skull, 7 x 7 white in the top left of an 8 texel canvas, tinted in Lua.
+    "eta_skull": (8, 8),
     # generate_skillup_chips.py: the profession skill up chips, one to three chevrons, one white mask atlas tinted in Lua.
     "skillup_chips": (64, 32),
     # generate_queue_eye.py: our own group finder eye, lid (cyan) and pupil (pink), tinted in Lua.
@@ -3492,3 +3494,35 @@ def test_console_tab_foot_rail_and_halo_add_up_to_the_foot(console_outputs):
             assert abs(a - rail[y][x] - halo[y][x]) <= 1, (x, y)
     assert gap > 200, "the stub's core is what rail + halo leave out"
     assert any(any(r) for r in rail) and any(any(h) for h in halo)
+
+
+# ---------------------------------------------------------------------------
+# generate_eta_skull.py: the data bar LVL segment's skull.
+#
+# The bitmap is the approved mockup's (SK in mockups/databar-level-eta-2026-12-18.html), hardcoded here, never read from the
+# generator: X is a lit texel.
+# ---------------------------------------------------------------------------
+
+ETA_SKULL_GENERATOR = GENERATOR_DIR / "generate_eta_skull.py"
+ETA_SKULL_BITMAP = (".XXXXX.", "XXXXXXX", "X.XXX.X", "X.XXX.X", "XXX.XXX", ".XXXXX.", ".X.X.X.")
+
+
+@pytest.fixture(scope="module")
+def eta_skull_outputs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    work = tmp_path_factory.mktemp("eta_skull")
+    _run_generator(ETA_SKULL_GENERATOR, work)
+    return work
+
+
+def test_eta_skull_is_the_mockup_bitmap_white_in_the_top_left_and_clear_elsewhere(eta_skull_outputs: Path) -> None:
+    grid = _rgba_grid(eta_skull_outputs / "eta_skull.tga")
+    assert len(grid) == 8 and all(len(row) == 8 for row in grid)
+    for y, row in enumerate(grid):
+        for x, (r, g, b, a) in enumerate(row):
+            lit = y < 7 and x < 7 and ETA_SKULL_BITMAP[y][x] == "X"
+            assert (r, g, b) == (255, 255, 255), ("every texel is white so the tint is exact", x, y)
+            assert a == (255 if lit else 0), (x, y, a)
+
+
+def test_committed_eta_skull_matches_its_generator(eta_skull_outputs: Path) -> None:
+    assert (eta_skull_outputs / "eta_skull.tga").read_bytes() == (MEDIA_DIR / "eta_skull.tga").read_bytes()

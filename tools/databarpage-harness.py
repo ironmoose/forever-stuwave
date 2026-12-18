@@ -27,6 +27,10 @@ tools/configwindow-harness.py; the bar frame itself is not built) and pins:
     profile switch, and read-only settings
   * every row's text, default and tip is the prototype's (mockups/config-window-2026-11-25.html)
   * the rows and band fit at the smallest, default and largest window
+  * LVL (not in the prototype, an addition after REST): its row is off by default with its own tip, its sample is in the
+    band (with no title in the counter look), and a "LVL segment" section holds the look selector (Tally or Counter)
+    bound to databar.eta.look: it writes the setting, follows it, marks a change, resets, and is gone where the client
+    reports no XP
 
 The mock does no anchor layout of its own (tools/configlayout-harness.py's solver does); nothing drawn here is the client.
 Everything drawn is pending owner review.
@@ -46,6 +50,7 @@ ADDON = ROOT / "forever-stuwave"
 # DATABARPAGE_LUA points the harness at a mutant copy of the page (a check must fail on a broken one).
 PAGE_FILE = Path(os.environ.get("DATABARPAGE_LUA", ADDON / "Modules/Config/ConfigPageDataBar.lua"))
 BAR_FILE = ADDON / "Modules/DataBars/DataBar.lua"
+ETA_FILE = ADDON / "Modules/DataBars/LevelEta.lua"
 TOC_FILE = ADDON / "forever-stuwave.toc"
 
 
@@ -79,12 +84,14 @@ function Obj:HighlightText(from, to) self.highlight = (from == 0 and to == 0) an
 function Obj:SetTexCoord(...) self.texcoord = { ... } end
 function Obj:SetSnapToPixelGrid(v) self.snap = v end
 
-local DEFAULT_ORDER = { "fps", "mem", "cpu", "latency", "rested", "durability", "bags", "time", "gold", "rep", "prof" }
+local DEFAULT_ORDER = { "fps", "mem", "cpu", "latency", "rested", "eta", "durability", "bags", "time", "gold", "rep", "prof" }
+local ETA_TIP = "How far you are from the next level, worked out from the XP of your recent kills (quest and other XP are left out). "
+    .. "Hover for the figures."
 local DEFAULT_ON = { fps = true, latency = true, rested = true, durability = true, bags = true, time = true, gold = true }
 
 -- ---- fixtures and helpers --------------------------------------------------------------------------------------------
 
--- Every API the nine segments feature-detect, so every segment is available; `skip` names what to leave out.
+-- Every API the segments feature-detect, so every segment is available; `skip` names what to leave out.
 local function apis(skip)
     local all = {
         GetFramerate = function() return 118 end,
@@ -92,6 +99,8 @@ local function apis(skip)
         GetAddOnCPUUsage = function() return 0 end,
         GetNetStats = function() return 0, 0, 24, 31 end,
         GetXPExhaustion = function() return 0 end,
+        UnitXP = function() return 120 end,
+        UnitXPMax = function() return 1000 end,
         GetInventoryItemDurability = function() return 90, 100 end,
         GetGameTime = function() return 21, 14 end,
         GetMoney = function() return 124007 end,
@@ -115,6 +124,7 @@ local function bootBar(skip, opts)
     opts = opts or {}
     opts.preWindow = function()
         local before = #ALL
+        assert(load(__levelEtaSrc, "@LevelEta.lua"))("forever-stuwave", FS)
         assert(load(__dataBarSrc, "@DataBar.lua"))("forever-stuwave", FS)
         for i = before + 1, #ALL do ALL[i].events = {} end
     end
@@ -236,7 +246,7 @@ function T.the_page_is_one_tab_with_a_band_and_a_row_per_segment_in_the_bars_ord
     eq(cat.group, "PANELS")
     W.Open("data")
     eq(joined(flowKeys(W)), joined(DEFAULT_ORDER))
-    local labels = { "FPS", "FS MEM", "FS CPU", "MS", "REST", "DUR", "BAGS", "TIME", "GOLD", "REP", "PROF" }
+    local labels = { "FPS", "FS MEM", "FS CPU", "MS", "REST", "LVL", "DUR", "BAGS", "TIME", "GOLD", "REP", "PROF" }
     for i, key in ipairs(DEFAULT_ORDER) do
         local row, e = rowOf(key)
         eq(row.fsLabel:GetText(), labels[i], key .. " row label")
@@ -271,9 +281,11 @@ function T.every_row_is_the_prototypes_label_default_and_tip()
     local W = bootBar()
     W.Open("data")
     eq(#__proto.rows, 11)
+    local fromPrototype = {}
+    for _, key in ipairs(DEFAULT_ORDER) do if key ~= "eta" then fromPrototype[#fromPrototype + 1] = key end end
     for i, want in ipairs(__proto.rows) do
-        local key = DEFAULT_ORDER[i]
-        eq(key, want.key, "row " .. i .. " key")
+        local key = fromPrototype[i]
+        eq(key, want.key, "row " .. i .. " key (LVL is the one row the prototype does not have)")
         local row = rowOf(key)
         eq(row.fsLabel:GetText(), want.label, key .. " label")
         eq(row.control.fsChecked, want.on, key .. " default")
@@ -298,6 +310,127 @@ function T.rep_and_prof_are_in_the_list_and_off_until_turned_on()
     local keys = {}
     for _, m in ipairs(FS.DataBarSegments.Model()) do if m.on then keys[#keys + 1] = m.key end end
     eq(joined(keys), "fps,latency,rested,durability,bags,time,gold,rep,prof")
+end
+
+-- ---- LVL -------------------------------------------------------------------------------------------------------------
+
+local function lookEntry()
+    for _, e in ipairs(FS.ConfigWindow.Rows()) do
+        if e.page == "data" and e.key == "databar.eta.look" then return e end
+    end
+end
+
+local function lookButton(row, text)
+    for _, o in ipairs(ALL) do
+        if o.parent == row.control and o.fsLabel and o.fsLabel:GetText() == text then return o end
+    end
+    error("no look button " .. text, 2)
+end
+
+function T.lvl_is_a_row_after_rest_off_by_default_with_its_own_tip()
+    local W = bootBar()
+    W.Open("data")
+    local row, e = rowOf("eta")
+    eq(row.fsLabel:GetText(), "LVL")
+    eq(e.kind, "order")
+    no(row.control.fsChecked, "off by default")
+    eq(tipOf(row), ETA_TIP)
+    eq(row.fsTitleBox:GetText(), "LVL")
+    local keys = flowKeys(W)
+    eq(keys[6], "eta", "right after REST in the list")
+    eq(keys[5], "rested")
+    eq(countText(), "7 SHOWN")
+    yes(press(row.control))
+    eq(FS.Config.Get("databar.seg.eta"), true)
+    eq(countText(), "8 SHOWN")
+    eq(joined(titles()), "FPS,MS,REST,LVL,DUR,BAGS,TIME,GOLD")
+end
+
+function T.lvl_has_a_sample_in_the_band()
+    local W = bootBar()
+    W.Open("data")
+    FS.DataBarSegments.SetEnabled("eta", true)
+    local segs = segments()
+    eq(#segs, 8)
+    eq(segs[4].label:GetText(), "LVL")
+    eq(segs[4].value:GetText(), "38m")
+    no(segs[4].track:IsShown(), "LVL has no meter")
+end
+
+function T.the_look_selector_is_a_section_of_its_own_with_a_tip_and_two_choices()
+    local W = bootBar()
+    W.Open("data")
+    local e = assert(lookEntry(), "no entry for the look")
+    eq(e.kind, "segmented")
+    eq(e.label, "Look")
+    eq(e.section, "LVL segment")
+    yes(e.tip and e.tip ~= "", "the explanation is in the ? tip")
+    local tip = e.tip:lower()
+    yes(tip:find("tally", 1, true) and tip:find("counter", 1, true), "the tip says what each look is")
+    for _, w in ipairs({ "bot", "automat", "macro", "farm", "grind" }) do no(tip:find(w, 1, true), "neutral: " .. w) end
+    local row = e.row
+    eq(row.control.fsValue, "tally", "tally is the default")
+    local tally, counter = lookButton(row, "Tally"), lookButton(row, "Counter")
+    yes(tally.fsSelected and not counter.fsSelected)
+    yes(row:IsShown(), "the row shows while the client reports XP")
+    eq(W.PageBody("data").fsFlow[#W.PageBody("data").fsFlow].frame, row, "it is the last row of the page, after the segment rows")
+end
+
+function T.the_look_selector_writes_the_setting_and_the_bar_follows()
+    local W = bootBar()
+    W.Open("data")
+    local row = lookEntry().row
+    local counter = lookButton(row, "Counter")
+    yes(press(counter))
+    eq(FS.Config.Get("databar.eta.look"), "counter")
+    eq(row.control.fsValue, "counter")
+    yes(counter.fsSelected and not lookButton(row, "Tally").fsSelected)
+    eq(FS.DataBarEta.Look(), "counter")
+    yes(press(lookButton(row, "Tally")))
+    eq(FS.Config.Get("databar.eta.look"), "tally")
+    no(stored("databar.eta.look"), "the default is stored as nothing")
+    FS.Config.Set("databar.eta.look", "counter")
+    W.RefreshAll()
+    yes(counter.fsSelected, "a change made elsewhere shows in the selector")
+end
+
+function T.the_look_selector_marks_a_change_and_resets()
+    local W = bootBar()
+    W.Open("data")
+    local e = lookEntry()
+    no(W.I.EntryChanged(e))
+    press(lookButton(e.row, "Counter"))
+    yes(W.I.EntryChanged(e), "a stored look is a change")
+    yes(e.row.fsDot:IsShown())
+    local keys = W.ChangedKeys("data")
+    eq(joined(keys), "databar.eta.look")
+    W.ResetKeys(keys)
+    eq(FS.Config.Get("databar.eta.look"), "tally")
+    no(W.I.EntryChanged(e))
+    press(lookButton(e.row, "Counter"))
+    press(e.row.fsReset)
+    eq(FS.Config.Get("databar.eta.look"), "tally", "the reset glyph puts it back")
+end
+
+function T.the_band_drops_the_lvl_title_in_the_counter_look()
+    local W = bootBar()
+    W.Open("data")
+    FS.DataBarSegments.SetEnabled("eta", true)
+    eq(joined(titles()), "FPS,MS,REST,LVL,DUR,BAGS,TIME,GOLD")
+    press(lookButton(lookEntry().row, "Counter"))
+    eq(joined(titles()), "FPS,MS,REST,,DUR,BAGS,TIME,GOLD", "the counter look has no title, as on the bar")
+    press(lookButton(lookEntry().row, "Tally"))
+    eq(joined(titles()), "FPS,MS,REST,LVL,DUR,BAGS,TIME,GOLD")
+end
+
+function T.the_look_selector_is_gone_where_the_client_reports_no_xp()
+    local W = bootBar({ UnitXP = true })
+    W.Open("data")
+    local row, e = rowOf("eta")
+    no(modelRow("eta").available)
+    no(row.control:IsEnabled() == true, "the LVL switch is disabled")
+    local look = lookEntry()
+    yes(look == nil or not look.row:IsShown(), "no look selector without XP")
 end
 
 -- ---- the band --------------------------------------------------------------------------------------------------------
@@ -364,7 +497,7 @@ function T.every_segment_has_a_sample_and_a_clipped_one_never_leaves_its_slot()
     local W = bootBar()
     W.Open("data")
     for _, k in ipairs(DEFAULT_ORDER) do FS.DataBarSegments.SetEnabled(k, true) end
-    eq(countText(), "11 SHOWN")
+    eq(countText(), "12 SHOWN")
     for i, s in ipairs(segments()) do
         if s.value:IsShown() then yes(s.value:GetText() ~= "--", "segment " .. i .. " has a sample value") end
         for _, tex in ipairs(s.frames) do
@@ -561,7 +694,7 @@ function T.the_arrows_swap_a_segment_with_its_neighbour_and_the_rows_follow()
     no(rowOf("prof").fsDown.enabled, "the last row cannot go down")
     yes(rowOf("prof").fsUp.enabled)
     yes(press(rowOf("fps").fsDown))
-    eq(joined(modelKeys()), "mem,fps,cpu,latency,rested,durability,bags,time,gold,rep,prof")
+    eq(joined(modelKeys()), "mem,fps,cpu,latency,rested,eta,durability,bags,time,gold,rep,prof")
     eq(joined(flowKeys(W)), joined(modelKeys()), "the rows stand in the new order")
     yes(rowOf("mem").fsUp.enabled == false, "MEM is first now")
     yes(rowOf("fps").fsUp.enabled == true, "FPS can come back up")
@@ -573,11 +706,11 @@ function T.the_arrows_swap_a_segment_with_its_neighbour_and_the_rows_follow()
     yes(y.mem < y.fps and y.fps < y.cpu, "the rows are laid out again, top to bottom: " .. tostring(y.mem) .. " " .. tostring(y.fps))
     yes(press(rowOf("gold").fsUp))
     yes(press(rowOf("gold").fsUp))
-    eq(joined(flowKeys(W)), "mem,fps,cpu,latency,rested,durability,gold,bags,time,rep,prof")
+    eq(joined(flowKeys(W)), "mem,fps,cpu,latency,rested,eta,durability,gold,bags,time,rep,prof")
     eq(joined(titles()), "FPS,MS,REST,DUR,GOLD,BAGS,TIME")
     -- a row of a segment that is off moves too, and the band is untouched
     yes(press(rowOf("mem").fsDown))
-    eq(joined(flowKeys(W)), "fps,mem,cpu,latency,rested,durability,gold,bags,time,rep,prof")
+    eq(joined(flowKeys(W)), "fps,mem,cpu,latency,rested,eta,durability,gold,bags,time,rep,prof")
     eq(joined(titles()), "FPS,MS,REST,DUR,GOLD,BAGS,TIME")
 end
 
@@ -1340,6 +1473,7 @@ def run_lua_checks() -> int:
         try:
             lua = base.boot()
             lua.globals().__dataBarSrc = bar_src
+            lua.globals().__levelEtaSrc = ETA_FILE.read_text(encoding="utf-8")
             lua.globals().__proto = base.to_lua(lua, PROTO)
             lua.eval("__checks")[name]()
             leaked = list(lua.eval("__errors").values())
@@ -1431,7 +1565,14 @@ def check_the_default_order_is_the_prototypes() -> list[str]:
     bar = BAR_FILE.read_text(encoding="utf-8")
     defs = re.findall(r'^    \{ key = "(\w+)", label = "([^"]*)"', bar, re.M)
     proto = [(r["key"], r["label"]) for r in PROTO["rows"]]
-    return [] if defs == proto else [f"DataBar.lua {defs} differs from the prototype {proto}"]
+    # LVL is the one segment the prototype does not have: it sits right after REST and is judged on its own rows above.
+    problems = []
+    if ("eta", "LVL") not in defs or defs.index(("eta", "LVL")) != defs.index(("rested", "REST")) + 1:
+        problems.append(f"LVL is not right after REST in DataBar.lua: {defs}")
+    rest = [d for d in defs if d[0] != "eta"]
+    if rest != proto:
+        problems.append(f"DataBar.lua {rest} differs from the prototype {proto}")
+    return problems
 
 
 def check_no_em_dash_or_tape_in_the_page_file() -> list[str]:
@@ -1454,6 +1595,13 @@ def check_the_page_never_reads_the_bar_frame_or_secret_unit_data() -> list[str]:
     return problems
 
 
+def check_the_figures_load_before_the_bar_in_the_toc() -> list[str]:
+    toc = [ln.strip() for ln in TOC_FILE.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("##")]
+    want = ["Modules/DataBars/LevelEta.lua", "Modules/DataBars/DataBar.lua"]
+    at = [toc.index(w) if w in toc else -1 for w in want]
+    return [] if -1 not in at and at == sorted(at) else [f"toc order {at}"]
+
+
 def check_the_page_file_is_in_the_toc_after_the_window_and_the_builders() -> list[str]:
     toc = [ln.strip() for ln in TOC_FILE.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.startswith("##")]
     want = ["Modules/Config/ConfigWindow.lua", "Modules/Config/ConfigBuilders.lua", "Modules/Config/ConfigPageDataBar.lua"]
@@ -1471,6 +1619,7 @@ def main() -> int:
         ("no_em_dash_or_tape_in_the_page_file", check_no_em_dash_or_tape_in_the_page_file),
         ("the_page_never_reads_the_bar_frame_or_secret_unit_data", check_the_page_never_reads_the_bar_frame_or_secret_unit_data),
         ("the_page_file_is_in_the_toc_after_the_window_and_the_builders", check_the_page_file_is_in_the_toc_after_the_window_and_the_builders),
+        ("the_lvl_figures_load_before_the_bar_in_the_toc", check_the_figures_load_before_the_bar_in_the_toc),
     ]
     total = len(LAYOUT_NAMES) + len(py_checks)
     for name, fn in py_checks:

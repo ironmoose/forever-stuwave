@@ -21,6 +21,9 @@ local SEGMENTS_TIP = "The box is the title shown on the bar: type to rename it, 
     .. "Arrows move a segment left or right. At least one stays on."
 local NOT_LOADED = "The data bar is not loaded."
 local ORDER_LABEL = "Segment order"
+local LOOK_TIP = "How the LVL segment reads. Tally puts one skull on the bar for each kill left, then the time to level, "
+    .. "after the title. Counter drops the title and shows the number of kills left, then the time, over a strip of cells "
+    .. "that light one for each kill left."
 
 -------------------------------------------------------------------------------
 -- The band: the bar, drawn from DataBar.lua's own measures
@@ -73,6 +76,7 @@ local SAMPLE = {
     cpu = { value = "0.1%" },
     latency = { value = "24" },
     rested = { value = "62%", meter = 0.62, cyan = true },
+    eta = { value = "38m" },
     durability = { value = "87%", meter = 0.87 },
     bags = { value = "18/32", meter = 0.44, solid = METER_FILL_LEFT },
     time = { value = "9:14 PM" },
@@ -161,6 +165,9 @@ local function Seat(seg, row, index, x, w)
     seg.divider:SetShown(index > 1)
 
     local title = type(row.title) == "string" and row.title or ""
+    -- LVL in its counter look has no title on the bar, so the band leaves it out too.
+    local eta = FS.DataBarEta
+    if row.key == "eta" and eta and eta.Look and eta.Look() == "counter" then title = "" end
     local hasTitle = title ~= ""
     seg.label:SetText(title)
     seg.label:ClearAllPoints()
@@ -384,6 +391,21 @@ local function SeatRows(content, rec)
     end
 end
 
+-- The LVL segment's look: tally or counter. Only where the client reports XP (the segment is available), and only when the
+-- figures file is loaded; the bar redraws itself from the setting (DataBar.lua listens for it).
+local function BuildLook(content, rec)
+    local Eta = FS.DataBarEta
+    if not (Eta and Eta.LOOK_KEY and rec.byKey.eta) then return end
+    UI.Section(content, {
+        title = "LVL segment",
+        when = function() local r = rec.byKey.eta; return r ~= nil and r.available == true end,
+    })
+    UI.Segmented(content, {
+        label = "Look", key = Eta.LOOK_KEY, tip = LOOK_TIP,
+        options = { { value = "tally", text = "Tally" }, { value = "counter", text = "Counter" } },
+    })
+end
+
 local function Build(content)
     local Seg = FS.DataBarSegments
     if not (Seg and Seg.Model and Seg.SetEnabled and Seg.Move and Seg.SetTitle) then
@@ -409,6 +431,7 @@ local function Build(content)
     for _, m in ipairs(rec.list) do rec.rows[m.key] = SegmentRow(content, rec, m) end
     RegisterOrder(sec, rec)
     I.Track(function() SeatRows(content, rec) end)
+    BuildLook(content, rec)
 end
 
 CW.RegisterCategory({

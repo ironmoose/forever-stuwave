@@ -12,6 +12,8 @@
 -- lists each equipped piece's durability. A click on DUR, TIME, GOLD and REP opens the matching window (see
 -- OpenWindow); a click on BAGS is delegated to the stock backpack button through a secure overlay (see BindSecureClick).
 -- PROF draws an icon and the skill number for each profession, and a click on an icon opens that profession (see PROF).
+-- LVL shows how far the next level is from the XP of recent kills, as a row of skulls or a counter (see ETA; the figures
+-- are FS.DataBarEta, LevelEta.lua).
 --
 -- Which segments show, in what order and under what title are settings (databar.order, databar.seg.<key>,
 -- databar.title.<seg>), read at layout time and re-laid out live when one changes. Every available segment is built
@@ -1070,6 +1072,273 @@ function ShowProfTooltip(segment, refresh)
     tip:Show()
 end
 
+-- The LVL segment: how far to the next level, from the XP of your recent kills (the figures are FS.DataBarEta,
+-- LevelEta.lua). One setting, databar.eta.look, picks how it reads:
+--   tally    after the title one 7 by 7 skull for each kill left (a white texture, cyan; amber while the pace is down), then
+--            the time to level. Over ROW_MAX kills left it is one skull, "x43" and the time (muted). A kill flashes the
+--            front skull white, then pink, fading out over FLASH seconds, before the row loses one.
+--   counter  no title: the kill count, KILLS and the time over a strip of ROW_MAX cells, one lit for each kill left.
+-- "--" stands for no kill yet, XP gain turned off or XP the client will not give; MAX for no level left. Plain textures and
+-- font strings only, so it updates in combat like the other readouts. UNVERIFIED in game: the exact wording of the kill
+-- message on this client (LevelEta.lua falls back to PLAYER_XP_UPDATE when it does not match).
+local ETA = {
+    model = FS.DataBarEta,
+    SKULL_TEXTURE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\eta_skull.tga",
+    SKULL = 7,           -- the skull's side in bar units; the file is an 8 texel canvas with the skull in its top left
+    SKULL_CANVAS = 8,
+    SKULL_STEP = 9,      -- one skull's left edge to the next
+    STRIP_H = 8,         -- skulls hang from the top of this strip, which is centred: the skull row starts 6 under the top rail
+    FOLD_GAP = 3,        -- the lone skull to its "xN"
+    COUNTER_LIFT = 2,    -- the counter's text rides this far above the middle of the bar, over its cells
+    COUNTER_GAP = 4,
+    CELL_W = 4, CELL_H = 2, CELL_STEP = 5, CELL_TOP = 15,
+    FLASH = 0.4, FLASH_WHITE = 0.12,
+    RESERVE = 212,       -- twenty skulls and the longest time: what sits right of the title
+    LOOK_NAMES = { tally = "Kill tally", counter = "Kill counter" },
+    AMBER = Bind({ 1, 0.7137, 0.2824 }, "COLOR_AMBER"),
+    PINK = Bind({ 1, 0.180, 0.592 }, "COLOR_HEALTH"),
+    MUTED = Bind({ 0.6157, 0.5765, 0.7686 }, "COLOR_MUTED"),
+    UNLIT = Bind({ 0.1451, 0.0824, 0.2902 }, "COLOR_CTRL_CELL"),
+}
+ETA.available = ETA.model ~= nil and type(UnitXP) == "function" and type(UnitXPMax) == "function"
+
+-- One segment's parts, built once and never made again: the strip that stands where the title leaves room (the segment's
+-- `first`, so SeatTitle moves it), every skull, the counter's text and cells. All hidden until a draw shows them.
+function ETA.Build(segment)
+    local frame, model = segment.frame, ETA.model
+    local strip = CreateFrame("Frame", nil, frame)
+    strip:SetSize(1, ETA.STRIP_H)
+    local view = { strip = strip, skulls = {}, cells = {}, rowN = 0 }
+    local crop = ETA.SKULL / ETA.SKULL_CANVAS
+    for index = 1, model.ROW_MAX do
+        local skull = frame:CreateTexture(nil, "OVERLAY")
+        skull:SetTexture(ETA.SKULL_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
+        skull:SetTexCoord(0, crop, 0, crop)
+        skull:SetSize(ETA.SKULL, ETA.SKULL)
+        skull:SetPoint("TOPLEFT", strip, "TOPLEFT", (index - 1) * ETA.SKULL_STEP, 0)
+        if skull.SetSnapToPixelGrid then pcall(skull.SetSnapToPixelGrid, skull, true) end
+        if skull.SetTexelSnappingBias then pcall(skull.SetTexelSnappingBias, skull, 0) end
+        skull:Hide()
+        view.skulls[index] = skull
+    end
+    for index = 1, model.ROW_MAX do
+        local cell = frame:CreateTexture(nil, "ARTWORK")
+        cell:SetSize(ETA.CELL_W, ETA.CELL_H)
+        cell:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD_X + (index - 1) * ETA.CELL_STEP, -ETA.CELL_TOP)
+        if cell.SetSnapToPixelGrid then pcall(cell.SetSnapToPixelGrid, cell, true) end
+        cell:Hide()
+        view.cells[index] = cell
+    end
+    view.fold = frame:CreateFontString(nil, "OVERLAY")
+    ApplyMono(view.fold, 11, COLOR_TEXT_WHITE)
+    view.kills = frame:CreateFontString(nil, "OVERLAY")
+    ApplyOrbitron(view.kills, 9, COLOR_POWER)
+    view.kills:SetText("KILLS")
+    view.count = frame:CreateFontString(nil, "OVERLAY")
+    ApplyMono(view.count, 12, COLOR_TEXT_WHITE)
+    view.fold:Hide()
+    view.kills:Hide()
+    view.count:Hide()
+    view.onUpdate = function(_, elapsed) ETA.Tick(segment, elapsed) end
+    segment.eta = view
+    segment.first = strip
+    segment.titleOff = function() return model.Look() == "counter" end
+end
+
+function ETA.Tint(fontString, color, alpha)
+    fontString:SetTextColor(color[1], color[2], color[3], alpha or 1)
+end
+
+-- Ends a flash: the strip stops ticking and the row is drawn as it now stands.
+function ETA.EndFlash(view)
+    if view.flashT then view.strip:SetScript("OnUpdate", nil) end
+    view.hold, view.flashT = nil, nil
+end
+
+-- Hides every part and forgets what was seated, for a change of look.
+function ETA.Clear(view)
+    for _, skull in ipairs(view.skulls) do skull:Hide() end
+    for _, cell in ipairs(view.cells) do cell:Hide() end
+    view.fold:Hide()
+    view.kills:Hide()
+    view.count:Hide()
+    view.layout, view.rowN = nil, 0
+    ETA.EndFlash(view)
+end
+
+-- The front skull while a kill flashes: white, then pink fading out over what is left of FLASH.
+function ETA.Paint(view)
+    local t, skull = view.flashT, view.skulls[1]
+    if not t then return end
+    if t < ETA.FLASH_WHITE then
+        skull:SetVertexColor(1, 1, 1, 1)
+    else
+        local left = 1 - (t - ETA.FLASH_WHITE) / (ETA.FLASH - ETA.FLASH_WHITE)
+        skull:SetVertexColor(ETA.PINK[1], ETA.PINK[2], ETA.PINK[3], math.max(left, 0))
+    end
+end
+
+function ETA.Tick(segment, elapsed)
+    local view = segment.eta
+    view.flashT = (view.flashT or 0) + elapsed
+    if view.flashT >= ETA.FLASH then
+        ETA.EndFlash(view)
+        ETA.Update(segment)   -- the row now loses its skull
+    else
+        ETA.Paint(view)
+    end
+end
+
+-- A kill was just recorded (LevelEta.lua): while the tally shows skulls, the row stays as it is and the front one flashes.
+-- Called before the segment is redrawn for the same event.
+function ETA.Kill()
+    local segment = segmentByKey.eta
+    local view = segment and segment.eta
+    if not view or segment.shown == false or view.look ~= "tally" or view.rowN < 1 then return end
+    view.hold = view.hold or view.rowN
+    view.flashT = 0
+    view.strip:SetScript("OnUpdate", view.onUpdate)
+    ETA.Paint(view)
+end
+
+-- The XP the segment measures later changes from, read when the bar is built and at every world entry.
+function ETA.Seed()
+    if ETA.available then ETA.model.Baseline() end
+end
+
+function ETA.DrawTally(view, segment, est)
+    local model, value = ETA.model, segment.valueText
+    local ready = est.mode == "ready"
+    local fold = ready and not view.hold and est.killsLeft > model.ROW_MAX
+    local shown = view.hold or (ready and not fold and est.killsLeft) or 0   -- skulls up now; a flash holds the row as it was
+    local key = fold and "fold" or ("row" .. shown)
+    if view.layout ~= key then
+        view.layout = key
+        for index, skull in ipairs(view.skulls) do
+            skull:SetShown(fold and index == 1 or (not fold and index <= shown))
+        end
+        view.fold:SetShown(fold)
+        value:ClearAllPoints()
+        if fold then
+            view.fold:ClearAllPoints()
+            view.fold:SetPoint("LEFT", view.strip, "LEFT", ETA.SKULL + ETA.FOLD_GAP, 0)
+            value:SetPoint("LEFT", view.fold, "RIGHT", LABEL_GAP, 0)
+        elseif shown > 0 then
+            value:SetPoint("LEFT", view.strip, "LEFT", (shown - 1) * ETA.SKULL_STEP + ETA.SKULL + LABEL_GAP, 0)
+        else
+            value:SetPoint("LEFT", view.strip, "LEFT", 0, 0)
+        end
+        value:Show()
+    end
+    view.rowN = fold and 0 or shown
+    local dropped = ready and est.dropped
+    local tint = dropped and ETA.AMBER or COLOR_POWER
+    for index = 1, (fold and 1 or shown) do
+        view.skulls[index]:SetVertexColor(tint[1], tint[2], tint[3], 1)
+    end
+    if view.flashT then ETA.Paint(view) end
+    if fold then
+        view.fold:SetFormattedText("x%d", est.killsLeft)
+        ETA.Tint(view.fold, COLOR_TEXT_WHITE)
+    end
+    if ready then
+        value:SetText(est.time or "--")
+        ETA.Tint(value, dropped and ETA.AMBER or (fold and ETA.MUTED or COLOR_TEXT_WHITE))
+    elseif est.mode == "max" then
+        value:SetText("MAX")
+        ETA.Tint(value, COLOR_TEXT_WHITE)
+    else
+        value:SetText("--")
+        ETA.Tint(value, COLOR_TEXT_WHITE, 0.35)
+    end
+end
+
+function ETA.DrawCounter(view, segment, est)
+    local model, value = ETA.model, segment.valueText
+    if view.layout ~= "counter" then
+        view.layout = "counter"
+        view.count:ClearAllPoints()
+        view.count:SetPoint("LEFT", view.strip, "LEFT", 0, ETA.COUNTER_LIFT)
+        view.kills:ClearAllPoints()
+        view.kills:SetPoint("LEFT", view.count, "RIGHT", ETA.COUNTER_GAP, 0)
+        value:ClearAllPoints()
+        value:SetPoint("LEFT", view.kills, "RIGHT", ETA.COUNTER_GAP, 0)
+    end
+    local ready, max = est.mode == "ready", est.mode == "max"
+    if ready then
+        view.count:SetFormattedText("%d", est.killsLeft)
+        value:SetText(est.time or "--")
+        ETA.Tint(value, ETA.MUTED)
+    else
+        view.count:SetText(max and "MAX" or "--")
+    end
+    ETA.Tint(view.count, COLOR_TEXT_WHITE, (ready or max) and 1 or 0.35)
+    view.count:Show()
+    view.kills:SetShown(not max)
+    value:SetShown(ready)
+    local lit = ready and math.min(est.killsLeft, model.ROW_MAX) or 0
+    for index, cell in ipairs(view.cells) do
+        local color = index <= lit and COLOR_POWER or ETA.UNLIT
+        cell:SetColorTexture(color[1], color[2], color[3], 1)
+        cell:SetShown(not max)
+    end
+end
+
+function ETA.Update(segment)
+    local model, view = ETA.model, segment.eta
+    local look = model.Look()
+    if view.look ~= look then
+        ETA.Clear(view)
+        view.look = look
+    end
+    local est = model.Estimate()
+    if look == "counter" then ETA.DrawCounter(view, segment, est) else ETA.DrawTally(view, segment, est) end
+    RefreshHover(segment, ETA.ShowTooltip)
+end
+
+-- Hover: kills left, the average XP of the last kills, XP an hour, the time to level and the look that is set, in
+-- GameTooltip at the mouse like the other segments.
+function ETA.ShowTooltip(segment, refresh)
+    local tip = GameTooltip
+    if not tip then return end
+    local model = ETA.model
+    local est, look = model.Estimate(), model.Look()
+    local sig = table.concat({ est.mode, tostring(est.killsLeft), ("%.0f"):format(est.avg or 0),
+        ("%.0f"):format(est.perHour or 0), tostring(est.time), tostring(est.dropped), look }, "|")
+    if refresh then
+        if segment.tipSig == sig then return end
+    else
+        tip:SetOwner(segment.frame, "ANCHOR_CURSOR")
+    end
+    segment.tipSig = sig
+    if refresh and type(tip.ClearLines) == "function" then tip:ClearLines() end
+    tip:SetText("Level", COLOR_POWER[1], COLOR_POWER[2], COLOR_POWER[3])
+    local function line(label, text)
+        tip:AddDoubleLine(label, text, TIP_MUTED[1], TIP_MUTED[2], TIP_MUTED[3],
+            COLOR_TEXT_WHITE[1], COLOR_TEXT_WHITE[2], COLOR_TEXT_WHITE[3])
+    end
+    local function note(text, color)
+        if type(tip.AddLine) == "function" then tip:AddLine(text, color[1], color[2], color[3]) end
+    end
+    if est.mode == "ready" then
+        line("Kills left", ("%d"):format(est.killsLeft))
+        line("XP per kill (last " .. model.AVG_KILLS .. ")", ("%d"):format(math.floor(est.avg + 0.5)))
+        line("XP per hour", est.perHour and ("%d"):format(math.floor(est.perHour + 0.5)) or "--")
+        line("Time to level", est.time or "--")
+        if est.dropped then note("Your recent pace is well under your average.", ETA.AMBER) end
+    elseif est.mode == "max" then
+        note("You are at the highest level.", TIP_MUTED)
+    elseif est.mode == "off" then
+        note("XP gain is turned off.", TIP_MUTED)
+    elseif est.mode == "none" then
+        note("No kills yet this session. Kill something and the estimate starts.", TIP_MUTED)
+    else
+        note("The client gave no XP to work from.", TIP_MUTED)
+    end
+    line("Look", ETA.LOOK_NAMES[look] or look)
+    tip:Show()
+end
+
 -------------------------------------------------------------------------------
 -- Segment definitions
 -------------------------------------------------------------------------------
@@ -1097,7 +1366,7 @@ local METER_FILL_RADIUS = METER_FILL_HEIGHT / 2
 
 -- One entry per segment, in the order the bar has always had them (the default order). `label` is the default
 -- title; `tip` and `missing` are the /fsconfig row's ? text and the reason shown when `available` is false; `off`
--- marks a segment that is off until the player turns it on.
+-- marks a segment that is off until the player turns it on; `eta` marks the one that builds the LVL skulls and cells.
 local SEGMENT_DEFS = {
     { key = "fps", label = "FPS", available = HAS_GET_FRAMERATE, update = UpdateFPS,
       tip = "Frames per second.",
@@ -1115,6 +1384,11 @@ local SEGMENT_DEFS = {
     { key = "rested", label = "REST", available = HAS_XP_EXHAUSTION, update = UpdateRested, meter = true,
       tip = "Rested XP as a meter.",
       missing = "This client does not report rested XP." },
+    { key = "eta", label = "LVL", available = ETA.available, update = ETA.Update, off = true, reserve = ETA.RESERVE, eta = true,
+      tooltip = ETA.ShowTooltip, tooltipHide = HideTimeTooltip,
+      events = { "CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" },
+      tip = "How far you are from the next level, worked out from the XP of your recent kills (quest and other XP are left out). Hover for the figures.",
+      missing = "This client does not report XP." },
     { key = "durability", label = "DUR", available = HAS_DURABILITY, update = UpdateDurability, meter = true,
       tooltip = ShowDurabilityTooltip, tooltipHide = HideTimeTooltip,
       open = ToggleCharacterTab("PaperDollFrame"), canOpen = HasGlobalFunction("ToggleCharacter"),
@@ -1542,6 +1816,8 @@ local function CreateSegment(bar, def)
         -- PROF's icons and their state (PROF above); nil for every other segment.
         prof = def.icons and { cells = {} } or nil,
     }
+    -- LVL's skulls, counter and flash (ETA above); this also makes its strip the part SeatTitle seats after the title.
+    if def.eta then ETA.Build(segment) end
 
     -- Segments flagged `tooltip` take the mouse and show it on hover; the rest stay click-through, as before. A segment
     -- hidden with the mouse on it gets no OnLeave, so OnHide lets go of the tooltip too.
@@ -1722,10 +1998,11 @@ end
 -- typed that is wider than the room left in the segment (its width less BodyReserve) is cut to that room with the
 -- label's own width, so it ends before the value instead of running over it, and with less room than TITLE_MIN_W it
 -- is dropped like an empty one. The default title is never touched, so a bar left at its defaults lays out as it
--- always did, at any width. Only regions of the segment's own frame are touched.
+-- always did, at any width. A segment whose `titleOff()` answers true (LVL in its counter look) shows no title at all.
+-- Only regions of the segment's own frame are touched.
 local function SeatTitle(segment)
     local label = segment.labelText
-    local visible = segment.title ~= nil and segment.title ~= ""
+    local visible = segment.title ~= nil and segment.title ~= "" and not (segment.titleOff and segment.titleOff())
     local clip
     if visible and segment.titleCustom and segment.width then
         local room = segment.width - PAD_X - LABEL_GAP - BodyReserve(segment) - TITLE_END_PAD
@@ -1980,6 +2257,16 @@ if FS.Config and FS.Config.OnChange then
     end
 end
 
+-- The look of the LVL segment: it has no title in the counter look, so the title is seated again, then the segment is redrawn.
+if FS.Config and FS.Config.OnChange and ETA.model then
+    FS.Config.OnChange(ETA.model.LOOK_KEY, function()
+        local segment = segmentByKey.eta
+        if not segment then return end
+        ApplyTitle(segment)
+        TryUpdate(segment)
+    end)
+end
+
 -- The GOLD segment is also what records this character's gold for the other characters' tooltips. With it off the
 -- bar there is no tick, so the same record is kept from PLAYER_MONEY (and once at login).
 local function RecordGoldOffBar()
@@ -2036,7 +2323,9 @@ local function Start()
         end
     end
 
-    loader:SetScript("OnEvent", function(self, event)
+    loader:SetScript("OnEvent", function(self, event, ...)
+        -- Kills are counted whether or not LVL is on the bar, so switching it on starts from what has already been seen.
+        if ETA.available and ETA.model.EVENTS[event] and ETA.model.OnEvent(event, ...) then ETA.Kill() end
         if eventSegments[event] then
             RefreshForEvent(event)
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -2045,6 +2334,7 @@ local function Start()
         elseif event == "PLAYER_MONEY" then
             RecordGoldOffBar()
         elseif event == "PLAYER_LOGIN" then
+            ETA.Seed()
             Init()
             HookStrip()
             RecordGoldOffBar()
@@ -2053,6 +2343,7 @@ local function Start()
                 FS.Layout.OnRescale(Rescale)
             end
         elseif FS.dataBar then
+            if event == "PLAYER_ENTERING_WORLD" then ETA.Seed() end
             HookStrip()
             Rescale()
             BindSecureClicks()
