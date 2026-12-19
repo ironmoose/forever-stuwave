@@ -116,6 +116,7 @@ Modules/Skins/Settings.lua
 Modules/Skins/System.lua
 Modules/Bags/Bags.lua
 Modules/Skins/Loot.lua
+Modules/Skins/LootAdvice.lua
 Modules/Skins/LootRolls.lua
 Modules/Skins/GroupPopups.lua
 Modules/DataBars/LevelEta.lua

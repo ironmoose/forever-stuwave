@@ -129,10 +129,23 @@ function AnyOnUpdate(root)
         end
     end
 end
+-- the hover motion groups under the four roll frames (the PICK ring's pulse is counted apart, PickPulses)
+local function RingHolders()
+    local set = {}
+    local S = FS.LootRollSkin and FS.LootRollSkin.state
+    for _, k in pairs(S and S.keys or {}) do if k.ring then set[k.ring.holder] = true end end
+    return set
+end
+function PickPulses()
+    local set, n = RingHolders(), 0
+    for _, g in ipairs(GROUPS) do if set[g.owner] then n = n + 1 end end
+    return n
+end
 function RollGroups()
     local n = 0
+    local rings = RingHolders()
     for _, g in ipairs(GROUPS) do
-        local o = g.owner
+        local o = not rings[g.owner] and g.owner or nil
         while o and not (o.fsName and o.fsName:find("^GroupLootFrame%d$")) do o = o.parent end
         if o then n = n + 1 end
     end
@@ -344,6 +357,44 @@ ROLLS = {
     { "Interface\\Icons\\inv_belt_01", "Palemane Plate Girdle", 1, 3, false, true, true, false },
     { "Interface\\Icons\\inv_sword_01", "Bristleback Cleaver", 1, 2, false, false, true, true },
 }
+-- the item world the advice reads: what each roll drops, what the player (a mail wearing shaman) wears and carries
+ITEMS = {
+    drop1 = { "INVTYPE_TRINKET", 4, 0, "Miscellaneous", 30 },
+    drop2 = { "INVTYPE_WRIST", 4, 3, "Mail", 25 },
+    drop3 = { "INVTYPE_WAIST", 4, 4, "Plate", 28 },
+    drop4 = { "INVTYPE_2HWEAPON", 2, 8, "Two-Handed Swords", 27 },
+    w13 = { "INVTYPE_TRINKET", 4, 0, "Miscellaneous", 26 }, w14 = { "INVTYPE_TRINKET", 4, 0, "Miscellaneous", 24 },
+    w9 = { "INVTYPE_WRIST", 4, 3, "Mail", 22 }, w6 = { "INVTYPE_WAIST", 4, 3, "Mail", 20 },
+    w16 = { "INVTYPE_2HWEAPON", 2, 8, "Two-Handed Swords", 25 },
+    b1 = { "INVTYPE_WRIST", 4, 3, "Mail", 31 }, b2 = { "INVTYPE_WRIST", 4, 4, "Plate", 40 },
+    b3 = { "INVTYPE_WRIST", 4, 3, "Mail", 45, 60 },
+}
+WORN = { [13] = "w13", [14] = "w14", [9] = "w9", [6] = "w6", [16] = "w16" }
+BAGS = { "b1", "b2", "b3" }
+KNOWN = { [8737] = true, [9077] = true, [9078] = true }
+function GetLootRollItemLink(id) return "drop" .. id end
+C_Item = C_Item or {}
+C_Item.GetItemInfoInstant = function(link)
+    local i = ITEMS[link]
+    if not i then return nil end
+    return 1, "Armor", i[4], i[1], 0, i[2], i[3]
+end
+C_Item.GetDetailedItemLevelInfo = function(link) local i = ITEMS[link]; return i and i[5] end
+function GetItemInfo(link) local i = ITEMS[link]; if i then return link, link, 2, i[5], i[6] or 1 end end
+function GetInventoryItemLink(unit, slot) return WORN[slot] end
+C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and #BAGS or 0 end,
+    GetContainerItemLink = function(bag, slot) return bag == 0 and BAGS[slot] or nil end }
+function IsPlayerSpell(id) return KNOWN[id] == true end
+function UnitLevel() return 30 end
+function UnitClass() return "Shaman", "SHAMAN" end
+TIP = { lines = {} }
+GameTooltip = setmetatable({}, { __index = function(_, k)
+    if k == "SetOwner" then return function(_, owner) TIP.owner = owner; TIP.lines = {} end end
+    if k == "SetText" or k == "AddLine" then return function(_, text, r, g, b) TIP.lines[#TIP.lines + 1] = { text, r, g, b } end end
+    if k == "Show" then return function() TIP.shown = true end end
+    if k == "Hide" then return function() TIP.shown = false end end
+    if k == "IsOwned" then return function(_, f) return TIP.owner == f end end
+end })
 function GetLootRollItemInfo(id)
     local r = ROLLS[id]
     return r[1], r[2], r[3], r[4], false, r[5], r[6], false, 0, 0, 0, 0, r[8]
@@ -431,7 +482,8 @@ end
 BLIZZARD += "\n" + art_texcoords() + "\n"
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "GroupKit": "Modules/Skins/GroupKit.lua", "Loot": "Modules/Skins/Loot.lua", "LootRolls": "Modules/Skins/LootRolls.lua"}, BLIZZARD)
+             "GroupKit": "Modules/Skins/GroupKit.lua", "Loot": "Modules/Skins/Loot.lua", "LootAdvice": "Modules/Skins/LootAdvice.lua",
+             "LootRolls": "Modules/Skins/LootRolls.lua"}, BLIZZARD)
 case = H.case
 
 OPEN = "Fire('PLAYER_ENTERING_WORLD'); LootFrame:Show(); FlushTimers()"
@@ -544,7 +596,7 @@ case("nothing is written on a Blizzard widget and a second scan builds nothing",
 case("nothing is built in combat; it is built when combat ends", f"""
     Reset()
     __combat = true
-    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootRolls' }})
+    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootAdvice', 'LootRolls' }})
     assert(not LootFrame.fsSkinCache, 'built in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
@@ -722,8 +774,12 @@ case("hover motions: one animation group per motion key, on a texture or a plain
         assert(S.keys[f.TransmogButton].motion == nil, 'the star moves')
     end
     for i = 1, 4 do assert(AnyOnUpdate(_G['GroupLootFrame' .. i]) == nil, 'an OnUpdate runs under roll frame ' .. i) end
-    -- nothing plays until the pointer comes
-    for _, g in ipairs(GROUPS) do assert(g.plays == 0 and not g.playing, 'a group played on its own') end
+    -- no hover motion plays until the pointer comes (the PICK ring's pulse is the one that runs on its own)
+    local rings = {}
+    for _, k in pairs(S.keys) do if k.ring then rings[k.ring.holder] = true end end
+    for _, g in ipairs(GROUPS) do
+        if not rings[g.owner] then assert(g.plays == 0 and not g.playing, 'a group played on its own') end
+    end
 """)
 
 case("need die rattle: five steps over 0.4 s that rest at -14, 12, -8, 5 and 0 degrees with a 2 px hop up and back, ending exactly at rest", OPEN_ROLLS + r"""
@@ -850,7 +906,7 @@ case("roll frames: nothing is written on a Blizzard widget, a second pass builds
     assert(ObjCount() == n, 'rebuilt ' .. (ObjCount() - n))
     Reset()
     __combat = true
-    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootRolls' }})
+    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootAdvice', 'LootRolls' }})
     assert(not _G.FS.LootRollSkin.state.frames[GroupLootFrame1], 'built in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
@@ -899,6 +955,107 @@ case("history: nothing is written on a Blizzard widget and a second pass builds 
     local n = ObjCount()
     GroupLootHistoryFrame:Hide(); GroupLootHistoryFrame:Show(); Fire('PLAYER_ENTERING_WORLD'); FlushTimers()
     assert(ObjCount() == n, 'rebuilt ' .. (ObjCount() - n))
+""")
+
+
+case("advice rules: each case gives its chip, colour and the key it suggests", r"""
+    local A = FS.LootAdvice
+    local function J(f) return A.Judge(f) end
+    local base = { loc = "INVTYPE_WRIST", class = 4, sub = 3, armorMax = 3, canNeed = true, worn = { 30 } }
+    local function with(t) local o = {} for k, v in pairs(base) do o[k] = v end for k, v in pairs(t) do o[k] = v end return o end
+    local cases = {
+        { with({ ilvl = 35 }), "UPGRADE +5", "green", "need" },
+        { with({ ilvl = 31 }), "SIDE +1", "amber", "greed" },
+        { with({ ilvl = 29 }), "SIDE -1", "amber", "greed" },
+        { with({ ilvl = 26 }), "DOWNGRADE -4", "steel", "greed" },
+        { with({ ilvl = 33, bag = 36 }), "BAG HAS BETTER", "amber", "greed" },
+        { with({ ilvl = 40, bag = 36 }), "UPGRADE +4", "green", "need" },
+        { with({ ilvl = 20, worn = { false } }), "EMPTY SLOT", "green", "need" },
+        { with({ ilvl = 35, sub = 4 }), "CAN'T USE", "red", "greed" },
+        { with({ ilvl = 35, sub = 1 }), "OFF ARMOR", "steel", "greed" },
+        { with({ ilvl = 35, canNeed = false }), "CAN'T USE", "red", "greed" },
+        { with({ loc = "INVTYPE_FINGER", sub = 0, ilvl = 30, worn = { 27, 34 } }), "RING +3", "green", "need" },
+        { with({ loc = "INVTYPE_TRINKET", sub = 0, ilvl = 30, worn = { 31, false } }), "EMPTY SLOT", "green", "need" },
+        { with({ loc = "INVTYPE_CLOAK", sub = 1, ilvl = 35 }), "UPGRADE +5", "green", "need" },
+        { { class = 9, subName = "Tailoring", professions = { tailoring = 142 } }, "TAILORING", "cyan", "need" },
+        { { class = 9, subName = "Tailoring", professions = { mining = 80 } }, "NOT YOURS", "steel", "greed" },
+    }
+    for i, c in ipairs(cases) do
+        local a = J(c[1])
+        assert(a, 'case ' .. i .. ' gave nothing')
+        assert(a.text == c[2] and a.color == c[3] and a.pick == c[4], 'case ' .. i .. ': ' .. a.text .. ' ' .. a.color .. ' ' .. a.pick)
+        assert(type(a.tip) == 'string' and #a.tip > 20, 'case ' .. i .. ' has no plain words')
+    end
+    assert(J({ class = 0, loc = "" }) == nil, 'a potion got advice')
+    assert(J(with({ ilvl = nil })) == nil, 'an uncached drop got advice')
+    assert(J(nil) == nil)
+""")
+
+case("advice on the cards: the drop is read against worn gear and bags, the chip and detail sit under the name", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local want = {
+        { "TRINKET +6", "weaker 24", "NeedButton" },
+        { "BAG HAS BETTER", "worn 22, bag 31", "GreedButton" },
+        { "CAN'T USE", "plate, you wear mail", "GreedButton" },
+        { "CAN'T USE", "need is locked", "TransmogButton" },
+    }
+    for i, w in ipairs(want) do
+        local f = _G['GroupLootFrame' .. i]
+        local a = S.frames[f].advice
+        assert(a.chip.shown and a.text:GetText() == w[1], 'frame ' .. i .. ' chip ' .. tostring(a.text:GetText()))
+        assert(a.detail.shown and a.detail:GetText() == w[2], 'frame ' .. i .. ' detail ' .. tostring(a.detail:GetText()))
+        -- under the name box (45 down), left with it (60 in), clear of the keys and above the fuse
+        local l, t, r, b = Px(a.chip, f)
+        assert(Near(l, math.floor(60 * PPU + 0.5), 0.02) and Near(t, math.floor(45 * PPU + 0.5) + 1, 0.02), 'frame ' .. i .. ' chip at ' .. l .. ',' .. t)
+        local _, _, dr, db = Px(a.detail, f)
+        local kl = Px(f.NeedButton, f)
+        local _, ft = Px(S.frames[f].fuse, f)
+        assert(dr <= kl and db <= ft and b <= ft, 'frame ' .. i .. ' line runs into the keys or the fuse')
+        -- the suggested key wears the ring, no other key does
+        for _, key in ipairs({ 'NeedButton', 'GreedButton', 'TransmogButton', 'PassButton' }) do
+            local k = S.keys[f[key]]
+            local on = k.ring and k.ring.holder.shown or false
+            assert(on == (key == w[3]), 'frame ' .. i .. ' ring on ' .. key .. ' is ' .. tostring(on))
+        end
+        assert(a.pick.shown, 'frame ' .. i .. ' has no PICK')
+    end
+    -- a bag item the player cannot wear (plate) or is too low for (level 60) does not count
+    assert(PickPulses() == 4, 'pulses ' .. PickPulses())
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\n'))
+""")
+
+case("advice tooltip: hovering the chip says the verdict, the detail, why in plain words and which key to press", OPEN_ROLLS + r"""
+    local a = FS.LootRollSkin.state.frames[GroupLootFrame2].advice
+    a.chip:RunScript('OnEnter')
+    assert(TIP.shown and TIP.owner == a.chip, 'no tooltip')
+    assert(TIP.lines[1][1] == 'BAG HAS BETTER', 'title ' .. tostring(TIP.lines[1][1]))
+    assert(TIP.lines[2][1] == 'worn 22, bag 31')
+    assert(TIP.lines[3][1]:find('Equip that and greed this'), 'reason ' .. TIP.lines[3][1])
+    assert(TIP.lines[4][1] == 'Press GREED.', 'key line ' .. TIP.lines[4][1])
+    a.chip:RunScript('OnLeave')
+    assert(not TIP.shown, 'tooltip stayed')
+""")
+
+case("advice: a key the player cannot press is never lit, and the setting off clears the line and the ring", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local f = GroupLootFrame1
+    f.NeedButton:SetEnabled(false)
+    FS.LootRollSkin.PaintAdvice(f)
+    assert(not S.keys[f.NeedButton].ring.holder.shown, 'a disabled key glows')
+    assert(not S.frames[f].advice.pick.shown, 'PICK with nothing to press')
+    assert(S.frames[f].advice.chip.shown, 'the chip went with the ring')
+    f.NeedButton:SetEnabled(true)
+    FS.LootAdvice.Enabled = function() return false end
+    FS.LootRollSkin.RepaintShown()
+    for i = 1, 4 do
+        local g = _G['GroupLootFrame' .. i]
+        local a = S.frames[g].advice
+        assert(not a.chip.shown and not a.detail.shown and not a.pick.shown, 'line left on ' .. i)
+        for _, key in ipairs({ 'NeedButton', 'GreedButton', 'TransmogButton' }) do
+            local k = S.keys[g[key]]
+            assert(not (k.ring and k.ring.holder.shown), 'ring left on ' .. i)
+        end
+    end
 """)
 
 SCENES = {

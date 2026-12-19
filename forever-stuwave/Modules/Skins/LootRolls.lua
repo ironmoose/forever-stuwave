@@ -17,6 +17,10 @@
 --     rattles, the coin flips, the cross stamps in), plain animation groups on a texture or a plain child frame. Clicks, tooltips and
 --     the reason text stay stock;
 --   * the icon wears the shared slot layer, the item name is mono on a white base so the stock quality tint shows.
+--   * the advice line (FS.LootAdvice, LootAdvice.lua): under the name, a chip that says what the drop is for the player (UPGRADE +5,
+--     BAG HAS BETTER, CAN'T USE, ...) and a short detail; hovering the chip says why in plain words and which key to press. The
+--     key it suggests wears a pulsing ring in its colour and PICK in its colour sits at the end of the line. Off with the
+--     "Loot roll advice" setting;
 --   * the roll history panel: panel skin with a `stuwave://rolls` band, every row a card with the item slot layer and a quality rail,
 --     the stock row art and timer art held, texts mono.
 --
@@ -37,6 +41,7 @@ local R = {}
 FS.LootRollSkin = R
 
 local C = L.C
+local Advice = FS.LootAdvice
 local Plain, Try = Kit.Plain, Kit.Try
 local Step = L.Step
 
@@ -215,7 +220,7 @@ local function SkinKey(btn, spec)
     bw, bh = bw or 38, bh or 38
     local P = KEY.SIZE
     local x, y = math.floor((bw - P) / 2), math.floor((bh - P) / 2)
-    local k = { color = spec.color }
+    local k = { color = spec.color, x = x, y = y }
     k.plate = Kit.Plate(btn, KEY.CUT, P, P)
     Kit.Place(k.plate.fill, btn, x, y, P, P)
     Kit.Place(k.plate.ring, btn, x, y, P, P)
@@ -241,6 +246,191 @@ local function SkinKey(btn, spec)
     if k.motion then Kit.HookScript(btn, "OnEnter", function() PlayMotion(btn) end) end
     PaintKey(btn)
 end
+
+-------------------------------------------------------------------------------
+-- The advice line and the PICK ring
+-------------------------------------------------------------------------------
+
+-- In stock units: the name box ends 45 down, starts 60 in; the need key's left edge is 76 in from the right.
+-- In physical pixels: the chip text and height, its padding, the gaps, the ring's offset out from the key plate.
+local ADV = { NAME_X = 60, NAME_BOTTOM = 45, KEYS_RIGHT = 76, TEXT = 8, H = 10, PAD = 3, GAP = 4, ROW_GAP = 1, CHAR = 5,
+    RING = 2, PULSE = 0.6, PULSE_LOW = 0.3 }
+local FILL = { green = { 0.039, 0.133, 0.078 }, amber = { 0.165, 0.118, 0.031 }, red = { 0.165, 0.039, 0.071 },
+    steel = { 0.078, 0.063, 0.118 }, cyan = { 0.031, 0.118, 0.149 } }
+local KEY_WORD = { need = "NEED", greed = "GREED" }
+
+local function Hue(name) return C[name] or (name == "red" and (Theme.COLOR_RED or { 1, 0.231, 0.306 })) or C.text end
+
+-- The width in physical pixels a mono label needs for its text: measured when the client can, else counted (mono glyphs).
+local function TextPx(fs, host, text)
+    local w = Plain(Try(fs.GetStringWidth, fs))
+    if type(w) == "number" and w > 0 then return math.ceil(w * Kit.Ppu(host) / Kit.LAYOUT_SCALE) end
+    return #text * ADV.CHAR
+end
+
+local function Outline(host, color)
+    local t = {}
+    for i = 1, 4 do t[i] = Kit.Rect(host, 0, 0, 1, 1, color, 1, "OVERLAY", 6) end
+    return t
+end
+
+local function SeatOutline(t, w, h)
+    Kit.Move(t[1], 0, 0, w, 1)
+    Kit.Move(t[2], 0, h - 1, w, 1)
+    Kit.Move(t[3], 0, 0, 1, h)
+    Kit.Move(t[4], w - 1, 0, 1, h)
+end
+
+local function PaintOutline(t, color, alpha)
+    for _, r in ipairs(t) do r:SetColorTexture(color[1], color[2], color[3], alpha or 1) end
+end
+
+local function ShowTip(chip)
+    local adv = chip.fsAdvice
+    local tip = _G.GameTooltip
+    if not adv or type(tip) ~= "table" then return end
+    local c = Hue(adv.color)
+    pcall(tip.SetOwner, tip, chip, "ANCHOR_TOP")
+    pcall(tip.SetText, tip, adv.text, c[1], c[2], c[3])
+    if adv.detail then pcall(tip.AddLine, tip, adv.detail, C.muted[1], C.muted[2], C.muted[3]) end
+    pcall(tip.AddLine, tip, adv.tip, 1, 1, 1, true)
+    local k = adv.pick == "need" and C.cyan or C.gold
+    pcall(tip.AddLine, tip, "Press " .. KEY_WORD[adv.pick] .. ".", k[1], k[2], k[3])
+    pcall(tip.Show, tip)
+end
+
+local function HideTip(chip)
+    local tip = _G.GameTooltip
+    if type(tip) == "table" and Try(tip.IsOwned, tip, chip) then pcall(tip.Hide, tip) end
+end
+
+local function BuildAdvice(f, rec)
+    if not (Advice and type(_G.CreateFrame) == "function") then return end
+    local a = {}
+    a.chip = _G.CreateFrame("Frame", nil, f)
+    if type(a.chip.EnableMouse) == "function" then a.chip:EnableMouse(true) end
+    a.chip:SetScript("OnEnter", ShowTip)
+    a.chip:SetScript("OnLeave", HideTip)
+    a.chip:SetScript("OnHide", HideTip)
+    Kit.Place(a.chip, f, 0, 0, 1, ADV.H)
+    a.fill = Kit.Rect(a.chip, 0, 0, 1, ADV.H, C.ink, 1, "ARTWORK", 6)
+    a.edge = Outline(a.chip, C.steel)
+    a.text = Kit.Label(a.chip, "", ADV.TEXT, C.text)
+    a.detail = Kit.Label(f, "", ADV.TEXT, C.muted)
+    a.pick = Kit.Label(f, "PICK", ADV.TEXT, C.cyan)
+    if type(a.pick.SetJustifyH) == "function" then a.pick:SetJustifyH("RIGHT") end
+    if type(a.detail.SetJustifyH) == "function" then a.detail:SetJustifyH("LEFT") end
+    a.chip:Hide(); a.detail:Hide(); a.pick:Hide()
+    rec.advice = a
+end
+
+-- A pulsing ring round a key's plate, built once per key on first use; nil when the client cannot animate.
+local function Ring(btn)
+    local k = S.keys[btn]
+    if not k or type(_G.CreateFrame) ~= "function" then return nil end
+    if k.ring then return k.ring end
+    local P, R = KEY.SIZE, ADV.RING
+    local holder = _G.CreateFrame("Frame", nil, btn)
+    if type(holder.EnableMouse) == "function" then holder:EnableMouse(false) end
+    Kit.Place(holder, btn, k.x - R, k.y - R, P + 2 * R, P + 2 * R)
+    -- the key's own cut plate, R pixels bigger, face clear: an edge that follows the key's cut corners
+    local ring = { holder = holder, plate = Kit.Plate(holder, KEY.CUT + R, P + 2 * R, P + 2 * R) }
+    Kit.PaintPlate(ring.plate, C.ink, 0, k.color, 1, 1)
+    if type(holder.CreateAnimationGroup) == "function" then
+        local ok, group = pcall(function()
+            local g = holder:CreateAnimationGroup()
+            if g.SetLooping then g:SetLooping("BOUNCE") end
+            local fade = g:CreateAnimation("Alpha")
+            fade:SetDuration(ADV.PULSE)
+            fade:SetFromAlpha(1)
+            fade:SetToAlpha(ADV.PULSE_LOW)
+            return g
+        end)
+        ring.pulse = ok and group or nil
+    end
+    holder:Hide()
+    k.ring = ring
+    return ring
+end
+
+local function SetRing(btn, on)
+    local k = S.keys[btn]
+    if not k then return end
+    if not on and not k.ring then return end
+    local ring = Ring(btn)
+    if not ring then return end
+    ring.holder:SetShown(on)
+    if ring.pulse then
+        if on and not Try(ring.pulse.IsPlaying, ring.pulse) then ring.pulse:Play()
+        elseif not on then ring.pulse:Stop() end
+    end
+end
+
+-- The key a pick lights: need, or greed (the transmog key stands in its place when the stock frame shows it instead).
+local function PickKey(f, pick)
+    if pick == "need" then return f.NeedButton end
+    local greed = f.GreedButton
+    if type(greed) == "table" and not Plain(Try(greed.IsShown, greed)) and type(f.TransmogButton) == "table" then
+        return f.TransmogButton
+    end
+    return greed
+end
+
+local function PaintAdvice(f)
+    local rec = S.frames[f]
+    local a = rec and rec.advice
+    if not a then return end
+    local adv = Advice.For(f.rollID)
+    local lit = adv and PickKey(f, adv.pick)
+    if lit and not Kit.IsEnabled(lit) then lit = nil end
+    for _, spec in ipairs(KEYS) do
+        local b = f[spec.key]
+        if type(b) == "table" then SetRing(b, b == lit) end
+    end
+    a.chip.fsAdvice = adv
+    if not adv then
+        a.chip:Hide(); a.detail:Hide(); a.pick:Hide()
+        return
+    end
+    local ppu = Kit.Ppu(f)
+    local x0 = math.floor(ADV.NAME_X * ppu + 0.5)
+    local y0 = math.floor(ADV.NAME_BOTTOM * ppu + 0.5) + ADV.ROW_GAP
+    local W = Kit.SizePx(f) or math.floor(277 * ppu + 0.5)
+    local keysX = W - math.floor(ADV.KEYS_RIGHT * ppu + 0.5)
+    local hue = Hue(adv.color)
+    a.text:SetText(adv.text)
+    Kit.Recolor(a.text, hue)
+    local cw = TextPx(a.text, f, adv.text) + 2 * ADV.PAD
+    Kit.Move(a.chip, x0, y0, cw, ADV.H)
+    Kit.Move(a.fill, 0, 0, cw, ADV.H)
+    local fill = FILL[adv.color] or C.ink
+    a.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
+    SeatOutline(a.edge, cw, ADV.H)
+    PaintOutline(a.edge, hue, 0.9)
+    Kit.Place(a.text, a.chip, ADV.PAD, 1, cw - 2 * ADV.PAD, ADV.H - 1)
+    a.chip:Show()
+    -- PICK, in the lit key's colour, ends just left of the keys; the detail fills what is left between it and the chip
+    local pickW = 0
+    if lit then
+        local kc = S.keys[lit] and S.keys[lit].color or C.cyan
+        Kit.Recolor(a.pick, kc)
+        pickW = TextPx(a.pick, f, "PICK")
+        Kit.Place(a.pick, f, keysX - ADV.GAP - pickW, y0 + 1, pickW, ADV.H - 1)
+        a.pick:Show()
+    else
+        a.pick:Hide()
+    end
+    local dx = x0 + cw + ADV.GAP
+    local dw = keysX - ADV.GAP - (lit and (pickW + ADV.GAP) or 0) - dx
+    if adv.detail and dw >= 3 * ADV.CHAR then
+        a.detail:SetText(adv.detail)
+        Kit.Place(a.detail, f, dx, y0 + 1, dw, ADV.H - 1)
+        a.detail:Show()
+    else
+        a.detail:Hide()
+    end
+end
+R.PaintAdvice = PaintAdvice
 
 -------------------------------------------------------------------------------
 -- The roll frames
@@ -295,6 +485,7 @@ local function Refresh(f)
     end
     for _, spec in ipairs(KEYS) do PaintKey(f[spec.key]) end
     PaintFrame(f)
+    PaintAdvice(f)
 end
 
 local function SkinFrame(f)
@@ -325,6 +516,7 @@ local function SkinFrame(f)
     Kit.Place(rec.head, f, FUSE.MARGIN, -(FUSE.BOTTOM - 1), 3, FUSE.H + 2, "BOTTOMLEFT", "BOTTOMLEFT", f)
     -- the fuse and the key colours move with the frame's own state
     for _, spec in ipairs(KEYS) do SkinKey(f[spec.key], spec) end
+    BuildAdvice(f, rec)
     if type(timer) == "table" then
         for _, method in ipairs({ "SetValue", "SetMinMaxValues" }) do
             Kit.HookFunc(timer, method, function() PaintFrame(f) end)
@@ -433,6 +625,24 @@ end
 -------------------------------------------------------------------------------
 -- Drive
 -------------------------------------------------------------------------------
+
+-- The advice reads the bags, the worn gear and item data the client may not have cached yet: any of those changing repaints the
+-- cards that are showing.
+local function RepaintShown()
+    for f in pairs(S.frames) do
+        if Plain(Try(f.IsShown, f)) then PaintAdvice(f) end
+    end
+end
+R.RepaintShown = RepaintShown
+
+if Advice and type(_G.CreateFrame) == "function" then
+    local watch = _G.CreateFrame("Frame")
+    for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED", "SKILL_LINES_CHANGED" }) do
+        pcall(watch.RegisterEvent, watch, ev)
+    end
+    watch:SetScript("OnEvent", function() Kit.Later(RepaintShown) end)
+    if FS.Config and FS.Config.OnChange then FS.Config.OnChange(Advice.SETTING.key, RepaintShown) end
+end
 
 local function Build()
     for i = 1, FRAME_COUNT do Step("frame" .. i, SkinFrame, G.Named("GroupLootFrame" .. i)) end
