@@ -80,6 +80,10 @@ end
 function FieldSkins.Kind(widget)
     if Kit.TypeOf(widget) ~= "EditBox" then return nil end
     if Kit.Plain(Kit.Try(widget.IsMultiLine, widget)) == true then return nil end
+    -- A coin box of a money input belongs to the money skin, which rings each coin; a field prompt would cover the coin.
+    local parent = Kit.Try(widget.GetParent, widget)
+    if IsTable(parent) and (parent.GoldBox == widget or parent.SilverBox == widget or parent.CopperBox == widget
+        or parent.gold == widget or parent.silver == widget or parent.copper == widget) then return nil end
     local w, h = Kit.SizePx(widget)
     if w and (w < K.FIELD_MIN_W or h < K.FIELD_MIN_H or h > K.FIELD_MAX_H) then return nil end
     local template = IsTable(widget.Left) and IsTable(widget.Middle) and IsTable(widget.Right)

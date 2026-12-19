@@ -675,6 +675,24 @@ local function SkinAddonDialogs(node, depth)
     end
 end
 
+-- Money inputs on an addon tab page (Auctionator's sell price is the stock large money input under Price.MoneyInput): each is
+-- ringed per coin like the AH's own price input. Without this the page sweep took the wide gold box for a text field.
+local function SkinAddonMoney(node, depth)
+    if type(node) ~= "table" or depth > 7 then return end
+    for _, child in ipairs(List(node, "GetChildren")) do
+        if type(child.GoldBox) == "table" and type(child.SilverBox) == "table" and type(child.CopperBox) == "table" then
+            Com.SkinMoneyInput(child)
+        else
+            SkinAddonMoney(child, depth + 1)
+        end
+    end
+end
+
+local function SkinAddonPage(page)
+    SkinAddonMoney(page, 1)
+    SkinAddonDialogs(page, 1)
+end
+
 local function SkinAddonTabs()
     local stub = _G.LibStub
     local lib = type(stub) == "table" and type(stub.GetLibrary) == "function" and stub:GetLibrary("LibAHTab-1-0", true) or nil
@@ -692,9 +710,9 @@ local function SkinAddonTabs()
             if type(page) == "table" and not page.fsAddonTabSweep then
                 page.fsAddonTabSweep = true
                 PanelSkins.SweepOnShow(page)
-                Kit.HookScript(page, "OnShow", function() Step("ah.addondialogs", SkinAddonDialogs, page, 1) end)
+                Kit.HookScript(page, "OnShow", function() Step("ah.addonpage", SkinAddonPage, page) end)
             end
-            Step("ah.addondialogs", SkinAddonDialogs, page, 1)
+            Step("ah.addonpage", SkinAddonPage, page)
         end
     end
 end

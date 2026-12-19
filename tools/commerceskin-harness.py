@@ -555,6 +555,43 @@ case("auction house: an addon tab made by LibAHTab wears the strip tab skin, a l
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+case("auction house: a money input on an addon tab page (Auctionator's sell price) is ringed per coin, its gold box is no text field", f"""
+    local lib = {{ internalState = {{ Tabs = {{}} }} }}
+    function lib:CreateTab(id)
+        local t = CreateFrame('Button', nil, AuctionHouseFrame)
+        t:SetSize(90, 32)
+        for _, k in ipairs({{ 'Left', 'Middle', 'Right' }}) do t[k] = t:CreateTexture(nil, 'BACKGROUND') end
+        local page = CreateFrame('Frame', nil, AuctionHouseFrame)
+        local sale = CreateFrame('Frame', nil, page)
+        local price = CreateFrame('Frame', nil, sale)
+        local mi = CreateFrame('Frame', nil, price)
+        mi:SetSize(260, 24)
+        for _, spec in ipairs({{ {{ 'GoldBox', 110 }}, {{ 'SilverBox', 50 }}, {{ 'CopperBox', 50 }} }}) do
+            local e = CreateFrame('EditBox', nil, mi)
+            e:SetSize(spec[2], 24)
+            e.Left, e.Middle, e.Right = e:CreateTexture(nil, 'BACKGROUND'), e:CreateTexture(nil, 'BACKGROUND'), e:CreateTexture(nil, 'BACKGROUND')
+            mi[spec[1]] = e
+        end
+        price.MoneyInput = mi
+        page.money = mi
+        page:Hide()
+        t.frameRef = page
+        table.insert(self.internalState.Tabs, t)
+        return t
+    end
+    LibStub = {{ GetLibrary = function(_, name) if name == 'LibAHTab-1-0' then return lib end end }}
+    local tab = lib:CreateTab('Selling')
+    Fire('PLAYER_ENTERING_WORLD'); AuctionHouseFrame:Show(); FlushTimers()
+    tab.frameRef:Show(); FlushTimers()
+    local mi = tab.frameRef.money
+    assert(FS.CommerceSkin.state.money[mi], 'addon money input not skinned')
+    for _, k in ipairs({{ 'GoldBox', 'SilverBox', 'CopperBox' }}) do
+        assert(mi[k].Left.alpha == 0, k .. ' kept the stock box art')
+        assert(not FS.FieldSkins.Parts(mi[k]), k .. ' was skinned as a text field')
+    end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 SCENES = {
     "bank": "Fire('PLAYER_ENTERING_WORLD'); BankFrame:Show(); BankCleanUpConfirmationPopup:Show(); FlushTimers(); return DumpOps({ BankFrame, BankCleanUpConfirmationPopup })",
     "bank-purchase": "Fire('PLAYER_ENTERING_WORLD'); BankFrame:Show(); BankPanel.PurchasePrompt:Show(); FlushTimers(); return DumpOps({ BankFrame })",
