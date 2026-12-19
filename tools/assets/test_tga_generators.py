@@ -64,6 +64,10 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     "combo_pips": {"combo_pip_rest": (16, 16), "combo_pip_lit": (16, 16), "combo_pip_glow": (32, 32)},
     # generate_eta_skull.py: the data bar LVL segment's skull, 7 x 7 white in the top left of an 8 texel canvas, tinted in Lua.
     "eta_skull": (8, 8),
+    # generate_loot_keys.py: the group loot roll keys' die and coin, the approved 18 x 18 full colour pixel art of loot_keys_art/ in one
+    # 64 x 32 atlas (a one texel clear gutter round each). It loads the art through FS_ASSETS_DIR (set by _run_generator) and imports
+    # the Warrior generator's TGA writer.
+    "loot_keys": (64, 32),
     # generate_skillup_chips.py: the profession skill up chips, one to three chevrons, one white mask atlas tinted in Lua.
     "skillup_chips": (64, 32),
     # generate_queue_eye.py: our own group finder eye, lid (cyan) and pupil (pink), tinted in Lua.
@@ -3526,3 +3530,58 @@ def test_eta_skull_is_the_mockup_bitmap_white_in_the_top_left_and_clear_elsewher
 
 def test_committed_eta_skull_matches_its_generator(eta_skull_outputs: Path) -> None:
     assert (eta_skull_outputs / "eta_skull.tga").read_bytes() == (MEDIA_DIR / "eta_skull.tga").read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# generate_loot_keys.py: the group loot roll keys' die and coin.
+#
+# The art is the approved 18 x 18 pixel art (tools/assets/loot_keys_art/*.png), kept as it is; the positions are hardcoded here,
+# never read from the generator: the top left texel of each sprite in the 64 x 32 atlas, one texel in from a 32 texel cell.
+# ---------------------------------------------------------------------------
+
+LOOT_KEYS_GENERATOR = GENERATOR_DIR / "generate_loot_keys.py"
+LOOT_KEYS_ART = GENERATOR_DIR / "loot_keys_art"
+LOOT_KEYS_SPOTS = {"need_die": (1, 1), "greed_coin": (33, 1)}
+LOOT_KEYS_SIZE = 18
+
+
+@pytest.fixture(scope="module")
+def loot_keys_outputs(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    work = tmp_path_factory.mktemp("loot_keys")
+    _run_generator(LOOT_KEYS_GENERATOR, work)
+    return work
+
+
+@pytest.mark.parametrize("name", sorted(LOOT_KEYS_SPOTS))
+def test_loot_keys_atlas_holds_each_approved_sprite_texel_for_texel(loot_keys_outputs: Path, name: str) -> None:
+    from PIL import Image
+
+    art = Image.open(LOOT_KEYS_ART / f"{name}.png").convert("RGBA")
+    assert art.size == (LOOT_KEYS_SIZE, LOOT_KEYS_SIZE)
+    grid = _rgba_grid(loot_keys_outputs / "loot_keys.tga")
+    x0, y0 = LOOT_KEYS_SPOTS[name]
+    for y in range(LOOT_KEYS_SIZE):
+        for x in range(LOOT_KEYS_SIZE):
+            assert grid[y0 + y][x0 + x] == art.getpixel((x, y)), (name, x, y)
+    # the art is full colour, not a white mask a key would have to tint
+    opaque = [grid[y0 + y][x0 + x] for y in range(LOOT_KEYS_SIZE) for x in range(LOOT_KEYS_SIZE) if grid[y0 + y][x0 + x][3] == 255]
+    assert len({px[:3] for px in opaque}) >= 6 and any(px[:3] != (255, 255, 255) for px in opaque), name
+
+
+def test_loot_keys_atlas_is_clear_outside_the_sprites_with_a_one_texel_gutter(loot_keys_outputs: Path) -> None:
+    grid = _rgba_grid(loot_keys_outputs / "loot_keys.tga")
+    rects = [(x, y, x + LOOT_KEYS_SIZE, y + LOOT_KEYS_SIZE) for x, y in LOOT_KEYS_SPOTS.values()]
+    for y, row in enumerate(grid):
+        for x, (_, _, _, a) in enumerate(row):
+            if not any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in rects):
+                assert a == 0, ("texel outside the sprites is not clear", x, y, a)
+    # the gutter: the texels just outside each sprite's box exist (inside the atlas) on all four sides and are clear
+    for x0, y0, x1, y1 in rects:
+        assert x0 >= 1 and y0 >= 1 and x1 + 1 <= len(grid[0]) and y1 + 1 <= len(grid), (x0, y0)
+    first, second = rects
+    assert first[2] < second[0], "the sprites keep a clear texel between them"
+
+
+def test_committed_loot_keys_match_their_generator(loot_keys_outputs: Path) -> None:
+    out = loot_keys_outputs / "loot_keys.tga"
+    assert out.read_bytes() == (MEDIA_DIR / "loot_keys.tga").read_bytes()

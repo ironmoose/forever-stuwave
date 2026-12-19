@@ -10,9 +10,12 @@
 --   * "the fuse": the Timer stays the stock bar (its values and its updates are untouched) and a lit fuse is drawn along the card's
 --     foot from them: cyan, amber under 35 percent of the time, pink under 10 percent with a pink card edge, a bright head at the
 --     burning tip;
---   * the four keys are cut keys over the stock buttons, glyph in the key's colour with a lit line under it: need a cyan die, greed
---     a gold coin, transmog a gold star, pass a pink cross; hover lights the edge, a roll the player cannot make (the stock code
---     disables the button) goes steel and loses its line. Clicks, tooltips and the reason text stay stock;
+--   * the four keys are cut keys over the stock buttons with a lit line under the picture: need a pixel art die and greed a pixel art
+--     coin (full colour sprites of one baked atlas, see Sprite below), transmog a gold star and pass a pink cross (bitmap glyphs in
+--     the key's colour); hover lights the edge, a roll the player cannot make (the stock code disables the button) goes steel and
+--     loses its line (a sprite is desaturated and dimmed instead). Each hover also plays a one shot motion on the picture (the die
+--     rattles, the coin flips, the cross stamps in), plain animation groups on a texture or a plain child frame. Clicks, tooltips and
+--     the reason text stay stock;
 --   * the icon wears the shared slot layer, the item name is mono on a white base so the stock quality tint shows.
 --   * the roll history panel: panel skin with a `stuwave://rolls` band, every row a card with the item slot layer and a quality rail,
 --     the stock row art and timer art held, texts mono.
@@ -69,13 +72,112 @@ end
 -- The keys
 -------------------------------------------------------------------------------
 
-local KEY = { SIZE = 24, CUT = 4, GLYPH_X = 4, GLYPH_Y = 2, LED_Y = 20 }
-local KEYS = {
-    { key = "NeedButton", glyph = "die", color = C.cyan },
-    { key = "GreedButton", glyph = "coin", color = C.gold },
-    { key = "TransmogButton", glyph = "star", color = C.gold },
-    { key = "PassButton", glyph = "x", color = C.pink },
+local KEY = { SIZE = 24, CUT = 4, GLYPH_X = 4, GLYPH_Y = 2, GLYPH = 16, LED_Y = 20, ART_X = 3, ART_Y = 1 }
+
+-- The sprites: ONE atlas, tools/assets/generate_loot_keys.py (the approved 18 x 18 pixel art, full colour, each in its own 32 texel
+-- cell with a clear texel round it). `die` and `coin` are the top left texel of the sprite. One texel is one physical pixel, drawn
+-- with nearest sampling and snapped to the pixel grid. The ink of both sprites fits a 16 x 16 box with a clear texel round it, so a
+-- sprite sits one pixel up and left of the glyph box (ART_X and ART_Y against GLYPH_X and GLYPH_Y): the ink lands where the glyph's
+-- did, centred across the 24 px key and clear of the line at LED_Y.
+local ART = {
+    FILE = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\loot_keys.tga", W = 64, H = 32, SIZE = 18,
+    die = { 1, 1 }, coin = { 33, 1 },
 }
+
+-- The hover motions, plain data. `rattle` (the die): the angles (degrees, counter clockwise) it rests at after each `step` seconds
+-- and the pixels `hop` it lifts over the first two steps. `flip` (the coin): the horizontal scales it takes in turn, `step`
+-- seconds each. `stamp` (the cross): the scale it drops in from, over `time` seconds. Each ends exactly at rest.
+local MOTION = {
+    rattle = { step = 0.08, turns = { -14, 12, -8, 5, 0 }, hop = 2 },
+    flip = { step = 0.2, scales = { 0.15, 1 } },
+    stamp = { time = 0.15, from = 1.6 },
+}
+
+local KEYS = {
+    { key = "NeedButton", art = "die", motion = "rattle", color = C.cyan },
+    { key = "GreedButton", art = "coin", motion = "flip", color = C.gold },
+    { key = "TransmogButton", glyph = "star", color = C.gold },
+    { key = "PassButton", glyph = "x", motion = "stamp", color = C.pink },
+}
+
+-- A new animation of `kind` in `group`, in order `order`, lasting `seconds`; rotations and scales turn about the centre.
+local function Anim(group, kind, order, seconds)
+    local a = group:CreateAnimation(kind)
+    a:SetOrder(order)
+    a:SetDuration(seconds)
+    if (kind == "Rotation" or kind == "Scale") and type(a.SetOrigin) == "function" then a:SetOrigin("CENTER", 0, 0) end
+    return a
+end
+
+-- The die: five turns that sum to nothing (each step turns by the difference of two angles, because every step starts where the
+-- one before it ended) and a hop of `hop` pixels up and back down over the first two. The group puts the texture back at rest
+-- when it ends, and the steps are also back at rest, so it ends exactly where it started.
+local function Rattle(tex, host)
+    local m = MOTION.rattle
+    local group = tex:CreateAnimationGroup()
+    local at = 0
+    for order, angle in ipairs(m.turns) do
+        Anim(group, "Rotation", order, m.step):SetDegrees(angle - at)
+        at = angle
+    end
+    local lift = Kit.U(host, m.hop)
+    for order, dy in ipairs({ lift, -lift }) do
+        local up = Anim(group, "Translation", order, m.step)
+        up:SetOffset(0, dy)
+        if up.SetSmoothing then up:SetSmoothing(order == 1 and "OUT" or "IN") end
+    end
+    return group
+end
+
+-- The coin: one pass through edge on, the width going 1 to 0.15 and back to 1.
+local function Flip(tex)
+    local m = MOTION.flip
+    local group = tex:CreateAnimationGroup()
+    local from = 1
+    for order, to in ipairs(m.scales) do
+        local a = Anim(group, "Scale", order, m.step)
+        a:SetScaleFrom(from, 1)
+        a:SetScaleTo(to, 1)
+        if a.SetSmoothing then a:SetSmoothing(order == 1 and "IN" or "OUT") end
+        from = to
+    end
+    return group
+end
+
+-- The cross: dropped in from `from` times its size while it fades up, a stamp. It is a plain frame holding the glyph's rects (a
+-- region of a frame cannot be scaled as a group, a frame can).
+local function Stamp(holder)
+    local m = MOTION.stamp
+    local group = holder:CreateAnimationGroup()
+    local a = Anim(group, "Scale", 1, m.time)
+    a:SetScaleFrom(m.from, m.from)
+    a:SetScaleTo(1, 1)
+    if a.SetSmoothing then a:SetSmoothing("OUT") end
+    local fade = Anim(group, "Alpha", 1, m.time)
+    fade:SetFromAlpha(0)
+    fade:SetToAlpha(1)
+    return group
+end
+
+local BUILD = { rattle = Rattle, flip = Flip, stamp = Stamp }
+
+-- A motion group for `target`, or nil when this client lacks a call it needs (the key then keeps its still picture).
+local function BuildMotion(name, target, host)
+    if type(target.CreateAnimationGroup) ~= "function" then return nil end
+    local ok, group = pcall(BUILD[name], target, host)
+    return ok and group or nil
+end
+
+-- A sprite of the atlas at (x, y) physical pixels from the top left of `host`.
+local function Sprite(host, which, x, y)
+    local cell = ART[which]
+    local t = host:CreateTexture(nil, "OVERLAY", nil, 5)
+    t:SetTexture(ART.FILE, "CLAMP", "CLAMP", "NEAREST")
+    t:SetTexCoord(cell[1] / ART.W, (cell[1] + ART.SIZE) / ART.W, cell[2] / ART.H, (cell[2] + ART.SIZE) / ART.H)
+    Kit.Snap(t)
+    Kit.Place(t, host, x, y, ART.SIZE, ART.SIZE)
+    return t
+end
 
 local function PaintKey(btn)
     local k = S.keys[btn]
@@ -85,9 +187,25 @@ local function PaintKey(btn)
     local col = on and k.color or C.steel
     Kit.PaintPlate(k.plate, hover and C.well or C.ink, on and (hover and 1 or 0.55) or 0.4,
         hover and col or (on and C.line or C.steel), on and 1 or 0.6, hover and 2 or 1)
-    k.glyph.Paint(col, on and 1 or 0.5)
+    if k.art then
+        -- full colour while the roll can be made; a roll that cannot is the same picture drained of colour and dimmed
+        if type(k.art.SetDesaturated) == "function" then k.art:SetDesaturated(not on) end
+        k.art:SetAlpha(on and 1 or 0.5)
+    else
+        k.glyph.Paint(col, on and 1 or 0.5)
+    end
     k.led:SetColorTexture(col[1], col[2], col[3], hover and 1 or 0.7)
     k.led:SetShown(on)
+end
+
+-- Plays the key's motion from the top: once per pointer entry, never over one that is still running, never on a key the player
+-- cannot press. The group moves a texture or a plain child frame, so it is as legal in combat as any other paint.
+local function PlayMotion(btn)
+    local k = S.keys[btn]
+    local group = k and k.motion
+    if not group or not Kit.IsEnabled(btn) then return end
+    if type(group.IsPlaying) == "function" and group:IsPlaying() then return end
+    group:Play()
 end
 
 local function SkinKey(btn, spec)
@@ -102,10 +220,25 @@ local function SkinKey(btn, spec)
     Kit.Place(k.plate.fill, btn, x, y, P, P)
     Kit.Place(k.plate.ring, btn, x, y, P, P)
     if k.plate.ring2 then Kit.Place(k.plate.ring2, btn, x + 1, y + 1, P - 2, P - 2) end
-    k.glyph = L.Glyph(btn, spec.glyph, x + KEY.GLYPH_X, y + KEY.GLYPH_Y, spec.color, "OVERLAY", 5)
+    if spec.art then
+        k.art = Sprite(btn, spec.art, x + KEY.ART_X, y + KEY.ART_Y)
+        k.motion = spec.motion and BuildMotion(spec.motion, k.art, btn)
+    else
+        -- the stamp scales the whole glyph, so its rects ride a plain child frame (no mouse, no script) seated on the glyph's box
+        local host, gx, gy = btn, x + KEY.GLYPH_X, y + KEY.GLYPH_Y
+        if spec.motion and type(_G.CreateFrame) == "function" then
+            host = _G.CreateFrame("Frame", nil, btn)
+            if type(host.EnableMouse) == "function" then host:EnableMouse(false) end
+            Kit.Place(host, btn, gx, gy, KEY.GLYPH, KEY.GLYPH)
+            gx, gy = 0, 0
+        end
+        k.glyph = L.Glyph(host, spec.glyph, gx, gy, spec.color, "OVERLAY", 5)
+        k.motion = spec.motion and host ~= btn and BuildMotion(spec.motion, host, btn) or nil
+    end
     k.led = Kit.Rect(btn, x + KEY.GLYPH_X, y + KEY.LED_Y, 16, 2, spec.color, 0.7, "OVERLAY", 5)
     S.keys[btn] = k
     k.state = Kit.Track(btn, PaintKey)
+    if k.motion then Kit.HookScript(btn, "OnEnter", function() PlayMotion(btn) end) end
     PaintKey(btn)
 end
 

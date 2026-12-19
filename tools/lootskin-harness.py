@@ -6,17 +6,138 @@ money) gets a cut card, a quality LED rail, five signal pips lit to the quality 
 stock card art, quality stripe and highlight art are held; the item name keeps the stock vertex tint (white mono base); a row the
 stock code re-inits repaints; a locked slot swaps the pips for an amber die; hover lights the card edge; nothing is written on a
 Blizzard widget (no script, no attribute); a second scan builds nothing; nothing is built in combat.
+The roll keys: need and greed draw one sprite of the baked atlas (media/loot_keys.tga: texcoords found in the committed file by pixel
+match against the approved art, nearest filter, 18 x 18 pixels seated one pixel up and left of the old glyph box, full colour, a
+roll the player cannot make desaturated at half alpha), transmog and pass keep their bitmap glyphs, and each hover plays a one shot
+motion (die rattle, coin flip, pass stamp) from an animation group on a texture or a plain child frame, once per entry, never on a
+disabled key, back at rest at the end.
 Run `python3 tools/lootskin-harness.py [--png debug/loot]`. The mock is NOT the real client.
 """
 
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from charskin_support import Harness  # noqa: E402
 
+ROOT = Path(__file__).resolve().parent.parent
+ATLAS = ROOT / "forever-stuwave" / "Media" / "Textures" / "loot_keys.tga"
+ART = ROOT / "tools" / "assets" / "loot_keys_art"
+
+
+def art_texcoords() -> str:
+    """Lua for ART_EXPECT: where each approved sprite sits in the committed atlas as { left, right, top, bottom }, found by matching its
+    pixels (clear texels count as clear whatever their colour), so the skin's texcoords are checked against the real file."""
+    from PIL import Image
+
+    def ink(img):
+        raw = img.tobytes()
+        return b"".join(raw[i:i + 4] if raw[i + 3] else b"\0\0\0\0" for i in range(0, len(raw), 4))
+
+    data = ATLAS.read_bytes()
+    w, h = struct.unpack_from("<HH", data, 12)
+    atlas = Image.frombytes("RGBA", (w, h), data[18:], "raw", "BGRA")
+    found = {}
+    for name, key in (("need_die", "die"), ("greed_coin", "coin")):
+        art = Image.open(ART / f"{name}.png").convert("RGBA")
+        sw, sh = art.size
+        hits = [(x, y) for y in range(h - sh + 1) for x in range(w - sw + 1) if ink(atlas.crop((x, y, x + sw, y + sh))) == ink(art)]
+        assert len(hits) == 1, f"{name} is in the atlas {len(hits)} times"
+        x, y = hits[0]
+        found[key] = "{ %r, %r, %r, %r }" % (x / w, (x + sw) / w, y / h, (y + sh) / h)
+    return "ART_EXPECT = { die = %s, coin = %s }" % (found["die"], found["coin"])
+
 BLIZZARD = r"""
 local blz, tex, fstring, atex = BLZ.blz, BLZ.tex, BLZ.fstring, nil
+
+-- a texture keeps its filter and texcoords; a loot_keys sprite is drawn in the render as a plain box (the die teal, the coin gold)
+function Obj:SetTexture(path, hwrap, vwrap, filter)
+    self.path, self.color, self.filter = path, nil, filter
+    if type(path) == "string" and path:find("loot_keys") then self.stock = { 0.13, 0.75, 0.72 } end
+end
+function Obj:SetTexCoord(l, r, t, b)
+    self.tc = { l, r, t, b }
+    if self.stock and l and l > 0.25 then self.stock = { 0.90, 0.75, 0.35 } end
+end
+
+-- animation groups as data: every step is kept, a group is played by hand (Finish ends it, as the engine does by itself)
+local Anim, Group = {}, {}
+local quiet = function(_, k) if type(k) == "string" and k:find("^Set") then return function() end end end
+Anim.__index = function(self, k) return Anim[k] or quiet(self, k) end
+Group.__index = function(self, k) return Group[k] or quiet(self, k) end
+function Anim:SetOrder(v) self.order = v end
+function Anim:SetDuration(v) self.dur = v end
+function Anim:SetDegrees(v) self.degrees = v end
+function Anim:SetOffset(x, y) self.ox, self.oy = x, y end
+function Anim:SetOrigin(p, x, y) self.origin = { p, x, y } end
+function Anim:SetScaleFrom(x, y) self.fx, self.fy = x, y end
+function Anim:SetScaleTo(x, y) self.tx, self.ty = x, y end
+function Anim:SetFromAlpha(v) self.fromAlpha = v end
+function Anim:SetToAlpha(v) self.toAlpha = v end
+function Group:CreateAnimation(kind)
+    local a = setmetatable({ kind = kind }, Anim)
+    self.anims[#self.anims + 1] = a
+    return a
+end
+function Group:Play() self.playing = true; self.plays = self.plays + 1 end
+function Group:Stop() self.playing = false end
+function Group:Finish() self.playing = false end
+function Group:IsPlaying() return self.playing end
+function Group:SetScript(k, fn) self.scripts[k] = fn end
+GROUPS = {}
+function Obj:CreateAnimationGroup()
+    local g = setmetatable({ owner = self, anims = {}, scripts = {}, plays = 0, playing = false }, Group)
+    GROUPS[#GROUPS + 1] = g
+    return g
+end
+-- what a group does, order by order: every step keeps the effect of the ones before it until the group ends
+function Trace(group)
+    local byOrder, last = {}, 0
+    for _, a in ipairs(group.anims) do
+        byOrder[a.order] = byOrder[a.order] or {}
+        table.insert(byOrder[a.order], a)
+        last = math.max(last, a.order)
+    end
+    local t = { seconds = 0, angle = 0, angles = {}, lift = 0, lifts = {}, scale = 1, scales = {}, orders = last }
+    for o = 1, last do
+        assert(byOrder[o], "a gap in the orders at " .. o)
+        local len = 0
+        for _, a in ipairs(byOrder[o]) do
+            len = math.max(len, a.dur)
+            if a.kind == "Rotation" then t.angle = t.angle + a.degrees
+            elseif a.kind == "Translation" then t.lift = t.lift + a.oy
+            elseif a.kind == "Scale" then
+                assert(o == 1 or math.abs(a.fx - t.scale) < 1e-9, "a scale step does not start where the one before ended")
+                t.scale = a.tx
+            end
+        end
+        t.seconds = t.seconds + len
+        t.angles[o], t.lifts[o], t.scales[o] = t.angle, t.lift, t.scale
+    end
+    return t
+end
+-- the first object under `root` (root included) that runs an OnUpdate
+function AnyOnUpdate(root)
+    for _, o in ipairs(ALL) do
+        if o.scripts.OnUpdate or (o.hooks.OnUpdate and #o.hooks.OnUpdate > 0) then
+            local p = o
+            while p do
+                if p == root then return o end
+                p = p.parent
+            end
+        end
+    end
+end
+function RollGroups()
+    local n = 0
+    for _, g in ipairs(GROUPS) do
+        local o = g.owner
+        while o and not (o.fsName and o.fsName:find("^GroupLootFrame%d$")) do o = o.parent end
+        if o then n = n + 1 end
+    end
+    return n
+end
 local build = BuildBlizzard
 local QUALITY_NAMES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 -- slot 1 coin, then four items: { texture, name, quantity, currencyID, quality, locked }
@@ -307,6 +428,8 @@ function BuildRolls()
 end
 """
 
+BLIZZARD += "\n" + art_texcoords() + "\n"
+
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
              "GroupKit": "Modules/Skins/GroupKit.lua", "Loot": "Modules/Skins/Loot.lua", "LootRolls": "Modules/Skins/LootRolls.lua"}, BLIZZARD)
 case = H.case
@@ -471,37 +594,220 @@ case("roll frames: the stock toast art is held, each wears a card and a quality 
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
-case("roll keys: need cyan die, greed gold coin, transmog gold star, pass pink cross, each a cut key over the stock button", f"""
-    {OPEN_ROLLS}
+case("roll keys: need and greed are sprite keys, transmog a gold star and pass a pink cross glyph, each a cut key over the stock button", OPEN_ROLLS + r"""
     local S = FS.LootRollSkin.state
     local f = GroupLootFrame1
-    local want = {{ NeedButton = 'die', GreedButton = 'coin', PassButton = 'x', TransmogButton = 'star' }}
-    for key, glyph in pairs(want) do
+    local want = { NeedButton = 'art', GreedButton = 'art', PassButton = 'x', TransmogButton = 'star' }
+    for key, kind in pairs(want) do
         local b = f[key]
         local k = S.keys[b]
-        assert(k and k.plate and k.glyph and k.glyph.name == glyph, key .. ' not a ' .. glyph .. ' key')
+        assert(k and k.plate and k.led, key .. ' not a cut key')
+        if kind == 'art' then
+            assert(k.art and k.glyph == nil, key .. ' is not a sprite key')
+        else
+            assert(k.glyph and k.glyph.name == kind and k.art == nil, key .. ' not a ' .. kind .. ' glyph key')
+        end
         assert(b.NormalTexture.alpha == 0 and b.pushedTex.alpha == 0 and b.highlightTex.alpha == 0, key .. ' stock art kept')
         assert(b.scripts.OnClick, key .. ' click lost')
     end
     local need, pass = S.keys[f.NeedButton], S.keys[f.PassButton]
-    assert(need.color[3] > 0.9 and need.color[1] < 0.3, 'need not cyan')
+    assert(need.color[3] > 0.9 and need.color[1] < 0.3, 'need LED not cyan')
     assert(pass.color[1] > 0.9 and pass.color[3] > 0.4 and pass.color[2] < 0.4, 'pass not pink')
-    assert(S.keys[f.GreedButton].color[1] > 0.9 and S.keys[f.GreedButton].color[3] < 0.4, 'greed not gold')
+    assert(S.keys[f.GreedButton].color[1] > 0.9 and S.keys[f.GreedButton].color[3] < 0.4, 'greed LED not gold')
+    local star = GroupLootFrame4.TransmogButton
+    assert(S.keys[star].color[1] > 0.9 and S.keys[star].color[3] < 0.4, 'transmog not gold')
+    for _, r in ipairs(pass.glyph.rects) do assert(r.color[1] > 0.9 and r.color[2] < 0.4 and r.color[3] > 0.4 and r.color[4] == 1, 'pass rect not pink') end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
-case("a need roll the player cannot make dims its key (steel glyph, no LED); hover lights an enabled key", f"""
-    {OPEN_ROLLS}
+case("need and greed draw their sprite of the atlas: nearest filter, the approved texcoords, 18 x 18 pixels one pixel up and left of the old glyph box, clear of the LED line", OPEN_ROLLS + r"""
     local S = FS.LootRollSkin.state
+    local f = GroupLootFrame1
+    local path = 'Interface\\AddOns\\forever-stuwave\\Media\\Textures\\loot_keys.tga'
+    for key, which in pairs({ NeedButton = 'die', GreedButton = 'coin' }) do
+        local b = f[key]
+        local k = S.keys[b]
+        local t = k.art
+        assert(t.kind == 'Texture' and t.path == path, key .. ' path ' .. tostring(t.path))
+        assert(t.filter == 'NEAREST', key .. ' filter ' .. tostring(t.filter))
+        assert(t.layer == 'OVERLAY', key .. ' layer')
+        for i = 1, 4 do assert(t.tc[i] == ART_EXPECT[which][i], key .. ' texcoord ' .. i .. ' ' .. tostring(t.tc[i])) end
+        assert(t.vertex == nil or (t.vertex[1] == 1 and t.vertex[2] == 1 and t.vertex[3] == 1), key .. ' sprite is tinted')
+        for _, scale in ipairs({ 1.2, 1.0 }) do
+            PPU = scale
+            FS.ControlKit.Reseat()
+            local pl, pt, pr, pb = Px(k.plate.fill, b)
+            assert(Near(pr - pl, 24) and Near(pb - pt, 24), key .. ' key size')
+            Expect(t, b, pl + 3, pt + 1, 18, 18, key .. ' sprite at ' .. scale)
+            Expect(k.led, b, pl + 4, pt + 20, 16, 2, key .. ' LED line at ' .. scale)
+            local l, tp, r, bt = Px(t, b)
+            for _, v in ipairs({ l, tp, r, bt }) do assert(Near(v, math.floor(v + 0.5), 0.02), key .. ' edge ' .. v .. ' at ' .. scale) end
+            assert(bt <= pt + 20, key .. ' sprite reaches the LED line')
+            assert(Near((l + r) / 2, pl + 12, 0.01), key .. ' not centred across the key')
+        end
+    end
+""")
+
+case("a roll the player can make shows its sprite in full colour and a hover leaves it so; one it cannot make is desaturated at half alpha with no LED", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local ok = S.keys[GroupLootFrame1.NeedButton]
+    assert(ok.art.desat == false and ok.art.alpha == 1, 'enabled need not full colour')
+    local greed = S.keys[GroupLootFrame1.GreedButton]
+    GroupLootFrame1.GreedButton:RunScript('OnEnter')
+    assert(greed.art.desat == false and greed.art.alpha == 1, 'hover changed the sprite')
+    assert(greed.plate.ring.vertex[1] ~= 0.227, 'hover did not light the edge')
+    GroupLootFrame1.GreedButton:RunScript('OnLeave')
     local f = GroupLootFrame3
     local k = S.keys[f.NeedButton]
     assert(not f.NeedButton:IsEnabled(), 'stub: need should be off on frame 3')
-    assert(k.glyph.rects[1].color[1] < 0.7 and k.glyph.rects[1].color[3] > 0.5 and k.glyph.rects[1].color[2] > 0.5, 'glyph not steel')
+    assert(k.art.desat == true and k.art.alpha == 0.5, 'blocked need not desaturated at half alpha')
     assert(k.led.alpha == 0 or not k.led.shown, 'LED lit on a blocked key')
-    local g = S.keys[f.GreedButton]
-    local idle = g.plate.ring.vertex[1]
-    f.GreedButton:RunScript('OnEnter')
-    assert(g.plate.ring.vertex[1] ~= idle or g.plate.ring.vertex[2] ~= 0.165, 'hover did not repaint')
-    f.GreedButton:RunScript('OnLeave')
+    -- the roll becomes possible: the colour comes back
+    f.NeedButton:SetEnabled(true)
+    assert(k.art.desat == false and k.art.alpha == 1 and k.led.shown, 'colour did not come back')
+    f.NeedButton:SetEnabled(false)
+    -- greed on the transmog roll is off as well
+    local g = S.keys[GroupLootFrame4.GreedButton]
+    assert(g.art.desat == true and g.art.alpha == 0.5, 'blocked greed not desaturated at half alpha')
+    -- the glyph keys keep their paint: steel at half alpha when off
+    for _, key in ipairs({ 'PassButton', 'TransmogButton' }) do
+        local b = GroupLootFrame4[key]
+        local gk = S.keys[b]
+        b:Disable()
+        for _, r in ipairs(gk.glyph.rects) do
+            assert(r.color[1] < 0.7 and r.color[3] > 0.5 and r.color[2] > 0.5 and r.color[4] == 0.5, key .. ' glyph not steel at half alpha')
+        end
+        assert(not gk.led.shown, key .. ' LED lit')
+        b:Enable()
+        assert(gk.glyph.rects[1].color[4] == 1, key .. ' glyph did not come back')
+    end
+    -- the plate hover still lights an enabled key's edge
+    local idle = greed.plate.ring.vertex[1]
+    GroupLootFrame1.GreedButton:RunScript('OnEnter')
+    assert(greed.plate.ring.vertex[1] ~= idle, 'hover did not repaint')
+    GroupLootFrame1.GreedButton:RunScript('OnLeave')
+""")
+
+case("the pass cross keeps its bitmap on the same pixels, now on a plain child frame of the key", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local b = GroupLootFrame1.PassButton
+    local k = S.keys[b]
+    local holder = k.glyph.rects[1].parent
+    assert(holder ~= b and holder.kind == 'Frame' and holder.parent == b and not holder.blizz, 'rects are not on a plain child frame')
+    assert(holder.mouse == false, 'the child frame takes the mouse')
+    assert(next(holder.scripts) == nil, 'the child frame has scripts')
+    for _, r in ipairs(k.glyph.rects) do assert(r.parent == holder, 'a rect is outside the child frame') end
+    local pl, pt = Px(k.plate.fill, b)
+    Expect(holder, b, pl + 4, pt + 2, 16, 16, 'child frame on the old glyph box')
+    -- the first run of the cross (row 5, column 4 of the 16 x 16 bitmap) is where it always was
+    Expect(k.glyph.rects[1], b, pl + 4 + 3, pt + 2 + 4, 2, 1, 'first run of the cross')
+    local star = S.keys[GroupLootFrame4.TransmogButton]
+    assert(star.glyph.rects[1].parent == GroupLootFrame4.TransmogButton, 'the star moved off the key')
+    Expect(star.glyph.rects[1], GroupLootFrame4.TransmogButton, pl + 4 + 7, pt + 2 + 3, 2, 1, 'first run of the star')
+""")
+
+case("hover motions: one animation group per motion key, on a texture or a plain child frame, never on a stock widget, no OnUpdate", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    assert(RollGroups() == 12, 'groups under the four roll frames: ' .. RollGroups())
+    for _, g in ipairs(GROUPS) do
+        local o = g.owner
+        assert(o.kind == 'Texture' or (o.kind == 'Frame' and not o.blizz), 'a group on a ' .. o.kind .. ' that is stock')
+        assert(g.scripts.OnUpdate == nil, 'a group script')
+    end
+    for i = 1, 4 do
+        local f = _G['GroupLootFrame' .. i]
+        assert(S.keys[f.NeedButton].motion.owner == S.keys[f.NeedButton].art, 'rattle not on the sprite')
+        assert(S.keys[f.GreedButton].motion.owner == S.keys[f.GreedButton].art, 'flip not on the sprite')
+        assert(S.keys[f.PassButton].motion.owner == S.keys[f.PassButton].glyph.rects[1].parent, 'stamp not on the glyph frame')
+        assert(S.keys[f.TransmogButton].motion == nil, 'the star moves')
+    end
+    for i = 1, 4 do assert(AnyOnUpdate(_G['GroupLootFrame' .. i]) == nil, 'an OnUpdate runs under roll frame ' .. i) end
+    -- nothing plays until the pointer comes
+    for _, g in ipairs(GROUPS) do assert(g.plays == 0 and not g.playing, 'a group played on its own') end
+""")
+
+case("need die rattle: five steps over 0.4 s that rest at -14, 12, -8, 5 and 0 degrees with a 2 px hop up and back, ending exactly at rest", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local b = GroupLootFrame1.NeedButton
+    local g = S.keys[b].motion
+    local t = Trace(g)
+    assert(t.orders == 5 and Near(t.seconds, 0.4, 1e-9), 'steps ' .. t.orders .. ' over ' .. t.seconds)
+    for i, want in ipairs({ -14, 12, -8, 5, 0 }) do assert(Near(t.angles[i], want, 1e-9), 'angle after step ' .. i .. ' is ' .. t.angles[i]) end
+    assert(Near(t.angle, 0, 1e-9) and Near(t.lift, 0, 1e-9) and t.scale == 1, 'does not end at rest')
+    local peak = 0
+    for _, v in ipairs(t.lifts) do assert(v >= -1e-9, 'the die dips below its seat'); peak = math.max(peak, v) end
+    assert(Near(peak, FS.ControlKit.U(b, 2), 1e-9), 'hop is ' .. peak .. ' units')
+    local px = peak * PPU
+    assert(px >= 1 and px <= 2.001, 'hop is ' .. px .. ' px')
+    local rot = 0
+    for _, a in ipairs(g.anims) do
+        if a.kind == 'Rotation' then
+            rot = rot + 1
+            assert(a.origin and a.origin[1] == 'CENTER' and a.origin[2] == 0 and a.origin[3] == 0, 'rotation not about the centre')
+            assert(Near(a.dur, 0.08, 1e-9), 'step length')
+        end
+    end
+    assert(rot == 5, 'rotations ' .. rot)
+""")
+
+case("greed coin flip: width 1 to 0.15 to 1 over 0.4 s, height untouched, ending exactly at rest", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local g = S.keys[GroupLootFrame1.GreedButton].motion
+    local t = Trace(g)
+    assert(t.orders == 2 and Near(t.seconds, 0.4, 1e-9), 'steps ' .. t.orders .. ' over ' .. t.seconds)
+    assert(Near(t.scales[1], 0.15, 1e-9) and t.scale == 1, 'scale ' .. t.scales[1] .. ' to ' .. t.scale)
+    for _, a in ipairs(g.anims) do
+        assert(a.kind == 'Scale' and a.fy == 1 and a.ty == 1, 'only the width moves')
+        assert(a.origin and a.origin[1] == 'CENTER', 'scale not about the centre')
+    end
+    assert(g.anims[1].fx == 1 and g.anims[2].tx == 1, 'does not start and end at full width')
+""")
+
+case("pass stamp: the glyph frame drops in from 1.6 x to 1 x while it fades from 0 to 1 over 0.15 s", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local g = S.keys[GroupLootFrame1.PassButton].motion
+    local t = Trace(g)
+    assert(t.orders == 1 and Near(t.seconds, 0.15, 1e-9) and t.scale == 1, 'steps ' .. t.orders .. ' over ' .. t.seconds)
+    local scale, alpha
+    for _, a in ipairs(g.anims) do
+        if a.kind == 'Scale' then scale = a elseif a.kind == 'Alpha' then alpha = a end
+    end
+    assert(scale and scale.fx == 1.6 and scale.fy == 1.6 and scale.tx == 1 and scale.ty == 1, 'scale from 1.6 to 1')
+    assert(scale.origin and scale.origin[1] == 'CENTER', 'scale not about the centre')
+    assert(alpha and alpha.fromAlpha == 0 and alpha.toAlpha == 1, 'alpha from 0 to 1')
+""")
+
+case("a hover plays the motion once per entry, not over a running one, not on a key that cannot be pressed, and also in combat", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local f = GroupLootFrame1
+    for _, key in ipairs({ 'NeedButton', 'GreedButton', 'PassButton' }) do
+        local b = f[key]
+        local g = S.keys[b].motion
+        b:RunScript('OnEnter')
+        assert(g.plays == 1 and g.playing, key .. ' did not play on entry')
+        b:RunScript('OnLeave')
+        b:RunScript('OnEnter')
+        assert(g.plays == 1, key .. ' restarted over a running motion')
+        g:Finish()
+        b:RunScript('OnLeave')
+        b:RunScript('OnEnter')
+        assert(g.plays == 2, key .. ' did not play on a second entry')
+        g:Finish()
+        __combat = true
+        b:RunScript('OnLeave')
+        b:RunScript('OnEnter')
+        __combat = false
+        assert(g.plays == 3, key .. ' does not play in combat')
+        g:Finish()
+    end
+    local blocked = GroupLootFrame3.NeedButton
+    assert(not blocked:IsEnabled(), 'stub: need should be off on frame 3')
+    blocked:RunScript('OnEnter')
+    assert(S.keys[blocked].motion.plays == 0, 'the motion played on a key that cannot be pressed')
+    local star = GroupLootFrame4.TransmogButton
+    star:RunScript('OnEnter')
+    assert(S.keys[star].motion == nil and #DEGRADED == 0, 'the star')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("a transmog roll shows the transmog key where greed was and still skins both", f"""
