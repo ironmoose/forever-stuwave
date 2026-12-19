@@ -223,6 +223,7 @@ local USAGE = {
     "fscheck: /fscheck shaman buttons = temporary totem button row (dismiss slots 1-4, castsequence, Totemic Recall; out of combat) | /fscheck shaman buttons off = hide it | /fscheck shaman setslot = SetMultiCastSpell from addon code, run it IN COMBAT yourself | /fscheck shaman destroy [slot] = DestroyTotem from addon code",
     "fscheck: /fscheck hot = party row HoT check: an engine aura container per party token (icon, short buffs, HoT timer bar) for 120s (out of combat to start) | /fscheck hot off = remove it",
     "fscheck: /fscheck reads = what group threat, spell range, other units' cast info, encoding, bags, roles, pets and weapon enchants let an addon read: saved at once (out of combat), then 3 samples 4, 12 and 24s into your next pull, and the first 8 casts of target, focus and nameplates | /fscheck reads off = stop | run it solo, then again in a group",
+    "fscheck: /fscheck loot = group loot check for a dungeon run: roll and loot history events, a gear read of each party member when they first come near (out of combat), guild professions and one party addon message; saved as it goes, /reload at the end | /fscheck loot off = stop",
     "fscheck: /fscheck panels = opens each panel once and closes it again (out of combat, then run it again in combat) and saves whether the calls were allowed",
 }
 
@@ -7051,7 +7052,7 @@ end
 -- `/fscheck priest`, `/fscheck shaman`, `/fscheck reads` or `/fscheck panels` result or disarm their pending parts;
 -- only an explicit `/fscheck reset` clears those.
 -- The saved results a main run re-arming keeps (one key each under ForeverSTUwaveDB.fscheck).
-local KEPT_RESULTS = { "gunsight", "hot", "priest", "shaman", "reads", "panels" }
+local KEPT_RESULTS = { "gunsight", "hot", "priest", "shaman", "reads", "panels", "loot" }
 
 local function Reset(keepGunsight)
     state.runId = state.runId + 1
@@ -7184,6 +7185,10 @@ local function Command(msg)
         RD.Stop("stopped")
     elseif arg == "panels" then
         RD.Panels()
+    elseif arg == "loot" and type(RD.NS) == "table" and RD.NS.FSCheckLoot then
+        RD.NS.FSCheckLoot.Start()
+    elseif arg == "loot off" and type(RD.NS) == "table" and RD.NS.FSCheckLoot then
+        RD.NS.FSCheckLoot.Stop("stopped")
     elseif arg == "release" then
         RD.Release()
     elseif arg == "hot" then
