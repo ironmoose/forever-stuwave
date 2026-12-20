@@ -894,6 +894,13 @@ case("nothing is built in combat; it is built when combat ends", f"""
     assert(WorldMapFrame.fsMapsSkin, 'not built when combat ended')
 """)
 
+_MAPS_SRC = (__import__("pathlib").Path(__file__).resolve().parent.parent / "forever-stuwave" / "Modules" / "Skins" / "Maps.lua").read_text()
+_MAPS_HOOKSCRIPT = [l.strip() for l in _MAPS_SRC.splitlines() if "HookScript" in l and not l.strip().startswith("--")]
+
+case("no HookScript anywhere in the map skin: script hooks run inside the map's show and minimize steps and taint its pins", f"""
+    assert({len(_MAPS_HOOKSCRIPT)} == 0, {repr("; ".join(_MAPS_HOOKSCRIPT))})
+""")
+
 SCENES = {
     "map": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {}); WorldMapFrame:Show(); QuestMapFrame:Show(); SUPER = 12; QuestLogQuests_Update(); FlushTimers(); Settle(); StandIn(); return DumpOps({ WorldMapFrame })",
 }

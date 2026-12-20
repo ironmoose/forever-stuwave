@@ -8,6 +8,9 @@
 --
 -- Skin only, as in Commerce.lua and Character.lua: no SetScript, no SetAttribute, no reparent, no resize or re-anchor of a Blizzard
 -- frame, post-hooks and alpha holds (FS.HeldArt) only, so every click, tooltip, zoom, quest pick and track toggle stays stock. Names
+-- No HookScript on the map or anything in it: an OnShow or OnSizeChanged handler of ours runs inside the map's own show and
+-- minimize steps and leaves them tainted, so pins made after it are blocked in combat. Method post-hooks (WatchShown, Kit.HookFunc)
+-- run through hooksecurefunc, which hands the caller back untainted.
 -- are the real 12.1 tree (Blizzard_WorldMap, Blizzard_UIPanels_Game QuestMapFrame.xml and WarCampaignTemplates.xml,
 -- Blizzard_FrameXML NavigationBar.xml, Blizzard_SharedXML list and side tab templates); each is feature-detected and a missing
 -- frame is skipped silently. The border frame of the map is a nested child the generic strip never reaches: it is held here, and
@@ -190,7 +193,7 @@ local function Key(btn, opts)
     -- a gold stock icon is tinted from grey, or a cyan tint would come out green
     if opts.tint and type(opts.icon) == "table" and type(opts.icon.SetDesaturated) == "function" then pcall(opts.icon.SetDesaturated, opts.icon, true) end
     k.state = Kit.Track(btn, PaintKey)
-    for _, script in ipairs({ "OnEnable", "OnDisable", "OnShow" }) do Kit.HookScript(btn, script, PaintKey) end
+    WatchShown(btn, function() PaintKey(btn) end)
     for _, m in ipairs({ "Enable", "Disable", "SetEnabled" }) do Kit.HookFunc(btn, m, function() PaintKey(btn) end) end
     PaintKey(btn)
     return k
@@ -272,7 +275,7 @@ local function SkinBorder(win)
         Key(tut, { size = KEY, cut = KEY_CUT, label = "?", labelPx = 14 })
         if not S.done.tutHook then
             S.done.tutHook = true
-            for _, script in ipairs({ "OnShow", "OnHide" }) do Kit.HookScript(tut, script, function() M.SeatTitle(win) end) end
+            WatchShown(tut, function() M.SeatTitle(win) end)
         end
     end
     local mm = Region(b, "MaximizeMinimizeFrame")
@@ -373,7 +376,8 @@ local function SkinNavButton(b)
         rec.under:SetHeight(Kit.U(b, 2))
     end
     rec.state = Kit.Track(b, PaintNav)
-    for _, script in ipairs({ "OnEnable", "OnDisable", "OnShow" }) do Kit.HookScript(b, script, PaintNav) end
+    WatchShown(b, function() PaintNav(b) end)
+    for _, m in ipairs({ "Enable", "Disable", "SetEnabled" }) do Kit.HookFunc(b, m, function() PaintNav(b) end) end
     PaintNav(b)
 end
 
@@ -701,7 +705,7 @@ local function SkinChevron(cb, rec)
         Kit.Place(rec.cells[i], cb, 0, 0, 2, 2, "TOPLEFT", "CENTER", cb)
     end
     Kit.HookFunc(cb, "UpdateCollapsedState", function() PaintChevron(rec) end)
-    Kit.HookScript(cb, "OnShow", function() PaintChevron(rec) end)
+    WatchShown(cb, function() PaintChevron(rec) end)
     PaintChevron(rec)
     return rec
 end
@@ -835,7 +839,7 @@ local function SkinTitle(btn)
     rec.wash:Hide()
     rec.reticle = Kit.Reticle(btn, "OVERLAY", 6)
     Kit.ShowReticle(rec.reticle, false)
-    Kit.HookScript(btn, "OnSizeChanged", function() SeatReticle(rec, btn) end)
+    for _, m in ipairs({ "SetSize", "SetWidth", "SetHeight" }) do Kit.HookFunc(btn, m, function() SeatReticle(rec, btn) end) end
     MonoKeep(btn.Text, btn, 12)
     rec.state = Kit.Track(btn, PaintTitle)
     PaintTitle(btn)
@@ -893,7 +897,7 @@ local function BuildMap()
     if type(win) ~= "table" or S.done.map then return end
     S.done.map = true
     win.fsMapsSkin = true
-    Kit.HookScript(win, "OnShow", function() Kit.Later(M.Refresh) end)
+    WatchShown(win, function() Kit.Later(M.Refresh) end)
     for _, name in ipairs({ "HandleUserActionMaximizeSelf", "HandleUserActionMinimizeSelf", "Maximize", "Minimize" }) do
         Kit.HookFunc(win, name, function() Kit.Later(M.Refresh) end)
     end
@@ -905,7 +909,7 @@ local function BuildLog()
     if type(qm) ~= "table" or S.done.log then return end
     S.done.log = true
     qm.fsMapsSkin = true
-    Kit.HookScript(qm, "OnShow", function() Kit.Later(M.Refresh) end)
+    WatchShown(qm, function() Kit.Later(M.Refresh) end)
     M.Refresh()
 end
 
