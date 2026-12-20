@@ -306,5 +306,5 @@ end
 
 PanelSkins.RegisterInspect("Loot", { { name = "LootFrame", guard = "fsSkinCache" } })
 
-PanelSkins.DeferCombat(Build)
-PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build) end)
+PanelSkins.DeferCombat(Build, "m.loot")
+PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build, "m.loot") end, nil, "m.loot")

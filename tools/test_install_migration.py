@@ -30,7 +30,7 @@ LOAD_ORDER = (
     "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "ProfessionBarArt.lua", "ProfessionBar.lua", "Services.lua", "TaxiAtlas.lua", "GroupKit.lua",
     "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
     "Tooltip.lua", "TooltipAnchor.lua", "Popups.lua", "Menus.lua", "Settings.lua", "System.lua", "Bags.lua", "Loot.lua",
-    "LootAdvice.lua", "LootRolls.lua", "GroupPopups.lua", "LevelEta.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
+    "LootWeights.lua", "LootAdvice.lua", "LootRolls.lua", "GroupPopups.lua", "LevelEta.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
     "HudAlerts.lua", "LossOfControl.lua", "DurabilityKnight.lua", "IssueReporter.lua", "AuctionHouse.lua", "LookingForGroup.lua", "DamageMeter.lua",
     "Diagnostics.lua", "HudSpells.lua", "HudProfiles.lua", "HudLogic.lua", "Gunsight.lua", "GunsightAreas.lua", "TargetDebuffs.lua",
     "ShamanTotems.lua", "GunsightDots.lua", "CooldownData.lua", "GunsightCooldowns.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
@@ -48,7 +48,7 @@ LOAD_ORDER = (
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageFrameAuras.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
     "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageActionBars.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
     "ConfigPageGunsight.lua", "ConfigPageChat.lua", "ConfigPageMinimap.lua", "ConfigPageTracker.lua", "ConfigPageDataBar.lua",
-    "ConfigPageSkins.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageLayouts.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
+    "ConfigPageSkins.lua", "ConfigPageLoot.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageLayouts.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
     "ConfigFooter.lua", "ConfigFlash.lua", "ConfigTargets.lua", "ConfigShare.lua", "ConfigModules.lua",
     "MenuButton.lua", "LayoutEdit.lua", "BarEdit.lua",
 )

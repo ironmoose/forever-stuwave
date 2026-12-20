@@ -116,6 +116,7 @@ Modules/Skins/Settings.lua
 Modules/Skins/System.lua
 Modules/Bags/Bags.lua
 Modules/Skins/Loot.lua
+Modules/Skins/LootWeights.lua
 Modules/Skins/LootAdvice.lua
 Modules/Skins/LootRolls.lua
 Modules/Skins/GroupPopups.lua
@@ -242,6 +243,7 @@ Modules/Config/ConfigPageMinimap.lua
 Modules/Config/ConfigPageTracker.lua
 Modules/Config/ConfigPageDataBar.lua
 Modules/Config/ConfigPageSkins.lua
+Modules/Config/ConfigPageLoot.lua
 Modules/Config/ConfigPageRoles.lua
 Modules/Config/ConfigPageTheme.lua
 Modules/Config/ConfigPageBackgrounds.lua

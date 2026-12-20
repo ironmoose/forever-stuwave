@@ -144,7 +144,10 @@ function T.the_sixteen_keys_labels_pages_and_live_flags_equal_the_prototype()
     msboot()
     local keys = MS().Keys()
     eq(#PROTO.modules, 16, "the prototype lists sixteen modules")
-    eq(#keys, 16, "ModuleSwitch registers sixteen")
+    eq(#keys, 17, "ModuleSwitch registers the sixteen and Loot")
+    eq(keys[17], "m.loot", "Loot comes after the prototype's sixteen")
+    eq(MS().Page("m.loot"), "loot", "m.loot page")
+    eq(MS().IsLive("m.loot"), false, "m.loot takes a reload")
     for i, m in ipairs(PROTO.modules) do
         eq(keys[i], m.key, "order at " .. i)
         eq(MS().Label(m.key), m.label, m.key .. " label")
@@ -713,7 +716,7 @@ function T.snapshot_lists_every_switch()
     local snap = MS().Snapshot()
     local n = 0
     for key, on in pairs(snap) do n = n + 1; eq(on, key ~= "m.cast", key) end
-    eq(n, 16)
+    eq(n, 17)
 end
 
 -- ---- the nav, the card and the list -------------------------------------------------------------------------------
@@ -3861,12 +3864,12 @@ function T.the_data_bar_off_leaves_chat_on_and_the_other_way_round()
 end
 
 local ALL_KEYS = { "m.uf", "m.party", "m.raid", "m.pet", "m.cast", "m.np", "m.gs", "m.ab", "m.auras", "m.class", "m.chat",
-    "m.mini", "m.bags", "m.track", "m.data", "m.skins" }
+    "m.mini", "m.bags", "m.track", "m.data", "m.skins", "m.loot" }
 
 function T.all_sixteen_switches_are_registered()
     Boot({})
     local keys = FS.ModuleSwitch.Keys()
-    eq(#keys, 16)
+    eq(#keys, 17)
     for _, key in ipairs(ALL_KEYS) do
         local found = false
         for _, k in ipairs(keys) do if k == key then found = true end end
@@ -3968,8 +3971,8 @@ def check_every_one_of_the_sixteen_switches_is_gated_by_a_module_file() -> list[
     page), and a module that builds (every one but the live nameplates) says so with MarkBuilt."""
     rows = re.findall(r'\{\s*"(m\.[a-z]+)"\s*,\s*"[^"]*"\s*,\s*"[a-z]+"\s*(,\s*true)?\s*\}', MS_FILE.read_text(encoding="utf-8"))
     problems = []
-    if len(rows) != 16:
-        return [f"expected the sixteen definitions in ModuleSwitch.lua, found {len(rows)}"]
+    if len(rows) != 17:
+        return [f"expected the seventeen definitions in ModuleSwitch.lua (the prototype's sixteen and Loot), found {len(rows)}"]
     files = [f for f in toc_files() if f not in ("Core/ModuleSwitch.lua", "Core/LayoutEdit.lua") and not f.startswith("Modules/Config/")]
     for key, live in rows:
         readers = [f for f in files if f'"{key}"' in read_toc_file(f)]

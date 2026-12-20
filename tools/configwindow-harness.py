@@ -466,7 +466,7 @@ end
 -- Categories
 -------------------------------------------------------------------------------
 
-local BASE = "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,role,profiles,help"
+local BASE = "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,profiles,help"
 
 function T.categories_register_sorted_by_group_then_order()
     local W = boot()
@@ -474,17 +474,17 @@ function T.categories_register_sorted_by_group_then_order()
     local c = W.Categories()
     eq(c[1].label, "Unit Frames"); eq(c[1].group, "FRAMES")
     eq(c[7].label, "Gunsight HUD"); eq(c[7].group, "SCREEN")
-    eq(c[19].label, "Profiles"); eq(c[19].group, "GENERAL")
+    eq(c[20].label, "Profiles"); eq(c[20].group, "GENERAL")
 end
 
 function T.register_before_the_window_is_built_sorts_in()
     local W = boot()
     yes(W.RegisterCategory({ key = "mine", label = "Mine", group = "GENERAL", order = 1.5, build = function() end }))
-    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,role,mine,profiles,help")
+    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,mine,profiles,help")
     W.Open()
     local nav = {}
     for _, o in ipairs(ALL) do if o.fsCategory and o:IsVisible() then nav[#nav + 1] = o.fsCategory end end
-    eq(table.concat(nav, ","), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,role,mine,profiles,help", "nav entries in order")
+    eq(table.concat(nav, ","), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,mine,profiles,help", "nav entries in order")
 end
 
 function T.register_after_the_window_is_built_adds_a_nav_entry()
@@ -552,18 +552,18 @@ function T.register_rejects_bad_specs_and_replaces_a_repeated_key()
     local W = boot()
     no(W.RegisterCategory(nil)); no(W.RegisterCategory({})); no(W.RegisterCategory({ key = "x" }))
     no(W.RegisterCategory({ key = "x", label = "X", build = "nope" }))
-    eq(#W.Categories(), 20)
+    eq(#W.Categories(), 21)
     W.RegisterCategory({ key = "mine", label = "Mine", build = function() end })
     W.RegisterCategory({ key = "mine", label = "Mine 2", build = function() end })
-    eq(#W.Categories(), 21, "a repeated key replaces")
-    eq(W.Categories()[21].label, "Mine 2")
+    eq(#W.Categories(), 22, "a repeated key replaces")
+    eq(W.Categories()[22].label, "Mine 2")
 end
 
 function T.equal_orders_sort_by_key()
     local W = boot()
     W.RegisterCategory({ key = "b", label = "B", group = "GENERAL", order = 5, build = function() end })
     W.RegisterCategory({ key = "a", label = "A", group = "GENERAL", order = 5, build = function() end })
-    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,role,profiles,help,a,b")
+    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,profiles,help,a,b")
 end
 
 -------------------------------------------------------------------------------

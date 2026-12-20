@@ -296,8 +296,43 @@ local function ShowTip(chip)
     pcall(tip.AddLine, tip, adv.tip, 1, 1, 1, true)
     local k = adv.pick == "need" and C.cyan or C.gold
     pcall(tip.AddLine, tip, "Press " .. KEY_WORD[adv.pick] .. ".", k[1], k[2], k[3])
+    if #Advice.Specs() > 1 then pcall(tip.AddLine, tip, "Right click: score for another spec.", C.muted[1], C.muted[2], C.muted[3]) end
     pcall(tip.Show, tip)
 end
+
+-- Right click on the chip: pick the spec the advice scores for (the same setting as the Loot page's "Advice for"). The
+-- game's own context menu when the client has one, else the next spec in turn.
+local function SetSpec(value)
+    local key = Advice.SPEC_SETTING and Advice.SPEC_SETTING.key
+    if key and FS.Config and FS.Config.Set then FS.Config.Set(key, value) end
+end
+
+local function SpecNow()
+    local key = Advice.SPEC_SETTING and Advice.SPEC_SETTING.key
+    return key and FS.Config and FS.Config.Get and FS.Config.Get(key) or "auto"
+end
+
+local function SpecMenu(chip, button)
+    if button ~= "RightButton" then return end
+    local items = Advice.SpecItems()
+    if #items < 2 then return end
+    local menu = _G.MenuUtil
+    if type(menu) == "table" and type(menu.CreateContextMenu) == "function" then
+        local ok = pcall(menu.CreateContextMenu, chip, function(_, root)
+            root:CreateTitle("Advice for")
+            for _, item in ipairs(items) do
+                root:CreateRadio(item.text, function() return SpecNow() == item.value end, function() SetSpec(item.value) end)
+            end
+        end)
+        if ok then return end
+    end
+    local now = SpecNow()
+    for i, item in ipairs(items) do
+        if item.value == now then SetSpec(items[i % #items + 1].value) return end
+    end
+    SetSpec(items[2].value)
+end
+R.SpecMenu = SpecMenu
 
 local function HideTip(chip)
     local tip = _G.GameTooltip
@@ -312,6 +347,7 @@ local function BuildAdvice(f, rec)
     a.chip:SetScript("OnEnter", ShowTip)
     a.chip:SetScript("OnLeave", HideTip)
     a.chip:SetScript("OnHide", HideTip)
+    a.chip:SetScript("OnMouseUp", SpecMenu)
     Kit.Place(a.chip, f, 0, 0, 1, ADV.H)
     a.fill = Kit.Rect(a.chip, 0, 0, 1, ADV.H, C.ink, 1, "ARTWORK", 6)
     a.edge = Outline(a.chip, C.steel)
@@ -637,11 +673,15 @@ R.RepaintShown = RepaintShown
 
 if Advice and type(_G.CreateFrame) == "function" then
     local watch = _G.CreateFrame("Frame")
-    for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED", "SKILL_LINES_CHANGED" }) do
+    for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED", "SKILL_LINES_CHANGED",
+        "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED", "COMBAT_RATING_UPDATE" }) do
         pcall(watch.RegisterEvent, watch, ev)
     end
     watch:SetScript("OnEvent", function() Kit.Later(RepaintShown) end)
-    if FS.Config and FS.Config.OnChange then FS.Config.OnChange(Advice.SETTING.key, RepaintShown) end
+    if FS.Config and FS.Config.OnChange then
+        FS.Config.OnChange(Advice.SETTING.key, RepaintShown)
+        if Advice.SPEC_SETTING then FS.Config.OnChange(Advice.SPEC_SETTING.key, RepaintShown) end
+    end
 end
 
 local function Build()
@@ -654,5 +694,8 @@ for i = 1, FRAME_COUNT do entries[i] = { name = "GroupLootFrame" .. i, guard = "
 entries[#entries + 1] = { name = "GroupLootHistoryFrame", guard = "fsSkinCache" }
 PanelSkins.RegisterInspect("LootRolls", entries)
 
-PanelSkins.DeferCombat(Build)
-PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build) end)
+-- The Loot module (its own power switch and /fsconfig page): the loot window, the roll cards and their advice.
+local MS = FS.ModuleSwitch
+if MS then MS.WhenOn("m.loot", function() MS.MarkBuilt("m.loot") end) end
+PanelSkins.DeferCombat(Build, "m.loot")
+PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build, "m.loot") end, nil, "m.loot")

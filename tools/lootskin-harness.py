@@ -482,7 +482,7 @@ end
 BLIZZARD += "\n" + art_texcoords() + "\n"
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "GroupKit": "Modules/Skins/GroupKit.lua", "Loot": "Modules/Skins/Loot.lua", "LootAdvice": "Modules/Skins/LootAdvice.lua",
+             "GroupKit": "Modules/Skins/GroupKit.lua", "Loot": "Modules/Skins/Loot.lua", "LootWeights": "Modules/Skins/LootWeights.lua", "LootAdvice": "Modules/Skins/LootAdvice.lua",
              "LootRolls": "Modules/Skins/LootRolls.lua"}, BLIZZARD)
 case = H.case
 
@@ -596,7 +596,7 @@ case("nothing is written on a Blizzard widget and a second scan builds nothing",
 case("nothing is built in combat; it is built when combat ends", f"""
     Reset()
     __combat = true
-    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootAdvice', 'LootRolls' }})
+    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootWeights', 'LootAdvice', 'LootRolls' }})
     assert(not LootFrame.fsSkinCache, 'built in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
@@ -906,7 +906,7 @@ case("roll frames: nothing is written on a Blizzard widget, a second pass builds
     assert(ObjCount() == n, 'rebuilt ' .. (ObjCount() - n))
     Reset()
     __combat = true
-    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootAdvice', 'LootRolls' }})
+    Load({{ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'GroupKit', 'Loot', 'LootWeights', 'LootAdvice', 'LootRolls' }})
     assert(not _G.FS.LootRollSkin.state.frames[GroupLootFrame1], 'built in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
@@ -1056,6 +1056,152 @@ case("advice: a key the player cannot press is never lit, and the setting off cl
             assert(not (k.ring and k.ring.holder.shown), 'ring left on ' .. i)
         end
     end
+""")
+
+# a small weights table for the stat cases: the rules are tested here, the real numbers in the LootWeights case
+WEIGHTS_FIXTURE = r"""
+    FS.LootWeights = { RATING_PER_PCT = { HIT = 10 },
+        STAT_KEYS = { STR = { "ITEM_MOD_STRENGTH_SHORT" }, AGI = { "ITEM_MOD_AGILITY_SHORT" }, STA = { "ITEM_MOD_STAMINA_SHORT" },
+            INT = { "ITEM_MOD_INTELLECT_SHORT" }, SPI = { "ITEM_MOD_SPIRIT_SHORT" }, SP = { "ITEM_MOD_SPELL_POWER_SHORT" },
+            HIT = { "ITEM_MOD_HIT_RATING_SHORT" } },
+        CLASSES = { SHAMAN = {
+            { key = "enh", name = "Enhancement", tab = 2, role = "melee",
+              w = { STR = 1, AGI = 0.5, INT = 0.4, STA = 0.1, HIT = 2, AP = 0.5 }, caps = { HIT = { pct = 8, over = 0.3 } },
+              off = { "SPI", "SP", "HEAL", "MP5" } },
+            { key = "ele", name = "Elemental", tab = 1, role = "caster",
+              w = { SP = 1, INT = 0.4, HIT = 1.5, STA = 0.1, SPI = 0.1 }, off = { "STR", "AGI", "AP" } },
+            { key = "resto", name = "Restoration", tab = 3, role = "healer",
+              w = { HEAL = 1, INT = 0.6, SPI = 0.3, STA = 0.1 }, off = { "STR", "AGI", "AP", "HIT" } },
+        } } }
+    local A = FS.LootAdvice
+    local ENH, ELE = FS.LootWeights.CLASSES.SHAMAN[1], FS.LootWeights.CLASSES.SHAMAN[2]
+"""
+
+case("advice by spec: the weighted stat score decides, off spec stats say OFF SPEC, the hit cap counts", WEIGHTS_FIXTURE + r"""
+    local base = { loc = "INVTYPE_WRIST", class = 4, sub = 3, armorMax = 3, canNeed = true, worn = { 30 }, ilvl = 30,
+        spec = ENH, specAuto = true, wornStats = { { STR = 10, STA = 10 } }, bagStats = {} }
+    local function with(t) local o = {} for k, v in pairs(base) do o[k] = v end for k, v in pairs(t) do o[k] = v end return o end
+    local cases = {
+        { with({ stats = { STR = 12, STA = 10 } }), "UPGRADE +18%", "green", "need", "+2 str" },
+        { with({ stats = { STR = 10, STA = 11 } }), "SIDE +1%", "amber", "greed", "+1 sta" },
+        { with({ stats = { STR = 8, STA = 10 } }), "DOWNGRADE -18%", "steel", "greed", "-2 str" },
+        { with({ stats = { SP = 12, INT = 8, STA = 6 } }), "OFF SPEC", "steel", "greed", "sp" },
+        { with({ spec = ELE, stats = { STR = 10, AGI = 6, STA = 8 } }), "OFF SPEC", "steel", "greed", "str, agi" },
+        { with({ stats = { STR = 12, STA = 10 }, bagStats = { { STR = 15, STA = 10 } } }), "BAG HAS BETTER", "amber", "greed", "+3 str" },
+        { with({ stats = { STR = 12, STA = 10 }, bagStats = { { STR = 11, STA = 10 } } }), "UPGRADE +8%", "green", "need", "+1 str" },
+        { with({ stats = { STR = 5 }, worn = { false }, wornStats = { false } }), "EMPTY SLOT", "green", "need", "nothing worn" },
+        -- 7.5% hit: only 5 of the drop's 10 rating fit under the 8% cap, the rest counts at 0.3
+        { with({ stats = { STR = 8, HIT = 10 }, wornStats = { { STR = 10 } }, have = { HIT = 7.5 } }), "UPGRADE +95%", "green", "need", "+10 hit -2 str" },
+        { with({ loc = "INVTYPE_FINGER", sub = 0, worn = { 30, 30 }, wornStats = { { STR = 5 }, { STR = 8 } }, stats = { STR = 7 } }), "RING +40%", "green", "need", "+2 str" },
+    }
+    for i, c in ipairs(cases) do
+        local a = A.Judge(c[1])
+        assert(a, 'case ' .. i .. ' gave nothing')
+        assert(a.text == c[2] and a.color == c[3] and a.pick == c[4] and a.detail == c[5],
+            'case ' .. i .. ': ' .. a.text .. ' ' .. a.color .. ' ' .. a.pick .. ' [' .. tostring(a.detail) .. ']')
+        assert(a.tip:find('Enhancement', 1, true) or a.tip:find('Elemental', 1, true) or c[2] == 'EMPTY SLOT', 'case ' .. i .. ' tip names no spec')
+    end
+    -- nothing the spec weighs (an effect only trinket), or worn stats unreadable: item level decides
+    assert(A.Judge(with({ stats = {} })).text == 'SIDE +0', 'no weighted stats did not fall back')
+    local unread = with({ stats = { STR = 12 }, ilvl = 35 })
+    unread.wornStats = nil
+    assert(A.Judge(unread).text == 'UPGRADE +5', 'unread worn did not fall back')
+    -- armor type and the need lock still come first
+    assert(A.Judge(with({ stats = { STR = 12 }, sub = 4 })).text == "CAN'T USE")
+""")
+
+case("advice by spec: Auto follows the tree with the most points, the dropdown lists the class's specs", WEIGHTS_FIXTURE + r"""
+    C_SpecializationInfo = { GetSpecializationInfo = function(i) local p = ({ 3, 15, 0 })[i] return i, 'tree', '', 0, 0, 0, p end }
+    local e, auto = A.Spec()
+    assert(e.key == 'enh' and auto, 'auto picked ' .. tostring(e and e.key))
+    local items = A.SpecItems()
+    assert(#items == 4 and items[1].text == 'Auto (Enhancement)' and items[3].text == 'Elemental', 'items ' .. items[1].text)
+    assert(A.SpecText('ele') == 'Elemental' and A.SpecText('gone') == 'Auto (Enhancement)')
+    C_SpecializationInfo = { GetSpecializationInfo = function(i) return i, 'tree', '', 0, 0, 0, 0 end }
+    assert(A.AutoSpec().key == 'enh', 'no points should pick the first entry')
+    C_SpecializationInfo = nil
+    UnitClass = function() return 'Rogue', 'ROGUE' end
+    assert(A.Spec() == nil and #A.SpecItems() == 1, 'a class with no table still scored')
+    UnitClass = function() return 'Shaman', 'SHAMAN' end
+""")
+
+case("advice by spec on a card: stats come from C_Item.GetItemStats for the drop, the worn item and the bags", WEIGHTS_FIXTURE + r"""
+    local STATS = { drop2 = { ITEM_MOD_STRENGTH_SHORT = 14, ITEM_MOD_STAMINA_SHORT = 9 }, w9 = { ITEM_MOD_STRENGTH_SHORT = 10 },
+        b1 = { ITEM_MOD_STRENGTH_SHORT = 11 } }
+    C_Item.GetItemStats = function(link) return STATS[link] end
+    C_SpecializationInfo = { GetSpecializationInfo = function(i) return i, 'tree', '', 0, 0, 0, ({ 0, 11, 0 })[i] end }
+    local f = A.Read(2)
+    assert(f.spec.key == 'enh' and f.stats.STR == 14 and f.wornStats[1].STR == 10 and #f.bagStats == 1, 'facts not read')
+    local a = A.Judge(f)
+    assert(a.text == 'UPGRADE +35%' and a.detail == '+3 str +9 sta', a.text .. ' [' .. a.detail .. ']')
+    C_Item.GetItemStats = nil
+    C_SpecializationInfo = nil
+    assert(A.Judge(A.Read(2)).text == 'BAG HAS BETTER', 'no stats API did not fall back to item level')
+""")
+
+case("advice by spec: a drop that is no upgrade for the spec names the other spec it helps, and keeps GREED", WEIGHTS_FIXTURE + r"""
+    local RESTO = FS.LootWeights.CLASSES.SHAMAN[3]
+    local f = { loc = "INVTYPE_WRIST", class = 4, sub = 3, armorMax = 3, canNeed = true, worn = { 30 }, ilvl = 30,
+        spec = ENH, specAuto = false, wornStats = { { STR = 10, SP = 8, STA = 8 } }, bagStats = {},
+        stats = { SP = 14, STA = 8 }, others = { ELE, RESTO } }
+    local a = A.Judge(f)
+    assert(a.text == 'OFF SPEC' and a.pick == 'greed', a.text)
+    assert(a.detail == 'up for elemental +68%' and a.alt == 'ele', tostring(a.detail))
+    assert(a.tip:find('For Elemental it is an upgrade (68%)', 1, true) and a.tip:find('Right click', 1, true), a.tip)
+    -- an upgrade for the spec scored is left alone, and no other spec helping leaves the detail as it was
+    f.stats = { STR = 14, STA = 8 }
+    assert(A.Judge(f).text == 'UPGRADE +37%' and not A.Judge(f).alt)
+    f.stats = { STR = 8, STA = 8 }
+    local d = A.Judge(f)
+    assert(d.text:find('DOWNGRADE', 1, true) and not d.alt and d.detail == '-2 str', d.detail)
+""")
+
+case("advice: right click on the chip opens the spec menu with Auto and the class's specs", OPEN_ROLLS + WEIGHTS_FIXTURE + r"""
+    local made = {}
+    MenuUtil = { CreateContextMenu = function(owner, gen)
+        local root = { CreateTitle = function(_, t) made.title = t end,
+            CreateRadio = function(_, text, sel, set) made[#made + 1] = { text, sel, set } end }
+        made.owner = owner
+        gen(owner, root)
+    end }
+    local a = FS.LootRollSkin.state.frames[GroupLootFrame1].advice
+    a.chip:RunScript('OnMouseUp', 'LeftButton')
+    assert(#made == 0, 'a left click opened the menu')
+    a.chip:RunScript('OnMouseUp', 'RightButton')
+    assert(made.owner == a.chip and made.title == 'Advice for', 'no menu')
+    assert(#made == 4 and made[1][1]:find('^Auto') and made[2][1] == 'Enhancement' and made[4][1] == 'Restoration', 'items ' .. #made)
+    MenuUtil = nil
+""")
+
+case("loot weights: every class has its trees, every weighted stat can be read, and the obvious wrong calls say OFF SPEC", r"""
+    local W = FS.LootWeights
+    local A = FS.LootAdvice
+    for _, class in ipairs({ 'WARRIOR', 'PALADIN', 'HUNTER', 'ROGUE', 'PRIEST', 'SHAMAN', 'MAGE', 'WARLOCK', 'DRUID' }) do
+        local list = W.CLASSES[class]
+        assert(list and #list >= 3, class .. ' has no specs')
+        local tabs = {}
+        for _, e in ipairs(list) do
+            tabs[e.tab] = true
+            assert(type(e.key) == 'string' and type(e.name) == 'string' and type(e.w) == 'table', class .. ' entry shape')
+            for code in pairs(e.w) do assert(W.STAT_KEYS[code], class .. ' ' .. e.key .. ' weighs ' .. code .. ' with no item key') end
+            for _, code in ipairs(e.off or {}) do assert(not e.w[code] or e.w[code] == 0, e.key .. ' weighs an off stat ' .. code) end
+        end
+        assert(tabs[1] and tabs[2] and tabs[3], class .. ' misses a tree')
+    end
+    local function spec(class, key) for _, e in ipairs(W.CLASSES[class]) do if e.key == key then return e end end error(key) end
+    local function first(class, tab) for _, e in ipairs(W.CLASSES[class]) do if e.tab == tab then return e end end end
+    local function judge(e, stats)
+        return A.Judge({ loc = "INVTYPE_CHEST", class = 4, sub = 4, armorMax = 4, canNeed = true, worn = { 50 }, ilvl = 50,
+            spec = e, wornStats = { { STA = 10 } }, bagStats = {}, stats = stats })
+    end
+    -- spirit and intellect plate for a warrior, strength mail for an elemental shaman, healing cloth for shadow, agility leather for balance
+    assert(judge(first('WARRIOR', 1), { INT = 12, SPI = 12, STA = 10 }).text == 'OFF SPEC', 'warrior took caster plate')
+    assert(judge(first('SHAMAN', 1), { STR = 14, AGI = 8, STA = 10 }).text == 'OFF SPEC', 'elemental took strength mail')
+    assert(judge(first('PRIEST', 3), { HEAL = 40, INT = 8, SPI = 8, STA = 6 }).text == 'OFF SPEC', 'shadow took healing gear')
+    assert(judge(first('DRUID', 1), { AGI = 14, STA = 10 }).text == 'OFF SPEC', 'balance took agility leather')
+    -- and the right ones read as upgrades
+    assert(judge(first('WARRIOR', 1), { STR = 14, STA = 10 }).pick == 'need', 'arms passed on strength plate')
+    assert(judge(first('PRIEST', 3), { SHADOW = 20, INT = 8, STA = 8 }).pick == 'need', 'shadow passed on shadow damage')
 """)
 
 SCENES = {
