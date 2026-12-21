@@ -1270,6 +1270,8 @@ function M.SeatConsole(L, art, parts)
                 if fx.glow == false then p:Hide() else p:SetVertexColor(r, g, b, scale) end
             end
         end
+        -- the gap patch's halo (where the tabs dock) is the top halo too: hidden with it, never animated (see HALO)
+        if fx.glow == false and parts.gapHalo then parts.gapHalo:Hide() end
     end
     local top = L.th + (L.band or 0)
     -- a tab whose rail is drawn by us: no baked halo (glow off) or a taller tab (the rune band)

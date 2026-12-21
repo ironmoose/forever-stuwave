@@ -572,6 +572,9 @@ def shades_glow_is_a_third_and_the_scanline_faint():
     seat_console(off, lay)
     hidden = off.eval("(function() local c = 0 for _, k in ipairs({ 'haloTL', 'haloTop', 'haloRight', 'haloLeft' }) do for _, call in ipairs(__parts[k].calls) do if call == 'Hide' then c = c + 1 end end end return c end)()")
     assert hidden == 4
+    # the gap patch's halo (where the tabs dock) goes with the glow too, so a no glow theme (Runestone) shows no grey strip there
+    assert off.eval("(function() for _, call in ipairs(__parts.gapHalo.calls) do if call == 'Hide' then return true end end return false end)()")
+    assert not lua.eval("(function() for _, call in ipairs(__parts.gapHalo.calls) do if call == 'Hide' then return true end end return false end)()")
 
 
 # ---- checks: the files ---------------------------------------------------------------------------------------------------
