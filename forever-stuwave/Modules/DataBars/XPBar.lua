@@ -1013,7 +1013,14 @@ local function ThemeColours()
     -- The lit run walks the theme's hot colour (health) from dark to light, never its line colour: under the stone and iron themes
     -- the line is a grey or a bronze close to the unlit cells, so a run through it read as empty. The head stays near white.
     local hp = T.COLOR_HEALTH
-    if hp then
+    local ramp = T.look and T.look.xpRamp
+    if type(ramp) == "table" and #ramp == 3 and T[ramp[1]] and T[ramp[2]] and T[ramp[3]] then
+        -- a theme that names its own three tokens (Fire: ember red, red, orange, so the gold rested run stays apart); the first is darkened as the cool end
+        for i = 1, 3 do
+            local c, k = T[ramp[i]], i == 1 and 0.6 or 1
+            FILL_STOPS[i][1], FILL_STOPS[i][2], FILL_STOPS[i][3] = c[1] * k, c[2] * k, c[3] * k
+        end
+    elseif hp then
         FILL_STOPS[1][1], FILL_STOPS[1][2], FILL_STOPS[1][3] = hp[1] * 0.55, hp[2] * 0.55, hp[3] * 0.55
         FILL_STOPS[2][1], FILL_STOPS[2][2], FILL_STOPS[2][3] = hp[1], hp[2], hp[3]
         FILL_STOPS[3][1], FILL_STOPS[3][2], FILL_STOPS[3][3] =

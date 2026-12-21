@@ -165,7 +165,8 @@ local THEMES = {
         fx = { glowSize = 4, glowColor = { 1, 0.416, 0.122, 0.3 }, haloScale = 0.5, textGlow = true, scanAlpha = 0, ember = true,
             flick = true, march = true, caretT = 0.5, marchT = 0.55 },
         look = { shape = { kind = "blade", p = 8, b = 3, k = 5, bw = 1 }, cast = "flame", fill = "heat",
-            emberWash = true, chatEdge = "line", presetColors = { "amber", "red" } },
+            emberWash = true, chatEdge = "line", presetColors = { "amber", "red" },
+            xpRamp = { "COLOR_HEALTH", "COLOR_HEALTH", "COLOR_BORDER" } },
     },
     mini = {
         name = "Minimalist", short = "Tokyo Night colors, flat and 1 px with cut corners. No glow, no scanline, no motion.",
