@@ -1010,6 +1010,15 @@ local function ThemeColours()
     if not T or T.themeId == nil or T.themeId == "synth" then return end
     local b, e, t = T.COLOR_BORDER, T.COLOR_BAR_BORDER, T.COLOR_BAR_TRACK
     if b then FILL_STOPS[1][1], FILL_STOPS[1][2], FILL_STOPS[1][3] = b[1] * 0.72, b[2] * 0.72, b[3] * 0.72 end
+    -- The lit run walks the theme's hot colour (health) from dark to light, never its line colour: under the stone and iron themes
+    -- the line is a grey or a bronze close to the unlit cells, so a run through it read as empty. The head stays near white.
+    local hp = T.COLOR_HEALTH
+    if hp then
+        FILL_STOPS[1][1], FILL_STOPS[1][2], FILL_STOPS[1][3] = hp[1] * 0.55, hp[2] * 0.55, hp[3] * 0.55
+        FILL_STOPS[2][1], FILL_STOPS[2][2], FILL_STOPS[2][3] = hp[1], hp[2], hp[3]
+        FILL_STOPS[3][1], FILL_STOPS[3][2], FILL_STOPS[3][3] =
+            hp[1] + (1 - hp[1]) * 0.3, hp[2] + (1 - hp[2]) * 0.3, hp[3] + (1 - hp[3]) * 0.3
+    end
     if e then CELL_EMPTY[1], CELL_EMPTY[2], CELL_EMPTY[3] = e[1] * 0.4, e[2] * 0.4, e[3] * 0.4 end
     if t then
         TRACK_FILL[1], TRACK_FILL[2], TRACK_FILL[3] = t[1], t[2], t[3]
