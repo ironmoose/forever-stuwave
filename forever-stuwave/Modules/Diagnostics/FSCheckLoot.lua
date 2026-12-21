@@ -192,6 +192,20 @@ function LT.OnEvent(event, ...)
         rec.info = LT.Call(_G.GetLootRollItemInfo, args[1])
         rec.link = LT.Call(_G.GetLootRollItemLink, args[1])[1]
         rec.party = LT.Party()
+        -- the roll card as this client draws it: every region and child, half a second after it shows
+        local rollID = args[1]
+        C_Timer.After(0.5, function()
+            local okW, errW = pcall(function()
+                for i = 1, 4 do
+                    local f = _G["GroupLootFrame" .. i]
+                    if type(f) == "table" and f.rollID == rollID then
+                        LT.live.cards = LT.live.cards or {}
+                        if #LT.live.cards < 3 then LT.live.cards[#LT.live.cards + 1] = { frame = i, tree = LT.Walk(f, 3) } end
+                    end
+                end
+            end)
+            if not okW then LT.Err("walk", errW) end
+        end)
     elseif event == "LOOT_HISTORY_UPDATE_DROP" and type(lh) == "table" then
         rec.sorted = LT.Call(lh.GetSortedInfoForDrop, args[1], args[2])
     elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" and type(lh) == "table" then
@@ -215,6 +229,44 @@ function LT.OnEvent(event, ...)
         if LT.Secret(text) then rec.args = "secret" elseif type(text) ~= "string" or not string.find(text, "%(1%-100%)") then return end
     end
     LT.Log(event, rec)
+end
+
+-- One line per region and child of `obj`, `depth` levels down: key, type, layer, shown, alpha, size, atlas or texture, text.
+function LT.Walk(obj, depth, out, indent, keys)
+    out, indent = out or {}, indent or ""
+    if keys == nil then
+        keys = {}
+        for k, v in pairs(obj) do if type(k) == "string" and type(v) == "table" then keys[v] = k end end
+    end
+    local function Line(r)
+        local t = LT.Call(r.GetObjectType, r)[1]
+        local w, h = LT.Call(r.GetWidth, r)[1], LT.Call(r.GetHeight, r)[1]
+        local parts = { indent .. tostring(keys[r] or LT.Call(r.GetName, r)[1] or "-"), tostring(t),
+            "shown=" .. tostring(LT.Call(r.IsShown, r)[1]), "a=" .. tostring(LT.Call(r.GetAlpha, r)[1]),
+            ("%sx%s"):format(tostring(type(w) == "number" and math.floor(w) or w), tostring(type(h) == "number" and math.floor(h) or h)) }
+        if t == "Texture" then
+            parts[#parts + 1] = "layer=" .. tostring(LT.Call(r.GetDrawLayer, r)[1])
+            parts[#parts + 1] = "atlas=" .. tostring(LT.Call(r.GetAtlas, r)[1])
+            parts[#parts + 1] = "tex=" .. tostring(LT.Call(r.GetTexture, r)[1])
+        elseif t == "FontString" then
+            local text = LT.Call(r.GetText, r)[1]
+            parts[#parts + 1] = "text=" .. (LT.Secret(text) and "secret" or tostring(text))
+        end
+        if r.fsHeld or r.fsMine then parts[#parts + 1] = "ours" end
+        out[#out + 1] = table.concat(parts, " ")
+    end
+    for _, r in ipairs({ obj:GetRegions() }) do if #out < 200 then Line(r) end end
+    for _, c in ipairs({ obj:GetChildren() }) do
+        if #out < 200 then
+            Line(c)
+            if depth > 1 then
+                local sub = {}
+                for k, v in pairs(c) do if type(k) == "string" and type(v) == "table" then sub[v] = k end end
+                LT.Walk(c, depth - 1, out, indent .. "  ", sub)
+            end
+        end
+    end
+    return out
 end
 
 function LT.Party()
@@ -342,6 +394,10 @@ function LT.Start()
     if not ok then LT.Err("apis", err) end
     if InCombatLockdown() then live.own = "skipped: started in combat"
     else ok, err = pcall(function() live.own = LT.Own() end); if not ok then LT.Err("own", err) end end
+    -- the first roll card's tree right away (it exists hidden), so the card's art is known before any roll
+    if type(_G.GroupLootFrame1) == "table" then
+        ok, err = pcall(function() live.cardIdle = LT.Walk(_G.GroupLootFrame1, 3) end); if not ok then LT.Err("walk", err) end
+    end
     ok, err = pcall(LT.Guild); if not ok then LT.Err("guild", err) end
     if IsInGuild and IsInGuild() then
         local roster = _G.C_GuildInfo and _G.C_GuildInfo.GuildRoster or _G.GuildRoster
