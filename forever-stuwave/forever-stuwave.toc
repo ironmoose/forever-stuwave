@@ -110,6 +110,7 @@ Modules/Skins/OddsEnds.lua
 Modules/Skins/GuildBank.lua
 Modules/Skins/Tooltip.lua
 Modules/Skins/TooltipAnchor.lua
+Modules/Skins/AlertAnchor.lua
 Modules/Skins/Popups.lua
 Modules/Skins/Menus.lua
 Modules/Skins/Settings.lua

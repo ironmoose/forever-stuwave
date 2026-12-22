@@ -66,6 +66,7 @@ local MOVABLE = {
     { id = "professions",  label = "Professions" },
     { id = "petcontainer", label = "Pet" },
     { id = "tooltip",      label = "Tooltip" },
+    { id = "alerts",       label = "Toasts" },
     { id = "tcast",        label = "Target cast bar" },
     { id = "pcast",        label = "Player cast bar" },
     { id = "objectives",   label = "Objectives" },
@@ -112,6 +113,7 @@ local PIECES = {
     druidclearcasting = { page = "classmod", tab = "druid", row = "gunsight.druid.clearcasting" },
     durability     = { page = "skins",    tab = "alerts",  row = "hud.durability" },
     tooltip        = { none = true },
+    alerts         = { none = true },
 }
 
 -- The class tabs (ClassTabs.lua): one piece per tab. A handle shows only while the tab is detached (its loose frame is the
@@ -299,7 +301,7 @@ end
 -- so it gets no handle. The other pieces answer from their applied frame as before.
 local MODULE_OF = {
     tcast = "m.cast", pcast = "m.cast", buffs = "m.auras", debuffs = "m.auras", minimap = "m.mini",
-    objectives = "m.track", professions = "m.skins", tooltip = "m.skins", chat = "m.chat", durability = "m.skins",
+    objectives = "m.track", professions = "m.skins", tooltip = "m.skins", alerts = "m.skins", chat = "m.chat", durability = "m.skins",
 }
 
 local function ModuleNotBuilt(id)

@@ -150,6 +150,9 @@ FS.Layout = FS.Layout or {
     -- bottom right corner. Blizzard's default container: BOTTOMRIGHT of UIParent, 9 in and 85 up in raw UI units
     -- (12.1.0 UI source, unconfirmed on this client), so it hugs the corner at any width and UI scale.
     tooltip     = { point = "BOTTOMRIGHT", relPoint = "BOTTOMRIGHT", x = -9, y = 85, w = 160, h = 80, unscaled = true },
+    -- Seat for the game's toast container (AlertAnchor.lua): its stock place, BOTTOM of UIParent 128 up in raw UI units
+    -- (12.1 AlertFrames.xml); the toasts stack up from the bottom edge. w and h are about one toast, for the handle.
+    alerts      = { point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 128, w = 300, h = 90, unscaled = true },
 }
 
 -- Clearances the Console chassis and the pet panel keep from the chat terminal, in DESIGN
