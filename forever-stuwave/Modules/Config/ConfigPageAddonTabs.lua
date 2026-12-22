@@ -176,9 +176,11 @@ CW.RegisterCategory({
                     label = "Position", tip = "Dock back puts the tab on the action bars again. Reset position puts a detached tab back at its starting place.",
                     buttons = {
                         { text = "Dock back", onClick = function() placement.DockBack(key) end,
-                            enabled = function() return placement.IsDetachedSetting(key) and placement.CanChange() end },
+                            enabled = function() return placement.IsDetachedSetting(key) and placement.CanChange() end,
+                            reason = "The tab is already docked, or you are in combat." },
                         { text = "Reset position", onClick = function() placement.ResetPosition(key) end,
-                            enabled = function() return placement.IsMoved(key) and placement.CanChange() end },
+                            enabled = function() return placement.IsMoved(key) and placement.CanChange() end,
+                            reason = "The tab is at its starting place, or you are in combat." },
                     },
                 })
             end

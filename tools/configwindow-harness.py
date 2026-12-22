@@ -3962,6 +3962,30 @@ def boot() -> "LuaRuntime":
     return lua
 
 
+def button_reason_problems() -> str | None:
+    """A button table ({ text = ..., enabled = ... }) on any page must carry a reason; some pages build only for one class."""
+    bad = []
+    for path in sorted(WINDOW_FILE.parent.glob("ConfigPage*.lua")):
+        src = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"\{\s*text\s*=", src):
+            depth, i = 0, m.start()
+            while i < len(src):
+                if src[i] == "{":
+                    depth += 1
+                elif src[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            body = src[m.start():i + 1]
+            # only the button's own level: nested tables (options lists) are skipped by blanking them
+            flat = re.sub(r"\{[^{}]*\}", "", body[1:-1])
+            if re.search(r"\benabled\s*=", flat) and not re.search(r"\breason\s*=", flat):
+                line = src.count("\n", 0, m.start()) + 1
+                bad.append(f"{path.name}:{line}")
+    return f"buttons with enabled() and no reason: {bad}" if bad else None
+
+
 def source_checks() -> list[tuple[str, str | None]]:
     """Text and API rules read straight from the files."""
     out: list[tuple[str, str | None]] = []
@@ -3987,6 +4011,7 @@ def source_checks() -> list[tuple[str, str | None]]:
             if later in toc and toc.index(later) < at:
                 problems.append(f"{later} registers a category, so it must load after {want}")
     out.append(("toc_order", "; ".join(problems) or None))
+    out.append(("every_button_with_enabled_names_a_reason", button_reason_problems()))
     help_src = HELP_FILE.read_text(encoding="utf-8")
     have = set(re.findall(r"^    ([A-Z]+) = \{ pages = ", help_src, re.M))
     want_classes = {"ROGUE", "DRUID", "WARLOCK", "SHAMAN", "WARRIOR", "PALADIN", "PRIEST", "MAGE", "HUNTER"}

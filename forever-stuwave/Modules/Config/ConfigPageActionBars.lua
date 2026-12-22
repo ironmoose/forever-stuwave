@@ -169,6 +169,7 @@ local BARSTAB = { key = "bars", label = "Bars", build = function(content)
             })
             UI.ButtonRow(content, {
                 { text = "Add bar", enabled = function() return Free() and L.CountOn() < L.MAX_BARS end,
+                  reason = "Turn the hub off to add bars. Every bar may already be in use.",
                   onClick = function()
                       local n = L.AddBar()
                       if n then CW.UIState("abBar", n) end
@@ -176,8 +177,9 @@ local BARSTAB = { key = "bars", label = "Bars", build = function(content)
                   end },
                 { text = "Remove bar", warn = true,
                   enabled = function() return Free() and BarView() > 1 and L.Bar(BarView()).on end,
+                  reason = "Turn the hub off to remove bars. Bar 1 always stays.",
                   onClick = function() L.RemoveBar(BarView()); CW.RefreshAll() end },
-                { text = "Reset bar", warn = true, enabled = Free,
+                { text = "Reset bar", warn = true, enabled = Free, reason = HUB_REASON,
                   confirm = "Put this bar back to its defaults?",
                   onClick = function() L.ResetBar(BarView()); CW.RefreshAll() end },
             })
@@ -202,8 +204,9 @@ local BARSTAB = { key = "bars", label = "Bars", build = function(content)
             BarRow(content, UI.Segmented, "edge", { label = "Edge", tip = TIPS.edge,
                 options = { { value = "B", text = "Bottom" }, { value = "L", text = "Left" }, { value = "R", text = "Right" } } })
             UI.ButtonRow(content, {
-                { text = "Open layout editor", enabled = Free, onClick = OpenEditor },
+                { text = "Open layout editor", enabled = Free, reason = HUB_REASON, onClick = OpenEditor },
                 { text = "Reset position", enabled = function() return Free() and L.HasSeat(BarView()) end,
+                  reason = "Turn the hub off to move bars. This bar is already at its starting place.",
                   onClick = function() L.ClearSeat(BarView()); CW.RefreshAll() end },
             })
             UI.Note(content, "Layout changes made in combat apply when combat ends. Faded bars use alpha only, so they work in combat.")
