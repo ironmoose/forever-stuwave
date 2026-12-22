@@ -156,8 +156,12 @@ end
 -- Post-hooks the scripts a button's look follows. HookScript throws for a script the object does not have,
 -- so each is its own pcall; the primary handlers (Blizzard's OnClick above all) are never replaced.
 local function HookScripts(button, p, paint, onShow)
+    -- Through FS.ControlKit.HookScript (loaded later, looked up at call time): inside the world map the show and enable
+    -- scripts become method post-hooks, so they cannot taint the map's own steps.
     local function hook(script, fn)
-        if type(button.HookScript) == "function" then pcall(button.HookScript, button, script, fn) end
+        local kit = FS.ControlKit
+        if kit and kit.HookScript then kit.HookScript(button, script, fn)
+        elseif type(button.HookScript) == "function" then pcall(button.HookScript, button, script, fn) end
     end
     hook("OnEnter", function(self) p.hover = true; paint(self) end)
     hook("OnLeave", function(self) p.hover, p.pressed = false, false; paint(self) end)

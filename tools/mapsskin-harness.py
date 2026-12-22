@@ -924,6 +924,35 @@ case("nothing hooks a show, hide or size script inside the map (panel skin, swee
     assert(n == 1 and not FS.ControlKit.InMapTree(f), 'a plain frame lost its OnShow hook')
 """)
 
+_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent / "forever-stuwave"
+H.sources["ButtonSkins"] = (_ROOT / "Core" / "ButtonSkins.lua").read_text()
+H.sources["ThemeMaterials"] = (_ROOT / "Core" / "ThemeMaterials.lua").read_text()
+
+case("the close key's button skin and the theme materials hook no script a Lua call fires inside the map", """
+    -- this world loads neither file; load them over FS the way the toc does (both look the kit up at call time)
+    for _, name in ipairs({ 'ThemeMaterials', 'ButtonSkins' }) do
+        local chunk = assert(load(SOURCES[name], '=' .. name))
+        chunk('forever-stuwave', FS)
+    end
+    local seen = {}
+    local Obj = getmetatable(WorldMapFrame).__index
+    local orig = Obj.HookScript
+    local LUA_FIRED = { OnShow = true, OnHide = true, OnSizeChanged = true, OnEnable = true, OnDisable = true,
+        OnValueChanged = true, OnTextChanged = true, OnMinMaxChanged = true }
+    Obj.HookScript = function(self, k, fn)
+        if LUA_FIRED[k] and FS.ControlKit.InMapTree(self) then
+            seen[#seen + 1] = (self.GetName and self:GetName() or '?') .. ':' .. k
+        end
+        return orig(self, k, fn)
+    end
+    Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {})
+    local close = CreateFrame('Button', nil, WorldMapFrame)
+    FS.ButtonSkins.SkinCloseButton(close, {})
+    WorldMapFrame:Show(); QuestMapFrame:Show(); QuestLogQuests_Update(); FlushTimers()
+    Obj.HookScript = orig
+    assert(#seen == 0, table.concat(seen, ', '))
+""")
+
 SCENES = {
     "map": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {}); WorldMapFrame:Show(); QuestMapFrame:Show(); SUPER = 12; QuestLogQuests_Update(); FlushTimers(); Settle(); StandIn(); return DumpOps({ WorldMapFrame })",
 }

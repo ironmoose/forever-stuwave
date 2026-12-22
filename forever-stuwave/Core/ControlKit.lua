@@ -548,7 +548,12 @@ end
 -- under our taint, and in combat SetPassThroughButtons on a pin is blocked. There the hook becomes a post-hook on the methods
 -- that make the change (hooksecurefunc hands the caller back untainted). A show that comes only from a parent being shown
 -- no longer reaches such a hook; the map skin repaints on the map's own show for that.
-local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetShown" }, OnSizeChanged = { "SetSize", "SetWidth", "SetHeight" } }
+-- Every script a Lua call fires on the spot is listed (enable state, value and text included): those run inside whatever
+-- map step made the call. Mouse scripts are dispatched on their own and stay script hooks.
+local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetShown" },
+    OnSizeChanged = { "SetSize", "SetWidth", "SetHeight" }, OnEnable = { "Enable", "SetEnabled" },
+    OnDisable = { "Disable", "SetEnabled" }, OnValueChanged = { "SetValue" }, OnTextChanged = { "SetText" },
+    OnMinMaxChanged = { "SetMinMaxValues" } }
 
 function Kit.HookScript(obj, script, fn)
     if type(obj) ~= "table" or type(obj.HookScript) ~= "function" then return end

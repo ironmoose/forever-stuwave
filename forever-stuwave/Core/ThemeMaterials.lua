@@ -492,9 +492,13 @@ local function Extent(frame, method)
     return v
 end
 
--- Runs `fn` after every size the frame takes (a post-hook, so nothing of the frame's own is replaced).
+-- Runs `fn` after every size the frame takes (a post-hook, so nothing of the frame's own is replaced). Through
+-- FS.ControlKit.HookScript (loaded later, looked up at call time): inside the world map a size script hook taints the map.
 local function OnSize(frame, fn)
-    if type(frame.HookScript) == "function" then pcall(frame.HookScript, frame, "OnSizeChanged", fn) end
+    local kit = FS.ControlKit
+    if kit and kit.HookScript then kit.HookScript(frame, "OnSizeChanged", fn) return true end
+    if type(frame.HookScript) == "function" then return (pcall(frame.HookScript, frame, "OnSizeChanged", fn)) end
+    return false
 end
 
 local function FirePlate(frame, kind, part)
@@ -713,7 +717,7 @@ local function IcePlate(frame, kind, part)
             FS.LogDegradeOnce("thememat_ice_fit", "|cffff4488Forever STUwave|r: theme materials: " .. tostring(err))
         end
     end
-    if type(frame.HookScript) == "function" then hooked = pcall(frame.HookScript, frame, "OnSizeChanged", Safe) end
+    hooked = OnSize(frame, Safe)
     Fit()
     return pool
 end
