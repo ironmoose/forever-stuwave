@@ -450,6 +450,32 @@ check(fontSizeOf(again.nameText) == 8, "a pooled plate kept the old name size")
 check(fontSizeOf(again.castBar.nameText) == 9, "the cast name size is not a setting")
 """),
 
+    ("target brackets: only the target plate, outside the aggro border, off with their switch", "true", r"""
+enter()
+local root = plate("nameplate1")
+local other = plate("nameplate2")
+__target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
+check(root.targetBracketHost:IsShown(), "the target has no brackets")
+check(not other.targetBracketHost:IsShown(), "a plate that is not the target has brackets")
+check(#root.targetBrackets == 8, "eight arms")
+local gap = root.targetBracketOut
+check(gap == FS.Nameplates.TARGET_BRACKET.GAP, "the gap with the aggro border off: " .. tostring(gap))
+-- this world does not load PlateThreat.lua: stand in its settings read (on, width)
+FS.PlateThreat = { BorderSettings = function() return true, 4 end }
+fire("PLAYER_TARGET_CHANGED")
+check(root.targetBracketOut == gap + 4 + 2, "the brackets sit on the aggro border: " .. tostring(root.targetBracketOut))
+__target = "nameplate2"; fire("PLAYER_TARGET_CHANGED")
+check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the brackets did not follow the target")
+set("nameplates.targetBrackets", false)
+check(not other.targetBracketHost:IsShown(), "the switch did not hide them")
+set("nameplates.targetBrackets", true)
+check(other.targetBracketHost:IsShown(), "the switch did not bring them back")
+removePlate("nameplate2")
+local again = plate("nameplate2")
+__target = nil; fire("PLAYER_TARGET_CHANGED")
+check(not again.targetBracketHost:IsShown(), "a pooled plate kept its brackets")
+"""),
+
     ("level shows in the name until the switch turns it off", "true", r"""
 enter()
 local root = plate("nameplate1", { name = "Kolkar Packhound", level = 22, class = "elite", health = 100, max = 100, pct = 100 })

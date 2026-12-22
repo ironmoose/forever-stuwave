@@ -514,6 +514,10 @@ CW.RegisterCategory({
             if combo and combo.key then
                 UI.Toggle(content, { label = combo.label, key = combo.key, tip = combo.tip })
             end
+            local brackets = N.TARGET_BRACKET_SETTING
+            if brackets and brackets.key then
+                UI.Toggle(content, { label = brackets.label, key = brackets.key, tip = brackets.tip })
+            end
             local mark = N.TARGET_MARK_SETTING
             if mark and mark.key then
                 UI.Toggle(content, { label = mark.label, key = mark.key, tip = mark.tip })

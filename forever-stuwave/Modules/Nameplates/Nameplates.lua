@@ -269,6 +269,20 @@ function Plates.TargetMarkY(nameSize)
         AURA_ROW_Y + 2 * AURA_ICON_SIZE + AURA_ICON_GAP,
         2 + nameSize + 2 + RAID_MARKER_GAP + RAID_MARKER_SIZE) + 4
 end
+-- Target brackets (default ON): four cyan corner brackets round the target's plate, like a sight locked on. They sit
+-- outside the aggro border (when that is on) so a threat colour never covers them, and they draw on their own child
+-- frame that ignores the plate's alpha. Sizes are SCREEN pixels, recomputed from the plate's effective scale while
+-- shown, as the target mark does. The colour is the theme's power colour (cyan under Synthwave), read on each show.
+-- (Kept on the Plates table: this file is at its file scope local budget.) ARM is each arm's length, THICK its
+-- thickness, GAP the clear pixels between the plate (or its aggro border) and the brackets.
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 9, THICK = 2, GAP = 3, on = true,
+    CORNERS = { { "TOPLEFT", -1, 1 }, { "TOPRIGHT", 1, 1 }, { "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", 1, -1 } } }
+Plates.TARGET_BRACKET_SETTING = {
+    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target brackets",
+    tip = "Corner brackets round the nameplate of your current target, outside the aggro border, so the target "
+        .. "stands out when several plates share a colour.",
+}
+
 Plates.TARGET_MARK_SETTING = {
     key = TARGET_MARK_KEY, default = false, label = "Show target mark",
     tip = "A mark above the nameplate of your current target: yellow, blue, yellow blocks that stay readable on any "
@@ -1190,6 +1204,22 @@ local function CreatePlateFrame()
     root.targetMarkHost = markHost
     root.targetMarkShown = false
 
+    -- Target brackets: eight flat arms (two per corner) on a child frame over the plate, hidden until this plate is
+    -- the target. Seated by SeatTargetBrackets.
+    local bracketHost = CreateFrame("Frame", nil, root)
+    bracketHost:SetAllPoints(root)
+    bracketHost:SetFrameLevel(root:GetFrameLevel() + AURA_LEVEL_BOOST + 1)
+    if type(bracketHost.SetIgnoreParentAlpha) == "function" then bracketHost:SetIgnoreParentAlpha(true) end
+    bracketHost:Hide()
+    local arms = {}
+    for i = 1, 8 do
+        local arm = bracketHost:CreateTexture(nil, "OVERLAY", nil, 7)
+        arm:SetColorTexture(1, 1, 1, 1)
+        arms[i] = arm
+    end
+    root.targetBrackets = arms
+    root.targetBracketHost = bracketHost
+
     -- Fallback aura dots (EnsureAuraIcons): only without the container path. A
     -- plate built before the container path was given up gets its row lazily.
     if not AuraContainersActive() then EnsureAuraIcons(root) end
@@ -1842,6 +1872,10 @@ local function ReleaseFrame(unit)
     frame:SetAlpha(1)
     frame.fsBorder:SetVertexColor(FS.Theme.COLOR_BORDER[1], FS.Theme.COLOR_BORDER[2],
         FS.Theme.COLOR_BORDER[3], FS.Theme.COLOR_BORDER[4] or 1)
+    if frame.targetBracketHost then
+        frame.targetBracketHost:Hide()
+        frame.targetBracketHost:SetScript("OnUpdate", nil)
+    end
     -- Reset the cast bar so a reused plate doesn't carry the previous
     -- occupant's cast/shield state into its next acquire.
     frame.castActive = false
@@ -2205,6 +2239,66 @@ local function UpdateTargetMark(root, isTarget)
     end
 end
 
+-- Whether the target brackets are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
+function Plates.TARGET_BRACKET.Read()
+    local config = FS.Config
+    Plates.TARGET_BRACKET.on = not (config and type(config.Get) == "function"
+        and config.Get(Plates.TARGET_BRACKET.KEY) == false)
+end
+
+-- How far out of the plate the brackets start, in screen pixels: past the aggro border when it is switched on (its
+-- band plus two keylines), so they never sit on it; the gap otherwise.
+function Plates.TARGET_BRACKET.Out()
+    local PT, TB = FS.PlateThreat, Plates.TARGET_BRACKET
+    local out = TB.GAP
+    if PT and type(PT.BorderSettings) == "function" then
+        local ok, on, width = pcall(PT.BorderSettings)
+        if ok and on and type(width) == "number" then out = out + width + 2 end
+    end
+    return out
+end
+
+-- Seats the eight arms at the plate's four corners in screen pixels; only when the pixel size or the offset changed.
+function Plates.TARGET_BRACKET.Seat(root, force)
+    local TB = Plates.TARGET_BRACKET
+    local px = PlatePixelSize(root) or 1
+    local out = TB.Out()
+    if not force and px == root.targetBracketPx and out == root.targetBracketOut then return end
+    root.targetBracketPx, root.targetBracketOut = px, out
+    local host, arms = root.targetBracketHost, root.targetBrackets
+    local arm, thick, off = TB.ARM * px, TB.THICK * px, out * px
+    for i, c in ipairs(TB.CORNERS) do
+        local point, sx, sy = c[1], c[2], c[3]
+        local h, v = arms[2 * i - 1], arms[2 * i]
+        h:ClearAllPoints()
+        h:SetPoint(point, host, point, sx * off, sy * off)
+        h:SetSize(arm, thick)
+        v:ClearAllPoints()
+        v:SetPoint(point, host, point, sx * off, sy * off)
+        v:SetSize(thick, arm)
+    end
+end
+
+-- Shows the brackets on the target's plate only, while the setting is on. Own frame and textures only, so combat
+-- safe. A secret isTarget counts as "not the target".
+function Plates.TARGET_BRACKET.Update(root, isTarget)
+    local TB, host = Plates.TARGET_BRACKET, root.targetBracketHost
+    if not host then return end
+    local show = TB.on and not FS.IsSecret(isTarget) and isTarget == true
+    if show then
+        local c = FS.Theme.COLOR_POWER or { 0.133, 0.878, 1, 1 }
+        for _, arm in ipairs(root.targetBrackets) do arm:SetVertexColor(c[1], c[2], c[3], 1) end
+        TB.Seat(root, not host:IsShown())
+        if not host:IsShown() then
+            host:SetScript("OnUpdate", function() TB.Seat(root) end)
+            host:Show()
+        end
+    elseif host:IsShown() then
+        host:Hide()
+        host:SetScript("OnUpdate", nil)
+    end
+end
+
 -- Folds hue (hostility), target emphasis (glow alpha + border accent) and
 -- non-target dim (root alpha) into one pass so a plate's target-vs-hostile
 -- state can never disagree between the three. UnitIsUnit(unit, "target") is a
@@ -2248,6 +2342,7 @@ local function UpdateGlowState(unit)
     end
 
     UpdateTargetMark(root, isTarget)
+    Plates.TARGET_BRACKET.Update(root, isTarget)
 end
 
 -- Setting changed: re-run the one pass on every live plate (idempotent, texture Show/Hide only, combat safe).
@@ -2266,9 +2361,15 @@ local function RegisterTargetMarkConfig()
     if not config or type(config.RegisterDefault) ~= "function" or type(config.OnChange) ~= "function" then return end
     targetMarkConfigRegistered = true
     config.RegisterDefault(TARGET_MARK_KEY, false)
+    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, true)
     ReadTargetMarkSetting()
+    Plates.TARGET_BRACKET.Read()
     config.OnChange(TARGET_MARK_KEY, function()
         ReadTargetMarkSetting()
+        RefreshTargetMarks()
+    end)
+    config.OnChange(Plates.TARGET_BRACKET.KEY, function()
+        Plates.TARGET_BRACKET.Read()
         RefreshTargetMarks()
     end)
 end
