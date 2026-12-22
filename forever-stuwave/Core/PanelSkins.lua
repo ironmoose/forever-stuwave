@@ -183,13 +183,20 @@ function PanelSkins.SkinPanelCached(frame, opts)
     end
 end
 
+-- An OnShow hook through the kit (inside the world map it becomes a method post-hook, see Kit.HookScript), or a plain one where
+-- the kit is not loaded.
+local function HookOnShow(frame, fn)
+    local kit = FS.ControlKit
+    if kit and kit.HookScript then kit.HookScript(frame, "OnShow", fn) else frame:HookScript("OnShow", fn) end
+end
+
 -- Hooks OnShow exactly once per frame, guarded by a caller-supplied marker
 -- field, so a re-apply handler never stacks a second hook on the same frame.
 function PanelSkins.HookShowOnce(frame, guardField, handler)
     if not frame or frame[guardField] then return end
     if not frame.HookScript then return end
 
-    frame:HookScript("OnShow", handler)
+    HookOnShow(frame, handler)
     frame[guardField] = true
 end
 
@@ -339,7 +346,7 @@ function PanelSkins.HideNamed(list)
                     end
                     if not parent.fsGutsHideHooked then
                         parent.fsGutsHideHooked = true
-                        parent:HookScript("OnShow", function()
+                        HookOnShow(parent, function()
                             for _, hiddenObj in ipairs(hidden) do
                                 if hiddenObj.Hide then hiddenObj:Hide() end
                             end
@@ -539,7 +546,7 @@ local function ApplyGutsRows(parent, rows)
             parent.fsGutsRowsRetry = parent.fsGutsRowsRetry or {}
             if not parent.fsGutsRowsRetry[rows.scrollBox] then
                 parent.fsGutsRowsRetry[rows.scrollBox] = true
-                parent:HookScript("OnShow", function() ApplyGutsRows(parent, rows) end)
+                HookOnShow(parent, function() ApplyGutsRows(parent, rows) end)
             end
         end
         return

@@ -901,6 +901,29 @@ case("no HookScript anywhere in the map skin: script hooks run inside the map's 
     assert({len(_MAPS_HOOKSCRIPT)} == 0, {repr("; ".join(_MAPS_HOOKSCRIPT))})
 """)
 
+case("nothing hooks a show, hide or size script inside the map (panel skin, sweep, strip, fields): method post-hooks instead", """
+    local seen = {}
+    local Obj = getmetatable(WorldMapFrame).__index
+    local orig = Obj.HookScript
+    Obj.HookScript = function(self, k, fn)
+        if (k == 'OnShow' or k == 'OnHide' or k == 'OnSizeChanged') and FS.ControlKit.InMapTree(self) then
+            seen[#seen + 1] = (self.GetName and self:GetName() or '?') .. ':' .. k
+        end
+        return orig(self, k, fn)
+    end
+    Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {})
+    FS.PanelSkins.SweepOnShow(WorldMapFrame); FS.PanelSkins.SweepOnShow(QuestMapFrame)
+    WorldMapFrame:Show(); QuestMapFrame:Show(); QuestLogQuests_Update(); FlushTimers()
+    Obj.HookScript = orig
+    assert(#seen == 0, table.concat(seen, ', '))
+    -- outside the map the kit still hooks the script
+    local f = CreateFrame('Frame', nil, UIParent)
+    local n = 0
+    FS.ControlKit.HookScript(f, 'OnShow', function() n = n + 1 end)
+    f:Hide(); f:Show()
+    assert(n == 1 and not FS.ControlKit.InMapTree(f), 'a plain frame lost its OnShow hook')
+""")
+
 SCENES = {
     "map": "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {}); WorldMapFrame:Show(); QuestMapFrame:Show(); SUPER = 12; QuestLogQuests_Update(); FlushTimers(); Settle(); StandIn(); return DumpOps({ WorldMapFrame })",
 }

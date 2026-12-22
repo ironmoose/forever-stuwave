@@ -10,7 +10,8 @@
 -- frame, post-hooks and alpha holds (FS.HeldArt) only, so every click, tooltip, zoom, quest pick and track toggle stays stock. Names
 -- No HookScript on the map or anything in it: an OnShow or OnSizeChanged handler of ours runs inside the map's own show and
 -- minimize steps and leaves them tainted, so pins made after it are blocked in combat. Method post-hooks (WatchShown, Kit.HookFunc)
--- run through hooksecurefunc, which hands the caller back untainted.
+-- run through hooksecurefunc, which hands the caller back untainted. The shared skins (the panel sweep, fields, tabs, insets)
+-- hook through Kit.HookScript, which turns those script hooks into method post-hooks anywhere inside the map.
 -- are the real 12.1 tree (Blizzard_WorldMap, Blizzard_UIPanels_Game QuestMapFrame.xml and WarCampaignTemplates.xml,
 -- Blizzard_FrameXML NavigationBar.xml, Blizzard_SharedXML list and side tab templates); each is feature-detected and a missing
 -- frame is skipped silently. The border frame of the map is a nested child the generic strip never reaches: it is held here, and

@@ -2329,7 +2329,10 @@ function Theme.StripBlizzardChrome(frame, preserveTexture)
     -- stock the second time it is opened.
     if frame.HookScript and not frame.fsStripHooked then
         frame.fsStripHooked = true
-        frame:HookScript("OnShow", Theme.StripBlizzardChrome)
+        -- through the kit: inside the world map a script hook becomes a method post-hook (Kit.HookScript says why)
+        local kit = FS.ControlKit
+        if kit and kit.HookScript then kit.HookScript(frame, "OnShow", Theme.StripBlizzardChrome)
+        else frame:HookScript("OnShow", Theme.StripBlizzardChrome) end
     end
 end
 

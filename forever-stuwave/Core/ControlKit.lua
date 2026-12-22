@@ -528,8 +528,36 @@ function Kit.Fail(label, err)
     if log then pcall(log, "controlkit:" .. label, ("Forever STUwave: the %s skin failed: %s"):format(label, tostring(err))) end
 end
 
+-- True when `obj` is the world map or sits anywhere inside it (the quest log pane, the canvas, its keys and fields).
+function Kit.InMapTree(obj)
+    local map = _G.WorldMapFrame
+    if type(map) ~= "table" then return false end
+    for _ = 1, 30 do
+        if type(obj) ~= "table" then return false end
+        if obj == map then return true end
+        local get = obj.GetParent
+        if type(get) ~= "function" then return false end
+        local ok, parent = pcall(get, obj)
+        obj = ok and parent or nil
+    end
+    return false
+end
+
+-- Inside the world map an OnShow, OnHide or OnSizeChanged script hook of ours runs within the map's own show, minimize and
+-- resize steps and leaves the rest of that step tainted: the canvas then recomputes its scale and acquires its quest pins
+-- under our taint, and in combat SetPassThroughButtons on a pin is blocked. There the hook becomes a post-hook on the methods
+-- that make the change (hooksecurefunc hands the caller back untainted). A show that comes only from a parent being shown
+-- no longer reaches such a hook; the map skin repaints on the map's own show for that.
+local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetShown" }, OnSizeChanged = { "SetSize", "SetWidth", "SetHeight" } }
+
 function Kit.HookScript(obj, script, fn)
-    if type(obj) == "table" and type(obj.HookScript) == "function" then pcall(obj.HookScript, obj, script, fn) end
+    if type(obj) ~= "table" or type(obj.HookScript) ~= "function" then return end
+    local methods = MAP_METHODS[script]
+    if methods and Kit.InMapTree(obj) then
+        for _, m in ipairs(methods) do Kit.HookFunc(obj, m, function(self) fn(self) end) end
+        return
+    end
+    pcall(obj.HookScript, obj, script, fn)
 end
 
 function Kit.HookFunc(obj, method, fn)
