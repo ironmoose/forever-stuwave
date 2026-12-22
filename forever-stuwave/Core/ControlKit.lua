@@ -538,7 +538,7 @@ local function InTree(obj, roots)
     if next(wanted) == nil then return false end
     for _ = 1, 30 do
         if type(obj) ~= "table" then return false end
-        if wanted[obj] then return true end
+        if wanted[obj] then return true, obj end
         local get = obj.GetParent
         if type(get) ~= "function" then return false end
         local ok, parent = pcall(get, obj)
@@ -571,8 +571,19 @@ local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetSh
 function Kit.HookScript(obj, script, fn)
     if type(obj) ~= "table" or type(obj.HookScript) ~= "function" then return end
     local methods = MAP_METHODS[script]
-    if methods and Kit.InGuardedTree(obj) then
+    local guarded, root = false, nil
+    if methods then guarded, root = InTree(obj, Kit.GUARDED_ROOTS) end
+    if guarded then
         for _, m in ipairs(methods) do Kit.HookFunc(obj, m, function(self) fn(self) end) end
+        -- a child shown with its window (the map's close key) gets no Show call of its own: the window's Show stands in
+        if script == "OnShow" and root ~= obj then
+            local function viaRoot()
+                local ok, visible = pcall(obj.IsVisible, obj)
+                if ok and visible then fn(obj) end
+            end
+            Kit.HookFunc(root, "Show", viaRoot)
+            Kit.HookFunc(root, "SetShown", viaRoot)
+        end
         return
     end
     pcall(obj.HookScript, obj, script, fn)
