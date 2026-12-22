@@ -322,7 +322,7 @@ end
 BLIZZARD = BLIZZARD + BANK
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "Commerce": "Modules/Skins/Commerce.lua", "VendorSearch": "Modules/Skins/VendorSearch.lua"}, BLIZZARD)
+             "Commerce": "Modules/Skins/Commerce.lua", "VendorList": "Modules/Skins/VendorList.lua"}, BLIZZARD)
 case = H.case
 
 OPEN = "Fire('PLAYER_ENTERING_WORLD'); MerchantFrame:Show(); MerchantFrame_Update(); FlushTimers()"
@@ -592,41 +592,79 @@ case("auction house: a money input on an addon tab page (Auctionator's sell pric
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
-case("vendor search: text shows our results over the grid, clicks go to the stock handlers, empty text and buyback put it back", f"""
-    -- the shared mock has no edit box text options or click registration; the search only sets them
-    local O = getmetatable(CreateFrame('Frame')).__index
-    for _, m in ipairs({{ 'SetAutoFocus', 'SetTextInsets', 'SetMaxLetters', 'EnableMouseWheel', 'RegisterForDrag', 'RegisterForClicks', 'SetJustifyV' }}) do
+VLSETUP = """    local O = getmetatable(CreateFrame('Frame')).__index
+    for _, m in ipairs({ 'SetAutoFocus', 'SetTextInsets', 'SetMaxLetters', 'EnableMouseWheel', 'RegisterForDrag', 'RegisterForClicks', 'SetJustifyV', 'SetWordWrap' }) do
         O[m] = O[m] or function() end
     end
     O.HasFocus = O.HasFocus or function() return false end
-    local names = {{ 'Plans: Acolyte Belt', 'Bread', 'Plans: Guard Gloves', 'Milk', 'Plans: Veteran Belt' }}
-    for i = 6, 23 do names[i] = 'Plans: Item ' .. i end
-    GetMerchantNumItems = function() return #names end
-    C_MerchantFrame = C_MerchantFrame or {{}}
-    C_MerchantFrame.GetItemInfo = function(i) return names[i] and {{ name = names[i], texture = 100 + i, price = 30, stackCount = 1, isUsable = true }} end
-    GetMerchantItemLink = function() return nil end
+    O.GetStringWidth = O.GetStringWidth or function(self) return #(self.text or '') * 6 end
+    local items = {
+        { 'Plans: Acolyte Belt', 9, 3000, 1, true, 'k' }, { 'Bread', 0, 25, 5, true }, { 'Plans: Guard Gloves', 9, 3000, 1, false },
+        { 'Milk', 0, 20, 5, true }, { 'Plans: Veteran Belt', 9, 4500, 1, true }, { 'Robe', 4, 40000, 1, false },
+    }
+    for i = 7, 40 do items[i] = { 'Plans: Item ' .. i, 9, 1000 + i, 1, true } end
+    GetMerchantNumItems = function() return #items end
+    C_MerchantFrame = C_MerchantFrame or {}
+    C_MerchantFrame.GetItemInfo = function(i) local t = items[i]; return t and { name = t[1], texture = 'icon' .. i, price = t[3], stackCount = t[4], isUsable = t[5] } end
+    GetMerchantItemLink = function(i) return 'item:' .. i end
+    C_Item = C_Item or {}
+    C_Item.GetItemInfoInstant = function(link)
+        local t = items[tonumber(link:match('%d+'))]
+        local cls = t[2]
+        return 1, nil, nil, cls == 4 and 'INVTYPE_CHEST' or '', nil, cls, cls == 0 and 5 or 0
+    end
+    C_TooltipInfo = { GetMerchantItem = function(i) return items[i][6] and { lines = { { leftText = ITEM_SPELL_KNOWN or 'Already known' } } } or { lines = {} } end }
+    ITEM_SPELL_KNOWN = ITEM_SPELL_KNOWN or 'Already known'
+    GetMoney = function() return 10000 end
+    GetCoinTextureString = function(c) return tostring(c) .. 'c' end
+"""
+
+case("vendor list: one scrolling list with chips, sort, markers and prices; clicks go to the stock handlers; buyback shows the stock grid", f"""
+    {VLSETUP}
     local clicked
     MerchantItemButton_OnClick = function(self, button) clicked = {{ id = self:GetID(), button = button }} end
     MerchantFrame.selectedTab = 1
     {OPEN}
     Fire('MERCHANT_SHOW'); FlushTimers()
-    local VS = FS.VendorSearch
-    assert(VS, 'VendorSearch not loaded')
-    assert(VS.box and VS.box:IsShown(), 'no search box')
-    assert(not VS.panel:IsShown(), 'results up with no text')
-    VS.box:SetText('belt'); VS.Refresh()
-    assert(VS.panel:IsShown(), 'results not shown')
-    assert(#VS.matches == 2 and VS.matches[1] == 1 and VS.matches[2] == 5, 'matches ' .. #VS.matches)
-    assert(VS.cards[1]:IsShown() and VS.cards[2]:IsShown() and not VS.cards[3]:IsShown(), 'cards')
-    VS.cards[2]:GetScript('OnClick')(VS.cards[2], 'RightButton')
-    assert(clicked and clicked.id == 5 and clicked.button == 'RightButton', 'click not handed to the stock handler')
-    VS.box:SetText('plans'); VS.Refresh()
-    assert(#VS.matches == 21 and VS.status:GetText() == '1-10 of 21', tostring(VS.status:GetText()))
-    VS.next:GetScript('OnClick')(VS.next); assert(VS.status:GetText() == '11-20 of 21' and VS.cards[1]:GetID() == 13, 'page 2')
-    VS.box:SetText(''); VS.Refresh()
-    assert(not VS.panel:IsShown(), 'results stayed with empty text')
-    VS.box:SetText('milk'); MerchantFrame.selectedTab = 2; VS.Refresh()
-    assert(not VS.panel:IsShown() and not VS.box:IsShown(), 'search shown on buyback')
+    local VL = FS.VendorList
+    assert(VL.panel and VL.panel:IsShown() and VL.box:IsShown(), 'list not shown')
+    assert(VL.total == 40 and #VL.items == 40, 'items ' .. tostring(VL.total))
+    assert(VL.entries[1].group == 'RECIPES', 'first group ' .. tostring(VL.entries[1].group))
+    -- markers
+    assert(VL.Item(1).marker == 'KNOWN' and VL.Item(3).marker == "CAN'T USE" and VL.Item(2).marker == 'x5', 'markers')
+    assert(VL.Item(6).kind == 'gear' and VL.Item(2).kind == 'food', 'kinds')
+    -- chips and counts
+    assert(VL.counts.recipe == 37 and VL.counts.food == 2 and VL.counts.gear == 1 and VL.counts.usable == 38, 'counts')
+    VL.chip = 'food'; VL.Refresh()
+    assert(#VL.items == 2, 'food chip')
+    VL.chip = 'all'; VL.hideKnown = true; VL.Refresh()
+    assert(#VL.items == 39, 'hide known'); VL.hideKnown = false
+    -- search narrows
+    VL.box:SetText('belt'); VL.Refresh()
+    assert(#VL.items == 2, 'search ' .. #VL.items)
+    VL.box:SetText(''); VL.Refresh()
+    -- sort by price, then reversed
+    VL.sort = 'price'; VL.desc = false; VL.Refresh()
+    assert(VL.entries[1].item.name == 'Milk' and not VL.entries[1].group, 'price asc ' .. tostring(VL.entries[1].item and VL.entries[1].item.name))
+    VL.desc = true; VL.Refresh()
+    assert(VL.entries[1].item.name == 'Robe', 'price desc')
+    -- prices: per item for a stack, afford count, can't afford
+    local row
+    for _, r in ipairs(VL.rows) do if r.entry and r.entry.item and r.entry.item.name == 'Robe' then row = r end end
+    assert(row and row.small:GetText() == "can't afford", 'robe price line ' .. tostring(row and row.small:GetText()))
+    VL.sort = 'name'; VL.desc = false; VL.Refresh()
+    assert(VL.entries[1].item.name == 'Bread', 'name sort')
+    local bread = VL.rows[1]
+    assert(bread.small:GetText():find('5c ea', 1, true) and bread.small:GetText():find('afford 99+', 1, true), bread.small:GetText())
+    -- scrolling
+    VL.Scroll(-1); assert(VL.offset == 3, 'scroll ' .. VL.offset)
+    VL.Scroll(100); assert(VL.offset == 0, 'scroll clamp')
+    -- clicks go to the stock handler with the vendor index
+    bread:GetScript('OnClick')(bread, 'RightButton')
+    assert(clicked and clicked.id == 2 and clicked.button == 'RightButton', 'click')
+    -- buyback shows the stock grid
+    MerchantFrame.selectedTab = 2; VL.Refresh()
+    assert(not VL.panel:IsShown() and not VL.box:IsShown(), 'list on buyback')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
@@ -636,6 +674,7 @@ SCENES = {
     "split": "Fire('PLAYER_ENTERING_WORLD'); StackSplitFrame:Show(); StaticPopup1:Show(); ColorPickerFrame:Show(); FlushTimers(); return DumpOps({ StackSplitFrame, ColorPickerFrame, StaticPopup1 })",
     "auction": "Fire('PLAYER_ENTERING_WORLD'); AuctionHouseFrame:Show(); FlushTimers(); return DumpOps({ AuctionHouseFrame })",
     "vendor": "Fire('PLAYER_ENTERING_WORLD'); MerchantFrame:Show(); MerchantFrame_Update(); FlushTimers(); return DumpOps({ MerchantFrame })",
+    "vendorlist": VLSETUP + "MerchantFrame.selectedTab = 1; Fire('PLAYER_ENTERING_WORLD'); MerchantFrame:Show(); MerchantFrame_Update(); Fire('MERCHANT_SHOW'); FlushTimers(); return DumpOps({ MerchantFrame })",
 }
 
 if __name__ == "__main__":

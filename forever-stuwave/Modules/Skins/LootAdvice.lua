@@ -326,6 +326,12 @@ function A.Read(rollID)
     local link = Plain(Try(_G.GetLootRollItemLink, rollID))
     if not link then return nil end
     local _, _, _, _, _, canNeed, canGreed = Try(_G.GetLootRollItemInfo, rollID)
+    return A.ReadLink(link, canNeed, canGreed)
+end
+
+-- The same facts for any item link (a vendor's item): canNeed and canGreed default to true.
+function A.ReadLink(link, canNeed, canGreed)
+    if type(link) ~= "string" then return nil end
     local loc, class, sub, subName = Instant(link)
     local facts = { loc = loc, class = class, sub = sub, subName = subName, ilvl = ItemLevel(link),
         canNeed = Plain(canNeed) ~= false, canGreed = Plain(canGreed) ~= false }
@@ -555,7 +561,7 @@ OffSpecHint = function(f, slots, adv)
     if not best then return adv end
     local gain = bestUp > 0 and (" +" .. bestUp .. "%") or ""
     adv.detail = "up for " .. best.name:lower() .. gain
-    adv.alt = best.key
+    adv.alt, adv.altName, adv.altUp = best.key, best.name, bestUp
     adv.tip = adv.tip .. " For " .. best.name .. " it is an upgrade" .. (bestUp > 0 and (" (" .. bestUp .. "%)") or "")
         .. ". Main spec rolls come first: ask the group before you need it for an off spec. Right click to score for "
         .. best.name .. "."
@@ -628,6 +634,13 @@ function A.Judge(f)
     end
     return { text = "DOWNGRADE " .. Signed(delta), color = "steel", detail = from, pick = GREED,
         tip = "What you have is better (item level " .. base .. "). Greed it for the vendor gold." }
+end
+
+-- The advice for an item link outside a roll (the vendor list), nil while the advice setting is off.
+function A.ForLink(link)
+    if not A.Enabled() then return nil end
+    local ok, advice = pcall(function() return A.Judge(A.ReadLink(link)) end)
+    return ok and advice or nil
 end
 
 function A.For(rollID)
