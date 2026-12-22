@@ -1005,11 +1005,15 @@ local function SkinMarker(button)
         end))
         button:HookScript("OnMouseDown", set("pressed", true))
         button:HookScript("OnMouseUp", set("pressed", false))
-        button:HookScript("OnHide", Guard(function(self)
+        -- Show and hide through the kit: inside the tracker a script hook runs in its layout pass and taints it
+        local kit, hook = FS.ControlKit, nil
+        hook = (kit and kit.HookScript) and function(script, fn) kit.HookScript(button, script, fn) end
+            or function(script, fn) button:HookScript(script, fn) end
+        hook("OnHide", Guard(function(self)
             local s = poiSkins[self]
             if s then s.hidden = true; s.frame:Hide() end
         end))
-        button:HookScript("OnShow", Guard(function(self)
+        hook("OnShow", Guard(function(self)
             local s = poiSkins[self]
             if s then s.hidden = false; PaintMarker(self) end
         end))
@@ -1108,7 +1112,9 @@ local function SkinBlock(block)
     end
     if type(block.HookScript) == "function" then
         -- a pooled block comes back clean
-        block:HookScript("OnHide", Guard(function() r.hover, r.pressed = false, false end))
+        local onHide = Guard(function() r.hover, r.pressed = false, false end)
+        if FS.ControlKit and FS.ControlKit.HookScript then FS.ControlKit.HookScript(block, "OnHide", onHide)
+        else block:HookScript("OnHide", onHide) end
     end
     return r
 end

@@ -528,13 +528,17 @@ function Kit.Fail(label, err)
     if log then pcall(log, "controlkit:" .. label, ("Forever STUwave: the %s skin failed: %s"):format(label, tostring(err))) end
 end
 
--- True when `obj` is the world map or sits anywhere inside it (the quest log pane, the canvas, its keys and fields).
-function Kit.InMapTree(obj)
-    local map = _G.WorldMapFrame
-    if type(map) ~= "table" then return false end
+-- True when `obj` is one of the `roots` (global names) or sits anywhere inside one.
+local function InTree(obj, roots)
+    local wanted = {}
+    for _, name in ipairs(roots) do
+        local root = _G[name]
+        if type(root) == "table" then wanted[root] = true end
+    end
+    if next(wanted) == nil then return false end
     for _ = 1, 30 do
         if type(obj) ~= "table" then return false end
-        if obj == map then return true end
+        if wanted[obj] then return true end
         local get = obj.GetParent
         if type(get) ~= "function" then return false end
         local ok, parent = pcall(get, obj)
@@ -543,7 +547,16 @@ function Kit.InMapTree(obj)
     return false
 end
 
--- Inside the world map an OnShow, OnHide or OnSizeChanged script hook of ours runs within the map's own show, minimize and
+-- True when `obj` is the world map or sits anywhere inside it (the quest log pane, the canvas, its keys and fields).
+function Kit.InMapTree(obj) return InTree(obj, { "WorldMapFrame" }) end
+
+-- The Blizzard trees whose own steps an addon script hook must never run inside: the world map (its pins are acquired
+-- under the taint, and SetPassThroughButtons is blocked in combat), the objective tracker (a tainted layout pass marks it
+-- dirty, and the next frame's update reads auras that are secret to a tainted caller) and the stock quest timer.
+Kit.GUARDED_ROOTS = { "WorldMapFrame", "ObjectiveTrackerFrame", "QuestTimerFrame" }
+function Kit.InGuardedTree(obj) return InTree(obj, Kit.GUARDED_ROOTS) end
+
+-- Inside the world map (and every Kit.GUARDED_ROOTS tree) an OnShow, OnHide or OnSizeChanged script hook of ours runs within the map's own show, minimize and
 -- resize steps and leaves the rest of that step tainted: the canvas then recomputes its scale and acquires its quest pins
 -- under our taint, and in combat SetPassThroughButtons on a pin is blocked. There the hook becomes a post-hook on the methods
 -- that make the change (hooksecurefunc hands the caller back untainted). A show that comes only from a parent being shown
@@ -558,7 +571,7 @@ local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetSh
 function Kit.HookScript(obj, script, fn)
     if type(obj) ~= "table" or type(obj.HookScript) ~= "function" then return end
     local methods = MAP_METHODS[script]
-    if methods and Kit.InMapTree(obj) then
+    if methods and Kit.InGuardedTree(obj) then
         for _, m in ipairs(methods) do Kit.HookFunc(obj, m, function(self) fn(self) end) end
         return
     end

@@ -492,7 +492,11 @@ local function HookBlizzard()
     local stock = _G.QuestTimerFrame
     if not stock or stock.fsQuestTimerHidden or not stock.HookScript then return end
     stock.fsQuestTimerHidden = true
-    stock:HookScript("OnShow", function()
+    -- through the kit: a script hook on the stock timer would run inside its own show and taint it
+    local kit = FS.ControlKit
+    local hook = (kit and kit.HookScript) and function(fn) kit.HookScript(stock, "OnShow", fn) end
+        or function(fn) stock:HookScript("OnShow", fn) end
+    hook(function()
         if not Enabled() then return end
         local ok, err = pcall(QT.Refresh)
         if not ok and FS.LogDegradeOnce then FS.LogDegradeOnce("questtimer", "Quest timer: " .. tostring(err)) end

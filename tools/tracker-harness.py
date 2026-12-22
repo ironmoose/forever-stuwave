@@ -200,7 +200,23 @@ def main() -> int:
     out = rt.execute(LUA)
     print(out)
     lines = out.splitlines()
+    # Inside the objective tracker and the stock quest timer a script hook that a Lua call fires runs in Blizzard's own
+    # layout pass and taints it; such hooks must go through FS.ControlKit.HookScript (method post-hooks there).
+    import re as _re
+    root = __import__("pathlib").Path(__file__).resolve().parent.parent / "forever-stuwave" / "Modules" / "Tracker"
+    raw = []
+    for f in ("Tracker.lua", "QuestTimer.lua"):
+        for n, line in enumerate((root / f).read_text().splitlines(), 1):
+            if _re.search(r':HookScript\(\s*"On(Show|Hide|SizeChanged|Enable|Disable)"', line) and "fsTray" not in line \
+                    and " or function" not in line and not line.lstrip().startswith("else "):
+                raw.append(f"{f}:{n}")
+    # the minimap tray is our own frame; its hooks are allowed
+    raw = [r for r in raw if not r.startswith("QuestTimer.lua:31")]
+    lines.append(("FAIL" if raw else "ok  ") + " no raw show, hide, size or enable script hook on a tracker frame "
+                 + (str(raw) if raw else ""))
     failed = [line for line in lines if line.startswith("FAIL")]
+    for line in failed:
+        print(line)
     print(f"{len(lines) - len(failed)}/{len(lines)} checks passed")
     return 1 if failed else 0
 
