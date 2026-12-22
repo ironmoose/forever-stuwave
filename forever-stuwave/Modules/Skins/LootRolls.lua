@@ -191,6 +191,7 @@ local function Sprite(host, which, x, y)
     Kit.Place(t, host, x, y, ART.SIZE, ART.SIZE)
     return t
 end
+R.Sprite = Sprite
 
 local function PaintKey(btn)
     local k = S.keys[btn]
@@ -341,11 +342,13 @@ local function SpecMenu(chip, button)
     SetSpec(items[2].value)
 end
 R.SpecMenu = SpecMenu
+R.ShowTip, R.FILL, R.Hue = ShowTip, FILL, Hue
 
 local function HideTip(chip)
     local tip = _G.GameTooltip
     if type(tip) == "table" and Try(tip.IsOwned, tip, chip) then pcall(tip.Hide, tip) end
 end
+R.HideTip = HideTip
 
 local function BuildAdvice(f, rec)
     if not (Advice and type(_G.CreateFrame) == "function") then return end
@@ -560,6 +563,10 @@ end
 
 local function SkinFrame(f)
     if type(f) ~= "table" or S.frames[f] or type(f.CreateTexture) ~= "function" then return end
+    -- the STUwave roll cards (LootRollWindow.lua) stand in for the stock toast: it is held out of sight, never skinned
+    -- (LootRollWindow.lua loads after this file and holds the toasts itself; the setting is read here, as it reads it)
+    local cfg = FS.Config
+    if cfg and cfg.Get and cfg.Get("loot.rollWindow") ~= false then return end
     HeldArt.Hold(f.Background)
     HeldArt.Hold(f.Border)
     local icon = f.IconFrame

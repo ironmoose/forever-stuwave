@@ -1,0 +1,902 @@
+-- Forever STUwave: Loot roll window (the arcade scoreboard)
+-- Our own roll cards in place of the stock group loot toasts (mockups/loot-roll-window-v2-2026-12-21.html, direction A, with a
+-- draining timer bar under the header). One card per roll the client opens, stacked upward from where the stock toasts sit:
+--
+--   * the header: the item (icon, name in its quality colour, a kind line), a seven segment countdown;
+--   * the timer bar under the header: drains with the time left, cyan, amber under 12 seconds, pink under 6 with a pink card edge;
+--   * the advice line (FS.LootAdvice): the verdict chip and the WHOLE detail (hover for why, right click for the spec);
+--   * the keys: need (die), greed (coin; a gold star when the drop offers transmog instead), pass (cross). A click sends the same
+--     RollOnLoot the stock buttons send; the pick stays lit and the others dim. The key the advice suggests wears a pulsing ring;
+--   * the board: one row per player from the client's loot history (C_LootHistory.GetSortedInfoForDrop, matched to the roll by its
+--     item link): what they picked, a roll bar that flickers while they wait on the dice and fills to the roll when it lands, the
+--     roll number, CAN'T USE on a need for armor heavier than the class can ever wear or a shield it cannot carry, and the winner
+--     (gold row, crown, a sweep). Before the history knows the drop the rows are the group roster, all waiting.
+--     A party shows everyone. A raid shows you and every player who needed, greeded or took transmog (rolled first, at most
+--     ROWS), and one line counts the rest ("+14 passed  9 waiting").
+--
+-- The stock toasts keep running (their events, layout and container are untouched) and are only held out of sight: alpha 0 and no
+-- mouse on the toast, its icon and its keys. Off (the "STUwave roll cards" setting, after a reload) the stock toasts come back with
+-- the LootRolls.lua skin.
+
+local _, FS = ...
+
+local Theme, Kit, L, R = FS.Theme, FS.ControlKit, FS.LootSkin, FS.LootRollSkin
+if not (Theme and Kit and L and R and L.C and type(_G.CreateFrame) == "function") then return end
+
+local W = {}
+FS.LootRollWindow = W
+
+local C = L.C
+local Plain, Try = Kit.Plain, Kit.Try
+local Config = FS.Config
+
+W.SETTING = {
+    key = "loot.rollWindow", default = true, label = "STUwave roll cards",
+    tip = "Loot rolls open on STUwave's own cards: a countdown, the advice at full length, and a board with what everyone in the "
+        .. "group picked and rolled. Off brings the game's roll toasts back. Takes effect after a reload.",
+}
+if Config and Config.RegisterDefault then Config.RegisterDefault(W.SETTING.key, W.SETTING.default) end
+
+local ENABLED_AT_LOAD
+function W.Enabled()
+    if ENABLED_AT_LOAD == nil then
+        -- read once: the cards and the stock toasts trade places only on a reload; no settings store leaves the stock toasts
+        ENABLED_AT_LOAD = (Config and Config.Get and Config.Get(W.SETTING.key) ~= false) and true or false
+    end
+    return ENABLED_AT_LOAD
+end
+
+-------------------------------------------------------------------------------
+-- Layout, in physical pixels of the mockup (one mock pixel is one screen pixel)
+-------------------------------------------------------------------------------
+
+local LAY = {
+    W = 360, GAP = 4, CUT = 8, CARDS = 4,
+    HEAD_X = 8, HEAD_Y = 8, HEAD_H = 44,
+    ICON_X = 14, ICON_Y = 12, ICON = 36, ICON_IN = 4,
+    NAME_X = 58, NAME_Y = 15, NAME = 11, KIND_Y = 31, KIND = 8,
+    CLOCK_W = 46, CLOCK_H = 36, CLOCK_R = 16, CLOCK = 26,
+    BAR_Y = 55, BAR_H = 3,
+    ADV_Y = 63, ADV_H = 15, ADV = 10, ADV_PAD = 5, CHAR = 6,
+    KEY = 26, KEY_Y = 59, KEY_GAP = 6, KEY_R = 14, KEY_CUT = 5,
+    BOARD_Y = 96, RH = 19, ROWS = 8, FOOT = 8, MORE_H = 14,
+    IDX_X = 14, YOU_X = 8, PNAME_X = 32, PNAME = 10, PICK_X = 102, BAR_X = 122, ROLLBAR_W = 110, ROLL_R = 256,
+    CHIP_X = 262, CROWN_R = 12, CELLS = 11,
+    LOW = 12, CRITICAL = 6, LINGER = 4, ORPHAN = 8,
+}
+
+local FONT = {
+    DISPLAY = Theme.FONT_ORBITRON or "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\FSDisplay-Bold.ttf",
+    SEGMENT = "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\FSSegment-Regular.ttf",
+}
+
+local CLASS_FALLBACK = { 0.82, 0.82, 0.82 }
+local RED = Theme.COLOR_RED or { 1, 0.231, 0.306 }
+local PICK = {
+    need = { color = C.cyan, glyph = "die" }, greed = { color = C.gold, glyph = "coin" }, mog = { color = C.gold, glyph = "star" },
+    pass = { color = C.pink, glyph = "x" }, wait = { color = C.steel },
+}
+-- the roll types RollOnLoot takes (the ids on the stock buttons: need 1, greed 2, transmog 4, pass 0)
+local ROLL = { need = _G.LOOT_ROLL_TYPE_NEED or 1, greed = _G.LOOT_ROLL_TYPE_GREED or 2, mog = 4, pass = _G.LOOT_ROLL_TYPE_PASS or 0 }
+
+-- The heaviest armor each class can ever wear (1 cloth .. 4 plate) and the classes that carry a shield: a need on anything
+-- heavier, or on a shield by anyone else, is a need the player cannot use. Level gates (mail at 40) are left out, so the flag is
+-- never raised on a class that will wear it later.
+local ARMOR_MAX = { WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4, HUNTER = 3, SHAMAN = 3, ROGUE = 2, DRUID = 2, MAGE = 1, PRIEST = 1,
+    WARLOCK = 1 }
+local SHIELD = { WARRIOR = true, PALADIN = true, SHAMAN = true }
+
+local function CantUse(item, class)
+    if not (item and item.classID == 4 and class and ARMOR_MAX[class]) then return false end
+    local sub = item.subID
+    if sub and sub >= 1 and sub <= 4 and item.equipLoc ~= "INVTYPE_CLOAK" then return sub > ARMOR_MAX[class] end
+    if sub == 6 then return not SHIELD[class] end
+    return false
+end
+W.CantUse = CantUse
+
+-------------------------------------------------------------------------------
+-- Fonts: the display face and the seven segment face follow the pixel scale like the kit's mono labels
+-------------------------------------------------------------------------------
+
+local faces = setmetatable({}, { __mode = "k" })
+
+local function Face(fs)
+    local f = faces[fs]
+    if not f then return end
+    pcall(fs.SetFont, fs, f.path, f.px * Kit.LAYOUT_SCALE / Kit.Ppu(f.host), "")
+    if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 0) end
+end
+
+local function Text(host, path, px, color, justify)
+    local fs = host:CreateFontString(nil, "OVERLAY")
+    faces[fs] = { path = path, px = px, host = host }
+    Face(fs)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    if justify and fs.SetJustifyH then fs:SetJustifyH(justify) end
+    fs:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+    fs:SetText("")
+    return fs
+end
+
+local function Paint(fs, color, alpha) fs:SetTextColor(color[1], color[2], color[3], alpha or 1) end
+
+local function Mouse(frame, on) if type(frame) == "table" and type(frame.EnableMouse) == "function" then pcall(frame.EnableMouse, frame, on) end end
+
+-------------------------------------------------------------------------------
+-- The stock toasts: held out of sight, their own code left to run
+-------------------------------------------------------------------------------
+
+local held = setmetatable({}, { __mode = "k" })
+
+function W.HoldStock(f)
+    if type(f) ~= "table" or held[f] then return end
+    held[f] = true
+    f.fsLootRollSkin = true
+    pcall(f.SetAlpha, f, 0)
+    Mouse(f, false)
+    Mouse(f.IconFrame, false)
+    local box = type(f.LootButtonContainer) == "table" and f.LootButtonContainer or f
+    for _, k in ipairs({ "NeedButton", "GreedButton", "TransmogButton", "PassButton" }) do
+        Mouse(box[k], false)
+        if box ~= f then Mouse(f[k], false) end
+    end
+    -- the stock code never sets the toast's alpha today; if it ever does, it goes straight back to 0
+    Kit.HookFunc(f, "SetAlpha", function(self, a) if a ~= 0 then self:SetAlpha(0) end end)
+end
+
+-------------------------------------------------------------------------------
+-- The data: rolls, the history, the group
+-------------------------------------------------------------------------------
+
+local cards = {}      -- the card frames, built once (LAY.CARDS)
+local active = {}     -- rollID -> card, in the order they opened
+local order = {}      -- rollIDs, oldest first
+W.active, W.order = active, order
+
+local function ItemOf(rollID)
+    local link = Plain(Try(_G.GetLootRollItemLink, rollID))
+    local ok, texture, name, count, quality, bop, canNeed, canGreed, _, reasonNeed, reasonGreed, _, _, canMog = pcall(_G.GetLootRollItemInfo, rollID)
+    if not ok then return nil end
+    local item = {
+        link = type(link) == "string" and link or nil, texture = Plain(texture), name = Plain(name), count = Plain(count),
+        quality = L.QualityOf(quality), bop = Plain(bop) == true, canNeed = Plain(canNeed) == true,
+        canGreed = Plain(canGreed) == true, canMog = Plain(canMog) == true, reasonNeed = Plain(reasonNeed), reasonGreed = Plain(reasonGreed),
+    }
+    if item.link then
+        local inst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
+        local okI, _, _, subType, equipLoc, _, classID, subID = pcall(inst, item.link)
+        if okI then item.subType, item.equipLoc, item.classID, item.subID = Plain(subType), Plain(equipLoc), Plain(classID), Plain(subID) end
+        local info = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+        local okL, _, _, _, ilvl = pcall(info, item.link)
+        if okL then item.ilvl = Plain(ilvl) end
+    end
+    return item
+end
+
+-- The kind line: subtype, slot and item level, upper case ("LEATHER  FEET  ILVL 24"), what the client knows of it.
+local function KindOf(item)
+    local parts = {}
+    if type(item.subType) == "string" and item.subType ~= "" and item.subType ~= "Miscellaneous" then parts[#parts + 1] = item.subType end
+    local slot = type(item.equipLoc) == "string" and item.equipLoc ~= "" and _G[item.equipLoc]
+    if type(slot) == "string" and slot ~= "" then parts[#parts + 1] = slot end
+    if type(item.ilvl) == "number" and item.ilvl > 0 then parts[#parts + 1] = "ILVL " .. item.ilvl end
+    if item.bop then parts[#parts + 1] = "BOP" end
+    return string.upper(table.concat(parts, "  "))
+end
+
+local function ClassOf(token)
+    local cc = (_G.C_ClassColor and _G.C_ClassColor.GetClassColor and Try(_G.C_ClassColor.GetClassColor, token))
+        or (_G.RAID_CLASS_COLORS and _G.RAID_CLASS_COLORS[token])
+    if type(cc) == "table" and type(cc.r) == "number" then return { cc.r, cc.g, cc.b } end
+    return CLASS_FALLBACK
+end
+
+local function UnitRow(unit, self)
+    local name = Plain(Try(_G.UnitName, unit))
+    if type(name) ~= "string" or name == "" then return nil end
+    local _, class = Try(_G.UnitClass, unit)
+    return { name = name, class = Plain(class), pick = "wait", self = self }
+end
+
+-- The group as rows, all waiting, the player first: the board before the history knows the drop.
+local function Roster()
+    local rows = { UnitRow("player", true) }
+    local raid = Plain(Try(_G.IsInRaid)) == true
+    local n = Plain(Try(_G.GetNumGroupMembers)) or 0
+    if raid then
+        for i = 1, math.min(n, 40) do
+            local unit = "raid" .. i
+            if not Plain(Try(_G.UnitIsUnit, unit, "player")) then rows[#rows + 1] = UnitRow(unit) end
+        end
+    else
+        for i = 1, 4 do rows[#rows + 1] = UnitRow("party" .. i) end
+    end
+    return rows, raid
+end
+
+local STATE = _G.Enum and _G.Enum.EncounterLootDropRollState or {}
+local function PickOf(state)
+    state = Plain(state)
+    if state == (STATE.NeedMainSpec or 0) or state == (STATE.NeedOffSpec or 1) then return "need" end
+    if state == (STATE.Transmog or 2) then return "mog" end
+    if state == (STATE.Greed or 3) then return "greed" end
+    if state == (STATE.Pass or 5) then return "pass" end
+    return "wait"
+end
+W.PickOf = PickOf
+
+local function RowsOfDrop(drop)
+    local rows = {}
+    for _, info in ipairs(type(drop.rollInfos) == "table" and drop.rollInfos or {}) do
+        local name = Plain(info.playerName)
+        if type(name) == "string" then
+            local roll = Plain(info.roll)
+            rows[#rows + 1] = { name = name, class = Plain(info.playerClass), pick = PickOf(info.state), self = Plain(info.isSelf) == true,
+                roll = type(roll) == "number" and roll or nil, won = Plain(info.isWinner) == true, at = #rows + 1 }
+        end
+    end
+    -- the player first, as on the roster
+    table.sort(rows, function(a, b) if a.self ~= b.self then return a.self end return a.at < b.at end)
+    return rows
+end
+
+local RANK = { need = 1, mog = 2, greed = 3, wait = 4, pass = 5 }
+
+-- What the board shows: a party, everyone; a raid, the player and every roller (rolls first), at most LAY.ROWS, the rest counted.
+function W.BoardRows(rows, raid)
+    if not raid and #rows <= LAY.ROWS then return rows, nil end
+    local keep, passed, waiting, over = {}, 0, 0, 0
+    for _, r in ipairs(rows) do
+        if r.self or r.pick == "need" or r.pick == "greed" or r.pick == "mog" or r.won then keep[#keep + 1] = r
+        elseif r.pick == "pass" then passed = passed + 1
+        else waiting = waiting + 1 end
+    end
+    table.sort(keep, function(a, b)
+        if a.won ~= b.won then return a.won == true end
+        if (a.roll ~= nil) ~= (b.roll ~= nil) then return a.roll ~= nil end
+        if a.roll and b.roll and a.roll ~= b.roll then return a.roll > b.roll end
+        if RANK[a.pick] ~= RANK[b.pick] then return RANK[a.pick] < RANK[b.pick] end
+        if a.self ~= b.self then return a.self == true end
+        return a.name < b.name
+    end)
+    while #keep > LAY.ROWS do
+        local cut = table.remove(keep)
+        if cut.self then table.insert(keep, LAY.ROWS, cut) else over = over + 1 end
+    end
+    local bits = {}
+    if over > 0 then bits[#bits + 1] = "+" .. over .. " rolling" end
+    if passed > 0 then bits[#bits + 1] = "+" .. passed .. " passed" end
+    if waiting > 0 then bits[#bits + 1] = waiting .. " waiting" end
+    return keep, #bits > 0 and table.concat(bits, "  ") or nil
+end
+
+-------------------------------------------------------------------------------
+-- The card
+-------------------------------------------------------------------------------
+
+local holder = _G.CreateFrame("Frame", "ForeverSTUwaveLootRolls", _G.UIParent)
+if holder.SetFrameStrata then holder:SetFrameStrata("DIALOG") end
+holder:SetSize(1, 1)
+holder:Hide()
+W.holder = holder
+
+local function Anchor()
+    holder:ClearAllPoints()
+    local stock = _G.GroupLootContainer
+    if type(stock) == "table" and type(stock.GetBottom) == "function" then
+        holder:SetPoint("BOTTOM", stock, "BOTTOM", 0, 0)
+    else
+        holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, 240)
+    end
+end
+
+local function Edge(host, x, y, w, h, color, alpha, layer, sub)
+    return {
+        Kit.Rect(host, x, y, w, 1, color, alpha, layer, sub), Kit.Rect(host, x, y + h - 1, w, 1, color, alpha, layer, sub),
+        Kit.Rect(host, x, y, 1, h, color, alpha, layer, sub), Kit.Rect(host, x + w - 1, y, 1, h, color, alpha, layer, sub),
+    }
+end
+
+local function PaintEdge(t, color, alpha) for _, r in ipairs(t) do r:SetColorTexture(color[1], color[2], color[3], alpha or 1) end end
+
+local function SeatEdge(t, x, y, w, h)
+    Kit.Move(t[1], x, y, w, 1); Kit.Move(t[2], x, y + h - 1, w, 1); Kit.Move(t[3], x, y, 1, h); Kit.Move(t[4], x + w - 1, y, 1, h)
+end
+
+-- The crown over the winner: an 11 x 6 pixel figure in gold.
+local CROWN = { "#....#....#", "##..###..##", "###########", "###########", "###########", "..........." }
+local function Crown(host)
+    local t = {}
+    for r, line in ipairs(CROWN) do
+        local c = 1
+        while c <= #line do
+            if line:sub(c, c) == "#" then
+                local e = c
+                while line:sub(e + 1, e + 1) == "#" do e = e + 1 end
+                t[#t + 1] = { tex = Kit.Rect(host, 0, 0, e - c + 1, 1, C.gold, 1, "OVERLAY", 6), x = c - 1, y = r - 1, w = e - c + 1 }
+                c = e + 1
+            else
+                c = c + 1
+            end
+        end
+    end
+    return t
+end
+
+local function KeyTip(btn)
+    local card = btn.fsCard
+    local tip = _G.GameTooltip
+    if not (card and type(tip) == "table") then return end
+    pcall(tip.SetOwner, tip, btn, "ANCHOR_TOP")
+    local words = { need = _G.NEED or "Need", greed = _G.GREED or "Greed", mog = _G.TRANSMOGRIFY or "Transmog", pass = _G.PASS or "Pass" }
+    local col = PICK[btn.fsPick].color
+    pcall(tip.SetText, tip, words[btn.fsPick], col[1], col[2], col[3])
+    local item = card.item
+    local reason = item and (btn.fsPick == "need" and not item.canNeed and item.reasonNeed
+        or btn.fsPick == "greed" and not item.canGreed and item.reasonGreed)
+    local why = reason and _G["LOOT_ROLL_INELIGIBLE_REASON" .. tostring(reason)]
+    if type(why) == "string" then pcall(tip.AddLine, tip, why, RED[1], RED[2], RED[3], true) end
+    pcall(tip.Show, tip)
+end
+
+local function HideTip(owner)
+    local tip = _G.GameTooltip
+    if type(tip) == "table" and Plain(Try(tip.IsOwned, tip, owner)) then pcall(tip.Hide, tip) end
+end
+
+local function Roll(btn)
+    local card = btn.fsCard
+    if not (card and card.rollID and not card.mine and not card.ended) then return end
+    if not Kit.IsEnabled(btn) then return end
+    local ok = pcall(_G.RollOnLoot, card.rollID, ROLL[btn.fsPick])
+    if ok then
+        card.mine = btn.fsPick
+        W.PaintKeys(card)
+    end
+end
+
+local function BuildKey(card, pick)
+    local P = LAY.KEY
+    local b = _G.CreateFrame("Button", nil, card.frame)
+    b.fsCard, b.fsPick = card, pick
+    local k = { btn = b, pick = pick }
+    k.plate = Kit.Plate(b, LAY.KEY_CUT, P, P)
+    if pick == "need" or pick == "greed" then
+        k.art = R.Sprite and R.Sprite(b, pick == "need" and "die" or "coin", math.floor((P - 18) / 2), 3)
+    end
+    if not k.art then
+        local g = PICK[pick].glyph
+        k.glyph = L.Glyph(b, g, math.floor((P - 16) / 2), 3, PICK[pick].color, "OVERLAY", 5)
+    end
+    k.led = Kit.Rect(b, 6, P - 4, P - 12, 2, PICK[pick].color, 0.8, "OVERLAY", 5)
+    -- the ring the advice lights, two pixels out, pulsing
+    local ringHost = _G.CreateFrame("Frame", nil, b)
+    Mouse(ringHost, false)
+    Kit.Place(ringHost, b, -3, -3, P + 6, P + 6)
+    k.ring = { host = ringHost, plate = Kit.Plate(ringHost, LAY.KEY_CUT + 2, P + 6, P + 6) }
+    Kit.PaintPlate(k.ring.plate, C.ink, 0, PICK[pick].color, 1, 1)
+    if type(ringHost.CreateAnimationGroup) == "function" then
+        local ok, group = pcall(function()
+            local g = ringHost:CreateAnimationGroup()
+            if g.SetLooping then g:SetLooping("BOUNCE") end
+            local fade = g:CreateAnimation("Alpha")
+            fade:SetDuration(0.6); fade:SetFromAlpha(1); fade:SetToAlpha(0.3)
+            return g
+        end)
+        k.ring.pulse = ok and group or nil
+    end
+    ringHost:Hide()
+    b:SetScript("OnClick", Roll)
+    b:SetScript("OnEnter", KeyTip)
+    b:SetScript("OnLeave", HideTip)
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+    k.state = Kit.Track(b, function() W.PaintKey(card, k) end)
+    return k
+end
+
+local function BuildRow(card, i)
+    local f = _G.CreateFrame("Frame", nil, card.frame)
+    if f.SetClipsChildren then f:SetClipsChildren(true) end
+    Mouse(f, false)
+    local row = { frame = f, i = i }
+    local w = LAY.W - 2 * LAY.HEAD_X
+    row.tint = Kit.Rect(f, 0, 0, w, LAY.RH - 2, C.gold, 0.08, "BACKGROUND", 2)
+    row.sweep = Kit.Rect(f, 0, 0, 60, LAY.RH - 2, C.gold, 0.22, "BACKGROUND", 3)
+    if row.sweep.SetGradient and _G.CreateColor then
+        pcall(row.sweep.SetGradient, row.sweep, "HORIZONTAL", _G.CreateColor(C.gold[1], C.gold[2], C.gold[3], 0),
+            _G.CreateColor(C.gold[1], C.gold[2], C.gold[3], 0.35))
+    end
+    row.you = Kit.Rect(f, 0, 2, 2, LAY.RH - 6, C.pink, 1, "ARTWORK", 2)
+    row.idx = Text(f, FONT.SEGMENT, 9, C.line)
+    Kit.Place(row.idx, f, LAY.IDX_X - LAY.HEAD_X, 0, 16, LAY.RH - 4)
+    row.idx:SetText(string.format("%02d", i))
+    row.name = Text(f, FONT.DISPLAY, LAY.PNAME, C.text)
+    Kit.Place(row.name, f, LAY.PNAME_X - LAY.HEAD_X, 0, LAY.PICK_X - LAY.PNAME_X - 4, LAY.RH - 4)
+    row.glyphs = {}
+    for pick, spec in pairs(PICK) do
+        if spec.glyph then
+            row.glyphs[pick] = L.Glyph(f, spec.glyph, LAY.PICK_X - LAY.HEAD_X - 4, 0, spec.color, "OVERLAY", 4)
+            row.glyphs[pick].SetShown(false)
+        end
+    end
+    row.dots = {}
+    for d = 0, 2 do row.dots[d + 1] = Kit.Rect(f, LAY.PICK_X - LAY.HEAD_X - 2 + d * 4, 7, 2, 2, C.steel, 1, "OVERLAY", 4) end
+    local bx = LAY.BAR_X - LAY.HEAD_X
+    row.track = Kit.Rect(f, bx, 5, LAY.ROLLBAR_W, 7, C.off, 1, "ARTWORK", 1)
+    row.fill = Kit.Rect(f, bx, 5, 1, 7, C.cyan, 1, "ARTWORK", 2)
+    row.cells = {}
+    for c = 1, LAY.CELLS do row.cells[c] = Kit.Rect(f, bx + (c - 1) * 10, 5, 8, 7, C.cyan, 0.35, "ARTWORK", 3) end
+    row.roll = Text(f, FONT.SEGMENT, 13, C.cyan, "RIGHT")
+    Kit.Place(row.roll, f, LAY.ROLL_R - LAY.HEAD_X - 30, 0, 30, LAY.RH - 3)
+    row.chip = Kit.Rect(f, LAY.CHIP_X - LAY.HEAD_X, 2, 1, 12, R.FILL and R.FILL.red or C.ink, 1, "ARTWORK", 2)
+    row.chipEdge = Edge(f, LAY.CHIP_X - LAY.HEAD_X, 2, 1, 12, RED, 1, "ARTWORK", 3)
+    row.chipText = Kit.Label(f, "", 8, RED)
+    Kit.Place(row.chipText, f, LAY.CHIP_X - LAY.HEAD_X + 5, 3, 70, 11)
+    row.crown = Crown(f)
+    return row
+end
+
+local function BuildCard(n)
+    local frame = _G.CreateFrame("Frame", nil, holder)
+    frame:SetSize(1, 1)
+    Mouse(frame, true)
+    local card = { frame = frame, n = n, rows = {} }
+    card.plate = Kit.Plate(frame, LAY.CUT, LAY.W, 200)
+    Kit.PaintPlate(card.plate, C.ink, 0.96, C.violet, 1, 1)
+    -- header
+    local hw = LAY.W - 2 * LAY.HEAD_X
+    card.head = Kit.Rect(frame, LAY.HEAD_X, LAY.HEAD_Y, hw, LAY.HEAD_H, C.ink, 1, "BACKGROUND", 2)
+    card.headEdge = Edge(frame, LAY.HEAD_X, LAY.HEAD_Y, hw, LAY.HEAD_H, C.line, 1, "BORDER", 2)
+    card.rail = Kit.Rect(frame, 1, LAY.CUT, 2, 1, C.gold, 1, "ARTWORK", 2)
+    -- the icon: a button for the item tooltip and a modified click (link to chat, dress up)
+    local icon = _G.CreateFrame("Button", nil, frame)
+    Kit.Place(icon, frame, LAY.ICON_X, LAY.ICON_Y, LAY.ICON, LAY.ICON)
+    card.iconWell = Kit.Rect(icon, 0, 0, LAY.ICON, LAY.ICON, C.well, 1, "BACKGROUND", 3)
+    card.iconEdge = Edge(icon, 0, 0, LAY.ICON, LAY.ICON, C.gold, 1, "BORDER", 3)
+    card.icon = icon:CreateTexture(nil, "ARTWORK")
+    Kit.Place(card.icon, icon, LAY.ICON_IN, LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN)
+    if card.icon.SetTexCoord then card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    card.count = Kit.Label(icon, "", 9, C.text)
+    Kit.Place(card.count, icon, LAY.ICON - 16, LAY.ICON - 12, 14, 10)
+    icon:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if type(tip) ~= "table" or not card.rollID then return end
+        pcall(tip.SetOwner, tip, self, "ANCHOR_RIGHT")
+        if not pcall(tip.SetLootRollItem, tip, card.rollID) and card.item and card.item.link then pcall(tip.SetHyperlink, tip, card.item.link) end
+        pcall(tip.Show, tip)
+    end)
+    icon:SetScript("OnLeave", HideTip)
+    icon:SetScript("OnClick", function()
+        if card.item and card.item.link and type(_G.HandleModifiedItemClick) == "function" then pcall(_G.HandleModifiedItemClick, card.item.link) end
+    end)
+    card.iconBtn = icon
+    card.name = Text(frame, FONT.DISPLAY, LAY.NAME, C.text)
+    card.kind = Kit.Label(frame, "", LAY.KIND, C.muted)
+    -- the countdown
+    card.clockBox = Kit.Rect(frame, 0, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H, { 0.02, 0.008, 0.043 }, 1, "ARTWORK", 1)
+    card.clockEdge = Edge(frame, 0, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H, C.line, 1, "ARTWORK", 2)
+    card.clock = Text(frame, FONT.SEGMENT, LAY.CLOCK, C.cyan, "CENTER")
+    -- the timer bar
+    card.barTrack = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, hw, LAY.BAR_H, C.off, 1, "ARTWORK", 1)
+    card.barFill = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, 1, LAY.BAR_H, C.cyan, 1, "ARTWORK", 2)
+    card.barHead = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y - 1, 3, LAY.BAR_H + 2, C.white, 1, "ARTWORK", 3)
+    -- the advice chip (our own mouse frame: the shared tooltip and the spec menu) and the detail
+    local chip = _G.CreateFrame("Frame", nil, frame)
+    Mouse(chip, true)
+    if R.ShowTip then chip:SetScript("OnEnter", R.ShowTip) end
+    if R.HideTip then chip:SetScript("OnLeave", R.HideTip); chip:SetScript("OnHide", R.HideTip) end
+    if R.SpecMenu then chip:SetScript("OnMouseUp", R.SpecMenu) end
+    Kit.Place(chip, frame, LAY.ICON_X - 2, LAY.ADV_Y, 1, LAY.ADV_H)
+    card.chip = chip
+    card.chipFill = Kit.Rect(chip, 0, 0, 1, LAY.ADV_H, C.ink, 1, "ARTWORK", 4)
+    card.chipEdge = Edge(chip, 0, 0, 1, LAY.ADV_H, C.steel, 1, "ARTWORK", 5)
+    card.chipText = Kit.Label(chip, "", LAY.ADV, C.text)
+    card.detail = Kit.Label(frame, "", LAY.ADV, C.text)
+    -- the keys
+    card.keys = { need = BuildKey(card, "need"), greed = BuildKey(card, "greed"), mog = BuildKey(card, "mog"), pass = BuildKey(card, "pass") }
+    -- the board
+    card.divider = Kit.Rect(frame, LAY.HEAD_X, LAY.BOARD_Y - 6, hw, 1, C.line, 1, "ARTWORK", 1)
+    for i = 1, LAY.ROWS do card.rows[i] = BuildRow(card, i) end
+    card.more = Kit.Label(frame, "", 9, C.muted)
+    card.frame:Hide()
+    return card
+end
+
+-------------------------------------------------------------------------------
+-- Paint
+-------------------------------------------------------------------------------
+
+-- One key's look from its state (no state is set here: Kit.Track repaints on Enable and Disable).
+function W.PaintKey(card, k)
+    local b, pick = k.btn, k.pick
+    local can = Kit.IsEnabled(b)
+    local picked = card.mine == pick
+    local hover = can and k.state and (k.state.hover or k.state.pressed)
+    local col = PICK[pick].color
+    local on = can or picked
+    Kit.PaintPlate(k.plate, hover and C.well or C.ink, on and 1 or 0.6, (hover or picked) and col or (on and C.line or C.steel),
+        on and 1 or 0.6, (hover or picked) and 2 or 1)
+    if k.art then
+        if k.art.SetDesaturated then k.art:SetDesaturated(not on) end
+        k.art:SetAlpha(on and 1 or 0.4)
+    elseif k.glyph then
+        k.glyph.Paint(on and col or C.steel, on and 1 or 0.5)
+    end
+    k.led:SetShown(on)
+    local ring = card.lit == pick and can
+    k.ring.host:SetShown(ring and true or false)
+    if k.ring.pulse then
+        if ring and not Plain(Try(k.ring.pulse.IsPlaying, k.ring.pulse)) then k.ring.pulse:Play()
+        elseif not ring then k.ring.pulse:Stop() end
+    end
+end
+
+-- The three keys the roll shows (greed, or the transmog star in its place), where they sit and whether they can be pressed.
+function W.PaintKeys(card)
+    local item = card.item or {}
+    local mog = item.canMog and not item.canGreed
+    local shown = { "need", mog and "mog" or "greed", "pass" }
+    card.lit = card.advice and (card.advice.pick == "need" and "need" or (mog and "mog" or "greed")) or nil
+    for _, k in pairs(card.keys) do k.btn:Hide() end
+    for i, pick in ipairs(shown) do
+        local k = card.keys[pick]
+        local b = k.btn
+        Kit.Place(b, card.frame, LAY.W - LAY.KEY_R - (4 - i) * LAY.KEY - (3 - i) * LAY.KEY_GAP, LAY.KEY_Y, LAY.KEY, LAY.KEY)
+        local can = not card.ended and not card.mine and (pick == "pass" or (pick == "need" and item.canNeed)
+            or (pick == "greed" and item.canGreed) or (pick == "mog" and item.canMog))
+        if b.SetEnabled then b:SetEnabled(can and true or false) end
+        W.PaintKey(card, k)
+        b:Show()
+    end
+end
+
+local function KeysLeft() return LAY.W - LAY.KEY_R - 3 * LAY.KEY - 2 * LAY.KEY_GAP end
+
+function W.PaintAdvice(card)
+    local A = FS.LootAdvice
+    local adv = A and A.For and card.rollID and A.For(card.rollID) or nil
+    card.advice = adv
+    card.chip.fsAdvice = adv
+    if not adv then
+        card.chip:Hide(); card.detail:Hide()
+        return
+    end
+    local hue = R.Hue and R.Hue(adv.color) or C.text
+    card.chipText:SetText(adv.text)
+    Kit.Recolor(card.chipText, hue)
+    local tw = #adv.text * LAY.CHAR
+    local cw = tw + 2 * LAY.ADV_PAD
+    Kit.Move(card.chip, LAY.ICON_X - 2, LAY.ADV_Y, cw, LAY.ADV_H)
+    Kit.Move(card.chipFill, 0, 0, cw, LAY.ADV_H)
+    local fill = R.FILL and R.FILL[adv.color] or C.ink
+    card.chipFill:SetColorTexture(fill[1], fill[2], fill[3], 1)
+    SeatEdge(card.chipEdge, 0, 0, cw, LAY.ADV_H)
+    PaintEdge(card.chipEdge, hue, 0.9)
+    Kit.Place(card.chipText, card.chip, LAY.ADV_PAD, 2, tw + 2, LAY.ADV_H - 2)
+    card.chip:Show()
+    local dx = LAY.ICON_X - 2 + cw + 7
+    local room = KeysLeft() - 6 - dx
+    if adv.detail and room >= 3 * LAY.CHAR then
+        local text = adv.detail
+        local chars = math.floor(room / LAY.CHAR)
+        if #text > chars then text = text:sub(1, math.max(1, chars - 2)) .. ".." end
+        card.detail:SetText(text)
+        Kit.Place(card.detail, card.frame, dx, LAY.ADV_Y + 2, room, LAY.ADV_H - 2)
+        card.detail:Show()
+    else
+        card.detail:Hide()
+    end
+end
+
+local function TimeColor(left)
+    if left <= LAY.CRITICAL then return C.pink end
+    if left <= LAY.LOW then return C.amber end
+    return C.cyan
+end
+
+local function PaintRow(card, row, r)
+    local f = row.frame
+    if not r then f:Hide() return end
+    f:Show()
+    local cc = ClassOf(r.class)
+    row.name:SetText(string.upper(r.name or "?"))
+    Paint(row.name, cc)
+    row.you:SetShown(r.self == true)
+    local pick = r.pick or "wait"
+    for p, g in pairs(row.glyphs) do g.SetShown(p == pick) end
+    for _, d in ipairs(row.dots) do d:SetShown(pick == "wait") end
+    local col = PICK[pick].color
+    local roll = r.roll
+    row.rolling = (pick == "need" or pick == "greed" or pick == "mog") and roll == nil and not card.ended
+    if roll then
+        Kit.Move(row.fill, LAY.BAR_X - LAY.HEAD_X, 5, math.max(1, math.floor(LAY.ROLLBAR_W * math.min(roll, 100) / 100 + 0.5)), 7)
+        row.fill:SetColorTexture(col[1], col[2], col[3], 1)
+        row.fill:Show()
+        row.roll:SetText(tostring(roll))
+        Paint(row.roll, col)
+    else
+        row.fill:Hide()
+        row.roll:SetText("")
+    end
+    for _, c in ipairs(row.cells) do
+        c:SetColorTexture(col[1], col[2], col[3], 0.35)
+        c:SetShown(row.rolling)
+    end
+    -- the verdict: a need on gear the class can never use
+    local bad = pick == "need" and not r.self and CantUse(card.item, r.class)
+    local text = bad and "CAN'T USE" or nil
+    row.bad = bad
+    row.chip:SetShown(bad)
+    for _, e in ipairs(row.chipEdge) do e:SetShown(bad) end
+    row.chipText:SetShown(bad)
+    if bad then
+        local w = #text * 5 + 10
+        Kit.Move(row.chip, LAY.CHIP_X - LAY.HEAD_X, 2, w, 12)
+        SeatEdge(row.chipEdge, LAY.CHIP_X - LAY.HEAD_X, 2, w, 12)
+        row.chipText:SetText(text)
+    end
+    local won = r.won == true
+    row.won = won
+    row.tint:SetShown(won)
+    row.sweep:SetShown(won)
+    local cx = LAY.W - 2 * LAY.HEAD_X - LAY.CROWN_R
+    for _, px in ipairs(row.crown) do
+        px.tex:SetShown(won)
+        Kit.Move(px.tex, cx - 11 + px.x, 4 + px.y, px.w, 1)
+    end
+end
+
+function W.PaintBoard(card)
+    local rows, raid
+    if card.drop then
+        rows = RowsOfDrop(card.drop)
+        raid = Plain(Try(_G.IsInRaid)) == true
+    else
+        rows, raid = Roster()
+    end
+    local shown, more = W.BoardRows(rows, raid)
+    card.shownRows, card.moreText = shown, more
+    for i, row in ipairs(card.rows) do
+        PaintRow(card, row, shown[i])
+        Kit.Place(row.frame, card.frame, LAY.HEAD_X, LAY.BOARD_Y + (i - 1) * LAY.RH, LAY.W - 2 * LAY.HEAD_X, LAY.RH - 2)
+    end
+    local n = math.min(#shown, LAY.ROWS)
+    if more then
+        card.more:SetText(more)
+        Kit.Place(card.more, card.frame, LAY.PNAME_X, LAY.BOARD_Y + n * LAY.RH, LAY.W - LAY.PNAME_X - LAY.HEAD_X, LAY.MORE_H - 2)
+        card.more:Show()
+    else
+        card.more:Hide()
+    end
+    card.h = LAY.BOARD_Y + n * LAY.RH + (more and LAY.MORE_H or 0) + LAY.FOOT
+end
+
+function W.PaintHead(card)
+    local item = card.item or {}
+    if card.icon.SetTexture then card.icon:SetTexture(item.texture) end
+    local qc = L.Q[item.quality or 1] or C.text
+    card.name:SetText(item.name or "")
+    Paint(card.name, qc)
+    PaintEdge(card.iconEdge, qc, 1)
+    card.rail:SetColorTexture(qc[1], qc[2], qc[3], 1)
+    card.kind:SetText(KindOf(item))
+    card.count:SetText(type(item.count) == "number" and item.count > 1 and tostring(item.count) or "")
+    local clockX = LAY.W - LAY.CLOCK_R - LAY.CLOCK_W
+    Kit.Move(card.clockBox, clockX, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H)
+    SeatEdge(card.clockEdge, clockX, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H)
+    Kit.Place(card.clock, card.frame, clockX, LAY.ICON_Y + 2, LAY.CLOCK_W, LAY.CLOCK_H - 2)
+    Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y - 6, clockX - LAY.NAME_X - 6, 14)
+    Kit.Place(card.kind, card.frame, LAY.NAME_X, LAY.KIND_Y - 4, clockX - LAY.NAME_X - 6, 10)
+end
+
+-- The ticking parts: the countdown, the timer bar, the flicker of the rollers' bars, the winner's sweep. Our own textures only.
+function W.Tick(card, now)
+    local left = 0
+    if not card.ended then
+        local ms = Plain(Try(_G.GetLootRollTimeLeft, card.rollID))
+        if type(ms) == "number" then left = math.max(0, ms / 1000) end
+    end
+    local total = card.total and card.total > 0 and card.total or 60
+    local frac = card.ended and 0 or math.min(1, left / total)
+    local col = TimeColor(left)
+    card.clock:SetText(card.ended and "--" or string.format("%02d", math.ceil(left)))
+    Paint(card.clock, card.ended and C.muted or col)
+    local hw = LAY.W - 2 * LAY.HEAD_X
+    local w = math.floor(hw * frac + 0.5)
+    Kit.Move(card.barFill, LAY.HEAD_X, LAY.BAR_Y, math.max(1, w), LAY.BAR_H)
+    card.barFill:SetColorTexture(col[1], col[2], col[3], 1)
+    card.barFill:SetShown(w > 0)
+    Kit.Move(card.barHead, LAY.HEAD_X + math.max(0, w - 2), LAY.BAR_Y - 1, 3, LAY.BAR_H + 2)
+    card.barHead:SetShown(w > 0)
+    local low = not card.ended and left <= LAY.CRITICAL
+    if low ~= card.low then
+        card.low = low
+        Kit.PaintPlate(card.plate, C.ink, 0.96, low and C.pink or C.violet, 1, 1)
+    end
+    local beat = math.floor(now * 8)
+    for _, row in ipairs(card.rows) do
+        if row.rolling then
+            for c, cell in ipairs(row.cells) do cell:SetAlpha(((c + beat) % 3 == 0) and 1 or 0.35) end
+        end
+        if row.won then
+            local span = LAY.W - 2 * LAY.HEAD_X + 60
+            Kit.Move(row.sweep, math.floor((now * 160) % span) - 60, 0, 60, LAY.RH - 2)
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- The stack
+-------------------------------------------------------------------------------
+
+function W.Layout()
+    Anchor()
+    local u = Kit.U(holder, 1)
+    local y = 0
+    for _, id in ipairs(order) do
+        local card = active[id]
+        if card then
+            card.frame:ClearAllPoints()
+            card.frame:SetPoint("BOTTOM", holder, "BOTTOM", 0, y * u)
+            card.frame:SetSize(LAY.W * u, (card.h or 200) * u)
+            y = y + (card.h or 200) + LAY.GAP
+        end
+    end
+    holder:SetShown(#order > 0)
+end
+
+local function FreeCard()
+    for _, card in ipairs(cards) do if not card.rollID then return card end end
+    if #cards < LAY.CARDS then
+        local card = BuildCard(#cards + 1)
+        cards[#cards + 1] = card
+        return card
+    end
+    return nil
+end
+
+local function Repaint(card)
+    W.PaintHead(card)
+    W.PaintAdvice(card)
+    W.PaintKeys(card)
+    W.PaintBoard(card)
+    W.Tick(card, Kit.Now())
+end
+
+function W.Open(rollID, ms)
+    rollID = Plain(rollID)
+    if type(rollID) ~= "number" or active[rollID] then return end
+    local card = FreeCard()
+    if not card then return end
+    card.rollID = rollID
+    card.total = type(Plain(ms)) == "number" and Plain(ms) / 1000 or nil
+    card.item = ItemOf(rollID) or {}
+    card.mine, card.ended, card.endedAt, card.drop, card.low = nil, nil, nil, nil, nil
+    active[rollID] = card
+    order[#order + 1] = rollID
+    Repaint(card)
+    card.frame:Show()
+    W.Layout()
+end
+
+function W.Close(rollID)
+    local card = active[rollID]
+    if not card then return end
+    active[rollID] = nil
+    for i, id in ipairs(order) do if id == rollID then table.remove(order, i) break end end
+    card.rollID, card.drop, card.item = nil, nil, nil
+    card.frame:Hide()
+    W.Layout()
+end
+
+-- The roll is over for this client (all picked, or time ran out): the keys go dark, the card waits for the winner.
+function W.End(rollID)
+    local card = active[Plain(rollID)]
+    if not card or card.ended then return end
+    card.ended = true
+    card.endedAt = Kit.Now()
+    W.PaintKeys(card)
+    W.PaintBoard(card)
+    W.Layout()
+end
+
+-- A history update: the drop is matched to an open card by its item link (the first open card for that link not yet matched).
+function W.Drop(encounterID, lootListID)
+    local lh = _G.C_LootHistory
+    if not (lh and lh.GetSortedInfoForDrop) then return end
+    local ok, drop = pcall(lh.GetSortedInfoForDrop, encounterID, lootListID)
+    if not ok or type(drop) ~= "table" then return end
+    local link = Plain(drop.itemHyperlink)
+    local key = tostring(encounterID) .. ":" .. tostring(lootListID)
+    local target
+    for _, id in ipairs(order) do
+        local card = active[id]
+        if card.dropKey == key then target = card break end
+    end
+    if not target and type(link) == "string" then
+        for _, id in ipairs(order) do
+            local card = active[id]
+            if not card.dropKey and card.item and card.item.link == link then target = card break end
+        end
+    end
+    if not target then return end
+    target.dropKey, target.drop = key, drop
+    if Plain(drop.winner) ~= nil or Plain(drop.allPassed) == true then
+        target.decided = target.decided or Kit.Now()
+        if not target.ended then target.ended, target.endedAt = true, Kit.Now() end
+        W.PaintKeys(target)
+    end
+    W.PaintBoard(target)
+    W.Tick(target, Kit.Now())
+    W.Layout()
+end
+
+local function Sweep(now)
+    for _, id in ipairs({ unpack(order) }) do
+        local card = active[id]
+        if card then
+            local done = (card.decided and now - card.decided >= LAY.LINGER) or (card.ended and not card.decided and now - card.endedAt >= LAY.ORPHAN)
+            if done then W.Close(id) else W.Tick(card, now) end
+        end
+    end
+end
+
+holder:SetScript("OnUpdate", function() Sweep(Kit.Now()) end)
+Kit.OnReseat(function() if #order > 0 then for _, id in ipairs(order) do Repaint(active[id]) end W.Layout() end end)
+
+function W.RepaintAll()
+    for _, id in ipairs(order) do
+        local card = active[id]
+        card.item = ItemOf(id) or card.item
+        Repaint(card)
+    end
+    W.Layout()
+end
+
+-------------------------------------------------------------------------------
+-- Events
+-------------------------------------------------------------------------------
+
+local events = _G.CreateFrame("Frame")
+W.events = events
+
+function W.OnEvent(_, event, a, b)
+    if event == "START_LOOT_ROLL" then W.Open(a, b)
+    elseif event == "CANCEL_LOOT_ROLL" then W.End(a)
+    elseif event == "CANCEL_ALL_LOOT_ROLLS" then for _, id in ipairs({ unpack(order) }) do W.End(id) end
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" then W.Drop(a, b)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        -- rolls already open (a reload mid roll): their full time is not known, the time left stands in
+        local ids = Plain(Try(_G.GetActiveLootRollIDs))
+        if type(ids) == "table" then
+            for _, id in ipairs(ids) do W.Open(id, Plain(Try(_G.GetLootRollTimeLeft, id))) end
+        end
+    else
+        Kit.Later(W.RepaintAll)
+    end
+end
+
+function W.Start()
+    if W.started or not W.Enabled() then return end
+    W.started = true
+    for i = 1, LAY.CARDS do
+        local f = _G["GroupLootFrame" .. i]
+        if type(f) == "table" then W.HoldStock(f) end
+    end
+    events:SetScript("OnEvent", W.OnEvent)
+    for _, ev in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "LOOT_HISTORY_UPDATE_DROP",
+        "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
+        "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
+        pcall(events.RegisterEvent, events, ev)
+    end
+    local A = FS.LootAdvice
+    if Config and Config.OnChange and A then
+        if A.SETTING then Config.OnChange(A.SETTING.key, W.RepaintAll) end
+        if A.SPEC_SETTING then Config.OnChange(A.SPEC_SETTING.key, W.RepaintAll) end
+    end
+end
+
+-- With the Loot module (m.loot): its switch off, nothing here starts and the stock toasts are left as the game has them.
+local MS = FS.ModuleSwitch
+if MS and MS.WhenOn then MS.WhenOn("m.loot", W.Start) else W.Start() end

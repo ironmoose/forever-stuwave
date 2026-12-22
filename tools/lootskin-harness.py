@@ -1232,5 +1232,184 @@ SCENES = {
     "rolls": "Fire('PLAYER_ENTERING_WORLD'); FlushTimers(); OpenRoll(1, 48000); OpenRoll(2, 21000); OpenRoll(3, 18000); OpenRoll(4, 3000); FlushTimers(); return DumpOps({ GroupLootFrame1, GroupLootFrame2, GroupLootFrame3, GroupLootFrame4 })",
 }
 
+# ---- the STUwave roll cards (LootRollWindow.lua): a second harness whose settings store turns them on ----------------------------
+
+CFG_STUB = """
+local _, FS = ...
+local store = {}
+FS.Config = { Get = function(k) return store[k] end, Set = function(k, v) store[k] = v end,
+    RegisterDefault = function(k, v) if store[k] == nil then store[k] = v end end, OnChange = function() end }
+"""
+
+ROLLWIN_MOCKS = r"""
+NOW = 100
+function GetTime() return NOW end
+ROLL_LEFT = {}
+function GetLootRollTimeLeft(id) return ROLL_LEFT[id] or 0 end
+ROLLED = {}
+function RollOnLoot(id, kind) ROLLED[#ROLLED + 1] = { id, kind } end
+GROUP = { { "Urgal", "SHAMAN" }, { "Kordak", "SHAMAN" }, { "Velyra", "MAGE" }, { "Pip", "ROGUE" }, { "Mendle", "PRIEST" } }
+RAID = false
+local function member(unit)
+    if unit == "player" then return GROUP[1] end
+    local n = tonumber(unit:match("^party(%d)$") or "")
+    if n then return GROUP[n + 1] end
+    n = tonumber(unit:match("^raid(%d+)$") or "")
+    if n then return GROUP[n] end
+end
+function UnitName(unit) local m = member(unit); return m and m[1] end
+function UnitClass(unit) local m = member(unit or "player") or GROUP[1]; return m[2], m[2] end
+function UnitIsUnit(a, b) return a == b or (a == "raid1" and b == "player") end
+function IsInRaid() return RAID end
+function GetNumGroupMembers() return #GROUP end
+DROPS = {}
+C_LootHistory = { GetSortedInfoForDrop = function(e, l) return DROPS[e .. ":" .. l] end }
+function Info(name, class, state, roll, extra)
+    local r = { playerName = name, playerClass = class, state = state, roll = roll, isSelf = name == "Urgal" }
+    for k, v in pairs(extra or {}) do r[k] = v end
+    return r
+end
+function OpenCard(id, left)
+    ROLL_LEFT[id] = left or 45000
+    Fire("START_LOOT_ROLL", id, 60000)
+    FlushTimers()
+    return FS.LootRollWindow.active[id]
+end
+"""
+
+H2 = Harness({"Loot": "Modules/Skins/Loot.lua", "LootWeights": "Modules/Skins/LootWeights.lua", "LootAdvice": "Modules/Skins/LootAdvice.lua",
+              "LootRolls": "Modules/Skins/LootRolls.lua", "LootRollWindow": "Modules/Skins/LootRollWindow.lua",
+              "ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
+              "GroupKit": "Modules/Skins/GroupKit.lua"}, BLIZZARD + "\n" + ROLLWIN_MOCKS)
+H2.sources["CfgStub"] = CFG_STUB
+H2.extra_names = ["CfgStub", "ButtonSkins", "FieldSkins", "Character", "GroupKit", "Loot", "LootWeights", "LootAdvice", "LootRolls",
+                  "LootRollWindow"]
+case2 = H2.case
+BOOT = "Fire('PLAYER_ENTERING_WORLD'); FlushTimers(); for i = 1, 4 do OpenRoll(i) end; FlushTimers()\n"
+
+case2("the stock toasts are held out of sight (alpha 0, no mouse on the toast, its icon or its keys) and never skinned", BOOT + r"""
+    local W = FS.LootRollWindow
+    assert(W and W.Enabled(), 'the cards are off')
+    for i = 1, 4 do
+        local f = _G['GroupLootFrame' .. i]
+        assert(f.alpha == 0, 'toast ' .. i .. ' still shows')
+        assert(f.mouse == false and f.IconFrame.mouse == false, 'toast ' .. i .. ' still takes the mouse')
+        assert(f.box.NeedButton.mouse == false and f.box.PassButton.mouse == false, 'toast ' .. i .. ' keys take the mouse')
+        assert(FS.LootRollSkin.state.frames[f] == nil, 'toast ' .. i .. ' was skinned')
+    end
+""")
+
+case2("a roll opens a card: the name in its quality colour, the kind line, the countdown and the timer bar from the time left", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3, 45000)
+    assert(card and card.frame.shown and W.holder.shown, 'no card')
+    assert(card.name:GetText() == 'Palemane Plate Girdle', 'name ' .. tostring(card.name:GetText()))
+    assert(card.kind:GetText():find('PLATE') and card.kind:GetText():find('ILVL 28'), 'kind ' .. card.kind:GetText())
+    W.Tick(card, NOW)
+    assert(card.clock:GetText() == '45', 'clock ' .. tostring(card.clock:GetText()))
+    local _, _, fw = Px(card.barFill, card.frame)
+    local l = Px(card.barFill, card.frame)
+    assert(math.abs((fw - l) - math.floor(344 * 0.75 + 0.5)) <= 1, 'bar width ' .. (fw - l))
+    -- under six seconds: pink clock and a pink card edge
+    ROLL_LEFT[3] = 5000
+    W.Tick(card, NOW)
+    assert(card.clock:GetText() == '05' and card.low, 'not low at 5 s')
+""")
+
+case2("the advice line shows the whole detail, the keys follow the roll's rules and a click sends RollOnLoot once", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3)
+    assert(card.chip.shown and card.chipText:GetText() == "CAN'T USE", 'chip ' .. tostring(card.chipText:GetText()))
+    assert(card.detail.shown and card.detail:GetText() == 'plate, you wear mail', 'detail ' .. tostring(card.detail:GetText()))
+    local need, greed, pass = card.keys.need.btn, card.keys.greed.btn, card.keys.pass.btn
+    assert(not need:IsEnabled() and greed:IsEnabled() and pass:IsEnabled(), 'key states')
+    assert(card.keys.greed.ring.host.shown and not card.keys.need.ring.host.shown, 'the ring is on the wrong key')
+    greed:RunScript('OnClick')
+    assert(#ROLLED == 1 and ROLLED[1][1] == 3 and ROLLED[1][2] == 2, 'greed not sent')
+    greed:RunScript('OnClick')
+    assert(#ROLLED == 1, 'a second roll went out')
+    assert(card.mine == 'greed' and not greed:IsEnabled() and not pass:IsEnabled(), 'keys still live after the roll')
+    -- the transmog roll shows the star in the greed key's place
+    local mog = OpenCard(4)
+    assert(mog.keys.mog.btn.shown and not mog.keys.greed.btn.shown, 'no star on a transmog roll')
+""")
+
+case2("the board: the roster waits, the history fills the picks, a need on plate by a shaman or a mage reads CAN'T USE", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3)
+    assert(#card.shownRows == 5, 'roster rows ' .. #card.shownRows)
+    for _, r in ipairs(card.shownRows) do assert(r.pick == 'wait', r.name .. ' not waiting') end
+    assert(card.shownRows[1].self and card.rows[1].you.shown, 'the player is not first')
+    DROPS['7:1'] = { itemHyperlink = 'drop3', rollInfos = {
+        Info('Urgal', 'SHAMAN', 3), Info('Kordak', 'SHAMAN', 0), Info('Velyra', 'MAGE', 0), Info('Pip', 'ROGUE', 5), Info('Mendle', 'PRIEST', 4) } }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 7, 1)
+    assert(card.drop, 'the drop did not match the card')
+    local row = card.rows[2]
+    assert(card.shownRows[2].name == 'Kordak' and row.glyphs.need.shown and row.rolling, 'Kordak not rolling a need')
+    assert(row.bad and row.chipText:GetText() == "CAN'T USE", 'no CAN\'T USE on a shaman needing plate')
+    assert(card.rows[3].bad, 'a mage needing plate is not flagged')
+    assert(not card.rows[4].bad and not card.rows[1].bad, 'a pass or the player flagged')
+""")
+
+case2("the board: rolls land as bars and numbers, the winner row is gold with a crown, and the card closes after it lingers", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(2)
+    DROPS['7:2'] = { itemHyperlink = 'drop2', winner = {}, rollInfos = {
+        Info('Urgal', 'SHAMAN', 3, 41), Info('Kordak', 'SHAMAN', 0, 88, { isWinner = true }), Info('Velyra', 'MAGE', 0, 63),
+        Info('Pip', 'ROGUE', 5), Info('Mendle', 'PRIEST', 0, 12) } }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 7, 2)
+    local k = card.rows[2]
+    assert(k.won and k.tint.shown and k.crown[1].tex.shown, 'no winner row')
+    assert(k.roll:GetText() == '88' and k.fill.shown, 'no roll bar')
+    local l, _, r = Px(k.fill, k.frame)
+    assert(math.abs((r - l) - math.floor(110 * 0.88 + 0.5)) <= 1, 'bar ' .. (r - l))
+    assert(card.rows[3].bad and not card.rows[2].bad, 'mail bracers: the mage needing them is flagged, the shaman is not')
+    assert(card.ended and card.clock:GetText() == '--', 'not ended')
+    NOW = NOW + 5
+    W.holder.scripts.OnUpdate(W.holder)
+    assert(W.active[2] == nil and not card.frame.shown, 'the card stayed')
+""")
+
+case2("a raid shows the player and the rollers (rolls first, at most eight) and counts the rest on one line", BOOT + r"""
+    local W = FS.LootRollWindow
+    RAID = true
+    GROUP = {}
+    local classes = { 'WARRIOR', 'MAGE', 'PRIEST', 'ROGUE', 'HUNTER', 'DRUID', 'WARLOCK', 'PALADIN', 'SHAMAN' }
+    for i = 1, 25 do GROUP[i] = { i == 1 and 'Urgal' or ('R' .. i), classes[(i % 9) + 1] } end
+    local card = OpenCard(1)
+    assert(#card.shownRows == 1 and card.moreText == '24 waiting', 'raid roster ' .. #card.shownRows .. ' ' .. tostring(card.moreText))
+    local infos = { Info('Urgal', 'SHAMAN', 4) }
+    for i = 2, 25 do infos[i] = Info('R' .. i, 'MAGE', i <= 11 and 0 or (i <= 18 and 5 or 4), i <= 11 and (i * 7) or nil) end
+    DROPS['8:1'] = { itemHyperlink = 'drop1', rollInfos = infos }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 8, 1)
+    assert(#card.shownRows == 8, 'rows ' .. #card.shownRows)
+    assert(card.shownRows[1].roll == 77, 'highest roll not first: ' .. tostring(card.shownRows[1].roll))
+    local self = false
+    for _, r in ipairs(card.shownRows) do if r.self then self = true end end
+    assert(self, 'the player fell off the board')
+    assert(card.moreText == '+3 rolling  +7 passed  7 waiting', 'more ' .. tostring(card.moreText))
+""")
+
+ROLL_SCENES = {
+    "cards": BOOT + r"""
+        local W = FS.LootRollWindow
+        OpenCard(3, 41000); OpenCard(2, 9000)
+        DROPS['7:2'] = { itemHyperlink = 'drop2', rollInfos = {
+            Info('Urgal', 'SHAMAN', 3), Info('Kordak', 'SHAMAN', 0), Info('Velyra', 'MAGE', 0), Info('Pip', 'ROGUE', 5), Info('Mendle', 'PRIEST', 4) } }
+        Fire('LOOT_HISTORY_UPDATE_DROP', 7, 2)
+        OpenCard(1, 30000)
+        DROPS['7:3'] = { itemHyperlink = 'drop1', winner = {}, rollInfos = {
+            Info('Urgal', 'SHAMAN', 3, 41), Info('Kordak', 'SHAMAN', 0, 88, { isWinner = true }), Info('Velyra', 'MAGE', 0, 63),
+            Info('Pip', 'ROGUE', 5), Info('Mendle', 'PRIEST', 0, 12) } }
+        Fire('LOOT_HISTORY_UPDATE_DROP', 7, 3)
+        for _, id in ipairs(W.order) do W.Tick(W.active[id], NOW) end
+        return DumpOps({ W.holder })""",
+}
+
 if __name__ == "__main__":
-    raise SystemExit(H.main("loot skin", SCENES))
+    first = H.main("loot skin", SCENES)
+    if "--png" in sys.argv:
+        prefix = sys.argv[sys.argv.index("--png") + 1]
+        sys.argv = [a for a in sys.argv if a != "--png" and a != prefix] + ["--png", prefix + "-window"]
+    second = H2.main("roll window", ROLL_SCENES)
+    raise SystemExit(first or second)

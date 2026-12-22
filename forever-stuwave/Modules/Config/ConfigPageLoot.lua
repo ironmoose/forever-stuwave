@@ -13,6 +13,11 @@ CW.RegisterCategory({
     tabs = { { key = "rolls", label = "Rolls", build = function(content)
         local A = FS.LootAdvice
         local advice = A and A.SETTING
+        local win = FS.LootRollWindow and FS.LootRollWindow.SETTING
+        if win then
+            UI.Section(content, { title = "Roll cards" })
+            UI.Toggle(content, { label = win.label, key = win.key, tip = win.tip })
+        end
         UI.Section(content, { title = "Roll advice" })
         if not advice then
             UI.Note(content, "No settings yet. The power button in the list turns the loot window and roll cards off.")

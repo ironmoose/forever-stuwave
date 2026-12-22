@@ -119,6 +119,7 @@ Modules/Skins/Loot.lua
 Modules/Skins/LootWeights.lua
 Modules/Skins/LootAdvice.lua
 Modules/Skins/LootRolls.lua
+Modules/Skins/LootRollWindow.lua
 Modules/Skins/GroupPopups.lua
 Modules/DataBars/LevelEta.lua
 Modules/DataBars/DataBar.lua
