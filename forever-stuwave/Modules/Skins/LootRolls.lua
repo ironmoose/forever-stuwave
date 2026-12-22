@@ -105,6 +105,14 @@ local KEYS = {
     { key = "PassButton", glyph = "x", motion = "stamp", color = C.pink },
 }
 
+-- A roll key by its key name: on the card itself, or (as this client builds it) inside the card's LootButtonContainer.
+local function Key(f, name)
+    local b = f[name]
+    if type(b) == "table" then return b end
+    local box = f.LootButtonContainer
+    return type(box) == "table" and type(box[name]) == "table" and box[name] or nil
+end
+
 -- A new animation of `kind` in `group`, in order `order`, lasting `seconds`; rotations and scales turn about the centre.
 local function Anim(group, kind, order, seconds)
     local a = group:CreateAnimation(kind)
@@ -251,9 +259,9 @@ end
 -- The advice line and the PICK ring
 -------------------------------------------------------------------------------
 
--- In stock units: the name box ends 45 down, starts 60 in; the need key's left edge is 76 in from the right.
+-- In stock units: the chip row starts 42 down (the name text ends above it), starts 60 in; the need key's left edge is 76 in from the right.
 -- In physical pixels: the chip text and height, its padding, the gaps, the ring's offset out from the key plate.
-local ADV = { NAME_X = 60, NAME_BOTTOM = 45, KEYS_RIGHT = 76, TEXT = 8, H = 10, PAD = 3, GAP = 4, ROW_GAP = 1, CHAR = 5,
+local ADV = { NAME_X = 60, NAME_BOTTOM = 42, KEYS_RIGHT = 76, TEXT = 10, H = 13, PAD = 4, GAP = 5, ROW_GAP = 1, CHAR = 6,
     RING = 2, PULSE = 0.6, PULSE_LOW = 0.3 }
 local FILL = { green = { 0.039, 0.133, 0.078 }, amber = { 0.165, 0.118, 0.031 }, red = { 0.165, 0.039, 0.071 },
     steel = { 0.078, 0.063, 0.118 }, cyan = { 0.031, 0.118, 0.149 } }
@@ -352,7 +360,7 @@ local function BuildAdvice(f, rec)
     a.fill = Kit.Rect(a.chip, 0, 0, 1, ADV.H, C.ink, 1, "ARTWORK", 6)
     a.edge = Outline(a.chip, C.steel)
     a.text = Kit.Label(a.chip, "", ADV.TEXT, C.text)
-    a.detail = Kit.Label(f, "", ADV.TEXT, C.muted)
+    a.detail = Kit.Label(f, "", ADV.TEXT, C.text)
     a.pick = Kit.Label(f, "PICK", ADV.TEXT, C.cyan)
     if type(a.pick.SetJustifyH) == "function" then a.pick:SetJustifyH("RIGHT") end
     if type(a.detail.SetJustifyH) == "function" then a.detail:SetJustifyH("LEFT") end
@@ -404,12 +412,31 @@ end
 
 -- The key a pick lights: need, or greed (the transmog key stands in its place when the stock frame shows it instead).
 local function PickKey(f, pick)
-    if pick == "need" then return f.NeedButton end
-    local greed = f.GreedButton
-    if type(greed) == "table" and not Plain(Try(greed.IsShown, greed)) and type(f.TransmogButton) == "table" then
-        return f.TransmogButton
+    if pick == "need" then return Key(f, "NeedButton") end
+    local greed, mog = Key(f, "GreedButton"), Key(f, "TransmogButton")
+    if type(greed) == "table" and not Plain(Try(greed.IsShown, greed)) and mog then
+        return mog
     end
     return greed
+end
+
+-- The left edge, in the card's physical pixels, of the leftmost shown roll key, measured where the client lays the keys out;
+-- nil when it cannot be measured (the stock offset is used then).
+local function KeysLeft(f, ppu, W)
+    local fl, fs = Plain(Try(f.GetLeft, f)), Plain(Try(f.GetEffectiveScale, f))
+    if type(fl) ~= "number" or type(fs) ~= "number" or fs <= 0 then return nil end
+    local best
+    for _, spec in ipairs(KEYS) do
+        local b = Key(f, spec.key)
+        if b and Plain(Try(b.IsShown, b)) then
+            local bl, bs = Plain(Try(b.GetLeft, b)), Plain(Try(b.GetEffectiveScale, b))
+            if type(bl) == "number" and type(bs) == "number" then
+                local x = math.floor((bl * bs - fl * fs) / fs * ppu + 0.5)
+                if x > 0 and x < W and (not best or x < best) then best = x end
+            end
+        end
+    end
+    return best
 end
 
 local function PaintAdvice(f)
@@ -420,8 +447,8 @@ local function PaintAdvice(f)
     local lit = adv and PickKey(f, adv.pick)
     if lit and not Kit.IsEnabled(lit) then lit = nil end
     for _, spec in ipairs(KEYS) do
-        local b = f[spec.key]
-        if type(b) == "table" then SetRing(b, b == lit) end
+        local b = Key(f, spec.key)
+        if b then SetRing(b, b == lit) end
     end
     a.chip.fsAdvice = adv
     if not adv then
@@ -432,7 +459,7 @@ local function PaintAdvice(f)
     local x0 = math.floor(ADV.NAME_X * ppu + 0.5)
     local y0 = math.floor(ADV.NAME_BOTTOM * ppu + 0.5) + ADV.ROW_GAP
     local W = Kit.SizePx(f) or math.floor(277 * ppu + 0.5)
-    local keysX = W - math.floor(ADV.KEYS_RIGHT * ppu + 0.5)
+    local keysX = KeysLeft(f, ppu, W) or (W - math.floor(ADV.KEYS_RIGHT * ppu + 0.5))
     local hue = Hue(adv.color)
     a.text:SetText(adv.text)
     Kit.Recolor(a.text, hue)
@@ -445,21 +472,28 @@ local function PaintAdvice(f)
     PaintOutline(a.edge, hue, 0.9)
     Kit.Place(a.text, a.chip, ADV.PAD, 1, cw - 2 * ADV.PAD, ADV.H - 1)
     a.chip:Show()
-    -- PICK, in the lit key's colour, ends just left of the keys; the detail fills what is left between it and the chip
-    local pickW = 0
-    if lit then
+    -- the detail comes first: it runs from the chip to the keys; PICK, in the lit key's colour, ends just left of the keys
+    -- only when the whole detail still fits beside it (the ring on the key marks the pick either way)
+    local dx = x0 + cw + ADV.GAP
+    local room = keysX - ADV.GAP - dx
+    local pickW = lit and TextPx(a.pick, f, "PICK") or 0
+    local detail = adv.detail
+    local need = detail and TextPx(a.detail, f, detail) or 0
+    local showPick = lit and (not detail or need + ADV.GAP + pickW <= room)
+    if showPick then
         local kc = S.keys[lit] and S.keys[lit].color or C.cyan
         Kit.Recolor(a.pick, kc)
-        pickW = TextPx(a.pick, f, "PICK")
         Kit.Place(a.pick, f, keysX - ADV.GAP - pickW, y0 + 1, pickW, ADV.H - 1)
         a.pick:Show()
     else
         a.pick:Hide()
     end
-    local dx = x0 + cw + ADV.GAP
-    local dw = keysX - ADV.GAP - (lit and (pickW + ADV.GAP) or 0) - dx
-    if adv.detail and dw >= 3 * ADV.CHAR then
-        a.detail:SetText(adv.detail)
+    local dw = room - (showPick and (pickW + ADV.GAP) or 0)
+    if detail and dw >= 3 * ADV.CHAR then
+        -- cut to the room it has (mono glyphs), so it never runs under the keys
+        local chars = math.floor(dw / ADV.CHAR)
+        if #detail > chars then detail = detail:sub(1, math.max(1, chars - 2)) .. ".." end
+        a.detail:SetText(detail)
         Kit.Place(a.detail, f, dx, y0 + 1, dw, ADV.H - 1)
         a.detail:Show()
     else
@@ -519,7 +553,7 @@ local function Refresh(f)
         L.state.quality[f.IconFrame] = quality
         L.RefreshSlot(f.IconFrame)
     end
-    for _, spec in ipairs(KEYS) do PaintKey(f[spec.key]) end
+    for _, spec in ipairs(KEYS) do PaintKey(Key(f, spec.key)) end
     PaintFrame(f)
     PaintAdvice(f)
 end
@@ -551,7 +585,7 @@ local function SkinFrame(f)
     rec.head = Kit.Rect(f, FUSE.MARGIN, -(FUSE.BOTTOM - 1), 3, FUSE.H + 2, C.cyan, 1, "ARTWORK", 5)
     Kit.Place(rec.head, f, FUSE.MARGIN, -(FUSE.BOTTOM - 1), 3, FUSE.H + 2, "BOTTOMLEFT", "BOTTOMLEFT", f)
     -- the fuse and the key colours move with the frame's own state
-    for _, spec in ipairs(KEYS) do SkinKey(f[spec.key], spec) end
+    for _, spec in ipairs(KEYS) do SkinKey(Key(f, spec.key), spec) end
     BuildAdvice(f, rec)
     if type(timer) == "table" then
         for _, method in ipairs({ "SetValue", "SetMinMaxValues" }) do

@@ -423,8 +423,14 @@ function BuildRolls()
         icon.scripts.OnClick = function() end
         f.IconFrame = icon
         f.LootButtons = {}
+        -- frame 2 is built as the live client builds it: the keys live only in a LootButtonContainer child
+        local box = f
+        if i == 2 then
+            box = blz("Frame", nil, f, 1, 1, "TOPRIGHT", 0, 0)
+            f.LootButtonContainer = box
+        end
         local function key(name, id, atlas, point, relTo, relPoint, x, y)
-            local b = blz("Button", nil, f, 32, 32, point, x, y)
+            local b = blz("Button", nil, box, 32, 32, point, x, y)
             b.points[1] = { point = point, rel = relTo, relPoint = relPoint, x = x, y = y }
             b.id = id
             b.NormalTexture = atex(b, nil, "ARTWORK", "lootroll-toast-icon-" .. atlas .. "-up", 32, 32)
@@ -437,10 +443,11 @@ function BuildRolls()
             f.LootButtons[#f.LootButtons + 1] = b
             return b
         end
-        f.NeedButton = key("NeedButton", 1, "need", "TOPRIGHT", f, "TOPRIGHT", -44, -6)
-        f.PassButton = key("PassButton", 0, "pass", "LEFT", f.NeedButton, "RIGHT", 6, 2)
-        f.GreedButton = key("GreedButton", 2, "greed", "TOP", f.NeedButton, "BOTTOM", 0, 5)
-        f.TransmogButton = key("TransmogButton", 4, "transmog", "CENTER", f.GreedButton, "CENTER", 0, 0)
+        box.NeedButton = key("NeedButton", 1, "need", "TOPRIGHT", f, "TOPRIGHT", -44, -6)
+        box.PassButton = key("PassButton", 0, "pass", "LEFT", box.NeedButton, "RIGHT", 6, 2)
+        box.GreedButton = key("GreedButton", 2, "greed", "TOP", box.NeedButton, "BOTTOM", 0, 5)
+        box.TransmogButton = key("TransmogButton", 4, "transmog", "CENTER", box.GreedButton, "CENTER", 0, 0)
+        f.box = box
         local t = blz("StatusBar", nil, f, 190, 8, "BOTTOMLEFT", 3, 2)
         t.points[1] = { point = "BOTTOMLEFT", rel = f, relPoint = "BOTTOMLEFT", x = 3, y = 2 }
         t.Background = tex(t, nil, "BACKGROUND")
@@ -462,10 +469,10 @@ function BuildRolls()
             self.Name:SetText(name)
             self.Name:SetVertexColor(1, 1, 1, 1)
             self.IconFrame.Count:SetText(count > 1 and count or "")
-            self.NeedButton:SetEnabled(canNeed)
-            self.TransmogButton:SetShown(canTransmog)
-            self.GreedButton:SetShown(not canTransmog)
-            self.GreedButton:SetEnabled(canGreed)
+            self.box.NeedButton:SetEnabled(canNeed)
+            self.box.TransmogButton:SetShown(canTransmog)
+            self.box.GreedButton:SetShown(not canTransmog)
+            self.box.GreedButton:SetEnabled(canGreed)
         end
     end
     function OpenRoll(i, left)
@@ -662,13 +669,25 @@ case("roll keys: need and greed are sprite keys, transmog a gold star and pass a
         assert(b.NormalTexture.alpha == 0 and b.pushedTex.alpha == 0 and b.highlightTex.alpha == 0, key .. ' stock art kept')
         assert(b.scripts.OnClick, key .. ' click lost')
     end
-    local need, pass = S.keys[f.NeedButton], S.keys[f.PassButton]
+    local need, pass = S.keys[f.box.NeedButton], S.keys[f.box.PassButton]
     assert(need.color[3] > 0.9 and need.color[1] < 0.3, 'need LED not cyan')
     assert(pass.color[1] > 0.9 and pass.color[3] > 0.4 and pass.color[2] < 0.4, 'pass not pink')
-    assert(S.keys[f.GreedButton].color[1] > 0.9 and S.keys[f.GreedButton].color[3] < 0.4, 'greed LED not gold')
+    assert(S.keys[f.box.GreedButton].color[1] > 0.9 and S.keys[f.box.GreedButton].color[3] < 0.4, 'greed LED not gold')
     local star = GroupLootFrame4.TransmogButton
     assert(S.keys[star].color[1] > 0.9 and S.keys[star].color[3] < 0.4, 'transmog not gold')
     for _, r in ipairs(pass.glyph.rects) do assert(r.color[1] > 0.9 and r.color[2] < 0.4 and r.color[3] > 0.4 and r.color[4] == 1, 'pass rect not pink') end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("keys that live in the card's LootButtonContainer (the live client's layout) are found and skinned like keys on the card", OPEN_ROLLS + r"""
+    local S = FS.LootRollSkin.state
+    local f = GroupLootFrame2
+    assert(f.NeedButton == nil and f.LootButtonContainer, 'stub: frame 2 must hold its keys in a container only')
+    for _, key in ipairs({ 'NeedButton', 'GreedButton', 'PassButton', 'TransmogButton' }) do
+        local b = f.LootButtonContainer[key]
+        assert(S.keys[b] and S.keys[b].plate, key .. ' in the container not skinned')
+        assert(b.NormalTexture.alpha == 0, key .. ' in the container kept its stock art')
+    end
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
@@ -710,14 +729,14 @@ case("a roll the player can make shows its sprite in full colour and a hover lea
     assert(greed.plate.ring.vertex[1] ~= 0.227, 'hover did not light the edge')
     GroupLootFrame1.GreedButton:RunScript('OnLeave')
     local f = GroupLootFrame3
-    local k = S.keys[f.NeedButton]
-    assert(not f.NeedButton:IsEnabled(), 'stub: need should be off on frame 3')
+    local k = S.keys[f.box.NeedButton]
+    assert(not f.box.NeedButton:IsEnabled(), 'stub: need should be off on frame 3')
     assert(k.art.desat == true and k.art.alpha == 0.5, 'blocked need not desaturated at half alpha')
     assert(k.led.alpha == 0 or not k.led.shown, 'LED lit on a blocked key')
     -- the roll becomes possible: the colour comes back
-    f.NeedButton:SetEnabled(true)
+    f.box.NeedButton:SetEnabled(true)
     assert(k.art.desat == false and k.art.alpha == 1 and k.led.shown, 'colour did not come back')
-    f.NeedButton:SetEnabled(false)
+    f.box.NeedButton:SetEnabled(false)
     -- greed on the transmog roll is off as well
     local g = S.keys[GroupLootFrame4.GreedButton]
     assert(g.art.desat == true and g.art.alpha == 0.5, 'blocked greed not desaturated at half alpha')
@@ -768,10 +787,10 @@ case("hover motions: one animation group per motion key, on a texture or a plain
     end
     for i = 1, 4 do
         local f = _G['GroupLootFrame' .. i]
-        assert(S.keys[f.NeedButton].motion.owner == S.keys[f.NeedButton].art, 'rattle not on the sprite')
-        assert(S.keys[f.GreedButton].motion.owner == S.keys[f.GreedButton].art, 'flip not on the sprite')
-        assert(S.keys[f.PassButton].motion.owner == S.keys[f.PassButton].glyph.rects[1].parent, 'stamp not on the glyph frame')
-        assert(S.keys[f.TransmogButton].motion == nil, 'the star moves')
+        assert(S.keys[f.box.NeedButton].motion.owner == S.keys[f.box.NeedButton].art, 'rattle not on the sprite')
+        assert(S.keys[f.box.GreedButton].motion.owner == S.keys[f.box.GreedButton].art, 'flip not on the sprite')
+        assert(S.keys[f.box.PassButton].motion.owner == S.keys[f.box.PassButton].glyph.rects[1].parent, 'stamp not on the glyph frame')
+        assert(S.keys[f.box.TransmogButton].motion == nil, 'the star moves')
     end
     for i = 1, 4 do assert(AnyOnUpdate(_G['GroupLootFrame' .. i]) == nil, 'an OnUpdate runs under roll frame ' .. i) end
     -- no hover motion plays until the pointer comes (the PICK ring's pulse is the one that runs on its own)
@@ -869,9 +888,9 @@ case("a hover plays the motion once per entry, not over a running one, not on a 
 case("a transmog roll shows the transmog key where greed was and still skins both", f"""
     {OPEN_ROLLS}
     local f = GroupLootFrame4
-    assert(f.TransmogButton.shown and not f.GreedButton.shown, 'stub: transmog roll')
+    assert(f.box.TransmogButton.shown and not f.box.GreedButton.shown, 'stub: transmog roll')
     local S = FS.LootRollSkin.state
-    assert(S.keys[f.TransmogButton] and S.keys[f.GreedButton], 'a key is missing')
+    assert(S.keys[f.box.TransmogButton] and S.keys[f.box.GreedButton], 'a key is missing')
 """)
 
 case("the fuse follows the stock timer: cyan, amber under 35 percent, pink under 10 percent with a pink card edge", f"""
@@ -1003,21 +1022,24 @@ case("advice on the cards: the drop is read against worn gear and bags, the chip
         local f = _G['GroupLootFrame' .. i]
         local a = S.frames[f].advice
         assert(a.chip.shown and a.text:GetText() == w[1], 'frame ' .. i .. ' chip ' .. tostring(a.text:GetText()))
-        assert(a.detail.shown and a.detail:GetText() == w[2], 'frame ' .. i .. ' detail ' .. tostring(a.detail:GetText()))
-        -- under the name box (45 down), left with it (60 in), clear of the keys and above the fuse
+        -- the whole detail, or its start cut with '..' to the room left of the keys
+        local d = a.detail:GetText()
+        assert(a.detail.shown and (d == w[2] or (d:sub(-2) == '..' and w[2]:sub(1, #d - 2) == d:sub(1, -3))), 'frame ' .. i .. ' detail ' .. tostring(d))
+        -- under the name text (42 down), left with it (60 in), clear of the keys and above the fuse
         local l, t, r, b = Px(a.chip, f)
-        assert(Near(l, math.floor(60 * PPU + 0.5), 0.02) and Near(t, math.floor(45 * PPU + 0.5) + 1, 0.02), 'frame ' .. i .. ' chip at ' .. l .. ',' .. t)
+        assert(Near(l, math.floor(60 * PPU + 0.5), 0.02) and Near(t, math.floor(42 * PPU + 0.5) + 1, 0.02), 'frame ' .. i .. ' chip at ' .. l .. ',' .. t)
         local _, _, dr, db = Px(a.detail, f)
-        local kl = Px(f.NeedButton, f)
+        local kl = Px(f.box.NeedButton, f)
         local _, ft = Px(S.frames[f].fuse, f)
         assert(dr <= kl and db <= ft and b <= ft, 'frame ' .. i .. ' line runs into the keys or the fuse')
         -- the suggested key wears the ring, no other key does
         for _, key in ipairs({ 'NeedButton', 'GreedButton', 'TransmogButton', 'PassButton' }) do
-            local k = S.keys[f[key]]
+            local k = S.keys[f.box[key]]
             local on = k.ring and k.ring.holder.shown or false
             assert(on == (key == w[3]), 'frame ' .. i .. ' ring on ' .. key .. ' is ' .. tostring(on))
         end
-        assert(a.pick.shown, 'frame ' .. i .. ' has no PICK')
+        -- PICK only beside a whole detail; a cut detail took its room
+        assert(not a.pick.shown or d == w[2], 'frame ' .. i .. ' PICK beside a cut detail')
     end
     -- a bag item the player cannot wear (plate) or is too low for (level 60) does not count
     assert(PickPulses() == 4, 'pulses ' .. PickPulses())
@@ -1039,12 +1061,12 @@ case("advice tooltip: hovering the chip says the verdict, the detail, why in pla
 case("advice: a key the player cannot press is never lit, and the setting off clears the line and the ring", OPEN_ROLLS + r"""
     local S = FS.LootRollSkin.state
     local f = GroupLootFrame1
-    f.NeedButton:SetEnabled(false)
+    f.box.NeedButton:SetEnabled(false)
     FS.LootRollSkin.PaintAdvice(f)
-    assert(not S.keys[f.NeedButton].ring.holder.shown, 'a disabled key glows')
+    assert(not S.keys[f.box.NeedButton].ring.holder.shown, 'a disabled key glows')
     assert(not S.frames[f].advice.pick.shown, 'PICK with nothing to press')
     assert(S.frames[f].advice.chip.shown, 'the chip went with the ring')
-    f.NeedButton:SetEnabled(true)
+    f.box.NeedButton:SetEnabled(true)
     FS.LootAdvice.Enabled = function() return false end
     FS.LootRollSkin.RepaintShown()
     for i = 1, 4 do
@@ -1052,7 +1074,7 @@ case("advice: a key the player cannot press is never lit, and the setting off cl
         local a = S.frames[g].advice
         assert(not a.chip.shown and not a.detail.shown and not a.pick.shown, 'line left on ' .. i)
         for _, key in ipairs({ 'NeedButton', 'GreedButton', 'TransmogButton' }) do
-            local k = S.keys[g[key]]
+            local k = S.keys[g.box[key]]
             assert(not (k.ring and k.ring.holder.shown), 'ring left on ' .. i)
         end
     end
