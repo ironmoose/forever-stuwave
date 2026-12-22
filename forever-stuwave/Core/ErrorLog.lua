@@ -786,7 +786,28 @@ local function InstallMapTracer()
             when = (type(date) == "function" and date("%Y-%m-%d %H:%M:%S")) or "?" }
         while #list > 4 do table.remove(list, 1) end
     end
+    -- The pin pools: a pool made under this addon's taint taints every pin acquired from it, so the first acquire that
+    -- finds its pool written by this addon keeps the stack (one record per session, apart from the scroll one).
+    local poolTripped = false
+    local function CheckPool(_, template)
+        if poolTripped or type(template) ~= "string" then return end
+        local pools = rawget(map, "pinPools")
+        if type(pools) ~= "table" then return end
+        local ok, secure, by = pcall(issecurevariable, pools, template)
+        if not ok or secure ~= false or by ~= addonName then return end
+        poolTripped = true
+        local okStack, stack = pcall(debugstack, 2, 60, 20)
+        if not okStack or type(stack) ~= "string" or Secret(stack) then stack = "(stack unavailable)" end
+        ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+        local list = ForeverSTUwaveDB.mapTaintTrace or {}
+        ForeverSTUwaveDB.mapTaintTrace = list
+        list[#list + 1] = { method = "pool:" .. template, by = tostring(by), stack = stack,
+            combat = (type(InCombatLockdown) == "function" and InCombatLockdown()) and true or false,
+            when = (type(date) == "function" and date("%Y-%m-%d %H:%M:%S")) or "?" }
+        while #list > 6 do table.remove(list, 1) end
+    end
     local hooked = false
+    if type(map.AcquirePin) == "function" then pcall(hooksecurefunc, map, "AcquirePin", CheckPool) end
     for _, method in ipairs({ "SetZoomTarget", "SetPanTarget", "CalculateScrollExtents", "ResetZoom", "ZoomIn", "ZoomOut",
         "OnCanvasSizeChanged", "SetCanvasSize", "InstantPanAndZoom", "SetNormalizedZoom" }) do
         if type(sc[method]) == "function" and pcall(hooksecurefunc, sc, method, function() Check(method) end) then hooked = true end
