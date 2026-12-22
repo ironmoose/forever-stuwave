@@ -149,7 +149,7 @@ local GLOW_ALPHA_HOSTILE = 0.45
 -- player has any target at all; no target means no dimming.
 local GLOW_ALPHA_TARGET_HOSTILE = 0.85
 local GLOW_ALPHA_TARGET_DEFAULT = 0.65
-local ALPHA_NONTARGET_DIM = 0.75
+local ALPHA_NONTARGET_DIM = 0.5
 
 local FONT_FLAGS = "OUTLINE"
 
@@ -275,7 +275,7 @@ end
 -- shown, as the target mark does. The colour is the theme's power colour (cyan under Synthwave), read on each show.
 -- (Kept on the Plates table: this file is at its file scope local budget.) ARM is each arm's length, THICK its
 -- thickness, GAP the clear pixels between the plate (or its aggro border) and the brackets.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 9, THICK = 2, GAP = 3, on = true,
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 14, THICK = 3, GAP = 3, PULSE = 0.45, PULSE_TIME = 0.7, on = true,
     CORNERS = { { "TOPLEFT", -1, 1 }, { "TOPRIGHT", 1, 1 }, { "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", 1, -1 } } }
 Plates.TARGET_BRACKET_SETTING = {
     key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target brackets",
@@ -1219,6 +1219,17 @@ local function CreatePlateFrame()
     end
     root.targetBrackets = arms
     root.targetBracketHost = bracketHost
+    -- a slow breathing pulse while shown (own frame, so combat safe); plays from Update
+    if type(bracketHost.CreateAnimationGroup) == "function" then
+        local pulse = bracketHost:CreateAnimationGroup()
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(Plates.TARGET_BRACKET.PULSE)
+        fade:SetDuration(Plates.TARGET_BRACKET.PULSE_TIME)
+        if fade.SetSmoothing then fade:SetSmoothing("IN_OUT") end
+        pulse:SetLooping("BOUNCE")
+        root.targetBracketPulse = pulse
+    end
 
     -- Fallback aura dots (EnsureAuraIcons): only without the container path. A
     -- plate built before the container path was given up gets its row lazily.
@@ -2292,8 +2303,10 @@ function Plates.TARGET_BRACKET.Update(root, isTarget)
         if not host:IsShown() then
             host:SetScript("OnUpdate", function() TB.Seat(root) end)
             host:Show()
+            if root.targetBracketPulse then root.targetBracketPulse:Play() end
         end
     elseif host:IsShown() then
+        if root.targetBracketPulse then root.targetBracketPulse:Stop() end
         host:Hide()
         host:SetScript("OnUpdate", nil)
     end
