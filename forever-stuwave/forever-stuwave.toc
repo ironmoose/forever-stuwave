@@ -92,6 +92,7 @@ Modules/Skins/TalentBackdrops.lua
 Modules/Skins/CharBgArt.lua
 Modules/Skins/CharBackdrop.lua
 Modules/Skins/Commerce.lua
+Modules/Skins/VendorSearch.lua
 Modules/Skins/Quest.lua
 Modules/Skins/Maps.lua
 Modules/Skins/Bespoke.lua

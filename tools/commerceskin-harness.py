@@ -322,7 +322,7 @@ end
 BLIZZARD = BLIZZARD + BANK
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "Commerce": "Modules/Skins/Commerce.lua"}, BLIZZARD)
+             "Commerce": "Modules/Skins/Commerce.lua", "VendorSearch": "Modules/Skins/VendorSearch.lua"}, BLIZZARD)
 case = H.case
 
 OPEN = "Fire('PLAYER_ENTERING_WORLD'); MerchantFrame:Show(); MerchantFrame_Update(); FlushTimers()"
@@ -589,6 +589,44 @@ case("auction house: a money input on an addon tab page (Auctionator's sell pric
         assert(mi[k].Left.alpha == 0, k .. ' kept the stock box art')
         assert(not FS.FieldSkins.Parts(mi[k]), k .. ' was skinned as a text field')
     end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("vendor search: text shows our results over the grid, clicks go to the stock handlers, empty text and buyback put it back", f"""
+    -- the shared mock has no edit box text options or click registration; the search only sets them
+    local O = getmetatable(CreateFrame('Frame')).__index
+    for _, m in ipairs({{ 'SetAutoFocus', 'SetTextInsets', 'SetMaxLetters', 'EnableMouseWheel', 'RegisterForDrag', 'RegisterForClicks', 'SetJustifyV' }}) do
+        O[m] = O[m] or function() end
+    end
+    O.HasFocus = O.HasFocus or function() return false end
+    local names = {{ 'Plans: Acolyte Belt', 'Bread', 'Plans: Guard Gloves', 'Milk', 'Plans: Veteran Belt' }}
+    for i = 6, 23 do names[i] = 'Plans: Item ' .. i end
+    GetMerchantNumItems = function() return #names end
+    C_MerchantFrame = C_MerchantFrame or {{}}
+    C_MerchantFrame.GetItemInfo = function(i) return names[i] and {{ name = names[i], texture = 100 + i, price = 30, stackCount = 1, isUsable = true }} end
+    GetMerchantItemLink = function() return nil end
+    local clicked
+    MerchantItemButton_OnClick = function(self, button) clicked = {{ id = self:GetID(), button = button }} end
+    MerchantFrame.selectedTab = 1
+    {OPEN}
+    Fire('MERCHANT_SHOW'); FlushTimers()
+    local VS = FS.VendorSearch
+    assert(VS, 'VendorSearch not loaded')
+    assert(VS.box and VS.box:IsShown(), 'no search box')
+    assert(not VS.panel:IsShown(), 'results up with no text')
+    VS.box:SetText('belt'); VS.Refresh()
+    assert(VS.panel:IsShown(), 'results not shown')
+    assert(#VS.matches == 2 and VS.matches[1] == 1 and VS.matches[2] == 5, 'matches ' .. #VS.matches)
+    assert(VS.cards[1]:IsShown() and VS.cards[2]:IsShown() and not VS.cards[3]:IsShown(), 'cards')
+    VS.cards[2]:GetScript('OnClick')(VS.cards[2], 'RightButton')
+    assert(clicked and clicked.id == 5 and clicked.button == 'RightButton', 'click not handed to the stock handler')
+    VS.box:SetText('plans'); VS.Refresh()
+    assert(#VS.matches == 21 and VS.status:GetText() == '1-10 of 21', tostring(VS.status:GetText()))
+    VS.next:GetScript('OnClick')(VS.next); assert(VS.status:GetText() == '11-20 of 21' and VS.cards[1]:GetID() == 13, 'page 2')
+    VS.box:SetText(''); VS.Refresh()
+    assert(not VS.panel:IsShown(), 'results stayed with empty text')
+    VS.box:SetText('milk'); MerchantFrame.selectedTab = 2; VS.Refresh()
+    assert(not VS.panel:IsShown() and not VS.box:IsShown(), 'search shown on buyback')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
