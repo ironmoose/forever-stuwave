@@ -692,7 +692,7 @@ Not yet checked in game. `/fsprof` shows or hides the panel and the choice survi
 1. Accept a quest with kill or collect objectives and find its mobs: the "!" shows beside their names, and goes when the objective is done or the quest is turned in.
 2. Collapse a zone header in the quest log; quest mobs under it should still show the !
 3. Not yet checked in game: group with a player on the same quest and stand near them. The "!" shows on the quest mobs but never on the player's nameplate. (The quest API we call asks whether the given unit is on the quest, which is true for a player in your group, so players are now skipped before it is asked.)
-4. Not yet checked in game: with Questie loaded and its nameplate icons turned on, our "!" is hidden and Questie's own icon sits centred just left of our health bar, a whole number of pixels clear of the bar edge, on the same plate it marks. Target and untarget the mob: the icon stays seated (and follows the plate's scale change). With Questie's nameplate icons off, our "!" shows again.
+4. Not yet checked in game: with Questie loaded and its nameplate icons turned on, our "!" is hidden and Questie's own icon sits centred just left of the name text (clear of the target chevrons beside the bar), on the same plate it marks. Target and untarget the mob: the icon stays seated (and follows the plate's scale change). With Questie's nameplate icons off, our "!" shows again.
 
 ## Nameplates: STUwave nameplates switch
 
