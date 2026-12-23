@@ -22,7 +22,7 @@ local _, FS = ...
 local Theme, Kit, Char = FS.Theme, FS.ControlKit, FS.CharacterSkin
 if not (Theme and Kit and Char and Char.Box and Char.PaintBox) then return end
 
-local VL = { ROW_H = 22, HEAD_H = 16, FOOT_H = 18, offset = 0, sort = "type", desc = false, chip = "all", hideKnown = false,
+local VL = { ROW_H = 22, HEAD_H = 16, FOOT_H = 18, TOP = 46, offset = 0, sort = "type", desc = false, chip = "all", hideKnown = false,
     entries = {}, items = {}, rows = {}, cache = {} }
 FS.VendorList = VL
 FS.VendorSearch = VL -- the search box this grew from
@@ -38,6 +38,23 @@ local C = {
     text = Theme.COLOR_CTRL_TEXT or { 0.914, 0.886, 1 }, dim = Theme.COLOR_CTRL_DIM or { 0.294, 0.165, 0.525 },
     red = { 1, 0.267, 0.267 },
 }
+
+-- The game's own class filter (MerchantFrame.FilterDropdown, under the search row): the list shows every class's items by
+-- default and the "My class" toggle puts the class filter back.
+function VL.ClassOnly()
+    return type(GetMerchantFilter) == "function" and _G.LE_LOOT_FILTER_ALL ~= nil and GetMerchantFilter() ~= _G.LE_LOOT_FILTER_ALL
+end
+
+function VL.SetClassOnly(on)
+    if type(SetMerchantFilter) ~= "function" or not (_G.LE_LOOT_FILTER_ALL and _G.LE_LOOT_FILTER_CLASS) then return end
+    SetMerchantFilter(on and _G.LE_LOOT_FILTER_CLASS or _G.LE_LOOT_FILTER_ALL)
+    local frame = _G.MerchantFrame
+    if frame then frame.page = 1 end
+    local dd = frame and frame.FilterDropdown
+    if dd and type(dd.Update) == "function" then pcall(dd.Update, dd) end
+    VL.cache = {}
+    if type(MerchantFrame_Update) == "function" then MerchantFrame_Update() end
+end
 
 VL.CHIPS = { { key = "all", label = "All" }, { key = "usable", label = "Usable" }, { key = "recipe", label = "Recipes" },
     { key = "gear", label = "Gear" }, { key = "food", label = "Food" } }
@@ -92,7 +109,19 @@ local function Kind(link)
     return "other"
 end
 
--- Reads the merchant tooltip's lines: "Already known", and the number in a red requirement line.
+-- The red requirement lines say why an item is locked: "Requires Level 70" -> LVL 70, a skill "(190)" -> SKILL 190,
+-- "Classes: ..." -> CLASS.
+local function Reason(text)
+    local lvl = _G.ITEM_MIN_LEVEL and _G.ITEM_MIN_LEVEL:gsub("%%d", "(%%d+)")
+    local n = lvl and tonumber(text:match(lvl))
+    if n then return "LVL " .. n end
+    n = tonumber(text:match("%((%d+)%)"))
+    if n then return "SKILL " .. n end
+    local classes = _G.ITEM_CLASSES_ALLOWED and _G.ITEM_CLASSES_ALLOWED:gsub("%%s", "")
+    if classes and classes ~= "" and text:find(classes, 1, true) then return "CLASS" end
+end
+
+-- Reads the merchant tooltip's lines: "Already known", and the first red requirement line's reason.
 local function TooltipFacts(index)
     local api = _G.C_TooltipInfo
     if not (api and type(api.GetMerchantItem) == "function") then return false, nil end
@@ -105,7 +134,7 @@ local function TooltipFacts(index)
             if knownText and text == knownText then known = true end
             local c = line.leftColor
             local red = type(c) == "table" and type(c.r) == "number" and c.r > 0.9 and (c.g or 1) < 0.3
-            if red and not skill then skill = tonumber(text:match("%((%d+)%)")) end
+            if red and not skill then skill = Reason(text) end
         end
     end
     return known, skill
@@ -130,7 +159,7 @@ function VL.Item(index)
     it.known = known
     if info.isUsable == false then
         it.cant = true
-        it.marker = (it.kind == "recipe" and skill) and ("SKILL " .. skill) or "CAN'T USE"
+        it.marker = skill or "CAN'T USE"
         it.markerColor = C.red
     elseif known then
         it.marker, it.markerColor = "KNOWN", C.muted
@@ -380,7 +409,10 @@ local function Fit()
 end
 
 local function PaintChip(chip)
-    local on = chip.toggle and VL.hideKnown or (not chip.toggle and VL.chip == chip.key)
+    local on
+    if chip.toggle == "class" then on = VL.ClassOnly()
+    elseif chip.toggle then on = VL.hideKnown
+    else on = VL.chip == chip.key end
     Char.PaintBox(chip.box, C.ink, 1, on and C.cyan or (chip.hover and C.violet or C.dim), 1, 1)
     Tint(chip.text, on and C.cyan or C.muted)
 end
@@ -433,6 +465,7 @@ function VL.Refresh()
     VL.panel:SetShown(on)
     VL.box:SetShown(on)
     VL.chipBar:SetShown(on)
+    VL.toggleBar:SetShown(on)
     if not on then return end
     VL.Build()
     VL.Draw()
@@ -453,7 +486,9 @@ local function Chip(parent, def)
     b:SetScript("OnEnter", function(self) self.hover = true; PaintChip(self) end)
     b:SetScript("OnLeave", function(self) self.hover = false; PaintChip(self) end)
     b:SetScript("OnClick", function(self)
-        if self.toggle then VL.hideKnown = not VL.hideKnown else VL.chip = self.key end
+        if self.toggle == "class" then VL.SetClassOnly(not VL.ClassOnly())
+        elseif self.toggle then VL.hideKnown = not VL.hideKnown
+        else VL.chip = self.key end
         VL.offset = 0
         VL.Refresh()
     end)
@@ -470,7 +505,7 @@ function VL.Make()
     box:SetAutoFocus(false)
     box:SetHeight(18)
     box:SetPoint("BOTTOMLEFT", _G.MerchantItem1, "TOPLEFT", -3, 24)
-    box:SetPoint("RIGHT", _G.MerchantItem2, "RIGHT", 0, 0)
+    box:SetPoint("RIGHT", _G.MerchantItem2, "RIGHT", -146, 0)
     box:SetFrameLevel(level + 5)
     box:SetTextInsets(8, 22, 0, 0)
     box:SetMaxLetters(60)
@@ -509,18 +544,30 @@ function VL.Make()
     VL.chipBar = chipBar
     VL.chipFrames = {}
     local prev
-    local defs = {}
-    for _, d in ipairs(VL.CHIPS) do defs[#defs + 1] = d end
-    defs[#defs + 1] = { key = "known", label = "Hide known", toggle = true }
-    for i, d in ipairs(defs) do
+    for i, d in ipairs(VL.CHIPS) do
         local chip = Chip(chipBar, d)
         if prev then chip:SetPoint("LEFT", prev, "RIGHT", 4, 0) else chip:SetPoint("LEFT", chipBar, "LEFT", 0, 0) end
         VL.chipFrames[i], prev = chip, chip
     end
+    -- the two toggles sit right of the search box, the right one flush with the list
+    local toggleBar = CreateFrame("Frame", nil, frame)
+    toggleBar:SetFrameLevel(level + 5)
+    toggleBar:SetAllPoints(box)
+    VL.toggleBar = toggleBar
+    local mine = Chip(toggleBar, { key = "class", label = "My class", toggle = "class" })
+    mine:SetHeight(18)
+    mine:SetPoint("RIGHT", _G.MerchantItem2, "RIGHT", 0, 0)
+    mine:SetPoint("TOP", box, "TOP", 0, 0)
+    local known = Chip(toggleBar, { key = "known", label = "Hide known", toggle = true })
+    known:SetHeight(18)
+    known:SetPoint("RIGHT", mine, "LEFT", -4, 0)
+    VL.chipFrames[#VL.chipFrames + 1] = known
+    VL.chipFrames[#VL.chipFrames + 1] = mine
 
     -- the panel over the stock grid and pager
     local panel = CreateFrame("Frame", nil, frame)
-    panel:SetPoint("TOPLEFT", _G.MerchantItem1, "TOPLEFT", -6, 0)
+    -- the panel runs up behind the search row and the chips, so the stock filter dropdown there is covered too
+    panel:SetPoint("TOPLEFT", _G.MerchantItem1, "TOPLEFT", -6, VL.TOP)
     panel:SetPoint("RIGHT", _G.MerchantItem2, "RIGHT", 3, 0)
     panel:SetPoint("BOTTOM", _G.MerchantNextPageButton, "BOTTOM", 0, -4)
     panel:SetFrameLevel(level)
@@ -536,14 +583,14 @@ function VL.Make()
     local headLine = panel:CreateTexture(nil, "ARTWORK")
     headLine:SetColorTexture(C.dim[1], C.dim[2], C.dim[3], 1)
     headLine:SetHeight(1)
-    headLine:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -VL.HEAD_H)
-    headLine:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -VL.HEAD_H)
+    headLine:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -(VL.TOP + VL.HEAD_H))
+    headLine:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -3, -(VL.TOP + VL.HEAD_H))
     for _, def in ipairs({ { key = "type", label = "TYPE", x = 6 }, { key = "name", label = "NAME", x = 58 },
         { key = "price", label = "PRICE", right = true } }) do
         local h = CreateFrame("Button", nil, panel)
         h:SetSize(60, VL.HEAD_H)
-        if def.right then h:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, 0)
-        else h:SetPoint("TOPLEFT", panel, "TOPLEFT", def.x, 0) end
+        if def.right then h:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -VL.TOP)
+        else h:SetPoint("TOPLEFT", panel, "TOPLEFT", def.x, -VL.TOP) end
         h.key, h.label = def.key, def.label
         h.text = Label(h, 9, C.muted)
         if def.right then h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0) else h.text:SetPoint("LEFT", h, "LEFT", 0, 0) end
@@ -558,7 +605,7 @@ function VL.Make()
     end
 
     local list = CreateFrame("Frame", nil, panel)
-    list:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -(VL.HEAD_H + 3))
+    list:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -(VL.TOP + VL.HEAD_H + 3))
     list:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -3, VL.FOOT_H)
     list:SetScript("OnSizeChanged", function() if panel:IsShown() then VL.Draw() end end)
     VL.list = list
@@ -623,6 +670,9 @@ events:SetScript("OnEvent", function(_, event)
         if not ok and FS.LogDegradeOnce then FS.LogDegradeOnce("vendorlist", "Vendor list: " .. tostring(err)) end
         VL.cache, VL.offset = {}, 0
         VL.Refresh()
+        if VL.on and _G.C_Timer and type(_G.C_Timer.After) == "function" then
+            _G.C_Timer.After(0, function() if VL.ClassOnly() then VL.SetClassOnly(false) end end)
+        end
     elseif VL.panel and VL.panel:IsShown() then
         if event ~= "PLAYER_MONEY" then VL.cache = {} end
         VL.Refresh()

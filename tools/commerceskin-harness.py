@@ -662,6 +662,28 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     -- clicks go to the stock handler with the vendor index
     bread:GetScript('OnClick')(bread, 'RightButton')
     assert(clicked and clicked.id == 2 and clicked.button == 'RightButton', 'click')
+    -- a level lock reads LVL n from the tooltip's red line
+    ITEM_MIN_LEVEL = 'Requires Level %d'
+    local tip = C_TooltipInfo.GetMerchantItem
+    C_TooltipInfo.GetMerchantItem = function(i)
+        if i == 6 then return {{ lines = {{ {{ leftText = 'Requires Level 70', leftColor = {{ r = 1, g = 0.125, b = 0.125 }} }} }} }} end
+        return tip(i)
+    end
+    VL.cache = {{}}
+    assert(VL.Item(6).marker == 'LVL 70', 'level marker ' .. tostring(VL.Item(6).marker))
+    -- the class filter toggle drives the game's own filter
+    LE_LOOT_FILTER_ALL, LE_LOOT_FILTER_CLASS = 5, 1
+    local filter = 1
+    GetMerchantFilter = function() return filter end
+    SetMerchantFilter = function(f) filter = f end
+    assert(VL.ClassOnly(), 'class filter not read')
+    VL.SetClassOnly(false); assert(filter == 5 and not VL.ClassOnly(), 'all classes')
+    VL.SetClassOnly(true); assert(filter == 1, 'class again')
+    -- the toggles sit right of the search box, inside the list's width
+    local right = VL.panel:GetRight()
+    for _, c in ipairs(VL.chipFrames) do
+        assert(c:GetRight() <= right + 0.5, c.label .. ' sticks out ' .. c:GetRight() .. ' > ' .. right)
+    end
     -- buyback shows the stock grid
     MerchantFrame.selectedTab = 2; VL.Refresh()
     assert(not VL.panel:IsShown() and not VL.box:IsShown(), 'list on buyback')
