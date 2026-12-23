@@ -269,20 +269,32 @@ function Plates.TargetMarkY(nameSize)
         AURA_ROW_Y + 2 * AURA_ICON_SIZE + AURA_ICON_GAP,
         2 + nameSize + 2 + RAID_MARKER_GAP + RAID_MARKER_SIZE) + 4
 end
--- Target chevrons (default ON): two gold chevrons each side of the target's plate, pointing in, blinking outer then
--- inner like runway lights. They sit outside the aggro border (when that is on) so a threat colour never covers them,
--- and they draw on their own child frame that ignores the plate's alpha. Gold reads on every fill colour (cyan, pink,
--- amber). A chevron is W one pixel columns, each two THICK blocks (the top and bottom strokes stepping in one pixel
--- per column), so the edges are crisp and no texture file is needed. Built on a plate the first time it is the
--- target. Sizes are SCREEN pixels, recomputed from the plate's effective scale while shown, as the target mark does.
--- (Kept on the Plates table: this file is at its file scope local budget.) GAP is the clear pixels between the plate
--- (or its aggro border) and the inner chevron's tip, SPACE between the two chevrons; each blinks to DIM over BLINK.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, THICK = 3, GAP = 6, SPACE = 2, DIM = 0.3,
-    BLINK = 0.5, on = false }
+-- Target marker (default chevrons): a marker each side of the target's plate, pointing in, in a style and colour the
+-- player picks on Plates > Parts. Chevrons: two per side, the outer and inner one blinking in turn like runway
+-- lights. Arrows: one stepped triangle per side, nudging toward the plate. None: nothing. They sit outside the aggro
+-- border (when that is on) so a threat colour never covers them, and they draw on their own child frame that ignores
+-- the plate's alpha. Gold (the default) and white read on every fill colour (cyan, pink, amber); the theme colour is
+-- the theme's power colour. Each shape is one pixel columns of plain textures (W wide, H tall; a chevron's columns
+-- are two THICK strokes stepping in one pixel per column), so the edges are crisp and no texture file is needed. A
+-- style's frames are built on a plate the first time it is the target in that style. Sizes are SCREEN pixels,
+-- recomputed from the plate's effective scale while shown, as the target mark does. (Kept on the Plates table: this
+-- file is at its file scope local budget.) GAP is the clear pixels between the plate (or its aggro border) and the
+-- nearest tip, per style; SPACE between two chevrons, DIM and BLINK their blink, NUDGE and NUDGE_TIME the arrows'.
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetMarker", COLOR_KEY = "nameplates.targetMarkerColor",
+    W = 6, H = 12, THICK = 3, GAP = { chevrons = 6, arrows = 10 }, SPACE = 2, DIM = 0.3, BLINK = 0.5,
+    NUDGE = 3, NUDGE_TIME = 0.6, style = "chevrons", color = "gold" }
 Plates.TARGET_BRACKET_SETTING = {
-    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target chevrons",
-    tip = "Gold chevrons each side of your current target's nameplate, so the target stands out when several plates "
+    key = Plates.TARGET_BRACKET.KEY, default = "chevrons", label = "Target marker",
+    tip = "A marker each side of your current target's nameplate, so the target stands out when several plates "
         .. "share a colour.",
+    options = { { value = "chevrons", text = "Chevrons" }, { value = "arrows", text = "Arrows" },
+        { value = "none", text = "None" } },
+}
+Plates.TARGET_BRACKET_COLOR_SETTING = {
+    key = Plates.TARGET_BRACKET.COLOR_KEY, default = "gold", label = "Marker colour",
+    tip = "The colour of the target marker. Gold and white stand out on every nameplate colour.",
+    options = { { value = "gold", text = "Gold" }, { value = "white", text = "White" },
+        { value = "theme", text = "Theme" } },
 }
 
 Plates.TARGET_MARK_SETTING = {
@@ -1862,10 +1874,7 @@ local function ReleaseFrame(unit)
     frame:SetAlpha(1)
     frame.fsBorder:SetVertexColor(FS.Theme.COLOR_BORDER[1], FS.Theme.COLOR_BORDER[2],
         FS.Theme.COLOR_BORDER[3], FS.Theme.COLOR_BORDER[4] or 1)
-    if frame.targetBracketHost then
-        frame.targetBracketHost:Hide()
-        frame.targetBracketHost:SetScript("OnUpdate", nil)
-    end
+    for _, host in pairs(frame.targetBracketHosts or {}) do Plates.TARGET_BRACKET.Hide(host) end
     -- Reset the cast bar so a reused plate doesn't carry the previous
     -- occupant's cast/shield state into its next acquire.
     frame.castActive = false
@@ -2229,18 +2238,29 @@ local function UpdateTargetMark(root, isTarget)
     end
 end
 
--- Whether the target chevrons are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
+-- The marker style and colour in use (TB.style, TB.color), cached like targetMarkOn. A missing config or a value that
+-- is not one of the options reads as the default.
 function Plates.TARGET_BRACKET.Read()
-    local config = FS.Config
-    Plates.TARGET_BRACKET.on = not (config and type(config.Get) == "function"
-        and config.Get(Plates.TARGET_BRACKET.KEY) == false)
+    local TB, config = Plates.TARGET_BRACKET, FS.Config
+    local get = config and type(config.Get) == "function" and config.Get or function() return nil end
+    local style, color = get(TB.KEY), get(TB.COLOR_KEY)
+    TB.style = (style == "arrows" or style == "none") and style or "chevrons"
+    TB.color = (color == "white" or color == "theme") and color or "gold"
+end
+
+-- The colour in use as an rgb table.
+function Plates.TARGET_BRACKET.Rgb()
+    local TB, theme = Plates.TARGET_BRACKET, FS.Theme or {}
+    if TB.color == "white" then return { 1, 1, 1, 1 } end
+    if TB.color == "theme" then return theme.COLOR_POWER or { 0.133, 0.878, 1, 1 } end
+    return theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
 end
 
 -- How far out of the plate the arrows start, in screen pixels: past the aggro border when it is switched on (its
 -- band plus two keylines), so they never sit on it; the gap otherwise.
 function Plates.TARGET_BRACKET.Out()
     local PT, TB = FS.PlateThreat, Plates.TARGET_BRACKET
-    local out = TB.GAP
+    local out = TB.GAP[TB.style] or TB.GAP.chevrons
     if PT and type(PT.BorderSettings) == "function" then
         local ok, on, width = pcall(PT.BorderSettings)
         if ok and on and type(width) == "number" then out = out + width + 2 end
@@ -2248,114 +2268,147 @@ function Plates.TARGET_BRACKET.Out()
     return out
 end
 
--- Builds the host, its two sides and each side's two chevrons (W columns of two blocks, a bounce blink each; the
--- inner one starts dim so the two alternate) on a plate root.
-function Plates.TARGET_BRACKET.Build(root)
+-- Builds one style's host on a plate root: two sides (-1 left of the plate, 1 right), each a list of shapes. A chevron
+-- is 2 W blocks (a top and a bottom stroke per column) with a bounce blink, the inner one starting dim so the two
+-- alternate; an arrow is W column blocks with a bounce slide toward the plate.
+function Plates.TARGET_BRACKET.Build(root, style)
     local TB = Plates.TARGET_BRACKET
     local host = CreateFrame("Frame", nil, root)
     host:SetAllPoints(root)
     host:SetFrameLevel(root:GetFrameLevel() + (root.targetBracketLevel or 1))
     if type(host.SetIgnoreParentAlpha) == "function" then host:SetIgnoreParentAlpha(true) end
     host:Hide()
-    local c = FS.Theme and FS.Theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
+    local chevrons = style == "chevrons"
     local sides = {}
     for s = 1, 2 do
-        local side = { side = s == 1 and -1 or 1, chevs = {} } -- -1 left of the plate, 1 right
-        for k = 1, 2 do -- 1 outer, 2 inner
-            local chev = CreateFrame("Frame", nil, host)
-            chev.cols = {}
-            for i = 1, 2 * TB.W do
-                local block = chev:CreateTexture(nil, "OVERLAY", nil, 7)
-                block:SetColorTexture(c[1], c[2], c[3], 1)
-                chev.cols[i] = block
+        local side = { side = s == 1 and -1 or 1, shapes = {} }
+        for k = 1, chevrons and 2 or 1 do -- chevrons: 1 outer, 2 inner
+            local shape = CreateFrame("Frame", nil, host)
+            shape.cols = {}
+            for i = 1, chevrons and 2 * TB.W or TB.W do
+                shape.cols[i] = shape:CreateTexture(nil, "OVERLAY", nil, 7)
+                shape.cols[i]:SetColorTexture(1, 1, 1, 1)
             end
-            if type(chev.CreateAnimationGroup) == "function" then
-                local group = chev:CreateAnimationGroup()
-                local fade = group:CreateAnimation("Alpha")
-                fade:SetFromAlpha(k == 1 and 1 or TB.DIM)
-                fade:SetToAlpha(k == 1 and TB.DIM or 1)
-                fade:SetDuration(TB.BLINK)
+            if type(shape.CreateAnimationGroup) == "function" then
+                local group = shape:CreateAnimationGroup()
+                if chevrons then
+                    local fade = group:CreateAnimation("Alpha")
+                    fade:SetFromAlpha(k == 1 and 1 or TB.DIM)
+                    fade:SetToAlpha(k == 1 and TB.DIM or 1)
+                    fade:SetDuration(TB.BLINK)
+                else
+                    shape.move = group:CreateAnimation("Translation")
+                    shape.move:SetDuration(TB.NUDGE_TIME)
+                    if shape.move.SetSmoothing then shape.move:SetSmoothing("IN_OUT") end
+                end
                 group:SetLooping("BOUNCE")
-                chev.blink = group
+                shape.anim = group
             end
-            side.chevs[k] = chev
+            side.shapes[k] = shape
         end
         sides[s] = side
     end
-    root.targetBracketHost, root.targetBrackets = host, sides
+    host.sides, host.style = sides, style
+    return host
 end
 
--- Seats the chevrons beside the plate in screen pixels; only when the pixel size or the offset changed. Column i
--- counts from the chevron's open side (away from the plate); its strokes sit i - 1 pixels in from the top and the
--- bottom, so the last columns meet at the tip.
+-- Seats a style's shapes beside the plate in screen pixels; only when the pixel size or the offset changed. Column i
+-- counts from a shape's back (away from the plate): an arrow column is H - 2 (i - 1) pixels tall and centred; a
+-- chevron column is two THICK strokes i - 1 pixels in from the top and the bottom, so the last columns meet at the tip.
 function Plates.TARGET_BRACKET.Seat(root, force)
     local TB = Plates.TARGET_BRACKET
+    local host = root.targetBracketHost
     local px = PlatePixelSize(root) or 1
     local out = TB.Out()
     if not force and px == root.targetBracketPx and out == root.targetBracketOut then return end
     root.targetBracketPx, root.targetBracketOut = px, out
-    local host = root.targetBracketHost
-    for _, side in ipairs(root.targetBrackets) do
+    local chevrons = host.style == "chevrons"
+    for _, side in ipairs(host.sides) do
         local left = side.side < 0
-        for k, chev in ipairs(side.chevs) do
-            local dx = (out + (2 - k) * (TB.W + TB.SPACE)) * px
-            chev:ClearAllPoints()
-            chev:SetSize(TB.W * px, TB.H * px)
+        for k, shape in ipairs(side.shapes) do
+            local dx = (out + (#side.shapes - k) * (TB.W + TB.SPACE)) * px
+            shape:ClearAllPoints()
+            shape:SetSize(TB.W * px, TB.H * px)
             if left then
-                chev:SetPoint("RIGHT", host, "LEFT", -dx, 0)
+                shape:SetPoint("RIGHT", host, "LEFT", -dx, 0)
             else
-                chev:SetPoint("LEFT", host, "RIGHT", dx, 0)
+                shape:SetPoint("LEFT", host, "RIGHT", dx, 0)
             end
             for i = 1, TB.W do
                 local x = (left and (i - 1) or (TB.W - i)) * px
-                local top, bottom = chev.cols[2 * i - 1], chev.cols[2 * i]
-                top:ClearAllPoints()
-                top:SetPoint("TOPLEFT", chev, "TOPLEFT", x, -(i - 1) * px)
-                top:SetSize(px, TB.THICK * px)
-                bottom:ClearAllPoints()
-                bottom:SetPoint("BOTTOMLEFT", chev, "BOTTOMLEFT", x, (i - 1) * px)
-                bottom:SetSize(px, TB.THICK * px)
+                if chevrons then
+                    local top, bottom = shape.cols[2 * i - 1], shape.cols[2 * i]
+                    top:ClearAllPoints()
+                    top:SetPoint("TOPLEFT", shape, "TOPLEFT", x, -(i - 1) * px)
+                    top:SetSize(px, TB.THICK * px)
+                    bottom:ClearAllPoints()
+                    bottom:SetPoint("BOTTOMLEFT", shape, "BOTTOMLEFT", x, (i - 1) * px)
+                    bottom:SetSize(px, TB.THICK * px)
+                else
+                    local col = shape.cols[i]
+                    col:ClearAllPoints()
+                    col:SetPoint("LEFT", shape, "LEFT", x, 0)
+                    col:SetSize(px, math.max(1, TB.H - 2 * (i - 1)) * px)
+                end
             end
+            if shape.move then shape.move:SetOffset(-side.side * TB.NUDGE * px, 0) end
         end
     end
 end
 
--- Shows the chevrons on the target's plate only, while the setting is on (building them the first time). Own frames
--- and textures only, so combat safe. A secret isTarget counts as "not the target".
+-- Stops and hides a marker host that is showing (nil is fine).
+function Plates.TARGET_BRACKET.Hide(host)
+    if not (host and host:IsShown()) then return end
+    for _, side in ipairs(host.sides) do
+        for _, shape in ipairs(side.shapes) do
+            if shape.anim then shape.anim:Stop() end
+        end
+    end
+    host:Hide()
+    host:SetScript("OnUpdate", nil)
+end
+
+-- Shows the marker in the style in use on the target's plate only (building that style the first time), and hides any
+-- other style's frames. Own frames and textures only, so combat safe. A secret isTarget counts as "not the target".
 function Plates.TARGET_BRACKET.Update(root, isTarget)
     local TB = Plates.TARGET_BRACKET
-    local show = TB.on and not FS.IsSecret(isTarget) and isTarget == true
-    if show and not root.targetBracketHost then TB.Build(root) end
-    local host = root.targetBracketHost
-    if not host then return end
+    local show = TB.style ~= "none" and not FS.IsSecret(isTarget) and isTarget == true
+    local hosts = root.targetBracketHosts
     if show then
-        TB.Seat(root, not host:IsShown())
-        if not host:IsShown() then
-            local since = 0
-            host:SetScript("OnUpdate", function(_, elapsed)
-                TB.Seat(root)
-                -- a Questie icon made after the plate (quest progress) is found within a second on the target
-                since = since + (elapsed or 0)
-                if since >= 1 then
-                    since = 0
-                    Plates.Questie.Adopt(root)
-                end
-            end)
-            host:Show()
-            for _, side in ipairs(root.targetBrackets) do
-                for _, chev in ipairs(side.chevs) do
-                    if chev.blink then chev.blink:Play() end
-                end
-            end
+        hosts = hosts or {}
+        root.targetBracketHosts = hosts
+        hosts[TB.style] = hosts[TB.style] or TB.Build(root, TB.style)
+    end
+    if not hosts then return end
+    for style, h in pairs(hosts) do
+        if not (show and style == TB.style) then TB.Hide(h) end
+    end
+    if not show then return end
+    local host = hosts[TB.style]
+    root.targetBracketHost = host
+    local c = TB.Rgb()
+    for _, side in ipairs(host.sides) do
+        for _, shape in ipairs(side.shapes) do
+            for _, col in ipairs(shape.cols) do col:SetVertexColor(c[1], c[2], c[3], 1) end
         end
-    elseif host:IsShown() then
-        for _, side in ipairs(root.targetBrackets) do
-            for _, chev in ipairs(side.chevs) do
-                if chev.blink then chev.blink:Stop() end
-            end
+    end
+    TB.Seat(root, not host:IsShown())
+    if host:IsShown() then return end
+    local since = 0
+    host:SetScript("OnUpdate", function(_, elapsed)
+        TB.Seat(root)
+        -- a Questie icon made after the plate (quest progress) is found within a second on the target
+        since = since + (elapsed or 0)
+        if since >= 1 then
+            since = 0
+            Plates.Questie.Adopt(root)
         end
-        host:Hide()
-        host:SetScript("OnUpdate", nil)
+    end)
+    host:Show()
+    for _, side in ipairs(host.sides) do
+        for _, shape in ipairs(side.shapes) do
+            if shape.anim then shape.anim:Play() end
+        end
     end
 end
 
@@ -2421,17 +2474,21 @@ local function RegisterTargetMarkConfig()
     if not config or type(config.RegisterDefault) ~= "function" or type(config.OnChange) ~= "function" then return end
     targetMarkConfigRegistered = true
     config.RegisterDefault(TARGET_MARK_KEY, false)
-    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, true)
+    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, "chevrons")
+    config.RegisterDefault(Plates.TARGET_BRACKET.COLOR_KEY, "gold")
     ReadTargetMarkSetting()
     Plates.TARGET_BRACKET.Read()
     config.OnChange(TARGET_MARK_KEY, function()
         ReadTargetMarkSetting()
         RefreshTargetMarks()
     end)
-    config.OnChange(Plates.TARGET_BRACKET.KEY, function()
-        Plates.TARGET_BRACKET.Read()
-        RefreshTargetMarks()
-    end)
+    for _, key in ipairs({ Plates.TARGET_BRACKET.KEY, Plates.TARGET_BRACKET.COLOR_KEY }) do
+        config.OnChange(key, function()
+            Plates.TARGET_BRACKET.Read()
+            for _, root in pairs(FS.framesByUnit) do root.targetBracketPx = nil end -- reseat: the gap is per style
+            RefreshTargetMarks()
+        end)
+    end
 end
 
 -- Level prefix for the nameplate name, coloured by difficulty so an out-of-depth

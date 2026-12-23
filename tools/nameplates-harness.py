@@ -450,35 +450,47 @@ check(fontSizeOf(again.nameText) == 8, "a pooled plate kept the old name size")
 check(fontSizeOf(again.castBar.nameText) == 9, "the cast name size is not a setting")
 """),
 
-    ("target chevrons: only the target plate, built on first target, outside the aggro border, off with their switch", "true", r"""
+    ("target marker: chevrons by default on the target only, arrows, none, colours, the aggro border, pooling", "true", r"""
 enter()
 local root = plate("nameplate1")
 local other = plate("nameplate2")
-check(root.targetBracketHost == nil, "chevrons built before the plate was ever the target")
-__target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
-check(root.targetBracketHost and root.targetBracketHost:IsShown(), "the target has no chevrons")
-check(other.targetBracketHost == nil, "a plate that was never the target built chevrons")
 local TB = FS.Nameplates.TARGET_BRACKET
-check(#root.targetBrackets == 2, "two sides")
-local left, right = root.targetBrackets[1], root.targetBrackets[2]
-check(left.side == -1 and right.side == 1, "one side each way")
-check(#left.chevs == 2 and #left.chevs[1].cols == 2 * TB.W, "two chevrons of W columns, two strokes each")
-local gap = root.targetBracketOut
-check(gap == TB.GAP, "the gap with the aggro border off: " .. tostring(gap))
+check(root.targetBracketHosts == nil, "a marker was built before the plate was ever the target")
+__target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
+local chev = root.targetBracketHosts and root.targetBracketHosts.chevrons
+check(chev and chev:IsShown(), "the target has no chevrons by default")
+check(other.targetBracketHosts == nil, "a plate that was never the target built a marker")
+check(#chev.sides == 2 and chev.sides[1].side == -1 and chev.sides[2].side == 1, "one side each way")
+check(#chev.sides[1].shapes == 2 and #chev.sides[1].shapes[1].cols == 2 * TB.W, "two chevrons of W columns, two strokes each")
+local c = chev.sides[1].shapes[1].cols[1]._args.SetVertexColor
+check(math.abs(c[1] - FS.Theme.COLOR_GOLD[1]) < 1e-6 and math.abs(c[3] - FS.Theme.COLOR_GOLD[3]) < 1e-6, "not gold by default")
+check(root.targetBracketOut == TB.GAP.chevrons, "the chevron gap: " .. tostring(root.targetBracketOut))
+set("nameplates.targetMarkerColor", "white")
+c = chev.sides[1].shapes[1].cols[1]._args.SetVertexColor
+check(c[1] == 1 and c[2] == 1 and c[3] == 1, "the colour did not change to white")
+set("nameplates.targetMarker", "arrows")
+local arrows = root.targetBracketHosts.arrows
+check(arrows and arrows:IsShown() and not chev:IsShown(), "arrows did not replace the chevrons")
+check(#arrows.sides[1].shapes == 1 and #arrows.sides[1].shapes[1].cols == TB.W, "an arrow is W columns")
+local _, h1 = sizeOf(arrows.sides[1].shapes[1].cols[1])
+local _, hW = sizeOf(arrows.sides[1].shapes[1].cols[TB.W])
+check(h1 > hW, "the left arrow's back is not its tallest column")
+check(root.targetBracketOut == TB.GAP.arrows, "the arrow gap: " .. tostring(root.targetBracketOut))
 -- this world does not load PlateThreat.lua: stand in its settings read (on, width)
 FS.PlateThreat = { BorderSettings = function() return true, 4 end }
 fire("PLAYER_TARGET_CHANGED")
-check(root.targetBracketOut == gap + 4 + 2, "the chevrons sit on the aggro border: " .. tostring(root.targetBracketOut))
+check(root.targetBracketOut == TB.GAP.arrows + 4 + 2, "the marker sits on the aggro border: " .. tostring(root.targetBracketOut))
+set("nameplates.targetMarker", "none")
+check(not arrows:IsShown() and not chev:IsShown(), "none did not hide the marker")
+set("nameplates.targetMarker", "chevrons")
 __target = "nameplate2"; fire("PLAYER_TARGET_CHANGED")
-check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the chevrons did not follow the target")
-set("nameplates.targetArrows", false)
-check(not other.targetBracketHost:IsShown(), "the switch did not hide them")
-set("nameplates.targetArrows", true)
-check(other.targetBracketHost:IsShown(), "the switch did not bring them back")
+check(not chev:IsShown() and other.targetBracketHosts.chevrons:IsShown(), "the marker did not follow the target")
+set("nameplates.targetMarker", "bogus")
+check(TB.style == "chevrons", "a bad value did not read as the default")
 removePlate("nameplate2")
 local again = plate("nameplate2")
 __target = nil; fire("PLAYER_TARGET_CHANGED")
-check(not (again.targetBracketHost and again.targetBracketHost:IsShown()), "a pooled plate kept its chevrons")
+for _, h in pairs(again.targetBracketHosts or {}) do check(not h:IsShown(), "a pooled plate kept its marker") end
 """),
 
     ("level shows in the name until the switch turns it off", "true", r"""
