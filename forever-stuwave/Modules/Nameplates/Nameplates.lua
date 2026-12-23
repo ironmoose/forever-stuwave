@@ -269,18 +269,19 @@ function Plates.TargetMarkY(nameSize)
         AURA_ROW_Y + 2 * AURA_ICON_SIZE + AURA_ICON_GAP,
         2 + nameSize + 2 + RAID_MARKER_GAP + RAID_MARKER_SIZE) + 4
 end
--- Target arrows (default ON): a white arrow each side of the target's plate, pointing in and nudging toward it. They
--- sit outside the aggro border (when that is on) so a threat colour never covers them, and they draw on their own
--- child frame that ignores the plate's alpha. White reads on every fill colour (cyan, pink, amber). Each arrow is
--- W one pixel columns, H, H - 2, ... tall (a crisp stepped triangle, no texture file). Sizes are SCREEN pixels,
--- recomputed from the plate's effective scale while shown, as the target mark does. (Kept on the Plates table: this
--- file is at its file scope local budget.) GAP is the clear pixels between the plate (or its aggro border) and an
--- arrow's tip, NUDGE how far it slides in over NUDGE_TIME and back.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, GAP = 10, NUDGE = 3, NUDGE_TIME = 0.6,
-    COLOR = { 1, 1, 1, 1 }, on = false }
+-- Target chevrons (default ON): two gold chevrons each side of the target's plate, pointing in, blinking outer then
+-- inner like runway lights. They sit outside the aggro border (when that is on) so a threat colour never covers them,
+-- and they draw on their own child frame that ignores the plate's alpha. Gold reads on every fill colour (cyan, pink,
+-- amber). A chevron is W one pixel columns, each two THICK blocks (the top and bottom strokes stepping in one pixel
+-- per column), so the edges are crisp and no texture file is needed. Built on a plate the first time it is the
+-- target. Sizes are SCREEN pixels, recomputed from the plate's effective scale while shown, as the target mark does.
+-- (Kept on the Plates table: this file is at its file scope local budget.) GAP is the clear pixels between the plate
+-- (or its aggro border) and the inner chevron's tip, SPACE between the two chevrons; each blinks to DIM over BLINK.
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, THICK = 3, GAP = 6, SPACE = 2, DIM = 0.3,
+    BLINK = 0.5, on = false }
 Plates.TARGET_BRACKET_SETTING = {
-    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target arrows",
-    tip = "A white arrow each side of your current target's nameplate, so the target stands out when several plates "
+    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target chevrons",
+    tip = "Gold chevrons each side of your current target's nameplate, so the target stands out when several plates "
         .. "share a colour.",
 }
 
@@ -1205,9 +1206,8 @@ local function CreatePlateFrame()
     root.targetMarkHost = markHost
     root.targetMarkShown = false
 
-    -- Target arrows: two arrow frames (left points right, right points left) on a child frame over the plate,
-    -- hidden until this plate is the target, each with a bounce slide toward the plate. Seated by TARGET_BRACKET.Seat.
-    root.targetBracketHost, root.targetBrackets = Plates.TARGET_BRACKET.Build(root, AURA_LEVEL_BOOST + 1)
+    -- Target chevrons: built by TARGET_BRACKET.Update the first time this plate is the target.
+    root.targetBracketLevel = AURA_LEVEL_BOOST + 1
 
     -- Fallback aura dots (EnsureAuraIcons): only without the container path. A
     -- plate built before the container path was given up gets its row lazily.
@@ -1639,7 +1639,7 @@ end
 -- another plate (SetParent, then SetPoint LEFT again), and RedrawIcons re-anchors and resizes them. Our health bar is
 -- centred on the plate, so that default spot is over the bar's left end.
 --
--- While Questie draws plate icons (QuestieDrawsPlateIcons) its icon is seated just left of our health bar, centred on it,
+-- While Questie draws plate icons (QuestieDrawsPlateIcons) its icon is seated just left of our name text, centred on it,
 -- and our own "!" stays hidden (UpdateQuestIcon). Each Questie frame found on a plate that carries one of our roots is
 -- hooked once (SetPoint, SetWidth, SetHeight, post-hooks with a recursion guard) so a later Questie re-anchor or resize is
 -- corrected on the spot; a frame is looked for when our root is built and again one frame later, because Questie's
@@ -1703,12 +1703,13 @@ do
         return math.max(1, math.floor(value / px + 0.5)) * px
     end
 
-    -- Seats the icon RIGHT of our health bar's LEFT edge, centred on it, past the plate's chrome and glow, on whole pixels.
+    -- Seats the icon just left of the name text, centred on it (above the bar, so the target chevrons beside the bar
+    -- have that side to themselves), on whole pixels.
     local function SeatQuestieIcon(frame, root)
         questiePlacing = true
         pcall(function()
             local px = PlatePixelSize(root)
-            local gap = PLATE_OUTER_PAD + (FS.Theme.SLICE_GLOW_PAD or 0) + QUESTIE_ICON_GAP
+            local gap = QUESTIE_ICON_GAP
             if px then
                 gap = SnapToPixels(gap, px)
                 local w, h = SnapToPixels(frame:GetWidth(), px), SnapToPixels(frame:GetHeight(), px)
@@ -1716,7 +1717,7 @@ do
                 if h and math.abs(h - frame:GetHeight()) > 1e-6 then frame:SetHeight(h) end
             end
             frame:ClearAllPoints()
-            frame:SetPoint("RIGHT", root.healthBar, "LEFT", -gap, 0)
+            frame:SetPoint("RIGHT", root.nameText, "LEFT", -gap, 0)
         end)
         questiePlacing = false
     end
@@ -2228,7 +2229,7 @@ local function UpdateTargetMark(root, isTarget)
     end
 end
 
--- Whether the target arrows are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
+-- Whether the target chevrons are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
 function Plates.TARGET_BRACKET.Read()
     local config = FS.Config
     Plates.TARGET_BRACKET.on = not (config and type(config.Get) == "function"
@@ -2247,39 +2248,46 @@ function Plates.TARGET_BRACKET.Out()
     return out
 end
 
--- Builds the host and the two arrows (each a frame of W column textures and a bounce slide) on a plate root.
-function Plates.TARGET_BRACKET.Build(root, levelBoost)
+-- Builds the host, its two sides and each side's two chevrons (W columns of two blocks, a bounce blink each; the
+-- inner one starts dim so the two alternate) on a plate root.
+function Plates.TARGET_BRACKET.Build(root)
     local TB = Plates.TARGET_BRACKET
     local host = CreateFrame("Frame", nil, root)
     host:SetAllPoints(root)
-    host:SetFrameLevel(root:GetFrameLevel() + levelBoost)
+    host:SetFrameLevel(root:GetFrameLevel() + (root.targetBracketLevel or 1))
     if type(host.SetIgnoreParentAlpha) == "function" then host:SetIgnoreParentAlpha(true) end
     host:Hide()
-    local arrows = {}
-    for side = 1, 2 do
-        local arrow = CreateFrame("Frame", nil, host)
-        arrow.side = side == 1 and -1 or 1 -- -1 left of the plate, 1 right
-        arrow.cols = {}
-        for i = 1, TB.W do
-            local col = arrow:CreateTexture(nil, "OVERLAY", nil, 7)
-            col:SetColorTexture(1, 1, 1, 1)
-            arrow.cols[i] = col
+    local c = FS.Theme and FS.Theme.COLOR_GOLD or { 1, 0.8235, 0.2471, 1 }
+    local sides = {}
+    for s = 1, 2 do
+        local side = { side = s == 1 and -1 or 1, chevs = {} } -- -1 left of the plate, 1 right
+        for k = 1, 2 do -- 1 outer, 2 inner
+            local chev = CreateFrame("Frame", nil, host)
+            chev.cols = {}
+            for i = 1, 2 * TB.W do
+                local block = chev:CreateTexture(nil, "OVERLAY", nil, 7)
+                block:SetColorTexture(c[1], c[2], c[3], 1)
+                chev.cols[i] = block
+            end
+            if type(chev.CreateAnimationGroup) == "function" then
+                local group = chev:CreateAnimationGroup()
+                local fade = group:CreateAnimation("Alpha")
+                fade:SetFromAlpha(k == 1 and 1 or TB.DIM)
+                fade:SetToAlpha(k == 1 and TB.DIM or 1)
+                fade:SetDuration(TB.BLINK)
+                group:SetLooping("BOUNCE")
+                chev.blink = group
+            end
+            side.chevs[k] = chev
         end
-        if type(arrow.CreateAnimationGroup) == "function" then
-            local group = arrow:CreateAnimationGroup()
-            local move = group:CreateAnimation("Translation")
-            move:SetDuration(TB.NUDGE_TIME)
-            if move.SetSmoothing then move:SetSmoothing("IN_OUT") end
-            group:SetLooping("BOUNCE")
-            arrow.nudge, arrow.move = group, move
-        end
-        arrows[side] = arrow
+        sides[s] = side
     end
-    return host, arrows
+    root.targetBracketHost, root.targetBrackets = host, sides
 end
 
--- Seats the two arrows beside the plate in screen pixels; only when the pixel size or the offset changed. Column i
--- counts from the arrow's base (away from the plate) and is H - 2 (i - 1) pixels tall, centred.
+-- Seats the chevrons beside the plate in screen pixels; only when the pixel size or the offset changed. Column i
+-- counts from the chevron's open side (away from the plate); its strokes sit i - 1 pixels in from the top and the
+-- bottom, so the last columns meet at the tip.
 function Plates.TARGET_BRACKET.Seat(root, force)
     local TB = Plates.TARGET_BRACKET
     local px = PlatePixelSize(root) or 1
@@ -2287,47 +2295,55 @@ function Plates.TARGET_BRACKET.Seat(root, force)
     if not force and px == root.targetBracketPx and out == root.targetBracketOut then return end
     root.targetBracketPx, root.targetBracketOut = px, out
     local host = root.targetBracketHost
-    for _, arrow in ipairs(root.targetBrackets) do
-        local left = arrow.side < 0
-        arrow:ClearAllPoints()
-        arrow:SetSize(TB.W * px, TB.H * px)
-        if left then
-            arrow:SetPoint("RIGHT", host, "LEFT", -out * px, 0)
-        else
-            arrow:SetPoint("LEFT", host, "RIGHT", out * px, 0)
+    for _, side in ipairs(root.targetBrackets) do
+        local left = side.side < 0
+        for k, chev in ipairs(side.chevs) do
+            local dx = (out + (2 - k) * (TB.W + TB.SPACE)) * px
+            chev:ClearAllPoints()
+            chev:SetSize(TB.W * px, TB.H * px)
+            if left then
+                chev:SetPoint("RIGHT", host, "LEFT", -dx, 0)
+            else
+                chev:SetPoint("LEFT", host, "RIGHT", dx, 0)
+            end
+            for i = 1, TB.W do
+                local x = (left and (i - 1) or (TB.W - i)) * px
+                local top, bottom = chev.cols[2 * i - 1], chev.cols[2 * i]
+                top:ClearAllPoints()
+                top:SetPoint("TOPLEFT", chev, "TOPLEFT", x, -(i - 1) * px)
+                top:SetSize(px, TB.THICK * px)
+                bottom:ClearAllPoints()
+                bottom:SetPoint("BOTTOMLEFT", chev, "BOTTOMLEFT", x, (i - 1) * px)
+                bottom:SetSize(px, TB.THICK * px)
+            end
         end
-        for i, col in ipairs(arrow.cols) do
-            local x = (left and (i - 1) or (TB.W - i)) * px
-            col:ClearAllPoints()
-            col:SetPoint("LEFT", arrow, "LEFT", x, 0)
-            col:SetSize(px, math.max(1, TB.H - 2 * (i - 1)) * px)
-        end
-        if arrow.move then arrow.move:SetOffset(-arrow.side * TB.NUDGE * px, 0) end
     end
 end
 
--- Shows the brackets on the target's plate only, while the setting is on. Own frame and textures only, so combat
--- safe. A secret isTarget counts as "not the target".
+-- Shows the chevrons on the target's plate only, while the setting is on (building them the first time). Own frames
+-- and textures only, so combat safe. A secret isTarget counts as "not the target".
 function Plates.TARGET_BRACKET.Update(root, isTarget)
-    local TB, host = Plates.TARGET_BRACKET, root.targetBracketHost
-    if not host then return end
+    local TB = Plates.TARGET_BRACKET
     local show = TB.on and not FS.IsSecret(isTarget) and isTarget == true
+    if show and not root.targetBracketHost then TB.Build(root) end
+    local host = root.targetBracketHost
+    if not host then return end
     if show then
-        local c = TB.COLOR
-        for _, arrow in ipairs(root.targetBrackets) do
-            for _, col in ipairs(arrow.cols) do col:SetVertexColor(c[1], c[2], c[3], c[4]) end
-        end
         TB.Seat(root, not host:IsShown())
         if not host:IsShown() then
             host:SetScript("OnUpdate", function() TB.Seat(root) end)
             host:Show()
-            for _, arrow in ipairs(root.targetBrackets) do
-                if arrow.nudge then arrow.nudge:Play() end
+            for _, side in ipairs(root.targetBrackets) do
+                for _, chev in ipairs(side.chevs) do
+                    if chev.blink then chev.blink:Play() end
+                end
             end
         end
     elseif host:IsShown() then
-        for _, arrow in ipairs(root.targetBrackets) do
-            if arrow.nudge then arrow.nudge:Stop() end
+        for _, side in ipairs(root.targetBrackets) do
+            for _, chev in ipairs(side.chevs) do
+                if chev.blink then chev.blink:Stop() end
+            end
         end
         host:Hide()
         host:SetScript("OnUpdate", nil)

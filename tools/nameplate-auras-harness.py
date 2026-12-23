@@ -2037,7 +2037,7 @@ FS.QuestieCompat = nil; fire("QUEST_LOG_UPDATE"); drain()
 check(bang(), "no Questie helper at all: our ! should show")
 """),
 
-    ("questie: its plate icon is seated just left of our health bar, centred on it, on whole pixels, and kept there", "true", r"""
+    ("questie: its plate icon is seated just left of our name text, centred on it, on whole pixels, and kept there", "true", r"""
 local FACTOR = 768 / 1440
 PixelUtil = { GetPixelToUIUnitFactor = function() return FACTOR end }
 __effScale = FACTOR * 1.437
@@ -2091,8 +2091,8 @@ local function whole(v) return math.abs(v / px - math.floor(v / px + 0.5)) < 1e-
 local function seated(f, root, label)
     check(#f._points == 1, label .. ": expected one anchor, got " .. #f._points)
     local pt = f._points[1]
-    check(pt[1] == "RIGHT" and pt[2] == root.healthBar and pt[3] == "LEFT", label .. ": not RIGHT of the health bar's LEFT edge (" .. tostring(pt[1]) .. " " .. tostring(pt[3]) .. ")")
-    check(pt[5] == 0, label .. ": not vertically centred on the bar (y " .. tostring(pt[5]) .. ")")
+    check(pt[1] == "RIGHT" and pt[2] == root.nameText and pt[3] == "LEFT", label .. ": not RIGHT of the name text's LEFT edge (" .. tostring(pt[1]) .. " " .. tostring(pt[3]) .. ")")
+    check(pt[5] == 0, label .. ": not vertically centred on the name (y " .. tostring(pt[5]) .. ")")
     check(pt[4] < 0 and whole(pt[4]), label .. ": gap is not a whole number of pixels (" .. tostring(pt[4]) .. ")")
     check(-pt[4] >= 2, label .. ": icon touches our plate chrome (gap " .. tostring(-pt[4]) .. ")")
     check(whole(f._w) and whole(f._h) and f._w >= px, label .. ": size is not whole pixels (" .. f._w .. " x " .. f._h .. ")")

@@ -450,29 +450,27 @@ check(fontSizeOf(again.nameText) == 8, "a pooled plate kept the old name size")
 check(fontSizeOf(again.castBar.nameText) == 9, "the cast name size is not a setting")
 """),
 
-    ("target arrows: only the target plate, outside the aggro border, off with their switch", "true", r"""
+    ("target chevrons: only the target plate, built on first target, outside the aggro border, off with their switch", "true", r"""
 enter()
 local root = plate("nameplate1")
 local other = plate("nameplate2")
+check(root.targetBracketHost == nil, "chevrons built before the plate was ever the target")
 __target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
-check(root.targetBracketHost:IsShown(), "the target has no arrows")
-check(not other.targetBracketHost:IsShown(), "a plate that is not the target has arrows")
+check(root.targetBracketHost and root.targetBracketHost:IsShown(), "the target has no chevrons")
+check(other.targetBracketHost == nil, "a plate that was never the target built chevrons")
 local TB = FS.Nameplates.TARGET_BRACKET
-check(#root.targetBrackets == 2, "two arrows")
+check(#root.targetBrackets == 2, "two sides")
 local left, right = root.targetBrackets[1], root.targetBrackets[2]
-check(left.side == -1 and right.side == 1, "one arrow each side")
-check(#left.cols == TB.W, "an arrow is W columns")
-local _, h1 = sizeOf(left.cols[1])
-local _, hW = sizeOf(left.cols[TB.W])
-check(h1 > hW, "the left arrow's base is not its tallest column: " .. tostring(h1) .. " " .. tostring(hW))
+check(left.side == -1 and right.side == 1, "one side each way")
+check(#left.chevs == 2 and #left.chevs[1].cols == 2 * TB.W, "two chevrons of W columns, two strokes each")
 local gap = root.targetBracketOut
 check(gap == TB.GAP, "the gap with the aggro border off: " .. tostring(gap))
 -- this world does not load PlateThreat.lua: stand in its settings read (on, width)
 FS.PlateThreat = { BorderSettings = function() return true, 4 end }
 fire("PLAYER_TARGET_CHANGED")
-check(root.targetBracketOut == gap + 4 + 2, "the arrows sit on the aggro border: " .. tostring(root.targetBracketOut))
+check(root.targetBracketOut == gap + 4 + 2, "the chevrons sit on the aggro border: " .. tostring(root.targetBracketOut))
 __target = "nameplate2"; fire("PLAYER_TARGET_CHANGED")
-check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the arrows did not follow the target")
+check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the chevrons did not follow the target")
 set("nameplates.targetArrows", false)
 check(not other.targetBracketHost:IsShown(), "the switch did not hide them")
 set("nameplates.targetArrows", true)
@@ -480,7 +478,7 @@ check(other.targetBracketHost:IsShown(), "the switch did not bring them back")
 removePlate("nameplate2")
 local again = plate("nameplate2")
 __target = nil; fire("PLAYER_TARGET_CHANGED")
-check(not again.targetBracketHost:IsShown(), "a pooled plate kept its arrows")
+check(not (again.targetBracketHost and again.targetBracketHost:IsShown()), "a pooled plate kept its chevrons")
 """),
 
     ("level shows in the name until the switch turns it off", "true", r"""
