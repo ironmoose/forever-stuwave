@@ -144,10 +144,13 @@ function T.the_sixteen_keys_labels_pages_and_live_flags_equal_the_prototype()
     msboot()
     local keys = MS().Keys()
     eq(#PROTO.modules, 16, "the prototype lists sixteen modules")
-    eq(#keys, 17, "ModuleSwitch registers the sixteen and Loot")
+    eq(#keys, 18, "ModuleSwitch registers the sixteen, Loot and Meters")
     eq(keys[17], "m.loot", "Loot comes after the prototype's sixteen")
+    eq(keys[18], "m.meters", "Meters comes after Loot")
     eq(MS().Page("m.loot"), "loot", "m.loot page")
     eq(MS().IsLive("m.loot"), false, "m.loot takes a reload")
+    eq(MS().Page("m.meters"), "meters", "m.meters page")
+    eq(MS().IsLive("m.meters"), false, "m.meters takes a reload")
     for i, m in ipairs(PROTO.modules) do
         eq(keys[i], m.key, "order at " .. i)
         eq(MS().Label(m.key), m.label, m.key .. " label")
@@ -716,7 +719,7 @@ function T.snapshot_lists_every_switch()
     local snap = MS().Snapshot()
     local n = 0
     for key, on in pairs(snap) do n = n + 1; eq(on, key ~= "m.cast", key) end
-    eq(n, 17)
+    eq(n, 18)
 end
 
 -- ---- the nav, the card and the list -------------------------------------------------------------------------------
@@ -3863,13 +3866,59 @@ function T.the_data_bar_off_leaves_chat_on_and_the_other_way_round()
     b5dBuilt("m.data")
 end
 
+-- ---- Meters: the data layer, the pick list and the windows (Modules/Meters) ---------------------------------------------------
+
+local METER_FILES = { "Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua" }
+local METER_BLIZZARD = { "DamageMeter", "DamageMeterSessionWindow1" }
+
+function T.meters_off_builds_no_frame_listens_to_nothing_and_leaves_the_games_meter_alone()
+    Boot({ off = { "m.meters" }, watch = METER_BLIZZARD })
+    for _, f in ipairs(METER_FILES) do
+        loaded(f)
+        eq(BuiltBy(f), 0, f .. " made no frame after the files loaded")
+    end
+    eq(FS.ModuleSwitch.On("m.meters"), false)
+    eq(FS.ModuleSwitch.Built("m.meters"), false, "nothing was built")
+    no(MadeNamed("ForeverSTUwaveMeter1"), "no window")
+    eq(type(FS.MeterData), "table", "the data API stays defined"); eq(type(FS.MeterWindow), "table", "the window API stays defined")
+    eq(FS.MeterWindow.Count(), 0)
+    for _, e in ipairs({ "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET" }) do
+        for _, f in ipairs(__evFrames) do no(f._events[e], e .. " is heard") end
+    end
+    for _, name in ipairs(METER_BLIZZARD) do
+        for _, f in ipairs(METER_FILES) do eq(TouchesOn(name, f), "", name .. " untouched by " .. f) end
+    end
+end
+
+function T.meters_on_builds_the_default_window_in_the_real_chrome_without_a_throw()
+    Boot({ watch = METER_BLIZZARD })
+    for _, f in ipairs(METER_FILES) do loaded(f) end
+    eq(FS.ModuleSwitch.On("m.meters"), true)
+    eq(FS.ModuleSwitch.Built("m.meters"), true, "built")
+    yes(MadeNamed("ForeverSTUwaveMeter1"), "the default window")
+    eq(FS.MeterWindow.Count(), 1)
+    local win = FS.MeterWindow.Get(1)
+    yes(win and win.frame, "its frame")
+    -- the three states a refresh meets: nothing recorded, unavailable, a fight's worth of rows
+    win:Refresh()
+    FS.MeterData.Read("damage", "current"); FS.MeterData.Read("hps", "overall"); FS.MeterData.Read("deaths", 3)
+    win:SetMinimized(true); win:SetMinimized(false)
+    yes(FS.MeterWindow.Add({ meter = "healing" }), "a second window")
+    eq(FS.MeterWindow.Count(), 2)
+    eq(FS.MeterWindow.Close(2), true)
+    eq(ErrorsFrom("Modules/Meters/"), "", "no error from the Meters files")
+    for _, name in ipairs(METER_BLIZZARD) do
+        for _, f in ipairs(METER_FILES) do eq(TouchesOn(name, f), "", name .. " untouched by " .. f) end
+    end
+end
+
 local ALL_KEYS = { "m.uf", "m.party", "m.raid", "m.pet", "m.cast", "m.np", "m.gs", "m.ab", "m.auras", "m.class", "m.chat",
-    "m.mini", "m.bags", "m.track", "m.data", "m.skins", "m.loot" }
+    "m.mini", "m.bags", "m.track", "m.data", "m.skins", "m.loot", "m.meters" }
 
 function T.all_sixteen_switches_are_registered()
     Boot({})
     local keys = FS.ModuleSwitch.Keys()
-    eq(#keys, 17)
+    eq(#keys, 18)
     for _, key in ipairs(ALL_KEYS) do
         local found = false
         for _, k in ipairs(keys) do if k == key then found = true end end
@@ -3971,8 +4020,8 @@ def check_every_one_of_the_sixteen_switches_is_gated_by_a_module_file() -> list[
     page), and a module that builds (every one but the live nameplates) says so with MarkBuilt."""
     rows = re.findall(r'\{\s*"(m\.[a-z]+)"\s*,\s*"[^"]*"\s*,\s*"[a-z]+"\s*(,\s*true)?\s*\}', MS_FILE.read_text(encoding="utf-8"))
     problems = []
-    if len(rows) != 17:
-        return [f"expected the seventeen definitions in ModuleSwitch.lua (the prototype's sixteen and Loot), found {len(rows)}"]
+    if len(rows) != 18:
+        return [f"expected the eighteen definitions in ModuleSwitch.lua (the prototype's sixteen, Loot and Meters), found {len(rows)}"]
     files = [f for f in toc_files() if f not in ("Core/ModuleSwitch.lua", "Core/LayoutEdit.lua") and not f.startswith("Modules/Config/")]
     for key, live in rows:
         readers = [f for f in files if f'"{key}"' in read_toc_file(f)]

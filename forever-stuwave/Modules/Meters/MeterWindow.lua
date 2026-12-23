@@ -1,0 +1,993 @@
+-- Forever STUwave: Meters, the windows
+-- Our own meter windows in place of the game's, in the chat terminal's look: a near black ground in the cut panel chrome (a one
+-- pixel cyan edge that follows the two chamfers), a title bar with a cyan wash and rule, and neon plate rows (the class ramp
+-- cropped to the value, a gloss line, a rim, pink on the player's own row). Plain frames only: nothing here is secure, and the
+-- windows keep working in combat.
+--
+--   * Any number of windows (MAX_WINDOWS); each is { id, meter, segment, w, h, x, y, min } in the profile's setting
+--     meters.windows (the default is one Damage / Current window). The last window cannot be closed: turning the Meters module
+--     off is how they all go, so the player is never left with no way back.
+--   * The title bar: the meter name and a caret (click: the list of meters), the segment (click: Current, Overall, the saved
+--     fights), the fight clock in amber, then + (a new window), - (collapse to the title bar) and x (close). Drag the title to
+--     move the window, the corner grip to resize it; /fsedit places it too (each window is a layout editor piece).
+--   * The rows are a window onto the list: a pool of at most MAX_ROWS row frames shows the part the height has room for, the
+--     wheel scrolls it, a thin thumb on the right shows where it is, and the foot reads "12-22 OF 40" and the total. With
+--     "Always show my row" (default on) the player's own row sits pinned in the last slot while it is scrolled out of view.
+--   * Secret values (MeterData.lua): in combat names, amounts and totals are secret, so a row hands them on to FontString:SetText
+--     and SetFormattedText and StatusBar:SetMinMaxValues and SetValue only, through AbbreviateLargeNumbers; nothing here
+--     compares, adds or joins one. The class and the own row flag are never secret.
+--   * The game's meter being unavailable shows one row with the reason, never an empty window.
+--
+-- Module power: m.meters off, nothing starts (the gate is at the foot of this file).
+
+local _, FS = ...
+
+local Theme, Kit, D = FS.Theme, FS.ControlKit, FS.MeterData
+if not (Theme and Kit and D and type(_G.CreateFrame) == "function") then return end
+
+local MS, Config, Menu = FS.ModuleSwitch, FS.Config, FS.MeterMenu
+local Bind = Theme.Bind or function(t) return t end
+
+local W = {}
+FS.MeterWindow = W
+
+-------------------------------------------------------------------------------
+-- Settings
+-------------------------------------------------------------------------------
+
+W.SETTING_PIN = {
+    key = "meters.pinMine", default = true, label = "Always show my row",
+    tip = "Keeps your own row at the bottom of a meter window while the list is scrolled past it.",
+}
+W.SETTING_LIST = {
+    key = "meters.windows", label = "Meter windows",
+    default = { { id = 1, meter = "damage", segment = "current", w = 262, h = 208 } },
+}
+W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN }
+if Config and Config.RegisterDefault then
+    Config.RegisterDefault(W.SETTING_PIN.key, W.SETTING_PIN.default)
+    Config.RegisterDefault(W.SETTING_LIST.key, W.SETTING_LIST.default)
+end
+
+-------------------------------------------------------------------------------
+-- Layout, in physical pixels of the mockup (one mock pixel is one screen pixel)
+-------------------------------------------------------------------------------
+
+local LAY = {
+    W = 262, H = 208, MIN_W = 150, MIN_H = 88, MAX_W = 700, MAX_H = 1200,
+    TITLE_H = 21, TITLE_L = 11, TITLE_R = 7, CARET_W = 8, CARET_H = 4, CARET_GAP = 4, GLYPH = 13, GLYPH_GAP = 2, CLOCK_W = 44,
+    PAD_X = 5, PAD_TOP = 4, PAD_BOTTOM = 6, ROW_H = 18, GAP = 2, FOOT_H = 18, FOOT_X = 10,
+    RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6, VAL_W = 88,
+    TEXT = 11, FOOT_TEXT = 10, THUMB_W = 3, THUMB_R = 1, GRIP = 14, DOT = 2,
+    SEAT_R = 20, SEAT_B = 220, SEAT_STEP = 28, WHEEL = 2, MAX_ROWS = 40, MAX_WINDOWS = 10,
+    CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
+}
+W.LAY = LAY
+
+local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
+local SCANLINE = MEDIA .. "scanline.tga"
+local FONT = Theme.FONT_MONO
+
+local PINK = Theme.COLOR_HEALTH
+local LINE = Theme.COLOR_BAR_BORDER
+local MUTED = Theme.COLOR_MUTED
+local WHITE = Theme.COLOR_TEXT_WHITE
+local AMBER = Theme.COLOR_AMBER
+local DIS = Theme.COLOR_CTRL_DIS or { 0.361, 0.329, 0.502, 1 }
+local INK = Bind({ 0.039, 0.016, 0.086, 1 }, "COLOR_BAR_TRACK")         -- the plate's ink well
+local TERM_BG = Bind({ 0.027, 0.012, 0.102, 0.85 }, "COLOR_BAR_TRACK")   -- the chat terminal's ground
+local NAME_MINE = { 1, 0.816, 0.918 }
+local DEFAULT_RAMP = { { 0.486, 0.227, 0.929 }, { 1, 0.18, 0.592 } }
+local CLOCK_FMT = "TOTAL |cffffb648%s|r"
+
+local function Round(v) return math.floor(v + 0.5) end
+local function Round2(v) return math.floor(v * 100 + 0.5) / 100 end
+local function Clamp(v, lo, hi)
+    if v < lo then return lo elseif v > hi then return hi end
+    return v
+end
+
+local function Iron()
+    local m = FS.ThemeMaterials
+    return m and type(m.IsIron) == "function" and m.IsIron() or false
+end
+
+-- The chamfer of the title bar's top left corner and the fill triangle that follows it (the skin's own cut corner).
+local function CutCorner()
+    local c = Theme.SnapCut and Theme.SnapCut(LAY.CUT) or 0
+    if c > 0 and Theme.IsShaped and Theme.IsShaped() and Theme.CornerCut then c = Theme.CornerCut("TOPLEFT", c) end
+    local path = c > 0 and Theme.FILL_CUT_TEXTURES and Theme.FILL_CUT_TEXTURES[c]
+    return c, path
+end
+
+local function Tex(host, layer, sub, color, alpha)
+    local t = host:CreateTexture(nil, layer, nil, sub)
+    t:SetColorTexture(color[1], color[2], color[3], alpha or color[4] or 1)
+    Kit.Snap(t)
+    return t
+end
+
+-- Seats `obj` from the top of `host`: l and r pixels in from the sides, `top` down, h tall.
+local function Span(obj, host, l, top, r, h)
+    local k = Kit.LAYOUT_SCALE / Kit.Ppu(host)
+    obj:ClearAllPoints()
+    obj:SetPoint("TOPLEFT", host, "TOPLEFT", l * k, -top * k)
+    obj:SetPoint("TOPRIGHT", host, "TOPRIGHT", -r * k, -top * k)
+    obj:SetHeight(h * k)
+end
+
+-- Row text: the mono face with a one pixel outline (the plate sits behind it), re-sized when the pixel scale changes.
+local faces = setmetatable({}, { __mode = "k" })
+
+local function Face(fs)
+    local f = faces[fs]
+    if f then Theme.SetFontChecked(fs, FONT, f.px * Kit.LAYOUT_SCALE / Kit.Ppu(f.host), "OUTLINE") end
+end
+
+local function Text(host, px, color, justify)
+    local fs = host:CreateFontString(nil, "OVERLAY")
+    faces[fs] = { px = px, host = host }
+    Face(fs)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+    fs:SetText("")
+    return fs
+end
+
+local function RampOf(class)
+    local skin = FS.DamageMeterSkin
+    local ramps = skin and skin.RAMPS
+    return class and ramps and ramps[class] or DEFAULT_RAMP
+end
+
+local function AtlasKnown(name)
+    local api = _G.C_Texture
+    if type(api) ~= "table" or type(api.GetAtlasInfo) ~= "function" then return true end
+    local ok, info = pcall(api.GetAtlasInfo, name)
+    return ok and info ~= nil
+end
+
+local function Tip(button, text)
+    button:SetScript("OnEnter", function(self)
+        if self.glyph then Kit.Recolor(self.glyph, Kit.HOT) end
+        local tip = _G.GameTooltip
+        if tip and tip.SetOwner then
+            tip:SetOwner(self, "ANCHOR_BOTTOM")
+            tip:SetText(text)
+            tip:Show()
+        end
+    end)
+    button:SetScript("OnLeave", function(self)
+        if self.glyph then Kit.Recolor(self.glyph, MUTED) end
+        local tip = _G.GameTooltip
+        if tip and tip.Hide then tip:Hide() end
+    end)
+end
+
+local function PinWanted()
+    return not Config or Config.Get(W.SETTING_PIN.key) ~= false
+end
+
+-------------------------------------------------------------------------------
+-- The window object
+-------------------------------------------------------------------------------
+
+local Win = {}
+Win.__index = Win
+
+local windows, cache, order = {}, {}, {}   -- live by id, built by id (a closed window's frame is reused), live ids ascending
+local saving = false
+
+function W.Count() return #order end
+function W.Get(id) return windows[id] end
+
+-- The live windows, lowest id first.
+function W.List()
+    local list = {}
+    for i, id in ipairs(order) do list[i] = windows[id] end
+    return list
+end
+
+function W.Save()
+    local list = {}
+    for _, win in ipairs(W.List()) do
+        local c = win.cfg
+        list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil }
+    end
+    if not Config or not Config.Set then return end
+    saving = true
+    Config.Set(W.SETTING_LIST.key, list)
+    saving = false
+end
+
+function W.RefreshAll()
+    for _, win in ipairs(W.List()) do win:Refresh() end
+end
+
+-- ---- the frame ---------------------------------------------------------------------------------------------------------
+
+function Win:Build()
+    local id, ui = self.id, {}
+    self.ui, self.rows = ui, {}
+    local f = _G.CreateFrame("Frame", "ForeverSTUwaveMeter" .. id, _G.UIParent)
+    self.frame = f
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetResizable(true)
+    f:EnableMouse(true)
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta) self:ScrollBy(delta > 0 and -LAY.WHEEL or LAY.WHEEL) end)
+    f:SetScript("OnSizeChanged", function(_, w, h)
+        if not self.sizing or type(w) ~= "number" then return end
+        local ppu = Kit.Ppu(f)
+        self.cfg.w = Clamp(Round(w * ppu), LAY.MIN_W, LAY.MAX_W)
+        self.cfg.h = Clamp(Round(h * ppu), LAY.MIN_H, LAY.MAX_H)
+        self:Layout(true)
+    end)
+
+    -- the ground, the cut edge and its glow; then the title bar's wash and rule, stepped in along the top left chamfer
+    Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    local c, tri = CutCorner()
+    ui.cut = c
+    local wash = {}
+    if Iron() then
+        wash.band = Tex(f, "BACKGROUND", 2, Kit.HOT, LAY.WASH_A)
+    else
+        if tri then
+            wash.tri = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+            wash.tri:SetTexture(tri)
+            wash.tri:SetVertexColor(Kit.HOT[1], Kit.HOT[2], Kit.HOT[3], LAY.WASH_A)
+            wash.tri:SetTexCoord(0, c / 16, 0, c / 16)
+            wash.run = Tex(f, "BACKGROUND", 2, Kit.HOT, LAY.WASH_A)
+        else
+            ui.cut = 0
+        end
+        wash.band = Tex(f, "BACKGROUND", 2, Kit.HOT, LAY.WASH_A)
+    end
+    wash.rule = Tex(f, "BACKGROUND", 3, Kit.HOT, LAY.RULE_A)
+    ui.wash = wash
+
+    -- the title bar: the drag handle and the holder of the buttons
+    local tb = _G.CreateFrame("Frame", nil, f)
+    ui.titleBar = tb
+    tb:EnableMouse(true)
+    tb:RegisterForDrag("LeftButton")
+    tb:SetScript("OnDragStart", function() self:Pin(); f:StartMoving() end)
+    tb:SetScript("OnDragStop", function() f:StopMovingOrSizing(); self:SavePosition() end)
+
+    ui.typeBtn = _G.CreateFrame("Button", nil, tb)
+    ui.typeBtn:SetScript("OnClick", function() self:OpenTypeMenu() end)
+    ui.title = Kit.Label(ui.typeBtn, "", LAY.TEXT, Kit.HOT)
+    ui.title:SetJustifyH("LEFT")
+    ui.caret = {}
+    for i = 1, LAY.CARET_H do
+        ui.caret[i] = Kit.Rect(ui.typeBtn, 0, 0, LAY.CARET_W - 2 * (i - 1), 1, Kit.HOT, 1, "OVERLAY", 1)
+    end
+    ui.segBtn = _G.CreateFrame("Button", nil, tb)
+    ui.segBtn:SetScript("OnClick", function() self:OpenSegmentMenu() end)
+    ui.segment = Kit.Label(ui.segBtn, "", LAY.TEXT, MUTED)
+    ui.segment:SetJustifyH("LEFT")
+    ui.clock = Kit.Label(tb, "", LAY.TEXT, AMBER)
+    ui.clock:SetJustifyH("RIGHT")
+
+    local function Glyph(key, char, tip, onClick)
+        local b = _G.CreateFrame("Button", nil, tb)
+        b.glyph = Kit.Label(b, char, LAY.TEXT, MUTED)
+        b.glyph:ClearAllPoints()
+        b.glyph:SetPoint("CENTER", b, "CENTER", 0, 0)
+        b:SetScript("OnClick", onClick)
+        Tip(b, tip)
+        ui[key] = b
+    end
+    Glyph("plus", "+", "New window", function() self:AddSibling() end)
+    Glyph("min", "-", "Collapse or expand", function() self:SetMinimized(not self.cfg.min) end)
+    Glyph("close", "x", "Close", function() W.Close(self.id) end)
+
+    -- the body: rows, thumb, foot
+    local body = _G.CreateFrame("Frame", nil, f)
+    ui.body = body
+    ui.scan = body:CreateTexture(nil, "BORDER", nil, -8)
+    ui.scan:SetTexture(SCANLINE, "REPEAT", "REPEAT")
+    ui.scan:SetAlpha(Theme.FxA and Theme.FxA("scan", 0.4) or 0.4)
+    ui.footRule = Tex(body, "ARTWORK", 0, LINE, 1)
+    ui.footL = Kit.Label(body, "", LAY.FOOT_TEXT, MUTED)
+    ui.footL:SetJustifyH("LEFT")
+    ui.footR = Kit.Label(body, "", LAY.FOOT_TEXT, MUTED)
+    ui.footR:SetJustifyH("RIGHT")
+    ui.track = Tex(body, "ARTWORK", 1, INK, 1)
+    ui.thumb = Tex(body, "ARTWORK", 2, Kit.HOT, 0.9)
+
+    -- the corner grip
+    local grip = _G.CreateFrame("Button", nil, f)
+    ui.grip = grip
+    ui.dots = {}
+    for i, p in ipairs({ { 9, 9 }, { 5, 9 }, { 9, 5 } }) do
+        ui.dots[i] = Kit.Rect(grip, p[1], p[2], LAY.DOT, LAY.DOT, DIS, 1, "OVERLAY", 1)
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        self:Pin()
+        self.sizing = true
+        f:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if not self.sizing then return end
+        f:StopMovingOrSizing()
+        self.sizing = nil
+        self:AfterSize()
+    end)
+
+    self.pinned = self:NewRow()
+end
+
+-- One row frame: the ink well and rim, the bar (the class ramp, a gloss and a bloom on its fill), rank, icon, name, value.
+function Win:NewRow()
+    local row = _G.CreateFrame("Frame", nil, self.ui.body)
+    row:EnableMouse(false)
+    row.bg = Tex(row, "BACKGROUND", 0, INK, 1)
+    row.bg:SetAllPoints(row)
+    row.rim = {}
+    for i = 1, 4 do row.rim[i] = Kit.Rect(row, 0, 0, 1, 1, LINE, 1, "OVERLAY", -2) end
+    row.bar = _G.CreateFrame("StatusBar", nil, row)
+    row.bar:SetStatusBarTexture(Theme.FLAT_TEXTURE)
+    local fill = row.bar:GetStatusBarTexture()
+    local k = Kit.LAYOUT_SCALE / Kit.Ppu(row)
+    row.gloss = Tex(row.bar, "OVERLAY", -4, WHITE, LAY.GLOSS_A)
+    row.gloss:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
+    row.gloss:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+    row.gloss:SetHeight(k)
+    row.bloom = row.bar:CreateTexture(nil, "OVERLAY", nil, -5)
+    row.bloom:SetTexture(Theme.FLAT_TEXTURE)
+    row.bloom:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+    row.bloom:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+    row.bloom:SetWidth(LAY.BLOOM_PX * k)
+    if row.bloom.SetGradient and type(_G.CreateColor) == "function" then
+        row.bloom:SetGradient("HORIZONTAL", _G.CreateColor(1, 1, 1, 0), _G.CreateColor(1, 1, 1, LAY.BLOOM_A))
+    end
+    row.rank = Text(row.bar, LAY.TEXT, WHITE, "LEFT")
+    row.icon = row.bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    row.name = Text(row.bar, LAY.TEXT, WHITE, "LEFT")
+    row.value = Text(row.bar, LAY.TEXT, WHITE, "RIGHT")
+    row.shown = false
+    row:Hide()
+    return row
+end
+
+-- Lays one row out at slot i (1 is the top) for a window `w` pixels wide.
+function Win:SeatRow(row, slot, w)
+    local inner = w - 2 * LAY.PAD_X
+    local y = LAY.PAD_TOP + (slot - 1) * (LAY.ROW_H + LAY.GAP)
+    Kit.Place(row, self.ui.body, LAY.PAD_X, y, inner, LAY.ROW_H)
+    Kit.Move(row.rim[1], 0, 0, inner, 1)
+    Kit.Move(row.rim[2], 0, LAY.ROW_H - 1, inner, 1)
+    Kit.Move(row.rim[3], 0, 0, 1, LAY.ROW_H)
+    Kit.Move(row.rim[4], inner - 1, 0, 1, LAY.ROW_H)
+    local bw, bh = inner - 2, LAY.ROW_H - 2
+    Kit.Place(row.bar, row, 1, 1, bw, bh)
+    local iconX = LAY.RANK_X + LAY.RANK_W + LAY.ICON_GAP
+    local valW = math.min(LAY.VAL_W, math.floor(bw * 0.42))
+    local nameX = iconX + LAY.ICON + LAY.NAME_GAP
+    Kit.Place(row.rank, row.bar, LAY.RANK_X, 1, LAY.RANK_W, bh - 2)
+    Kit.Place(row.icon, row.bar, iconX, math.floor((bh - LAY.ICON) / 2), LAY.ICON, LAY.ICON)
+    Kit.Place(row.name, row.bar, nameX, 1, math.max(10, bw - nameX - LAY.VAL_R - valW - LAY.NAME_GAP), bh - 2)
+    Kit.Place(row.value, row.bar, -LAY.VAL_R, 1, valW, bh - 2, "TOPRIGHT", "TOPRIGHT")
+    row.laid = w .. ":" .. slot
+end
+
+-- ---- geometry ----------------------------------------------------------------------------------------------------------
+
+function Win:TitleHeight() return LAY.TITLE_H end
+
+-- The height of the part of the window under the title bar, in pixels.
+function Win:BodyHeight() return self.cfg.h - LAY.TITLE_H end
+
+-- How many rows the height has room for (the pool never holds more than MAX_ROWS).
+function Win:VisibleRows()
+    local avail = self:BodyHeight() - LAY.PAD_TOP - LAY.FOOT_H - LAY.PAD_BOTTOM
+    return Clamp(math.floor((avail + LAY.GAP) / (LAY.ROW_H + LAY.GAP)), 1, LAY.MAX_ROWS)
+end
+
+-- How many of those hold the list: one is kept for the pinned own row when the list scrolls and the player is in it.
+function Win:ListSlots() return self.slots or self:VisibleRows() end
+function Win:MaxOffset() return math.max(0, (self.n or 0) - self:ListSlots()) end
+
+function Win:Seat()
+    local f, cfg = self.frame, self.cfg
+    f:ClearAllPoints()
+    if type(cfg.x) == "number" and type(cfg.y) == "number" then
+        f:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", cfg.x, cfg.y)
+    else
+        local n = self.id - 1
+        f:SetPoint("BOTTOMRIGHT", _G.UIParent, "BOTTOMRIGHT", -Kit.U(f, LAY.SEAT_R + LAY.SEAT_STEP * n), Kit.U(f, LAY.SEAT_B + LAY.SEAT_STEP * n))
+    end
+end
+
+-- Anchors the window by its top left corner where it stands now (before the engine moves or sizes it).
+function Win:Pin()
+    local f = self.frame
+    local left, top = f:GetLeft(), f:GetTop()
+    if not (left and top) then return end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", left, top)
+end
+
+function Win:SavePosition()
+    local f = self.frame
+    local left, top = f:GetLeft(), f:GetTop()
+    if not (left and top) then return end
+    self.cfg.x = Round2(left - _G.UIParent:GetLeft())
+    self.cfg.y = Round2(top - _G.UIParent:GetTop())
+    self:Seat()
+    W.Save()
+end
+
+function Win:AfterSize()
+    local f = self.frame
+    local ppu = Kit.Ppu(f)
+    self.cfg.w = Clamp(Round(f:GetWidth() * ppu), LAY.MIN_W, LAY.MAX_W)
+    self.cfg.h = Clamp(Round(f:GetHeight() * ppu), LAY.MIN_H, LAY.MAX_H)
+    self:Layout()
+    self:Refresh()
+    self:SavePosition()
+end
+
+function Win:SetSize(w, h)
+    self.cfg.w = Clamp(Round(w), LAY.MIN_W, LAY.MAX_W)
+    self.cfg.h = Clamp(Round(h), LAY.MIN_H, LAY.MAX_H)
+    self:Layout()
+    self:Refresh()
+    W.Save()
+end
+
+-- Lays the frame and everything on it out from cfg (skipSize: the engine is sizing the frame itself right now).
+function Win:Layout(skipSize)
+    local f, cfg, ui = self.frame, self.cfg, self.ui
+    local w, h = cfg.w, cfg.min and LAY.TITLE_H or cfg.h
+    if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
+    if f.SetResizeBounds then
+        f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, LAY.MIN_H), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
+    end
+    local c, wash = ui.cut, ui.wash
+    local tbh = LAY.TITLE_H
+    if Iron() then
+        local mats = FS.ThemeMaterials
+        local px, py = mats.IronPad(f, 0, 8), mats.IronPad(f, 0, 5)
+        Span(wash.band, f, px, py, px, tbh - 1 - py)
+        Span(wash.rule, f, px, tbh - 1, px, 1)
+    else
+        if wash.tri then
+            Kit.Place(wash.tri, f, 0, 0, c, c)
+            Span(wash.run, f, c, 0, 0, c)
+        end
+        Span(wash.band, f, 0, c, 0, tbh - 1 - c)
+        Span(wash.rule, f, 1, tbh - 1, 1, 1)
+    end
+    Span(ui.titleBar, f, 0, 0, 0, tbh)
+    self:LayoutTitle()
+    ui.body:SetShown(not cfg.min)
+    ui.grip:SetShown(not cfg.min)
+    if cfg.min then return end
+
+    local bodyH = self:BodyHeight()
+    Span(ui.body, f, 0, tbh, 0, bodyH)
+    Span(ui.scan, ui.body, 1, 0, 1, math.max(1, bodyH - c))
+    ui.scan:SetTexCoord(0, (w - 2) / LAY.SCAN_TILE, 0, math.max(1, bodyH - c) / LAY.SCAN_TILE)
+    Span(ui.footRule, ui.body, 0, bodyH - LAY.FOOT_H, 0, 1)
+    Kit.Place(ui.footL, ui.body, LAY.FOOT_X, bodyH - LAY.FOOT_H + 4, math.floor(w / 2) - LAY.FOOT_X, LAY.FOOT_TEXT + 2)
+    Kit.Place(ui.footR, ui.body, -LAY.FOOT_X, bodyH - LAY.FOOT_H + 4, math.floor(w / 2) - LAY.FOOT_X, LAY.FOOT_TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+    Kit.Place(ui.grip, f, 0, 0, LAY.GRIP, LAY.GRIP, "BOTTOMRIGHT", "BOTTOMRIGHT")
+    for _, row in ipairs(self.rows) do row.laid = nil end
+    self.pinned.laid = nil
+    if self.data then self:Paint() end
+end
+
+-- The title bar's pieces: the meter name and caret, the segment, the clock, the three glyph buttons.
+function Win:LayoutTitle()
+    local ui, w = self.ui, self.cfg.w
+    local tb, y = ui.titleBar, 0
+    local g, step = LAY.GLYPH, LAY.GLYPH + LAY.GLYPH_GAP
+    local gy = math.floor((LAY.TITLE_H - 1 - g) / 2)
+    Kit.Place(ui.close, tb, -LAY.TITLE_R, gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    Kit.Place(ui.min, tb, -(LAY.TITLE_R + step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    Kit.Place(ui.plus, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    local ty = math.floor((LAY.TITLE_H - 1 - LAY.TEXT) / 2)
+    local clockRight = LAY.TITLE_R + 3 * step + 2
+    Kit.Place(ui.clock, tb, -clockRight, ty, LAY.CLOCK_W, LAY.TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+    local titleW = Round(ui.title:GetStringWidth() * Kit.Ppu(tb))
+    local typeW = titleW + LAY.CARET_GAP + LAY.CARET_W + 4
+    Kit.Place(ui.typeBtn, tb, LAY.TITLE_L, y, typeW, LAY.TITLE_H - 1)
+    Kit.Place(ui.title, ui.typeBtn, 0, ty, titleW + 2, LAY.TEXT + 2)
+    local cy = math.floor((LAY.TITLE_H - 1 - LAY.CARET_H) / 2)
+    for i, r in ipairs(ui.caret) do
+        Kit.Move(r, titleW + LAY.CARET_GAP + (i - 1), cy + i - 1, LAY.CARET_W - 2 * (i - 1), 1)
+    end
+    local segX = LAY.TITLE_L + typeW + 6
+    local segW = math.max(20, w - clockRight - LAY.CLOCK_W - 6 - segX)
+    Kit.Place(ui.segBtn, tb, segX, y, segW, LAY.TITLE_H - 1)
+    Kit.Place(ui.segment, ui.segBtn, 0, ty, segW, LAY.TEXT + 2)
+end
+
+-- ---- painting ----------------------------------------------------------------------------------------------------------
+
+local function SegmentName(seg)
+    if seg == "overall" then return "OVERALL" end
+    if type(seg) == "number" then
+        for _, s in ipairs(D.Sessions()) do
+            if s.id == seg then return s.name:upper() end
+        end
+        return "COMBAT " .. seg
+    end
+    return "CURRENT"
+end
+
+function Win:PaintTitle()
+    local ui, cfg = self.ui, self.cfg
+    local info = D.TypeInfo(cfg.meter)
+    if ui.title:GetText() ~= info.short then
+        ui.title:SetText(info.short)
+        self:LayoutTitle()
+    end
+    ui.segment:SetText(SegmentName(cfg.segment))
+    ui.clock:SetText(D.ClockText(D.Clock(cfg.segment)))
+    ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
+end
+
+-- One row from a source: ramp, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
+function Win:SetRow(row, data, res)
+    local info = res.type
+    row:Show()
+    row.shown = true
+    row.mine = data.mine
+    local ramp = RampOf(data.class)
+    if row.ramp ~= ramp then
+        row.ramp = ramp
+        local fill = row.bar:GetStatusBarTexture()
+        if fill.SetGradient and type(_G.CreateColor) == "function" then
+            fill:SetGradient("VERTICAL", _G.CreateColor(ramp[1][1], ramp[1][2], ramp[1][3], 1), _G.CreateColor(ramp[2][1], ramp[2][2], ramp[2][3], 1))
+        end
+    end
+    local rim = data.mine and PINK or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
+    row.rimColor = rim
+    for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
+    row.rank:SetText(tostring(data.rank))
+    if row.nameMine ~= data.mine then
+        row.nameMine = data.mine
+        local nameColor = data.mine and NAME_MINE or WHITE
+        row.name:SetTextColor(nameColor[1], nameColor[2], nameColor[3], 1)
+    end
+    row.name:SetText(data.name)
+    local atlas = data.class and ("classicon-" .. data.class:lower())
+    local iconKey = info.noIcon and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
+    if row.iconKey ~= iconKey then
+        row.iconKey = iconKey
+        if info.noIcon then
+            row.icon:Hide()
+        elseif iconKey == atlas then
+            row.icon:SetAtlas(atlas)
+            row.icon:SetVertexColor(1, 1, 1, 1)
+            row.icon:Show()
+        else
+            row.icon:SetColorTexture(ramp[2][1], ramp[2][2], ramp[2][3], 1)
+            row.icon:Show()
+        end
+    end
+    local max, value = res.max, data.total
+    if info.deaths then
+        max, value = 1, 1
+    elseif not D.IsSecret(max) and max <= 0 then
+        max = 1
+    end
+    row.bar:SetMinMaxValues(0, max)
+    row.bar:SetValue(value)
+    if info.deaths then
+        row.value:SetText("")
+    else
+        local main, sub = data.total, data.per
+        if info.per then main, sub = data.per, data.total end
+        if info.noSub then
+            row.value:SetFormattedText("%s", D.Abbrev(main))
+        else
+            row.value:SetFormattedText("%s (%s)", D.Abbrev(main), D.Abbrev(sub))
+        end
+    end
+end
+
+-- A row that is only words: the reason the meter cannot be read, or that nothing is recorded yet.
+function Win:SetNote(row, text)
+    row:Show()
+    row.shown = true
+    row.mine = false
+    row.rimColor = LINE
+    for _, r in ipairs(row.rim) do r:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end
+    row.rank:SetText("")
+    row.icon:Hide()
+    row.iconKey, row.nameMine = nil, nil
+    row.name:SetTextColor(MUTED[1], MUTED[2], MUTED[3], 1)
+    row.name:SetText(text)
+    row.value:SetText("")
+    row.bar:SetMinMaxValues(0, 1)
+    row.bar:SetValue(0)
+end
+
+function Win:RowCount() return self.shownRows or 0 end
+
+function Win:Paint()
+    local res, ui, cfg = self.data, self.ui, self.cfg
+    if not res or cfg.min then return end
+    local V = self:VisibleRows()
+    local list = res.ok and not res.note and res.rows or nil
+    local n = list and #list or 0
+    local own
+    if list then
+        for i, r in ipairs(list) do
+            if r.mine then own = i break end
+        end
+    end
+    local reserve = PinWanted() and own ~= nil and n > V
+    local slots = V - (reserve and 1 or 0)
+    self.n, self.slots, self.own, self.reserve = n, slots, own, reserve
+    self.offset = Clamp(self.offset or 0, 0, self:MaxOffset())
+    local offset = self.offset
+    local w = cfg.w
+
+    local shown = 0
+    if list then
+        shown = math.min(slots, n - offset)
+        for i = 1, shown do
+            local row = self.rows[i]
+            if not row then
+                row = self:NewRow()
+                self.rows[i] = row
+            end
+            if row.laid ~= w .. ":" .. i then self:SeatRow(row, i, w) end
+            self:SetRow(row, list[offset + i], res)
+        end
+    else
+        shown = 1
+        local row = self.rows[1]
+        if not row then
+            row = self:NewRow()
+            self.rows[1] = row
+        end
+        if row.laid ~= w .. ":1" then self:SeatRow(row, 1, w) end
+        self:SetNote(row, res.reason or res.note or "")
+    end
+    for i = shown + 1, #self.rows do
+        local row = self.rows[i]
+        if row.shown then
+            row:Hide()
+            row.shown = false
+        end
+    end
+    self.shownRows = shown
+
+    -- the own row, pinned in the last slot while the list has scrolled off it
+    local pin = self.pinned
+    if reserve and (own <= offset or own > offset + slots) then
+        if pin.laid ~= w .. ":" .. V then self:SeatRow(pin, V, w) end
+        self:SetRow(pin, list[own], res)
+    elseif pin.shown then
+        pin:Hide()
+        pin.shown = false
+    end
+
+    -- the foot: where the window stands in the list, and the total
+    if list and n > 0 then
+        ui.footL:SetText(("%d-%d OF %d"):format(offset + 1, math.min(n, offset + slots), n))
+        if res.type.deaths then
+            ui.footR:SetText("")
+        else
+            ui.footR:SetFormattedText(CLOCK_FMT, D.Abbrev(res.total))
+        end
+    else
+        ui.footL:SetText("")
+        ui.footR:SetText("")
+    end
+
+    -- the thumb
+    local maxOff = self:MaxOffset()
+    local trackH = self:BodyHeight() - LAY.PAD_TOP - LAY.FOOT_H - LAY.PAD_BOTTOM
+    if maxOff > 0 and trackH > 10 then
+        local thumbH = math.max(10, math.floor(trackH * slots / n))
+        local x = w - LAY.THUMB_R - LAY.THUMB_W
+        Kit.Place(ui.track, ui.body, x, LAY.PAD_TOP, LAY.THUMB_W, trackH)
+        Kit.Place(ui.thumb, ui.body, x, LAY.PAD_TOP + math.floor((trackH - thumbH) * offset / maxOff), LAY.THUMB_W, thumbH)
+        ui.track:Show()
+        ui.thumb:Show()
+    else
+        ui.track:Hide()
+        ui.thumb:Hide()
+    end
+end
+
+-- Reads the data again and draws it.
+function Win:Refresh()
+    if not self.cfg then return end
+    self:PaintTitle()
+    if self.cfg.min then return end
+    self.data = D.Read(self.cfg.meter, self.cfg.segment)
+    self:Paint()
+end
+
+function Win:ScrollTo(offset)
+    self.offset = Clamp(Round(offset), 0, self:MaxOffset())
+    self:Paint()
+end
+
+function Win:ScrollBy(rows)
+    self:ScrollTo((self.offset or 0) + rows)
+end
+
+-- ---- what the player changes ---------------------------------------------------------------------------------------------
+
+function Win:SetMeter(key)
+    if D.TypeInfo(key).key ~= self.cfg.meter then
+        self.cfg.meter = D.TypeInfo(key).key
+        self.offset = 0
+        W.Save()
+    end
+    self:Refresh()
+end
+
+function Win:SetSegment(seg)
+    if seg ~= self.cfg.segment then
+        self.cfg.segment = seg
+        self.offset = 0
+        W.Save()
+    end
+    self:Refresh()
+end
+
+function Win:SetMinimized(on)
+    self.cfg.min = on and true or nil
+    self:Layout()
+    self:Refresh()
+    W.Save()
+end
+
+function Win:AddSibling()
+    W.Add({ w = self.cfg.w, h = self.cfg.h })
+end
+
+function Win:OpenTypeMenu()
+    if not Menu then return end
+    local items = {}
+    for gi, group in ipairs(D.GROUPS) do
+        if gi > 1 then items[#items + 1] = { rule = true } end
+        items[#items + 1] = { text = group, header = true }
+        for _, info in ipairs(D.TYPES) do
+            if info.group == group then
+                items[#items + 1] = { text = D.TypeLabel(info), selected = info.key == self.cfg.meter,
+                    onClick = function() self:SetMeter(info.key) end }
+            end
+        end
+    end
+    Menu.Open(self.ui.typeBtn, items)
+end
+
+function Win:OpenSegmentMenu()
+    if not Menu then return end
+    local seg = self.cfg.segment
+    local items = {
+        { text = "Current", selected = seg == "current", onClick = function() self:SetSegment("current") end },
+        { text = "Overall", selected = seg == "overall", onClick = function() self:SetSegment("overall") end },
+        { rule = true }, { text = "SAVED FIGHTS", header = true },
+    }
+    local sessions = D.Sessions()
+    if #sessions == 0 then
+        items[#items + 1] = { text = "None saved yet", header = true }
+    else
+        for i = #sessions, 1, -1 do
+            local s = sessions[i]
+            local label = s.name
+            if s.duration then label = label .. " [" .. D.ClockText(s.duration) .. "]" end
+            items[#items + 1] = { text = label, selected = seg == s.id, onClick = function() self:SetSegment(s.id) end }
+        end
+    end
+    Menu.Open(self.ui.segBtn, items)
+end
+
+-------------------------------------------------------------------------------
+-- The layout editor: each window is a piece
+-------------------------------------------------------------------------------
+
+local providers, registered = {}, {}
+
+local function Provider(id)
+    if providers[id] then return providers[id] end
+    local P = {}
+    local function Win_() return windows[id] end
+    function P.Ready()
+        local win = Win_()
+        return win ~= nil and win.frame:IsShown() == true
+    end
+    function P.Rect()
+        local win = Win_()
+        if not win then return nil end
+        local left, top = win.frame:GetLeft(), win.frame:GetTop()
+        if not (left and top) then return nil end
+        return left, top, win.frame:GetWidth(), win.frame:GetHeight()
+    end
+    function P.Offsets()
+        local win = Win_()
+        if not (win and win.frame:GetRight()) then return nil end
+        return win.frame:GetRight() - _G.UIParent:GetRight(), win.frame:GetTop() - _G.UIParent:GetTop()
+    end
+    function P.Move(x, y)
+        if _G.InCombatLockdown() then return false, "combat" end
+        local win = Win_()
+        if not win then return false, "closed" end
+        local left = _G.UIParent:GetRight() + x - win.frame:GetWidth()
+        local top = _G.UIParent:GetTop() + y
+        win.cfg.x = Round2(left - _G.UIParent:GetLeft())
+        win.cfg.y = Round2(top - _G.UIParent:GetTop())
+        win:Seat()
+        W.Save()
+        return true
+    end
+    function P.Reset()
+        if _G.InCombatLockdown() then return false, "combat" end
+        local win = Win_()
+        if not win then return false, "closed" end
+        win.cfg.x, win.cfg.y = nil, nil
+        win:Seat()
+        W.Save()
+        return true
+    end
+    providers[id] = P
+    return P
+end
+
+-- Core/LayoutEdit.lua loads after the modules; this runs once the addon has loaded, when it is there.
+function W.RegisterPiece(id)
+    local LE = FS.LayoutEdit
+    if registered[id] or not (LE and LE.RegisterPiece) then return end
+    registered[id] = true
+    LE.RegisterPiece({
+        id = "meters." .. id, label = "Meter window " .. id, provider = Provider(id),
+        hiddenWhen = function() return windows[id] == nil end,
+    })
+end
+
+-- The editor has no way to drop a piece, so a closed window's piece goes inert (Ready false, no handle) and serves the id again
+-- when it is reopened; where the editor does learn to drop one, it is dropped.
+local function DropPiece(id)
+    local LE = FS.LayoutEdit
+    if LE and type(LE.UnregisterPiece) == "function" then
+        LE.UnregisterPiece("meters." .. id)
+        registered[id] = nil
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Opening, closing, loading
+-------------------------------------------------------------------------------
+
+local function Fresh(id)
+    return { id = id, meter = "damage", segment = "current", w = LAY.W, h = LAY.H }
+end
+
+-- One saved entry made safe (a number where a number is meant, a known meter), or nil.
+local function Sanitize(entry, taken)
+    if type(entry) ~= "table" then return nil end
+    local id = entry.id
+    if type(id) ~= "number" or id ~= math.floor(id) or id < 1 or id > 99 or taken[id] then return nil end
+    local seg = entry.segment
+    if seg ~= "overall" and type(seg) ~= "number" then seg = "current" end
+    local out = {
+        id = id, meter = D.TypeInfo(entry.meter).key, segment = seg,
+        w = Clamp(type(entry.w) == "number" and Round(entry.w) or LAY.W, LAY.MIN_W, LAY.MAX_W),
+        h = Clamp(type(entry.h) == "number" and Round(entry.h) or LAY.H, LAY.MIN_H, LAY.MAX_H),
+        min = entry.min == true or nil,
+    }
+    if type(entry.x) == "number" and type(entry.y) == "number" then out.x, out.y = entry.x, entry.y end
+    return out
+end
+
+local function Insert(id)
+    for _, v in ipairs(order) do
+        if v == id then return end
+    end
+    order[#order + 1] = id
+    table.sort(order)
+end
+
+-- Brings a window up from `entry` (building its frame the first time its id is used).
+function W.Make(entry)
+    local id = entry.id
+    local win = cache[id]
+    if not win then
+        win = setmetatable({ id = id, offset = 0 }, Win)
+        win:Build()
+        cache[id] = win
+    end
+    win.cfg, win.offset, win.data = entry, 0, nil
+    windows[id] = win
+    Insert(id)
+    win.frame:Show()
+    win:Seat()
+    win:Layout()
+    win:Refresh()
+    W.RegisterPiece(id)
+    return win
+end
+
+local function Retire(win)
+    win.frame:Hide()
+    windows[win.id] = nil
+    for i, id in ipairs(order) do
+        if id == win.id then table.remove(order, i) break end
+    end
+end
+
+-- A new window (the lowest free id); nil at the limit.
+function W.Add(opts)
+    if #order >= LAY.MAX_WINDOWS then return nil end
+    local id = 1
+    while windows[id] do id = id + 1 end
+    local entry = Fresh(id)
+    opts = opts or {}
+    if opts.meter then entry.meter = D.TypeInfo(opts.meter).key end
+    if opts.segment == "overall" or type(opts.segment) == "number" then entry.segment = opts.segment end
+    if type(opts.w) == "number" then entry.w = Clamp(Round(opts.w), LAY.MIN_W, LAY.MAX_W) end
+    if type(opts.h) == "number" then entry.h = Clamp(Round(opts.h), LAY.MIN_H, LAY.MAX_H) end
+    local win = W.Make(entry)
+    W.Save()
+    return win
+end
+
+-- Closes a window; false when it is the last one.
+function W.Close(id)
+    local win = windows[id]
+    if not win or #order <= 1 then return false end
+    Retire(win)
+    DropPiece(id)
+    W.Save()
+    W.RefreshAll()
+    return true
+end
+
+-- Brings the windows up from the profile (at start, and when the profile changes).
+function W.Load()
+    for _, win in ipairs(W.List()) do Retire(win) end
+    local list = Config and Config.Get(W.SETTING_LIST.key)
+    local made, taken = 0, {}
+    if type(list) == "table" then
+        for i = 1, #list do
+            if made >= LAY.MAX_WINDOWS then break end
+            local entry = Sanitize(list[i], taken)
+            if entry then
+                taken[entry.id] = true
+                W.Make(entry)
+                made = made + 1
+            end
+        end
+    end
+    if made == 0 then W.Make(Fresh(1)) end
+end
+
+local started = false
+function W.Start()
+    if started then return end
+    started = true
+    D.Subscribe(W.RefreshAll)
+    if Config and Config.OnChange then
+        Config.OnChange(W.SETTING_PIN.key, W.RefreshAll)
+        Config.OnChange(W.SETTING_LIST.key, function()
+            if not saving then W.Load() end
+        end)
+    end
+    Kit.OnReseat(function()
+        for fs in pairs(faces) do Face(fs) end
+        for _, win in ipairs(W.List()) do win:Layout() end
+    end)
+    W.Load()
+end
+
+if MS and MS.WhenOn then
+    MS.WhenOn("m.meters", W.Start)
+else
+    W.Start()
+end

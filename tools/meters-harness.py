@@ -1,0 +1,1083 @@
+#!/usr/bin/env python3
+"""Runs the real Modules/Meters files (data layer, menu, windows) headless in a mocked client.
+
+The meter's numbers are SECRET in combat. Every secret in the mock is a table whose metatable throws on any comparison,
+arithmetic, concatenation, index, call or tostring, and `issecretvalue` knows it, so a file that so much as compares one fails
+the case. Pinned:
+
+  * data layer: rows read from C_DamageMeter out of combat are plain and sorted (by the amount the type shows), the engine's
+    order is kept as it comes whenever anything is secret (rank = index), a type, a segment (current, overall, a saved
+    session) and the fight clock (our own when the engine's is secret); the game's meter being unavailable gives one honest
+    row with the reason, never an empty list;
+  * refresh: event driven, throttled, one OnUpdate on one frame and only while a refresh is owed; the data is read again about
+    half a second after combat ends;
+  * the game's own meter is hidden through its CVar, only out of combat (a change in a fight waits), and restored when the
+    setting goes off; no Blizzard frame is touched;
+  * the m.meters gate: switch off builds no frame, listens to nothing and touches no CVar, the API tables stay defined;
+  * windows: a default Damage / Current window, any number (add, close, ids reused), kept in the profile and rebuilt from it;
+    title (meter menu, segment menu, clock, minimise, close, plus), rows (rank, class icon, name, value, bar, own row pink,
+    secret values only through the secret-safe setters), scroll range, the own row pinned at the bottom, the foot line, at most
+    forty pooled rows; drag and resize saved; each window is a layout editor piece (Rect, Offsets, Move, Reset, inert once
+    closed).
+
+    python3 tools/meters-harness.py
+
+Exit 0 = every check passed.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+try:
+    from lupa.luajit21 import LuaError, LuaRuntime
+except ImportError:
+    sys.exit("lupa is missing; see parse-gate.py for the venv recipe.")
+
+ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
+FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua")
+
+
+def source(rel: str) -> str:
+    path = ADDON / rel
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+MOCK = r"""
+jit.off()
+
+-- ---- secret values: any use but passing them on throws ---------------------------------------------------------------
+local SECRET_MT = {}
+for _, op in ipairs({ "lt", "le", "add", "sub", "mul", "div", "mod", "pow", "unm", "concat", "len", "call", "index", "newindex", "tostring", "eq" }) do
+    SECRET_MT["__" .. op] = function() error("a secret value was used in " .. op, 2) end
+end
+function Secret() return setmetatable({}, SECRET_MT) end
+function issecretvalue(v) return getmetatable(v) == SECRET_MT end
+
+UIW, UIH = 1920, 1080
+
+-- ---- frames -----------------------------------------------------------------------------------------------------------
+__frames = {}
+local NOOP = function() end
+local Obj = {}
+Obj.__index = function(t, k)
+    local m = rawget(Obj, k)
+    if m ~= nil then return m end
+    if type(k) == "string" and k:find("^%u") then return NOOP end
+    return nil
+end
+
+local function Make(kind, parent)
+    local o = setmetatable({ kind = kind, parent = parent, w = 0, h = 0, pts = {}, scripts = {}, hooks = {}, ev = {}, shown = true,
+        kids = {}, regions = {}, alpha = 1 }, Obj)
+    if parent and parent.kids then parent.kids[#parent.kids + 1] = o end
+    return o
+end
+
+function Obj:SetPoint(point, rel, relPoint, x, y)
+    if type(rel) ~= "table" then rel, relPoint, x, y = self.parent or UIParent, rel, relPoint, x end
+    if type(relPoint) == "number" then x, y, relPoint = relPoint, x, nil end
+    self.pts[#self.pts + 1] = { point = point, rel = rel, relPoint = relPoint or point, x = x or 0, y = y or 0 }
+end
+function Obj:ClearAllPoints() self.pts = {} end
+function Obj:SetAllPoints(rel) self.pts = { { point = "TOPLEFT", rel = rel or self.parent, relPoint = "TOPLEFT", x = 0, y = 0 },
+    { point = "BOTTOMRIGHT", rel = rel or self.parent, relPoint = "BOTTOMRIGHT", x = 0, y = 0 } }; self.allPoints = true end
+function Obj:GetNumPoints() return #self.pts end
+function Obj:GetPoint(i) local p = self.pts[i or 1]; if p then return p.point, p.rel, p.relPoint, p.x, p.y end end
+function Obj:SetSize(w, h) self.w, self.h = w, h end
+function Obj:SetWidth(w) self.w = w end
+function Obj:SetHeight(h) self.h = h end
+function Obj:GetWidth() return self.w end
+function Obj:GetHeight() return self.h end
+
+local function Rect(f)
+    if f == UIParent then return 0, UIH, UIW, 0 end
+    local p = f.pts[1]
+    if not p or p.rel ~= UIParent then return nil end
+    local ax = p.relPoint:find("LEFT") and 0 or p.relPoint:find("RIGHT") and UIW or UIW / 2
+    local ay = p.relPoint:find("BOTTOM") and 0 or p.relPoint:find("TOP") and UIH or UIH / 2
+    local x, y = ax + p.x, ay + p.y
+    local fx = p.point:find("LEFT") and 0 or p.point:find("RIGHT") and f.w or f.w / 2
+    local fy = p.point:find("BOTTOM") and 0 or p.point:find("TOP") and f.h or f.h / 2
+    local left, bottom = x - fx, y - fy
+    return left, bottom + f.h, left + f.w, bottom
+end
+function Obj:GetLeft() local l = Rect(self); return l end
+function Obj:GetTop() local _, t = Rect(self); return t end
+function Obj:GetRight() local _, _, r = Rect(self); return r end
+function Obj:GetBottom() local _, _, _, b = Rect(self); return b end
+
+function Obj:SetScript(name, fn) self.scripts[name] = fn end
+function Obj:GetScript(name) return self.scripts[name] end
+function Obj:HookScript(name, fn) self.hooks[name] = self.hooks[name] or {}; table.insert(self.hooks[name], fn) end
+function Obj:RegisterEvent(e) self.ev[e] = true end
+function Obj:RegisterUnitEvent(e) self.ev[e] = true end
+function Obj:UnregisterEvent(e) self.ev[e] = nil end
+function Obj:UnregisterAllEvents() self.ev = {} end
+function Obj:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
+function Obj:Hide() self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end
+function Obj:SetShown(v) if v then self:Show() else self:Hide() end end
+function Obj:IsShown() return self.shown end
+function Obj:IsVisible()
+    local f = self
+    while f do
+        if not f.shown then return false end
+        f = f.parent
+    end
+    return true
+end
+function Obj:SetAlpha(a) self.alpha = a end
+function Obj:GetAlpha() return self.alpha end
+function Obj:SetParent(p) self.parent = p end
+function Obj:GetParent() return self.parent end
+function Obj:GetObjectType() return self.kind end
+function Obj:EnableMouse(v) self.mouse = v end
+function Obj:EnableMouseWheel(v) self.wheel = v end
+function Obj:IsMouseEnabled() return self.mouse end
+function Obj:SetFrameStrata(s) self.strata = s end
+function Obj:SetFrameLevel(l) self.level = l end
+function Obj:GetFrameLevel() return self.level or 1 end
+function Obj:SetMovable(v) self.movable = v end
+function Obj:SetResizable(v) self.resizable = v end
+function Obj:SetResizeBounds(a, b, c, d) self.bounds = { a, b, c, d } end
+function Obj:SetClampedToScreen(v) self.clamped = v end
+function Obj:SetToplevel(v) self.toplevel = v end
+function Obj:StartMoving() self.moving = true end
+function Obj:StartSizing(corner) self.sizing = corner end
+
+-- A drag ends where the case says it did: __drag = { dx, dy } (screen units, y up) and __grow = { dw, dh }.
+function Obj:StopMovingOrSizing()
+    if self.moving then
+        local left, top = Rect(self)
+        local d = __drag or { 0, 0 }
+        self.pts = { { point = "TOPLEFT", rel = UIParent, relPoint = "BOTTOMLEFT", x = left + d[1], y = top + d[2] } }
+    end
+    if self.sizing then
+        local g = __grow or { 0, 0 }
+        local b = self.bounds or { 0, 0, 99999, 99999 }
+        self.w = math.max(b[1], math.min(b[3], self.w + g[1]))
+        self.h = math.max(b[2], math.min(b[4], self.h + g[2]))
+    end
+    self.moving, self.sizing = nil, nil
+end
+
+function Obj:CreateTexture(name, layer, template, sub)
+    local t = Make("Texture", self)
+    t.layer, t.sub = layer, sub
+    self.regions[#self.regions + 1] = t
+    return t
+end
+function Obj:CreateFontString(name, layer)
+    local t = Make("FontString", self)
+    t.layer = layer
+    self.regions[#self.regions + 1] = t
+    return t
+end
+function Obj:SetColorTexture(r, g, b, a) self.tex = "color"; self.color = { r, g, b, a } end
+function Obj:SetTexture(t) self.tex = t end
+function Obj:SetAtlas(a) self.atlas = a; self.tex = "atlas" end
+function Obj:SetVertexColor(r, g, b, a) self.vc = { r, g, b, a } end
+function Obj:SetTexCoord(...) self.tc = { ... } end
+function Obj:SetGradient(o, a, b) self.grad = { o, a, b } end
+function Obj:SetSnapToPixelGrid() end
+
+function Obj:SetText(t) self.text = t; self.setter = "SetText"; self.fmt = nil end
+function Obj:SetFormattedText(fmt, ...) self.fmt = fmt; self.args = { n = select("#", ...), ... }; self.setter = "SetFormattedText"; self.text = nil end
+function Obj:GetText() return self.text end
+function Obj:SetTextColor(r, g, b, a) self.tcolor = { r, g, b, a } end
+function Obj:SetFont(path, size, flags) self.font = { path, size, flags }; return true end
+function Obj:GetStringWidth() return 40 end
+function Obj:GetStringHeight() return 10 end
+
+function Obj:SetMinMaxValues(a, b) self.minv, self.maxv = a, b end
+function Obj:SetValue(v) self.value = v end
+function Obj:GetStatusBarTexture() self.sbTex = self.sbTex or self:CreateTexture(nil, "ARTWORK"); return self.sbTex end
+function Obj:SetStatusBarTexture(t) self:GetStatusBarTexture():SetTexture(t) end
+function Obj:SetEnabled(v) self.enabled = v end
+
+function CreateFrame(kind, name, parent, template)
+    local f = Make(kind, parent or UIParent)
+    f.name, f.template = name, template
+    __frames[#__frames + 1] = f
+    if name then _G[name] = f end
+    return f
+end
+
+function Fire(event, ...)
+    local list = {}
+    for i, f in ipairs(__frames) do list[i] = f end
+    for _, f in ipairs(list) do
+        if f.ev[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+
+-- every OnUpdate that is set right now gets `dt`; returns how many ran
+function Pump(dt)
+    local n = 0
+    for _, f in ipairs({ unpack(__frames) }) do
+        if f.scripts.OnUpdate then n = n + 1; f.scripts.OnUpdate(f, dt) end
+    end
+    return n
+end
+function UpdateFrames()
+    local n = 0
+    for _, f in ipairs(__frames) do if f.scripts.OnUpdate then n = n + 1 end end
+    return n
+end
+
+function Click(f, button)
+    local fn = f.scripts.OnClick
+    assert(fn, "no OnClick on " .. tostring(f.name or f.kind))
+    fn(f, button or "LeftButton")
+end
+
+-- ---- the client -------------------------------------------------------------------------------------------------------
+function UIParentMake()
+    UIParent = Make("Frame")
+    UIParent.w, UIParent.h = UIW, UIH
+    UIParent.name = "UIParent"
+end
+
+__now = 100
+function GetTime() return __now end
+__combat = false
+function InCombatLockdown() return __combat end
+__cvars, __cvarCalls = {}, {}
+function GetCVar(k) return __cvars[k] end
+function SetCVar(k, v) __cvarCalls[#__cvarCalls + 1] = { k, v }; __cvars[k] = tostring(v) end
+function IsLoggedIn() return true end
+-- an error the addon forwards fails the case that caused it
+function geterrorhandler() return function(e) error("addon error: " .. tostring(e), 0) end end
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+RAID_CLASS_COLORS = {}
+C_Texture = { GetAtlasInfo = function(name) if name:find("^classicon%-") then return { width = 64 } end end }
+Enum = {
+    DamageMeterType = { DamageDone = 0, Dps = 1, HealingDone = 2, Hps = 3, Absorbs = 4, Interrupts = 5, Dispels = 6, DamageTaken = 7,
+        AvoidableDamageTaken = 8, Deaths = 9, EnemyDamageTaken = 10 },
+    DamageMeterSessionType = { Overall = 0, Current = 1, Expired = 2 },
+}
+
+__timers, __tickers = {}, {}
+C_Timer = {
+    After = function(sec, fn) __timers[#__timers + 1] = { sec = sec, fn = fn } end,
+    NewTicker = function(sec, fn)
+        local t = { sec = sec, fn = fn, Cancel = function(self) self.cancelled = true end }
+        __tickers[#__tickers + 1] = t
+        return t
+    end,
+}
+-- runs the timers owed so far (the ones they add wait for the next call)
+function RunTimers()
+    local list = __timers
+    __timers = {}
+    for _, t in ipairs(list) do t.fn() end
+    return #list
+end
+
+__abbrSource = setmetatable({}, { __mode = "k" })
+function AbbreviateLargeNumbers(v)
+    if issecretvalue(v) then
+        local out = Secret()
+        __abbrSource[out] = v
+        return out
+    end
+    if v >= 1e6 then return string.format("%.2fM", v / 1e6) end
+    if v >= 1e3 then return string.format("%.1fK", v / 1e3) end
+    return tostring(math.floor(v))
+end
+
+-- ---- C_DamageMeter ----------------------------------------------------------------------------------------------------
+function DamageMeterReset()
+    __dm = { available = true, reason = "", sessions = {}, list = {}, duration = {}, calls = 0 }
+    C_DamageMeter = {
+        IsDamageMeterAvailable = function() __dm.calls = __dm.calls + 1; return __dm.available, __dm.reason end,
+        GetAvailableCombatSessions = function() __dm.calls = __dm.calls + 1; return __dm.list end,
+        GetCombatSessionFromType = function(st, ty) __dm.calls = __dm.calls + 1; return __dm.sessions[st .. ":" .. ty] end,
+        GetCombatSessionFromID = function(id, ty) __dm.calls = __dm.calls + 1; return __dm.sessions["id" .. id .. ":" .. ty] end,
+        GetSessionDurationSeconds = function(st) __dm.calls = __dm.calls + 1; return __dm.duration[st] end,
+    }
+end
+-- a session: sources = { { name, class, total, per, mine }, ... } in the order the engine hands them over
+function Sources(list)
+    local out = {}
+    for i, s in ipairs(list) do
+        out[i] = { name = s[1], classFilename = s[2], totalAmount = s[3], amountPerSecond = s[4], isLocalPlayer = s[5] == true,
+            sourceGUID = "Player-" .. i }
+    end
+    return out
+end
+function SetSession(key, list, total, max, dur)
+    __dm.sessions[key] = { combatSources = Sources(list), totalAmount = total or 0, maxAmount = max or 0, durationSeconds = dur }
+end
+TYPE_ID = Enum.DamageMeterType
+SESSION_ID = Enum.DamageMeterSessionType
+function CURRENT(ty) return SESSION_ID.Current .. ":" .. TYPE_ID[ty] end
+function OVERALL(ty) return SESSION_ID.Overall .. ":" .. TYPE_ID[ty] end
+function BYID(id, ty) return "id" .. id .. ":" .. TYPE_ID[ty] end
+
+-- Blizzard's own meter: every touch is recorded, nothing may happen to it
+__blizz = {}
+local function BlizzardFrame(label)
+    return setmetatable({}, {
+        __index = function(_, k) return function() __blizz[#__blizz + 1] = label .. ":" .. tostring(k) end end,
+        __newindex = function(_, k) __blizz[#__blizz + 1] = label .. ":write:" .. tostring(k) end,
+    })
+end
+
+-- ---- the addon's own pieces the files lean on (stubs of the real ones) -------------------------------------------------
+local function Color(r, g, b, a) return { r, g, b, a } end
+
+local function ConfigStub(settings)
+    local C = { defaults = {}, settings = settings, subs = {}, writes = 0 }
+    function C.RegisterDefault(k, v) C.defaults[k] = v end
+    local function eff(k) local v = C.settings[k]; if v == nil then v = C.defaults[k] end return v end
+    function C.Get(k) return eff(k) end
+    function C.GetDefault(k) return C.defaults[k] end
+    function C.Set(k, v)
+        local old = eff(k)
+        if v == C.defaults[k] then v = nil end
+        C.settings[k] = v
+        C.writes = C.writes + 1
+        local new = eff(k)
+        if old ~= new then for _, fn in ipairs(C.subs[k] or {}) do fn(new, old, k) end end
+        return true
+    end
+    function C.OnChange(k, fn) C.subs[k] = C.subs[k] or {}; table.insert(C.subs[k], fn) end
+    -- a profile switch: the settings table is replaced and every key that differs is announced
+    function C.Swap(new)
+        local old = C.settings
+        C.settings = new
+        local keys = {}
+        for k in pairs(old) do keys[k] = true end
+        for k in pairs(new) do keys[k] = true end
+        for k in pairs(keys) do
+            local o, n = old[k], new[k]
+            if o == nil then o = C.defaults[k] end
+            if n == nil then n = C.defaults[k] end
+            if o ~= n then for _, fn in ipairs(C.subs[k] or {}) do fn(n, o, k) end end
+        end
+    end
+    return C
+end
+
+local function ThemeStub()
+    local T = {
+        COLOR_POWER = Color(0.133, 0.878, 1, 1), COLOR_HEALTH = Color(1, 0.18, 0.592, 1), COLOR_AMBER = Color(1, 0.69, 0, 1),
+        COLOR_MUTED = Color(0.58, 0.54, 0.74, 1), COLOR_BAR_TRACK = Color(0.059, 0.031, 0.125, 1),
+        COLOR_BAR_BORDER = Color(0.227, 0.129, 0.408, 1), COLOR_BORDER = Color(0.659, 0.333, 0.969, 1), COLOR_CTRL_DIS = Color(0.36, 0.33, 0.5, 1), COLOR_TEXT_WHITE = Color(1, 1, 1, 1), COLOR_BG = Color(0.03, 0.012, 0.1, 1),
+        FLAT_TEXTURE = "flat", FONT_MONO = "mono.ttf", SLICE_MARGIN = 6, SLICE_FILL_TEXTURE = "slice",
+        FILL_CUT_TEXTURES = { [6] = "fill_cut_6" }, chrome = 0,
+    }
+    function T.SnapCut(c) return c end
+    function T.IsShaped() return false end
+    function T.Bind(t) return t end
+    function T.ApplyMono(fs, size, color) fs.font = { "mono", size }; if color then fs.tcolor = { color[1], color[2], color[3], color[4] } end end
+    function T.SetFontChecked(fs, path, size, flags) fs.font = { path, size, flags }; return true end
+    function T.AddPanelChrome(frame, opts) T.chrome = T.chrome + 1; frame.chrome = opts; return {}, {}, {} end
+    function T.FxA(_, a) return a end
+    return T
+end
+
+local function KitStub(Theme)
+    local K = { LAYOUT_SCALE = 1, reseaters = {} }
+    K.HOT = Theme.COLOR_POWER
+    function K.Plain(v) if issecretvalue(v) then return nil end return v end
+    function K.Try(fn, ...) local ok, a, b, c, d = pcall(fn, ...); if ok then return a, b, c, d end end
+    function K.Ppu() return 1 end
+    function K.U(_, n) return n end
+    function K.Place(obj, ref, x, y, w, h, point, relPoint)
+        obj:ClearAllPoints()
+        obj:SetPoint(point or "TOPLEFT", ref, relPoint or "TOPLEFT", x, -y)
+        if w then obj:SetSize(w, h) end
+        obj.placed = { x = x, y = y, w = w, h = h }
+        return obj
+    end
+    function K.Move(obj, x, y, w, h) K.Place(obj, obj.pts[1].rel, x, y, w, h, obj.pts[1].point, obj.pts[1].relPoint) end
+    function K.Inset(obj, host, inset) obj:SetAllPoints(host); obj.inset = inset; return obj end
+    function K.Snap() end
+    function K.Mix(a, b, t) return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t } end
+    function K.Rect(parent, x, y, w, h, color, alpha, layer, sub)
+        local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
+        t:SetColorTexture(color[1], color[2], color[3], alpha or color[4] or 1)
+        return K.Place(t, parent, x, y, w, h)
+    end
+    function K.Label(parent, text, px, color, layer)
+        local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+        fs.font = { "mono", px }
+        fs.tcolor = color and { color[1], color[2], color[3], color[4] } or nil
+        fs:SetText(text or "")
+        return fs
+    end
+    function K.Recolor(fs, color, alpha) fs.tcolor = { color[1], color[2], color[3], alpha or color[4] or 1 } end
+    function K.Plate(host, c, w, h) return { host = host, c = c, w = w, h = h } end
+    function K.PaintPlate(plate, fill, fa, edge, ea) plate.fill, plate.edge, plate.edgeAlpha = fill, edge, ea end
+    function K.OnReseat(fn) K.reseaters[#K.reseaters + 1] = fn end
+    function K.Reseat() for _, fn in ipairs(K.reseaters) do fn() end end
+    function K.HookScript(obj, script, fn) obj:HookScript(script, fn) end
+    return K
+end
+
+local function LayoutEditStub()
+    local LE = { pieces = {}, hidden = {}, order = {} }
+    function LE.RegisterPiece(def)
+        if not LE.pieces[def.id] then LE.order[#LE.order + 1] = def.id end
+        LE.pieces[def.id] = def
+        LE.hidden[def.id] = def.hiddenWhen
+        return true
+    end
+    function LE.SetHiddenWhen(id, fn) LE.hidden[id] = fn end
+    function LE.HasHandle(id)
+        local def = LE.pieces[id]
+        if not def then return false end
+        if LE.hidden[id] and LE.hidden[id]() then return false end
+        return def.provider.Ready() == true and def.provider.Rect() ~= nil
+    end
+    return LE
+end
+
+-- ---- the world --------------------------------------------------------------------------------------------------------
+-- opts: off (the m.meters switch is off), settings (the profile's saved settings), combat, noBoot, pre
+function World(opts)
+    opts = opts or {}
+    __frames, __cvars, __cvarCalls, __timers, __tickers, __blizz, __errors = {}, {}, {}, {}, {}, {}, {}
+    __now, __combat, __drag, __grow = 100, opts.combat or false, nil, nil
+    __cvars.damageMeterEnabled = "1"
+    UIParentMake()
+    DamageMeterReset()
+    DamageMeter = BlizzardFrame("DamageMeter")
+    DamageMeterSessionWindow1 = BlizzardFrame("DamageMeterSessionWindow1")
+    ForeverSTUwaveDB = opts.db or {}
+    local Theme = ThemeStub()
+    local queue = {}
+    FS = {
+        Theme = Theme, ControlKit = KitStub(Theme), Config = ConfigStub(opts.settings or {}), LayoutEdit = LayoutEditStub(),
+        IsSecret = function(v) return issecretvalue(v) end,
+        DamageMeterSkin = { RAMPS = { SHAMAN = { { 0.125, 0.25, 1 }, { 0.25, 0.91, 1 } }, WARRIOR = { { 0.69, 0.38, 0.11 }, { 1, 0.88, 0.63 } } } },
+    }
+    local MS = { on = {}, built = {} }
+    FS.ModuleSwitch = MS
+    function MS.On(key) if key == "m.meters" and opts.off then return false end return true end
+    function MS.WhenOn(key, fn) queue[#queue + 1] = { key = key, fn = fn } end
+    function MS.MarkBuilt(key) MS.built[key] = true end
+    function MS.Built(key) return MS.built[key] == true end
+    for _, rel in ipairs(__files) do
+        local src = SOURCES[rel]
+        assert(src and src ~= "", rel .. " is missing")
+        local fn, err = loadstring(src, "@" .. rel)
+        if not fn then error(err, 0) end
+        fn("forever-stuwave", FS)
+    end
+    D, W, Menu = FS.MeterData, FS.MeterWindow, FS.MeterMenu
+    if opts.pre then opts.pre() end
+    if not opts.noBoot then
+        -- ADDON_LOADED: the queued gates run for the modules that are on
+        for _, q in ipairs(queue) do if MS.On(q.key) then q.fn() end end
+    end
+end
+
+-- the Sources of the spec: "Stu" (the player) in third of five, in a raid of classes
+function FiveSources()
+    return { { "Gruk", "WARRIOR", 9000, 90 }, { "Mira", "SHAMAN", 7000, 70 }, { "Stu", "SHAMAN", 5000, 50, true },
+        { "Tam", "WARRIOR", 3000, 30 }, { "Ula", "SHAMAN", 1000, 10 } }
+end
+
+-- n sources, the first the largest; the player is the k-th
+function ManySources(n, k)
+    local list = {}
+    for i = 1, n do list[i] = { "P" .. i, i % 2 == 0 and "SHAMAN" or "WARRIOR", (n - i + 1) * 100, (n - i + 1), i == k } end
+    return list
+end
+
+function eq(a, b, msg)
+    if a ~= b then error((msg or "") .. " expected " .. tostring(b) .. " got " .. tostring(a), 2) end
+end
+function yes(v, msg) if not v then error(msg or "expected true", 2) end end
+function no(v, msg) if v then error(msg or "expected false", 2) end end
+function same(a, b, msg) if not rawequal(a, b) then error((msg or "") .. " not the same value", 2) end end
+"""
+
+CASES: list[tuple[str, str]] = []
+
+
+def case(name: str, body: str) -> None:
+    CASES.append((name, body))
+
+
+# ---- data layer -------------------------------------------------------------------------------------------------------------
+
+case("gate_off_builds_nothing_and_leaves_the_api_defined", """
+    World({ off = true })
+    eq(FS.ModuleSwitch.Built("m.meters"), false, "built")
+    eq(#__frames, 0, "a frame was made")
+    eq(#__cvarCalls, 0, "a CVar was touched")
+    eq(__dm.calls, 0, "the engine was asked")
+    yes(type(D) == "table" and type(D.Read) == "function" and type(D.Start) == "function", "the data API is gone")
+    yes(type(W) == "table" and type(W.Add) == "function", "the window API is gone")
+    eq(#__blizz, 0, "Blizzard's meter was touched")
+""")
+
+case("gate_on_marks_built_and_makes_the_default_window", """
+    World({})
+    eq(FS.ModuleSwitch.Built("m.meters"), true)
+    eq(W.Count(), 1)
+    yes(__frames[1] ~= nil)
+""")
+
+case("data_out_of_combat_rows_are_plain_and_sorted_by_the_shown_amount", """
+    World({})
+    -- the engine hands them over in the wrong order out of combat: ranks follow the amounts
+    SetSession(CURRENT("DamageDone"), { { "Low", "SHAMAN", 100, 5 }, { "Top", "WARRIOR", 900, 1 }, { "Mid", "SHAMAN", 500, 9, true } }, 1500, 900)
+    local r = D.Read("damage", "current")
+    yes(r.ok, "ok")
+    eq(#r.rows, 3)
+    eq(r.rows[1].name, "Top"); eq(r.rows[2].name, "Mid"); eq(r.rows[3].name, "Low")
+    eq(r.rows[1].rank, 1); eq(r.rows[3].rank, 3)
+    eq(r.rows[2].mine, true, "own row")
+    eq(r.rows[1].class, "WARRIOR")
+    eq(r.secret, false, "nothing was secret")
+    -- a per second type ranks by the per second figure
+    SetSession(CURRENT("Dps"), { { "A", "SHAMAN", 900, 10 }, { "B", "WARRIOR", 100, 50 } }, 1000, 900)
+    local d = D.Read("dps", "current")
+    eq(d.rows[1].name, "B", "dps ranks by per second")
+""")
+
+case("data_in_combat_keeps_the_engines_order_and_never_computes_on_a_secret", """
+    World({})
+    local nameA, totA, perA = Secret(), Secret(), Secret()
+    local nameB, totB, perB = Secret(), Secret(), Secret()
+    local maxv, sum = Secret(), Secret()
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = nameA, classFilename = "WARRIOR", totalAmount = totA, amountPerSecond = perA, isLocalPlayer = false, sourceGUID = Secret() },
+        { name = nameB, classFilename = "SHAMAN", totalAmount = totB, amountPerSecond = perB, isLocalPlayer = true, sourceGUID = Secret() },
+    }, maxAmount = maxv, totalAmount = sum, durationSeconds = Secret() }
+    local r = D.Read("damage", "current")
+    yes(r.ok and r.secret == true, "marked secret")
+    eq(#r.rows, 2)
+    same(r.rows[1].name, nameA); same(r.rows[2].name, nameB)
+    same(r.rows[1].total, totA); same(r.rows[2].per, perB)
+    eq(r.rows[1].rank, 1); eq(r.rows[2].rank, 2)
+    eq(r.rows[2].mine, true, "the own row comes from the never secret flag")
+    eq(r.rows[1].class, "WARRIOR")
+    same(r.max, maxv); same(r.total, sum)
+""")
+
+case("data_one_secret_amount_keeps_the_whole_list_in_engine_order", """
+    World({})
+    local s = Secret()
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = "First", classFilename = "WARRIOR", totalAmount = 10, amountPerSecond = 1, isLocalPlayer = false },
+        { name = "Second", classFilename = "SHAMAN", totalAmount = s, amountPerSecond = 2, isLocalPlayer = false },
+        { name = "Third", classFilename = "SHAMAN", totalAmount = 500, amountPerSecond = 3, isLocalPlayer = false },
+    }, maxAmount = 500, totalAmount = 600 }
+    local r = D.Read("damage", "current")
+    eq(r.rows[1].name, "First"); eq(r.rows[2].name, "Second"); eq(r.rows[3].name, "Third")
+""")
+
+case("data_unavailable_gives_one_honest_row_with_the_reason", """
+    World({})
+    __dm.available, __dm.reason = false, "SomethingWentWrong"
+    local r = D.Read("damage", "current")
+    eq(r.ok, false); yes(r.reason and r.reason:find("SomethingWentWrong", 1, true), tostring(r.reason))
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win:RowCount(), 1, "one row")
+    yes(win.rows[1].name.text:find("SomethingWentWrong", 1, true), "the row says why: " .. tostring(win.rows[1].name.text))
+    -- the game has no meter at all
+    World({ pre = function() C_DamageMeter = nil end })
+    local r2 = D.Read("damage", "current")
+    eq(r2.ok, false); yes(type(r2.reason) == "string" and #r2.reason > 0, "a reason")
+    local win2 = W.Get(1)
+    win2:Refresh()
+    eq(win2:RowCount(), 1)
+    yes(win2.rows[1].name.text == r2.reason or win2.rows[1].name.text:find(r2.reason, 1, true), "the same reason on the row")
+    -- nothing recorded yet is a note, not an empty window
+    World({})
+    local r3 = D.Read("damage", "current")
+    eq(r3.ok, true); eq(#r3.rows, 0); yes(r3.note, "a note")
+    local w3 = W.Get(1); w3:Refresh()
+    eq(w3:RowCount(), 1); yes(w3.rows[1].name.text == r3.note)
+""")
+
+case("data_segments_current_overall_and_a_saved_session", """
+    World({})
+    SetSession(CURRENT("DamageDone"), { { "Cur", "SHAMAN", 10, 1 } }, 10, 10)
+    SetSession(OVERALL("DamageDone"), { { "All", "WARRIOR", 99, 1 } }, 99, 99)
+    SetSession(BYID(7, "DamageDone"), { { "Old", "SHAMAN", 55, 1 } }, 55, 55)
+    eq(D.Read("damage", "current").rows[1].name, "Cur")
+    eq(D.Read("damage", "overall").rows[1].name, "All")
+    eq(D.Read("damage", 7).rows[1].name, "Old")
+    __dm.list = { { sessionID = 7, name = "Boss", durationSeconds = 95 }, { sessionID = 8, name = "", durationSeconds = 12 } }
+    local s = D.Sessions()
+    eq(#s, 2); eq(s[1].id, 7); eq(s[1].name, "Boss"); eq(s[1].duration, 95)
+    yes(s[2].name:find("8", 1, true), "a nameless one is numbered: " .. s[2].name)
+""")
+
+case("data_clock_is_our_own_in_combat_when_the_engines_is_secret", """
+    World({})
+    __dm.duration[SESSION_ID.Current] = 83
+    eq(D.Clock("current"), 83, "out of combat the engine's")
+    __combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    __dm.duration[SESSION_ID.Current] = Secret()
+    __now = __now + 42
+    eq(D.Clock("current"), 42, "our own clock")
+    __dm.duration[SESSION_ID.Overall] = Secret()
+    eq(D.Clock("overall"), nil, "a secret overall has no clock")
+    __dm.list = { { sessionID = 3, name = "x", durationSeconds = 61 } }
+    eq(D.Clock(3), 61)
+""")
+
+case("data_refresh_is_event_driven_throttled_and_idle_means_no_onupdate", """
+    World({})
+    local calls = 0
+    D.Subscribe(function() calls = calls + 1 end)
+    eq(UpdateFrames(), 0, "no OnUpdate at rest")
+    Fire("DAMAGE_METER_COMBAT_SESSION_UPDATED")
+    Fire("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    eq(UpdateFrames(), 1, "one OnUpdate while a refresh is owed")
+    eq(Pump(0.1), 1); eq(calls, 0, "throttled")
+    Pump(0.1); eq(calls, 0, "still inside the throttle")
+    Pump(0.1); eq(calls, 1, "once, with both events folded in")
+    eq(UpdateFrames(), 0, "the OnUpdate is gone again")
+    Fire("DAMAGE_METER_RESET")
+    eq(UpdateFrames(), 1)
+    Pump(0.3); eq(calls, 2)
+    eq(UpdateFrames(), 0)
+    -- the game's own events are the whole list
+    local heard = {}
+    for _, f in ipairs(__frames) do for e in pairs(f.ev) do heard[e] = true end end
+    for _, e in ipairs({ "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
+        "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do yes(heard[e], e .. " is not heard") end
+""")
+
+case("data_rereads_half_a_second_after_combat_and_ticks_the_clock_only_in_combat", """
+    World({})
+    local calls = 0
+    D.Subscribe(function() calls = calls + 1 end)
+    __combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    local ticking = 0
+    for _, t in ipairs(__tickers) do if not t.cancelled then ticking = ticking + 1 end end
+    eq(ticking, 1, "a one second tick for the clock in a fight")
+    __combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _, t in ipairs(__tickers) do yes(t.cancelled, "the tick stops with the fight") end
+    local found
+    for _, t in ipairs(__timers) do if t.sec == 0.5 then found = true end end
+    yes(found, "a read half a second after combat")
+    RunTimers()
+    Pump(0.3)
+    yes(calls >= 1, "the late read refreshed the windows")
+""")
+
+case("data_cvar_hides_the_games_meter_out_of_combat_only", """
+    World({ combat = true })
+    eq(#__cvarCalls, 0, "nothing in combat")
+    __combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(#__cvarCalls, 1); eq(__cvarCalls[1][1], "damageMeterEnabled"); eq(__cvarCalls[1][2], "0")
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(#__cvarCalls, 1, "once")
+    -- the setting off in a fight waits for the fight to end
+    __combat = true
+    FS.Config.Set("meters.hideStock", false)
+    eq(#__cvarCalls, 1, "not in combat")
+    __combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(#__cvarCalls, 2); eq(__cvarCalls[2][2], "1", "the player's own value comes back")
+    FS.Config.Set("meters.hideStock", true)
+    eq(__cvarCalls[#__cvarCalls][2], "0", "on again, out of combat, at once")
+    eq(#__blizz, 0, "no Blizzard frame was touched")
+""")
+
+case("data_cvar_is_left_alone_when_the_setting_is_off", """
+    World({ settings = { ["meters.hideStock"] = false } })
+    eq(#__cvarCalls, 0)
+    eq(__cvars.damageMeterEnabled, "1")
+""")
+
+# ---- windows ---------------------------------------------------------------------------------------------------------------
+
+case("window_default_is_one_damage_current_window", """
+    World({})
+    eq(W.Count(), 1)
+    local win = W.Get(1)
+    yes(win, "window 1")
+    eq(win.cfg.meter, "damage"); eq(win.cfg.segment, "current")
+    win:Refresh()
+    eq(win.ui.title.text, "DAMAGE", "title text")
+    eq(win.ui.segment.text, "CURRENT", "segment text")
+    eq(win.frame.name, "ForeverSTUwaveMeter1")
+""")
+
+case("window_add_close_ids_persist_and_rebuild_from_the_profile", """
+    local saved = {}
+    World({ settings = saved })
+    local w2 = W.Add({ meter = "healing", segment = "overall" })
+    eq(w2.id, 2); eq(W.Count(), 2)
+    local list = FS.Config.Get("meters.windows")
+    eq(#list, 2, "two saved"); eq(list[2].meter, "healing"); eq(list[2].segment, "overall")
+    eq(list[1].meter, "damage")
+    -- a fresh session reads them back
+    World({ settings = saved })
+    eq(W.Count(), 2)
+    eq(W.Get(2).cfg.meter, "healing"); eq(W.Get(2).cfg.segment, "overall")
+    W.Close(1)
+    eq(W.Count(), 1); eq(W.Get(1), nil)
+    eq(#FS.Config.Get("meters.windows"), 1, "the close is saved")
+    eq(W.Add({}).id, 1, "the lowest free id is reused")
+    -- the last window cannot be closed (turning the module off is how they all go): the player is never left with no way back
+    eq(W.Close(1), true); eq(W.Count(), 1)
+    eq(W.Close(2), false, "the last one stays"); eq(W.Count(), 1)
+    yes(W.Get(2), "still there")
+    eq(#FS.Config.Get("meters.windows"), 1)
+""")
+
+case("window_stops_at_ten", """
+    World({})
+    for i = 2, 10 do yes(W.Add({}), "window " .. i) end
+    eq(W.Count(), 10)
+    eq(W.Add({}), nil, "no eleventh")
+    eq(W.Count(), 10)
+""")
+
+case("window_a_profile_switch_rebuilds_the_windows", """
+    World({ settings = {} })
+    W.Add({ meter = "dps" })
+    eq(W.Count(), 2)
+    FS.Config.Swap({})
+    eq(W.Count(), 1, "the other profile has the default one")
+    FS.Config.Swap({ ["meters.windows"] = { { id = 3, meter = "hps", segment = "current", w = 262, h = 208 }, { id = 5, meter = "dps", segment = "overall", w = 300, h = 240 } } })
+    eq(W.Count(), 2)
+    yes(W.Get(3) and W.Get(5))
+    eq(W.Get(5).cfg.w, 300)
+""")
+
+case("window_rows_show_rank_icon_name_value_and_the_own_row", """
+    World({})
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win:RowCount(), 5)
+    local row = win.rows[3]
+    eq(row.rank.text, "3"); eq(row.name.text, "Stu")
+    eq(row.mine, true, "own row")
+    eq(win.rows[1].mine, false)
+    yes(row.icon.atlas == "classicon-shaman" or row.icon.tex ~= nil, "a class icon")
+    eq(win.rows[1].bar.maxv, 9000); eq(win.rows[1].bar.value, 9000); eq(win.rows[2].bar.value, 7000)
+    yes(win.rows[1].value.setter == "SetFormattedText" or win.rows[1].value.setter == "SetText", "value text set")
+    yes(win.rows[4].shown, "shown")
+    eq(win.ui.footL.text, "1-5 OF 5")
+    -- the pink rim is the own row's alone
+    yes(row.rimColor[1] > 0.9 and row.rimColor[3] > 0.4, "pink rim on the own row")
+    yes(win.rows[1].rimColor[1] < 0.9 or win.rows[1].rimColor[3] < 0.4, "a class rim elsewhere")
+""")
+
+case("window_in_combat_rows_pass_secrets_only_through_the_safe_setters", """
+    World({})
+    local names, tots, pers = { Secret(), Secret() }, { Secret(), Secret() }, { Secret(), Secret() }
+    local maxv, sum = Secret(), Secret()
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = names[1], classFilename = "WARRIOR", totalAmount = tots[1], amountPerSecond = pers[1], isLocalPlayer = false },
+        { name = names[2], classFilename = "SHAMAN", totalAmount = tots[2], amountPerSecond = pers[2], isLocalPlayer = true },
+    }, maxAmount = maxv, totalAmount = sum, durationSeconds = Secret() }
+    __combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win:RowCount(), 2)
+    for i = 1, 2 do
+        local row = win.rows[i]
+        same(row.name.text, names[i], "name " .. i)
+        eq(row.name.setter, "SetText")
+        eq(row.value.setter, "SetFormattedText", "value " .. i)
+        yes(issecretvalue(row.value.args[1]), "the first figure is the engine's own")
+        same(__abbrSource[row.value.args[1]], tots[i], "the total, abbreviated by the client")
+        same(row.bar.maxv, maxv, "bar max"); same(row.bar.value, tots[i], "bar value")
+    end
+    eq(win.rows[2].mine, true)
+    eq(win.ui.footL.text, "1-2 OF 2")
+    eq(win.ui.footR.setter, "SetFormattedText"); same(__abbrSource[win.ui.footR.args[1]], sum, "the raid total")
+    yes(win.ui.clock.text ~= nil or win.ui.clock.setter ~= nil)
+""")
+
+case("window_scroll_range_pin_and_foot", """
+    World({})
+    SetSession(CURRENT("DamageDone"), ManySources(40, 30), 99999, 4000)
+    local win = W.Get(1)
+    win:Refresh()
+    local V = win:VisibleRows()
+    yes(V >= 6 and V < 40, "visible rows " .. V)
+    eq(win.offset, 0)
+    eq(win:RowCount(), V - 1, "the last slot is kept for the pinned row")
+    -- the own row (30th) is off screen: pinned at the bottom
+    yes(win.pinned:IsShown(), "pinned")
+    eq(win.pinned.name.text, "P30"); eq(win.pinned.rank.text, "30")
+    eq(win.ui.footL.text, "1-" .. (V - 1) .. " OF 40", win.ui.footL.text)
+    -- the wheel scrolls, one notch is a few rows, never past the ends
+    win.frame.scripts.OnMouseWheel(win.frame, -1)
+    yes(win.offset > 0, "scrolled")
+    win.frame.scripts.OnMouseWheel(win.frame, 1)
+    win.frame.scripts.OnMouseWheel(win.frame, 1)
+    eq(win.offset, 0, "not above the top")
+    for _ = 1, 60 do win.frame.scripts.OnMouseWheel(win.frame, -1) end
+    local max = win.offset
+    eq(max, win:MaxOffset())
+    -- the last list row shown is the 40th
+    eq(win.rows[win:ListSlots()].name.text, "P40", "the end of the list is reachable")
+    -- scrolled until the own row is in the list: not pinned any more
+    win:ScrollTo(30 - 2)
+    yes(not win.pinned:IsShown(), "the own row is in view, no pin")
+    -- the thumb follows
+    yes(win.ui.thumb:IsShown(), "thumb shown while there is more to see")
+    -- the setting off: no pin at all
+    FS.Config.Set("meters.pinMine", false)
+    win:ScrollTo(0)
+    no(win.pinned:IsShown(), "pin off")
+    eq(win:ListSlots(), V)
+    eq(win:MaxOffset(), 40 - V)
+    eq(win.ui.footL.text, "1-" .. V .. " OF 40")
+    -- everything fits: no thumb, no scroll
+    SetSession(CURRENT("DamageDone"), ManySources(3, 2), 1, 1)
+    win:Refresh()
+    no(win.ui.thumb:IsShown(), "no thumb when it all fits")
+    eq(win:MaxOffset(), 0)
+    no(win.pinned:IsShown())
+""")
+
+case("window_row_pool_never_passes_forty_rows", """
+    World({})
+    SetSession(CURRENT("DamageDone"), ManySources(100, 1), 1, 1)
+    local win = W.Get(1)
+    win:SetSize(262, 3000)
+    win:Refresh()
+    yes(win:VisibleRows() <= 40, "visible " .. win:VisibleRows())
+    local made = 0
+    for _, row in pairs(win.rows) do made = made + 1 end
+    yes(made <= 40, "rows made " .. made)
+""")
+
+case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
+    World({})
+    local win = W.Get(1)
+    SetSession(CURRENT("HealingDone"), { { "Heal", "SHAMAN", 70, 7, true } }, 70, 70)
+    -- the meter menu
+    Click(win.ui.typeBtn)
+    yes(Menu.IsOpen(), "menu open")
+    local items = Menu.Items()
+    local picked
+    for i, it in ipairs(items) do
+        if not it.header and not it.rule then yes(it.text and #it.text > 0, "item " .. i) end
+        if it.text == "Healing Done" then picked = i end
+    end
+    yes(picked, "Healing Done is listed")
+    local n = 0
+    for _, it in ipairs(items) do if it.onClick then n = n + 1 end end
+    eq(n, 11, "all eleven meter types")
+    Menu.Choose(picked)
+    no(Menu.IsOpen(), "closed on a pick")
+    eq(win.cfg.meter, "healing")
+    eq(FS.Config.Get("meters.windows")[1].meter, "healing")
+    win:Refresh()
+    eq(win.ui.title.text, "HEALING")
+    eq(win.rows[1].name.text, "Heal")
+    -- the segment menu: overall, current, the saved sessions
+    __dm.list = { { sessionID = 4, name = "Boss", durationSeconds = 95 } }
+    SetSession(BYID(4, "HealingDone"), { { "Old", "SHAMAN", 5, 1 } }, 5, 5)
+    Click(win.ui.segBtn)
+    local seg = Menu.Items()
+    local texts = {}
+    for _, it in ipairs(seg) do texts[#texts + 1] = it.text or "" end
+    local all = table.concat(texts, "|")
+    yes(all:find("Overall", 1, true) and all:find("Current", 1, true) and all:find("Boss", 1, true), all)
+    for i, it in ipairs(seg) do if it.text and it.text:find("Boss", 1, true) then Menu.Choose(i) end end
+    eq(win.cfg.segment, 4)
+    win:Refresh()
+    eq(win.rows[1].name.text, "Old")
+    eq(win.ui.segment.text, "BOSS")
+    -- the selected entry is marked and Escape style close works
+    Click(win.ui.segBtn)
+    local marked = 0
+    for _, it in ipairs(Menu.Items()) do if it.selected then marked = marked + 1 end end
+    eq(marked, 1, "exactly one marked")
+    Menu.Close()
+    no(Menu.IsOpen())
+""")
+
+case("window_buttons_close_plus_and_minimise", """
+    World({})
+    local win = W.Get(1)
+    local h = win.cfg.h
+    Click(win.ui.plus)
+    eq(W.Count(), 2, "plus opens a new window")
+    Click(win.ui.min)
+    eq(win.cfg.min, true)
+    local th = win:TitleHeight()
+    eq(win.frame:GetHeight(), th, "collapsed to the title bar")
+    no(win.ui.body:IsShown(), "the rows are hidden")
+    eq(FS.Config.Get("meters.windows")[1].min, true, "kept")
+    Click(win.ui.min)
+    eq(win.frame:GetHeight(), h, "restored")
+    yes(win.ui.body:IsShown())
+    Click(W.Get(2).ui.close)
+    eq(W.Count(), 1)
+    yes(not W.Get(2))
+""")
+
+case("window_the_fight_clock_is_amber_and_reads_minutes_and_seconds", """
+    World({})
+    local win = W.Get(1)
+    __dm.duration[SESSION_ID.Current] = 102
+    win:Refresh()
+    eq(win.ui.clock.text, "1:42")
+    local c = win.ui.clock.tcolor
+    yes(c[1] > 0.9 and c[2] > 0.6 and c[3] < 0.3, "amber")
+    __dm.duration[SESSION_ID.Current] = nil
+    win:Refresh()
+    eq(win.ui.clock.text, "", "no figure no clock")
+""")
+
+case("window_drag_and_resize_are_saved", """
+    World({})
+    local win = W.Get(1)
+    local title = win.ui.titleBar
+    __drag = { -30, 20 }
+    local left0, top0 = win.frame:GetLeft(), win.frame:GetTop()
+    title.scripts.OnDragStart(title)
+    yes(win.frame.moving, "moving")
+    title.scripts.OnDragStop(title)
+    eq(win.frame:GetLeft(), left0 - 30); eq(win.frame:GetTop(), top0 + 20)
+    local saved = FS.Config.Get("meters.windows")[1]
+    yes(type(saved.x) == "number" and type(saved.y) == "number", "position saved")
+    -- the grip
+    __grow = { 40, 60 }
+    local w0, h0 = win.frame:GetWidth(), win.frame:GetHeight()
+    local grip = win.ui.grip
+    grip.scripts.OnMouseDown(grip, "LeftButton")
+    eq(win.frame.sizing, "BOTTOMRIGHT")
+    grip.scripts.OnMouseUp(grip, "LeftButton")
+    eq(win.frame:GetWidth(), w0 + 40); eq(win.frame:GetHeight(), h0 + 60)
+    eq(FS.Config.Get("meters.windows")[1].w, w0 + 40); eq(FS.Config.Get("meters.windows")[1].h, h0 + 60)
+    -- never smaller than the bounds
+    __grow = { -5000, -5000 }
+    grip.scripts.OnMouseDown(grip, "LeftButton"); grip.scripts.OnMouseUp(grip, "LeftButton")
+    yes(win.frame:GetWidth() >= 120 and win.frame:GetHeight() >= win:TitleHeight() + 40, "bounded")
+    -- a new session puts it back where it was left
+    local left, top, width = win.frame:GetLeft(), win.frame:GetTop(), win.frame:GetWidth()
+    World({ settings = FS.Config.settings })
+    local again = W.Get(1)
+    eq(again.frame:GetLeft(), left); eq(again.frame:GetTop(), top)
+    eq(again.frame:GetWidth(), width)
+""")
+
+case("window_is_a_layout_edit_piece_and_goes_inert_when_closed", """
+    World({})
+    local def = FS.LayoutEdit.pieces["meters.1"]
+    yes(def, "registered")
+    local P = def.provider
+    yes(P.Ready() == true, "ready")
+    local win = W.Get(1)
+    local left, top, w, h = P.Rect()
+    eq(left, win.frame:GetLeft()); eq(top, win.frame:GetTop()); eq(w, win.frame:GetWidth()); eq(h, win.frame:GetHeight())
+    local ox, oy = P.Offsets()
+    eq(ox, win.frame:GetRight() - UIParent:GetRight()); eq(oy, win.frame:GetTop() - UIParent:GetTop())
+    -- the editor moves it by the offsets from the top right of the screen
+    yes(P.Move(ox - 100, oy - 50))
+    eq(win.frame:GetRight(), UIParent:GetRight() + ox - 100)
+    eq(win.frame:GetTop(), UIParent:GetTop() + oy - 50)
+    local nx, ny = P.Offsets()
+    eq(nx, ox - 100); eq(ny, oy - 50)
+    yes(type(FS.Config.Get("meters.windows")[1].x) == "number", "saved with the profile")
+    -- no move in a fight
+    __combat = true
+    local ok, why = P.Move(0, 0)
+    eq(ok, false); eq(why, "combat")
+    __combat = false
+    -- reset: back to the seat it started in, nothing kept
+    yes(P.Reset())
+    eq(FS.Config.Get("meters.windows")[1].x, nil)
+    eq(win.frame:GetRight(), left + w, "the default seat")
+    -- a second window is a second piece, and each handle tracks its own window
+    W.Add({})
+    yes(FS.LayoutEdit.pieces["meters.2"], "the second piece")
+    -- closing makes the piece inert (the editor has no way to drop one)
+    W.Close(2)
+    eq(FS.LayoutEdit.pieces["meters.2"].provider.Ready(), false)
+    eq(FS.LayoutEdit.pieces["meters.2"].provider.Rect(), nil)
+    yes(FS.LayoutEdit.hidden["meters.2"](), "no handle for a closed window")
+    no(FS.LayoutEdit.HasHandle("meters.2"))
+    yes(FS.LayoutEdit.HasHandle("meters.1"))
+    W.Add({})
+    eq(FS.LayoutEdit.pieces["meters.2"].provider.Ready(), true, "the same piece serves the id again")
+    no(FS.LayoutEdit.hidden["meters.2"]())
+""")
+
+case("window_a_refresh_follows_the_data_events", """
+    World({})
+    SetSession(CURRENT("DamageDone"), { { "Stu", "SHAMAN", 10, 1, true } }, 10, 10)
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win.rows[1].name.text, "Stu")
+    SetSession(CURRENT("DamageDone"), { { "Gruk", "WARRIOR", 50, 5 }, { "Stu", "SHAMAN", 10, 1, true } }, 60, 50)
+    Fire("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    Pump(0.3)
+    eq(win.rows[1].name.text, "Gruk"); eq(win.rows[2].name.text, "Stu")
+    eq(UpdateFrames(), 0, "idle again")
+""")
+
+case("window_chrome_is_the_cut_panel_and_a_title_bar", """
+    World({})
+    local win = W.Get(1)
+    eq(FS.Theme.chrome >= 1, true, "the panel chrome was drawn")
+    eq(win.frame.chrome.accent[1], FS.Theme.COLOR_POWER[1], "a cyan edge")
+    yes(win.ui.titleBar, "title bar")
+    eq(win.frame.strata, "MEDIUM", "under the dialogs")
+    eq(win.frame.movable, true); eq(win.frame.resizable, true)
+""")
+
+case("window_closing_leaves_nothing_listening", """
+    World({})
+    local win = W.Get(1)
+    W.Add({})
+    W.Close(1)
+    no(win.frame:IsShown(), "hidden")
+    eq(W.Count(), 1)
+    local calls = 0
+    -- a refresh with no window left must not touch the dead one
+    Fire("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    Pump(0.3)
+    eq(UpdateFrames(), 0)
+""")
+
+
+def run_case(body: str) -> str | None:
+    rt = LuaRuntime(unpack_returned_tuples=False)
+    try:
+        rt.globals().SOURCES = rt.table_from({rel: source(rel) for rel in FILES})
+        rt.globals().__files = rt.table_from(list(FILES))
+        rt.execute(MOCK)
+        # a case that runs away fails at once (the instruction budget), it never hangs
+        rt.execute('debug.sethook(function() error("case ran past its instruction budget", 2) end, "", 20000000)')
+        rt.execute("local function main()\n" + body + "\nend\nreturn main()")
+    except LuaError as exc:
+        return str(exc)
+    return None
+
+
+def main() -> int:
+    failures = 0
+    for name, body in CASES:
+        err = run_case(body)
+        if err is None:
+            print(f"ok    {name}")
+        else:
+            failures += 1
+            print(f"FAIL  {name}: {' '.join(err.splitlines()[:2])[:400]}")
+    print(f"{len(CASES) - failures}/{len(CASES)} meters checks passed")
+    return int(failures > 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

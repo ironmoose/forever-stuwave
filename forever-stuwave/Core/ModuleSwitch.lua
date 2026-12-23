@@ -84,7 +84,7 @@ function MS.Register(def)
 end
 
 -- The sixteen switches of the prototype, in its order, then the ones added since (Loot: the loot window, the roll cards and
--- the roll advice). Only Nameplates turns off at once (ApplyPlatesSetting); every
+-- the roll advice; Meters: the damage and healing meter windows). Only Nameplates turns off at once (ApplyPlatesSetting); every
 -- other module builds at file scope or PLAYER_LOGIN and dims, reparents or unregisters Blizzard frames, which only a
 -- reload undoes.
 local DEFINITIONS = {
@@ -95,6 +95,7 @@ local DEFINITIONS = {
     { "m.bags", "Bags", "bags" }, { "m.track", "Quest tracker", "track" }, { "m.data", "Data bar", "data" },
     { "m.skins", "Window skins", "skins" },
     { "m.loot", "Loot", "loot" },
+    { "m.meters", "Meters", "meters" },
 }
 for _, d in ipairs(DEFINITIONS) do
     MS.Register({ key = d[1], label = d[2], page = d[3], live = d[4] == true })
