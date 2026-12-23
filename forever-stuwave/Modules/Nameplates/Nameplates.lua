@@ -269,18 +269,19 @@ function Plates.TargetMarkY(nameSize)
         AURA_ROW_Y + 2 * AURA_ICON_SIZE + AURA_ICON_GAP,
         2 + nameSize + 2 + RAID_MARKER_GAP + RAID_MARKER_SIZE) + 4
 end
--- Target brackets (default ON): four cyan corner brackets round the target's plate, like a sight locked on. They sit
--- outside the aggro border (when that is on) so a threat colour never covers them, and they draw on their own child
--- frame that ignores the plate's alpha. Sizes are SCREEN pixels, recomputed from the plate's effective scale while
--- shown, as the target mark does. The colour is the theme's power colour (cyan under Synthwave), read on each show.
--- (Kept on the Plates table: this file is at its file scope local budget.) ARM is each arm's length, THICK its
--- thickness, GAP the clear pixels between the plate (or its aggro border) and the brackets.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 14, THICK = 3, GAP = 3, PULSE = 0.45, PULSE_TIME = 0.7, on = false,
-    CORNERS = { { "TOPLEFT", -1, 1 }, { "TOPRIGHT", 1, 1 }, { "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", 1, -1 } } }
+-- Target arrows (default ON): a white arrow each side of the target's plate, pointing in and nudging toward it. They
+-- sit outside the aggro border (when that is on) so a threat colour never covers them, and they draw on their own
+-- child frame that ignores the plate's alpha. White reads on every fill colour (cyan, pink, amber). Each arrow is
+-- W one pixel columns, H, H - 2, ... tall (a crisp stepped triangle, no texture file). Sizes are SCREEN pixels,
+-- recomputed from the plate's effective scale while shown, as the target mark does. (Kept on the Plates table: this
+-- file is at its file scope local budget.) GAP is the clear pixels between the plate (or its aggro border) and an
+-- arrow's tip, NUDGE how far it slides in over NUDGE_TIME and back.
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, GAP = 4, NUDGE = 3, NUDGE_TIME = 0.6,
+    COLOR = { 1, 1, 1, 1 }, on = false }
 Plates.TARGET_BRACKET_SETTING = {
-    key = Plates.TARGET_BRACKET.KEY, default = false, label = "Target brackets",
-    tip = "Corner brackets round the nameplate of your current target, outside the aggro border, so the target "
-        .. "stands out when several plates share a colour.",
+    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target arrows",
+    tip = "A white arrow each side of your current target's nameplate, so the target stands out when several plates "
+        .. "share a colour.",
 }
 
 Plates.TARGET_MARK_SETTING = {
@@ -1204,32 +1205,9 @@ local function CreatePlateFrame()
     root.targetMarkHost = markHost
     root.targetMarkShown = false
 
-    -- Target brackets: eight flat arms (two per corner) on a child frame over the plate, hidden until this plate is
-    -- the target. Seated by SeatTargetBrackets.
-    local bracketHost = CreateFrame("Frame", nil, root)
-    bracketHost:SetAllPoints(root)
-    bracketHost:SetFrameLevel(root:GetFrameLevel() + AURA_LEVEL_BOOST + 1)
-    if type(bracketHost.SetIgnoreParentAlpha) == "function" then bracketHost:SetIgnoreParentAlpha(true) end
-    bracketHost:Hide()
-    local arms = {}
-    for i = 1, 8 do
-        local arm = bracketHost:CreateTexture(nil, "OVERLAY", nil, 7)
-        arm:SetColorTexture(1, 1, 1, 1)
-        arms[i] = arm
-    end
-    root.targetBrackets = arms
-    root.targetBracketHost = bracketHost
-    -- a slow breathing pulse while shown (own frame, so combat safe); plays from Update
-    if type(bracketHost.CreateAnimationGroup) == "function" then
-        local pulse = bracketHost:CreateAnimationGroup()
-        local fade = pulse:CreateAnimation("Alpha")
-        fade:SetFromAlpha(1)
-        fade:SetToAlpha(Plates.TARGET_BRACKET.PULSE)
-        fade:SetDuration(Plates.TARGET_BRACKET.PULSE_TIME)
-        if fade.SetSmoothing then fade:SetSmoothing("IN_OUT") end
-        pulse:SetLooping("BOUNCE")
-        root.targetBracketPulse = pulse
-    end
+    -- Target arrows: two arrow frames (left points right, right points left) on a child frame over the plate,
+    -- hidden until this plate is the target, each with a bounce slide toward the plate. Seated by TARGET_BRACKET.Seat.
+    root.targetBracketHost, root.targetBrackets = Plates.TARGET_BRACKET.Build(root, AURA_LEVEL_BOOST + 1)
 
     -- Fallback aura dots (EnsureAuraIcons): only without the container path. A
     -- plate built before the container path was given up gets its row lazily.
@@ -2250,14 +2228,14 @@ local function UpdateTargetMark(root, isTarget)
     end
 end
 
--- Whether the target brackets are on (TB.on), cached like targetMarkOn (default off, so a missing config reads off).
+-- Whether the target arrows are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
 function Plates.TARGET_BRACKET.Read()
     local config = FS.Config
-    Plates.TARGET_BRACKET.on = (config and type(config.Get) == "function"
-        and config.Get(Plates.TARGET_BRACKET.KEY) == true) or false
+    Plates.TARGET_BRACKET.on = not (config and type(config.Get) == "function"
+        and config.Get(Plates.TARGET_BRACKET.KEY) == false)
 end
 
--- How far out of the plate the brackets start, in screen pixels: past the aggro border when it is switched on (its
+-- How far out of the plate the arrows start, in screen pixels: past the aggro border when it is switched on (its
 -- band plus two keylines), so they never sit on it; the gap otherwise.
 function Plates.TARGET_BRACKET.Out()
     local PT, TB = FS.PlateThreat, Plates.TARGET_BRACKET
@@ -2269,24 +2247,62 @@ function Plates.TARGET_BRACKET.Out()
     return out
 end
 
--- Seats the eight arms at the plate's four corners in screen pixels; only when the pixel size or the offset changed.
+-- Builds the host and the two arrows (each a frame of W column textures and a bounce slide) on a plate root.
+function Plates.TARGET_BRACKET.Build(root, levelBoost)
+    local TB = Plates.TARGET_BRACKET
+    local host = CreateFrame("Frame", nil, root)
+    host:SetAllPoints(root)
+    host:SetFrameLevel(root:GetFrameLevel() + levelBoost)
+    if type(host.SetIgnoreParentAlpha) == "function" then host:SetIgnoreParentAlpha(true) end
+    host:Hide()
+    local arrows = {}
+    for side = 1, 2 do
+        local arrow = CreateFrame("Frame", nil, host)
+        arrow.side = side == 1 and -1 or 1 -- -1 left of the plate, 1 right
+        arrow.cols = {}
+        for i = 1, TB.W do
+            local col = arrow:CreateTexture(nil, "OVERLAY", nil, 7)
+            col:SetColorTexture(1, 1, 1, 1)
+            arrow.cols[i] = col
+        end
+        if type(arrow.CreateAnimationGroup) == "function" then
+            local group = arrow:CreateAnimationGroup()
+            local move = group:CreateAnimation("Translation")
+            move:SetDuration(TB.NUDGE_TIME)
+            if move.SetSmoothing then move:SetSmoothing("IN_OUT") end
+            group:SetLooping("BOUNCE")
+            arrow.nudge, arrow.move = group, move
+        end
+        arrows[side] = arrow
+    end
+    return host, arrows
+end
+
+-- Seats the two arrows beside the plate in screen pixels; only when the pixel size or the offset changed. Column i
+-- counts from the arrow's base (away from the plate) and is H - 2 (i - 1) pixels tall, centred.
 function Plates.TARGET_BRACKET.Seat(root, force)
     local TB = Plates.TARGET_BRACKET
     local px = PlatePixelSize(root) or 1
     local out = TB.Out()
     if not force and px == root.targetBracketPx and out == root.targetBracketOut then return end
     root.targetBracketPx, root.targetBracketOut = px, out
-    local host, arms = root.targetBracketHost, root.targetBrackets
-    local arm, thick, off = TB.ARM * px, TB.THICK * px, out * px
-    for i, c in ipairs(TB.CORNERS) do
-        local point, sx, sy = c[1], c[2], c[3]
-        local h, v = arms[2 * i - 1], arms[2 * i]
-        h:ClearAllPoints()
-        h:SetPoint(point, host, point, sx * off, sy * off)
-        h:SetSize(arm, thick)
-        v:ClearAllPoints()
-        v:SetPoint(point, host, point, sx * off, sy * off)
-        v:SetSize(thick, arm)
+    local host = root.targetBracketHost
+    for _, arrow in ipairs(root.targetBrackets) do
+        local left = arrow.side < 0
+        arrow:ClearAllPoints()
+        arrow:SetSize(TB.W * px, TB.H * px)
+        if left then
+            arrow:SetPoint("RIGHT", host, "LEFT", -out * px, 0)
+        else
+            arrow:SetPoint("LEFT", host, "RIGHT", out * px, 0)
+        end
+        for i, col in ipairs(arrow.cols) do
+            local x = (left and (i - 1) or (TB.W - i)) * px
+            col:ClearAllPoints()
+            col:SetPoint("LEFT", arrow, "LEFT", x, 0)
+            col:SetSize(px, math.max(1, TB.H - 2 * (i - 1)) * px)
+        end
+        if arrow.move then arrow.move:SetOffset(-arrow.side * TB.NUDGE * px, 0) end
     end
 end
 
@@ -2297,16 +2313,22 @@ function Plates.TARGET_BRACKET.Update(root, isTarget)
     if not host then return end
     local show = TB.on and not FS.IsSecret(isTarget) and isTarget == true
     if show then
-        local c = FS.Theme.COLOR_POWER or { 0.133, 0.878, 1, 1 }
-        for _, arm in ipairs(root.targetBrackets) do arm:SetVertexColor(c[1], c[2], c[3], 1) end
+        local c = TB.COLOR
+        for _, arrow in ipairs(root.targetBrackets) do
+            for _, col in ipairs(arrow.cols) do col:SetVertexColor(c[1], c[2], c[3], c[4]) end
+        end
         TB.Seat(root, not host:IsShown())
         if not host:IsShown() then
             host:SetScript("OnUpdate", function() TB.Seat(root) end)
             host:Show()
-            if root.targetBracketPulse then root.targetBracketPulse:Play() end
+            for _, arrow in ipairs(root.targetBrackets) do
+                if arrow.nudge then arrow.nudge:Play() end
+            end
         end
     elseif host:IsShown() then
-        if root.targetBracketPulse then root.targetBracketPulse:Stop() end
+        for _, arrow in ipairs(root.targetBrackets) do
+            if arrow.nudge then arrow.nudge:Stop() end
+        end
         host:Hide()
         host:SetScript("OnUpdate", nil)
     end
@@ -2374,7 +2396,7 @@ local function RegisterTargetMarkConfig()
     if not config or type(config.RegisterDefault) ~= "function" or type(config.OnChange) ~= "function" then return end
     targetMarkConfigRegistered = true
     config.RegisterDefault(TARGET_MARK_KEY, false)
-    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, false)
+    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, true)
     ReadTargetMarkSetting()
     Plates.TARGET_BRACKET.Read()
     config.OnChange(TARGET_MARK_KEY, function()

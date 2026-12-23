@@ -450,32 +450,37 @@ check(fontSizeOf(again.nameText) == 8, "a pooled plate kept the old name size")
 check(fontSizeOf(again.castBar.nameText) == 9, "the cast name size is not a setting")
 """),
 
-    ("target brackets: only the target plate, outside the aggro border, off with their switch", "true", r"""
+    ("target arrows: only the target plate, outside the aggro border, off with their switch", "true", r"""
 enter()
 local root = plate("nameplate1")
 local other = plate("nameplate2")
 __target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
-check(not root.targetBracketHost:IsShown(), "brackets show with the switch at its default (off)")
-set("nameplates.targetBrackets", true)
-check(root.targetBracketHost:IsShown(), "the target has no brackets")
-check(not other.targetBracketHost:IsShown(), "a plate that is not the target has brackets")
-check(#root.targetBrackets == 8, "eight arms")
+check(root.targetBracketHost:IsShown(), "the target has no arrows")
+check(not other.targetBracketHost:IsShown(), "a plate that is not the target has arrows")
+local TB = FS.Nameplates.TARGET_BRACKET
+check(#root.targetBrackets == 2, "two arrows")
+local left, right = root.targetBrackets[1], root.targetBrackets[2]
+check(left.side == -1 and right.side == 1, "one arrow each side")
+check(#left.cols == TB.W, "an arrow is W columns")
+local _, h1 = sizeOf(left.cols[1])
+local _, hW = sizeOf(left.cols[TB.W])
+check(h1 > hW, "the left arrow's base is not its tallest column: " .. tostring(h1) .. " " .. tostring(hW))
 local gap = root.targetBracketOut
-check(gap == FS.Nameplates.TARGET_BRACKET.GAP, "the gap with the aggro border off: " .. tostring(gap))
+check(gap == TB.GAP, "the gap with the aggro border off: " .. tostring(gap))
 -- this world does not load PlateThreat.lua: stand in its settings read (on, width)
 FS.PlateThreat = { BorderSettings = function() return true, 4 end }
 fire("PLAYER_TARGET_CHANGED")
-check(root.targetBracketOut == gap + 4 + 2, "the brackets sit on the aggro border: " .. tostring(root.targetBracketOut))
+check(root.targetBracketOut == gap + 4 + 2, "the arrows sit on the aggro border: " .. tostring(root.targetBracketOut))
 __target = "nameplate2"; fire("PLAYER_TARGET_CHANGED")
-check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the brackets did not follow the target")
-set("nameplates.targetBrackets", false)
+check(not root.targetBracketHost:IsShown() and other.targetBracketHost:IsShown(), "the arrows did not follow the target")
+set("nameplates.targetArrows", false)
 check(not other.targetBracketHost:IsShown(), "the switch did not hide them")
-set("nameplates.targetBrackets", true)
+set("nameplates.targetArrows", true)
 check(other.targetBracketHost:IsShown(), "the switch did not bring them back")
 removePlate("nameplate2")
 local again = plate("nameplate2")
 __target = nil; fire("PLAYER_TARGET_CHANGED")
-check(not again.targetBracketHost:IsShown(), "a pooled plate kept its brackets")
+check(not again.targetBracketHost:IsShown(), "a pooled plate kept its arrows")
 """),
 
     ("level shows in the name until the switch turns it off", "true", r"""
