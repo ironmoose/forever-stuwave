@@ -2331,7 +2331,16 @@ function Plates.TARGET_BRACKET.Update(root, isTarget)
     if show then
         TB.Seat(root, not host:IsShown())
         if not host:IsShown() then
-            host:SetScript("OnUpdate", function() TB.Seat(root) end)
+            local since = 0
+            host:SetScript("OnUpdate", function(_, elapsed)
+                TB.Seat(root)
+                -- a Questie icon made after the plate (quest progress) is found within a second on the target
+                since = since + (elapsed or 0)
+                if since >= 1 then
+                    since = 0
+                    Plates.Questie.Adopt(root)
+                end
+            end)
             host:Show()
             for _, side in ipairs(root.targetBrackets) do
                 for _, chev in ipairs(side.chevs) do
@@ -3464,8 +3473,10 @@ eventFrame:SetScript("OnEvent", function(_, event, unit)
     -- other live plate at once.
     if event == "PLAYER_TARGET_CHANGED" then
         RefreshEngineDimCache()
-        for otherUnit in pairs(FS.framesByUnit) do
+        for otherUnit, root in pairs(FS.framesByUnit) do
             UpdateGlowState(otherUnit)
+            -- Questie makes a plate's icon later than the plate when a quest changes; look again on each target change
+            Plates.Questie.Adopt(root)
         end
         Plates.Questie.Reseat()
         return
