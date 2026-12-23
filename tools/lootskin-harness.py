@@ -1367,7 +1367,33 @@ case2("the board: rolls land as bars and numbers, the winner row is gold with a 
     assert(card.ended and card.clock:GetText() == '--', 'not ended')
     NOW = NOW + 5
     W.holder.scripts.OnUpdate(W.holder)
+    assert(W.active[2] and card.frame.shown, 'the card left before it lingered')
+    NOW = NOW + 2
+    W.holder.scripts.OnUpdate(W.holder)
     assert(W.active[2] == nil and not card.frame.shown, 'the card stayed')
+""")
+
+case2("after the player rolls the card stays up until the winner is known or the roll's time is over, seated on UIParent", BOOT + r"""
+    local W = FS.LootRollWindow
+    -- the stock container: a managed frame whose points the manager clears when it hides (right after a roll)
+    GroupLootContainer = CreateFrame('Frame', 'GroupLootContainer', UIParent)
+    GroupLootContainer:SetPoint('BOTTOM', UIParent, 'BOTTOM', 0, 300)
+    local card = OpenCard(3)
+    local p = W.holder.points[1]
+    assert(p and p.rel == UIParent, 'the cards are anchored to ' .. tostring(p and p.rel and p.rel.name))
+    GroupLootContainer:Hide(); GroupLootContainer:ClearAllPoints()
+    Fire('CANCEL_LOOT_ROLL', 3)
+    p = W.holder.points[1]
+    assert(card.ended and p and p.rel == UIParent and W.holder.shown and card.frame.shown, 'the card left with the stock container')
+    NOW = NOW + 30
+    W.holder.scripts.OnUpdate(W.holder)
+    assert(W.active[3] and card.frame.shown, 'the card closed while others could still roll')
+    NOW = NOW + 34
+    W.holder.scripts.OnUpdate(W.holder)
+    assert(W.active[3] == nil and not card.frame.shown, 'the card outlived the roll')
+    -- the next roll shows again
+    local again = OpenCard(4)
+    assert(again and again.frame.shown and W.holder.shown and W.holder.points[1].rel == UIParent, 'the next roll did not show')
 """)
 
 case2("a raid shows the player and the rollers (rolls first, at most eight) and counts the rest on one line", BOOT + r"""

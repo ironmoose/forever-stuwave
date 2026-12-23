@@ -62,7 +62,7 @@ local LAY = {
     BOARD_Y = 96, RH = 19, ROWS = 8, FOOT = 8, MORE_H = 14,
     IDX_X = 14, YOU_X = 8, PNAME_X = 32, PNAME = 10, PICK_X = 102, BAR_X = 122, ROLLBAR_W = 110, ROLL_R = 256,
     CHIP_X = 262, CROWN_R = 12, CELLS = 11,
-    LOW = 12, CRITICAL = 6, LINGER = 4, ORPHAN = 8,
+    LOW = 12, CRITICAL = 6, LINGER = 6, ORPHAN = 3,
 }
 
 local FONT = {
@@ -281,14 +281,23 @@ holder:SetSize(1, 1)
 holder:Hide()
 W.holder = holder
 
+-- Seated on UIParent, never anchored to the stock container: GroupLootContainer is a managed frame, and the manager clears its
+-- points every time it hides (the moment the last stock toast closes, which is right after a roll), so anything anchored to it
+-- loses its rect and stops drawing. Its bottom is copied while it has one, and the last good place is kept.
+local SEAT_Y = 240
+local seatY
 local function Anchor()
-    holder:ClearAllPoints()
     local stock = _G.GroupLootContainer
-    if type(stock) == "table" and type(stock.GetBottom) == "function" then
-        holder:SetPoint("BOTTOM", stock, "BOTTOM", 0, 0)
-    else
-        holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, 240)
+    if type(stock) == "table" and Plain(Try(stock.IsShown, stock)) == true then
+        local b = Plain(Try(stock.GetBottom, stock))
+        local s, hs = Plain(Try(stock.GetEffectiveScale, stock)), Plain(Try(holder.GetEffectiveScale, holder))
+        if type(b) == "number" and b > 0 then
+            local k = (type(s) == "number" and type(hs) == "number" and hs > 0) and s / hs or 1
+            seatY = b * k
+        end
     end
+    holder:ClearAllPoints()
+    holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, seatY or SEAT_Y)
 end
 
 local function Edge(host, x, y, w, h, color, alpha, layer, sub)
@@ -771,6 +780,7 @@ function W.Open(rollID, ms)
     if not card then return end
     card.rollID = rollID
     card.total = type(Plain(ms)) == "number" and Plain(ms) / 1000 or nil
+    card.openedAt = Kit.Now()
     card.item = ItemOf(rollID) or {}
     card.mine, card.ended, card.endedAt, card.drop, card.low = nil, nil, nil, nil, nil
     active[rollID] = card
@@ -836,7 +846,9 @@ local function Sweep(now)
     for _, id in ipairs({ unpack(order) }) do
         local card = active[id]
         if card then
-            local done = (card.decided and now - card.decided >= LAY.LINGER) or (card.ended and not card.decided and now - card.endedAt >= LAY.ORPHAN)
+            -- up until the winner is known (then LINGER more); with no winner from the history, until the roll's time is over
+            local over = (card.openedAt or now) + ((card.total and card.total > 0) and card.total or 60) + LAY.ORPHAN
+            local done = (card.decided and now - card.decided >= LAY.LINGER) or (card.ended and not card.decided and now >= over)
             if done then W.Close(id) else W.Tick(card, now) end
         end
     end
