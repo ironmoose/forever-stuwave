@@ -30,7 +30,48 @@ FS.VendorSearch = VL -- the search box this grew from
 VL.SETTING = { key = "vendor.list", default = true, label = "Vendor list",
     tip = "The vendor as one scrolling list with search, filters, sorting, markers (known, can't use, upgrades) and per item "
         .. "prices. Off: the game's pages of ten." }
-if FS.Config and FS.Config.RegisterDefault then FS.Config.RegisterDefault(VL.SETTING.key, VL.SETTING.default) end
+-- the sort is kept: "type" (sections), "name", "price" or "none" (the vendor's own order, no sections), plus the direction
+VL.SORT_KEY, VL.DESC_KEY = "vendor.listSort", "vendor.listDesc"
+if FS.Config and FS.Config.RegisterDefault then
+    FS.Config.RegisterDefault(VL.SETTING.key, VL.SETTING.default)
+    FS.Config.RegisterDefault(VL.SORT_KEY, "type")
+    FS.Config.RegisterDefault(VL.DESC_KEY, false)
+end
+
+local SORTS = { type = true, name = true, price = true, none = true }
+
+function VL.LoadSort()
+    local cfg = FS.Config
+    if not (cfg and type(cfg.Get) == "function") then return end
+    local ok, v = pcall(cfg.Get, VL.SORT_KEY)
+    if ok and SORTS[v] then VL.sort = v end
+    local ok2, d = pcall(cfg.Get, VL.DESC_KEY)
+    if ok2 then VL.desc = d == true end
+end
+
+function VL.SaveSort()
+    local cfg = FS.Config
+    if not (cfg and type(cfg.Set) == "function") then return end
+    pcall(cfg.Set, VL.SORT_KEY, VL.sort)
+    pcall(cfg.Set, VL.DESC_KEY, VL.desc)
+end
+
+-- A header click: a new column sorts up; the same column again reverses. TYPE goes sections up, sections down, then
+-- off (the vendor's own order with no sections), then sections again.
+function VL.ClickSort(key)
+    if key == "type" then
+        if VL.sort == "type" and not VL.desc then VL.desc = true
+        elseif VL.sort == "type" then VL.sort, VL.desc = "none", false
+        else VL.sort, VL.desc = "type", false end
+    elseif VL.sort == key then
+        VL.desc = not VL.desc
+    else
+        VL.sort, VL.desc = key, false
+    end
+    VL.offset = 0
+    VL.SaveSort()
+    VL.Refresh()
+end
 
 local C = {
     violet = Theme.COLOR_BORDER, cyan = Kit.HOT, muted = Theme.COLOR_MUTED, amber = Theme.COLOR_AMBER or { 1, 0.714, 0.282 },
@@ -222,7 +263,7 @@ function VL.Build()
             if a.price ~= b.price then if desc then return a.price > b.price end return a.price < b.price end
             return a.index < b.index
         end)
-    else
+    elseif VL.sort == "type" then
         table.sort(items, function(a, b)
             local ga, gb = VL.GROUPS[a.kind].order, VL.GROUPS[b.kind].order
             if ga ~= gb then if desc then return ga > gb end return ga < gb end
@@ -596,11 +637,7 @@ function VL.Make()
         if def.right then h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0) else h.text:SetPoint("LEFT", h, "LEFT", 0, 0) end
         h:SetScript("OnEnter", function(self) self.hover = true; PaintHeader() end)
         h:SetScript("OnLeave", function(self) self.hover = false; PaintHeader() end)
-        h:SetScript("OnClick", function(self)
-            if VL.sort == self.key then VL.desc = not VL.desc else VL.sort, VL.desc = self.key, false end
-            VL.offset = 0
-            VL.Refresh()
-        end)
+        h:SetScript("OnClick", function(self) VL.ClickSort(self.key) end)
         VL.heads[#VL.heads + 1] = h
     end
 
@@ -638,7 +675,8 @@ function VL.Make()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText("Vendor list")
         GameTooltip:AddLine("Right click buys. Shift click a stack to pick how many. Left drag picks an item up.", 1, 1, 1, true)
-        GameTooltip:AddLine("Click TYPE, NAME or PRICE to sort; again to reverse. The mouse wheel scrolls.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click NAME or PRICE to sort; again to reverse. TYPE splits the list into sections; click it again to reverse, a third time for the vendor's own order with no sections.", 1, 1, 1, true)
+        GameTooltip:AddLine("The mouse wheel scrolls.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     help:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -669,6 +707,7 @@ events:SetScript("OnEvent", function(_, event)
         local ok, err = pcall(VL.Make)
         if not ok and FS.LogDegradeOnce then FS.LogDegradeOnce("vendorlist", "Vendor list: " .. tostring(err)) end
         VL.cache, VL.offset = {}, 0
+        VL.LoadSort()
         VL.Refresh()
         if VL.on and _G.C_Timer and type(_G.C_Timer.After) == "function" then
             _G.C_Timer.After(0, function() if VL.ClassOnly() then VL.SetClassOnly(false) end end)

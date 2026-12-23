@@ -654,6 +654,12 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     assert(row and row.small:GetText() == "can't afford", 'robe price line ' .. tostring(row and row.small:GetText()))
     VL.sort = 'name'; VL.desc = false; VL.Refresh()
     assert(VL.entries[1].item.name == 'Bread', 'name sort')
+    -- TYPE cycles sections up, down, then off (vendor order, no sections)
+    VL.ClickSort('type'); assert(VL.sort == 'type' and not VL.desc and VL.entries[1].group, 'type up')
+    VL.ClickSort('type'); assert(VL.sort == 'type' and VL.desc, 'type down')
+    VL.ClickSort('type'); assert(VL.sort == 'none' and VL.entries[1].item and VL.entries[1].item.index == 1, 'no sections')
+    for _, e in ipairs(VL.entries) do assert(not e.group, 'a section header with sections off') end
+    VL.sort = 'name'; VL.desc = false; VL.Refresh()
     local bread = VL.rows[1]
     assert(bread.small:GetText():find('5c ea', 1, true) and bread.small:GetText():find('afford 99+', 1, true), bread.small:GetText())
     -- scrolling
