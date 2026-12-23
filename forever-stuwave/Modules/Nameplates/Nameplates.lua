@@ -276,7 +276,7 @@ end
 -- recomputed from the plate's effective scale while shown, as the target mark does. (Kept on the Plates table: this
 -- file is at its file scope local budget.) GAP is the clear pixels between the plate (or its aggro border) and an
 -- arrow's tip, NUDGE how far it slides in over NUDGE_TIME and back.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, GAP = 4, NUDGE = 3, NUDGE_TIME = 0.6,
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetArrows", W = 6, H = 12, GAP = 10, NUDGE = 3, NUDGE_TIME = 0.6,
     COLOR = { 1, 1, 1, 1 }, on = false }
 Plates.TARGET_BRACKET_SETTING = {
     key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target arrows",
