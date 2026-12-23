@@ -57,6 +57,7 @@ local PULSES = {
     ["plates.level"] = { "name" }, ["plates.nameSize"] = { "name" }, ["plates.hpText"] = { "hptext" },
     ["plates.castH"] = { "cast" }, ["plates.mpH"] = { "power" }, ["nameplates.comboPips"] = { "combo" },
     ["nameplates.targetMark"] = { "tmark" }, ["plates.friendly"] = { "plate", plate = 4 },
+    ["nameplates.targetMarker"] = { "tmarker" }, ["nameplates.targetMarkerColor"] = { "tmarker" },
 }
 
 local Pv = { tabs = {} }   -- tab key -> its band record
@@ -85,6 +86,9 @@ local function Values(peek)
     v.targetMark = (mark and FS.Config.Get(mark.key) == true) or false
     local combo = FS.NameplateCombo and FS.NameplateCombo.SETTING
     v.combo = (combo and FS.Config.Get(combo.key) ~= false) or false
+    local marker, markerColor = N.TARGET_BRACKET_SETTING, N.TARGET_BRACKET_COLOR_SETTING
+    v.marker = marker and Clean(marker, FS.Config.Get(marker.key)) or "none"
+    v.markerColor = markerColor and Clean(markerColor, FS.Config.Get(markerColor.key)) or "gold"
     if peek then
         local field = PEEK_ON[peek]
         if field == "combo" and not combo then field = nil end
@@ -204,8 +208,57 @@ local function BuildPlate(rec, stage, index, spec)
             block:SetPoint("LEFT", tmark, "LEFT", (k - 1) * rec.G.MARK_W, 0)
             P.blocks[k] = block
         end
+        -- the target marker: enough one pixel blocks for the chevrons (two per side, two strokes a column); the arrows
+        -- use the first W per side. Laid out by Render for the style in use.
+        local TB = FS.Nameplates.TARGET_BRACKET
+        if TB then
+            local host = Tag(rec, CreateFrame("Frame", nil, pf), "tmarker", index)
+            host:SetAllPoints(P.box)
+            P.marker, P.markerBlocks = host, {}
+            for k = 1, 8 * TB.W do P.markerBlocks[k] = Fill(host, { 1, 1, 1, 1 }, "OVERLAY") end
+        end
     end
     return P
+end
+
+-- Lays the target marker out beside the box for the style and colour in use, as the plate draws it (in plate units:
+-- the band is scaled as a whole). The aggro border's extra offset is left out.
+local function SeatMarker(P, v)
+    local TB = FS.Nameplates.TARGET_BRACKET
+    if not (P.marker and TB) then return end
+    local style = v.marker
+    P.marker:SetShown(style ~= "none")
+    for _, b in ipairs(P.markerBlocks) do b:Hide() end
+    if style == "none" then return end
+    local c = (v.markerColor == "white" and { 1, 1, 1 }) or (v.markerColor == "theme" and Theme.COLOR_POWER)
+        or Theme.COLOR_GOLD or { 1, 0.8235, 0.2471 }
+    local chevrons = style == "chevrons"
+    local shapes = chevrons and 2 or 1
+    local gap = TB.GAP[style] or 6
+    local n = 0
+    for _, side in ipairs({ -1, 1 }) do
+        for k = 1, shapes do
+            local edge = gap + (shapes - k) * (TB.W + TB.SPACE) -- the shape's tip side, out from the box
+            for i = 1, TB.W do
+                -- column i counts from the shape's back (away from the box)
+                local x = edge + (TB.W - i)
+                local px = side < 0 and -(x + 1) or x
+                local relPoint = side < 0 and "LEFT" or "RIGHT"
+                local heights = chevrons and { TB.THICK, TB.THICK } or { math.max(1, TB.H - 2 * (i - 1)) }
+                for s, h in ipairs(heights) do
+                    n = n + 1
+                    local b = P.markerBlocks[n]
+                    b:SetColorTexture(c[1], c[2], c[3], 1)
+                    b:ClearAllPoints()
+                    b:SetSize(1, h)
+                    local y = 0
+                    if chevrons then y = (s == 1 and 1 or -1) * (TB.H / 2 - (i - 1) - TB.THICK / 2) end
+                    b:SetPoint("CENTER", P.box, relPoint, px + 0.5, y)
+                    b:Show()
+                end
+            end
+        end
+    end
 end
 
 local function Show(object, on)
@@ -360,6 +413,7 @@ local function Render(rec)
             Show(P.combo, v.combo)
             At(P.tmark, "BOTTOM", P.bar, "TOP", 0, markY)
             Show(P.tmark, v.targetMark)
+            SeatMarker(P, v)
         end
         At(P.over, "TOPLEFT", pf, "TOPLEFT", 0, 0)
         P.over:SetSize(boxW, aboveH + boxH)
@@ -404,6 +458,9 @@ local function Listen()
     local N = FS.Nameplates
     for _, def in pairs(N.SETTINGS) do FS.Config.OnChange(def.key, Redraw) end
     if N.TARGET_MARK_SETTING then FS.Config.OnChange(N.TARGET_MARK_SETTING.key, Redraw) end
+    for _, marker in ipairs({ N.TARGET_BRACKET_SETTING, N.TARGET_BRACKET_COLOR_SETTING }) do
+        if marker then FS.Config.OnChange(marker.key, Redraw) end
+    end
     local combo = FS.NameplateCombo and FS.NameplateCombo.SETTING
     if combo then FS.Config.OnChange(combo.key, Redraw) end
     CW.On("rowEnter", function(entry)

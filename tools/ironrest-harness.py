@@ -106,11 +106,11 @@ SYNTH_PINS = {
     "pet": "1b6c0d86cb91ca9d5a7635a8acd3731c34c44ff1ba15809bff37a98297be7889",
     "bugreport": "2bf2c565a2e53b0a35b2715738f793caa7d9dd19c4c3e78c24b57bd135516b4e",
     "combo": "946aa840343bc80dbad7e7c5e4916e2d265a0519b16bb0031757f88db809fdca",
-    "plates": "67fe3b48f9c702e867fa6215029d49ce277d983a4e7430b0f417eceff9e650e1",
+    "plates": "00d4f6aeef27f802ce79fa0fbc7efb08872f72ae4cfd3bd29ea90403ce351709",
 }
 # Moved on purpose by the Fire review: "plates" (the friendly nameplate green is its own token, so Viking, Runestone, Ice and Fire
 # changed; Shades and Minimalist already drew that green) and Fire's "bugreport" (the Fire plate's dimmer short cracks, glints on big
-# plates only).
+# plates only). Moved again on purpose: "plates" (the target marker drawn beside the target plate in the preview).
 PICK_PINS = {
     "minimap": {
         "viking": "e5372555435599e832c2bd3f501a54a3d73f53f7d259ce08c59e473f600fe192",
@@ -167,13 +167,13 @@ PICK_PINS = {
         "minisq": "cef689298b21e48ca5e34466ece4cb8b7146a324075e13081b572ced36d2e5d2",
     },
     "plates": {
-        "viking": "c80bf89ca9c9f9fe2e5be4ca9d08df1fbf86bcb5f253eb61bf706a05613c923a",
-        "runestone": "9cef541b77a89c8c35a7f9ef4053c1c058a32273d458d4e8591d791caf2e4bce",
-        "shades": "919ef4ef8f0bceff70b4df8e014d7a5602fd7bed3cdea91dd95f5c871c6a3f06",
-        "ice": "01953d8e68f28ee10f518474c89517193078f39a23a0b1572c305812ff619ffb",
-        "fire": "9e8c42ea00b67010178b1739f88fe5ba1a57aa9511309d2035242218d27893db",
-        "mini": "593cfd8445c6bfa0fd1efb6be5ae924ee8931b808fd8ac65d4953a14551fccd9",
-        "minisq": "593cfd8445c6bfa0fd1efb6be5ae924ee8931b808fd8ac65d4953a14551fccd9",
+        "viking": "3142db3872ad2db15d2e7f7c9588822cab21cf68bf203363481657e307025f80",
+        "runestone": "2095395ac827da51d05a42a1944b96d0ae46bc9d8298ae5155399bb6a119afaa",
+        "shades": "e046abc086398dcb7ffa80adb866aa2d8953b81570de5db929bef50be9059280",
+        "ice": "19937db1336566267a528626aeb47994432f2d66fab77e50a3af5858c37195b3",
+        "fire": "1e12b6a41e9a0f2e5dbbedd354ae21a23121a6ae738fd14d269ed3a9e5e12fe3",
+        "mini": "7f486ff0540930278e95a7f67bebcbe0b4856878b014fc84337cf40c62bf20ed",
+        "minisq": "7f486ff0540930278e95a7f67bebcbe0b4856878b014fc84337cf40c62bf20ed",
     },
 }
 
