@@ -275,10 +275,10 @@ end
 -- shown, as the target mark does. The colour is the theme's power colour (cyan under Synthwave), read on each show.
 -- (Kept on the Plates table: this file is at its file scope local budget.) ARM is each arm's length, THICK its
 -- thickness, GAP the clear pixels between the plate (or its aggro border) and the brackets.
-Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 14, THICK = 3, GAP = 3, PULSE = 0.45, PULSE_TIME = 0.7, on = true,
+Plates.TARGET_BRACKET = { KEY = "nameplates.targetBrackets", ARM = 14, THICK = 3, GAP = 3, PULSE = 0.45, PULSE_TIME = 0.7, on = false,
     CORNERS = { { "TOPLEFT", -1, 1 }, { "TOPRIGHT", 1, 1 }, { "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", 1, -1 } } }
 Plates.TARGET_BRACKET_SETTING = {
-    key = Plates.TARGET_BRACKET.KEY, default = true, label = "Target brackets",
+    key = Plates.TARGET_BRACKET.KEY, default = false, label = "Target brackets",
     tip = "Corner brackets round the nameplate of your current target, outside the aggro border, so the target "
         .. "stands out when several plates share a colour.",
 }
@@ -2250,11 +2250,11 @@ local function UpdateTargetMark(root, isTarget)
     end
 end
 
--- Whether the target brackets are on (TB.on), cached like targetMarkOn (default on, so a missing config reads on).
+-- Whether the target brackets are on (TB.on), cached like targetMarkOn (default off, so a missing config reads off).
 function Plates.TARGET_BRACKET.Read()
     local config = FS.Config
-    Plates.TARGET_BRACKET.on = not (config and type(config.Get) == "function"
-        and config.Get(Plates.TARGET_BRACKET.KEY) == false)
+    Plates.TARGET_BRACKET.on = (config and type(config.Get) == "function"
+        and config.Get(Plates.TARGET_BRACKET.KEY) == true) or false
 end
 
 -- How far out of the plate the brackets start, in screen pixels: past the aggro border when it is switched on (its
@@ -2374,7 +2374,7 @@ local function RegisterTargetMarkConfig()
     if not config or type(config.RegisterDefault) ~= "function" or type(config.OnChange) ~= "function" then return end
     targetMarkConfigRegistered = true
     config.RegisterDefault(TARGET_MARK_KEY, false)
-    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, true)
+    config.RegisterDefault(Plates.TARGET_BRACKET.KEY, false)
     ReadTargetMarkSetting()
     Plates.TARGET_BRACKET.Read()
     config.OnChange(TARGET_MARK_KEY, function()
