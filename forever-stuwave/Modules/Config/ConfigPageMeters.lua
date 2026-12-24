@@ -1,0 +1,71 @@
+-- Forever STUwave: Config page, Meters
+-- The Meters module's page (its power button in the list turns the meter windows off). Two tabs: Windows (the numbers default,
+-- your own row, a new window, putting the windows back, the game's own meter) and Look (the text sizes, the rows, the ground),
+-- the same for every window. Each row is read from the module that owns it (FS.MeterWindow.SETTING_* and .LOOK,
+-- FS.MeterData.SETTING_HIDE) and left out when that module is absent.
+
+local _, FS = ...
+
+local CW = FS.ConfigWindow
+local UI = CW.UI
+
+local NOT_RUNNING = "The Meters module is not running yet. A module switched on takes a Reload UI."
+local MOST = "The most is ten windows."
+
+local function Absent(content)
+    UI.Section(content, { title = "Meters" })
+    UI.Note(content, "No settings yet. The power button in the list turns the meter windows off.")
+end
+
+local function Slider(content, def, fmt)
+    UI.Slider(content, { label = def.label, key = def.key, min = def.min, max = def.max, step = def.step, fmt = fmt or "%d px", tip = def.tip })
+end
+
+local function Toggle(content, def)
+    UI.Toggle(content, { label = def.label, key = def.key, tip = def.tip })
+end
+
+local function BuildWindows(content)
+    local W, D = FS.MeterWindow, FS.MeterData
+    if not (W and W.SETTING_NUMBERS) then return Absent(content) end
+    local numbers = W.SETTING_NUMBERS
+    UI.Section(content, { title = "Windows" })
+    UI.Info(content, { label = "Open windows", value = function() return ("%d of %d"):format(W.Count(), W.LAY.MAX_WINDOWS) end })
+    UI.Segmented(content, { label = numbers.label, key = numbers.key, options = numbers.options, tip = numbers.tip })
+    Toggle(content, W.SETTING_PIN)
+    UI.ButtonRow(content, {
+        { text = "New window", enabled = function() return W.Running() and W.Count() < W.LAY.MAX_WINDOWS end,
+          reason = MOST .. " " .. NOT_RUNNING, onClick = function() W.Add() end },
+        { text = "Reset positions", enabled = W.Running, reason = NOT_RUNNING,
+          confirm = "Put every meter window back in its default place?", onClick = function() W.ResetPositions() end },
+    })
+    if D and D.SETTING_HIDE then
+        UI.Section(content, { title = "Game meter" })
+        Toggle(content, D.SETTING_HIDE)
+    end
+end
+
+local function BuildLook(content)
+    local L = FS.MeterWindow and FS.MeterWindow.LOOK
+    if not L then return Absent(content) end
+    UI.Section(content, { title = "Text" })
+    Slider(content, L.nameSize)
+    Slider(content, L.numberSize)
+    Slider(content, L.titleSize)
+    UI.Section(content, { title = "Rows" })
+    Slider(content, L.rowHeight)
+    Slider(content, L.rowGap)
+    Toggle(content, L.rank)
+    Toggle(content, L.icon)
+    UI.Section(content, { title = "Window" })
+    Slider(content, L.bgOpacity, "%d%%")
+    Toggle(content, L.clock)
+end
+
+CW.RegisterCategory({
+    key = "meters", label = "Meters", group = "PANELS", order = 8,
+    tabs = {
+        { key = "windows", label = "Windows", build = BuildWindows },
+        { key = "look", label = "Look", build = BuildLook },
+    },
+})

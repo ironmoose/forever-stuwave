@@ -256,6 +256,7 @@ Modules/Config/ConfigPageBackgrounds.lua
 Modules/Config/ConfigPageLayouts.lua
 Modules/Config/ConfigPageProfiles.lua
 Modules/Config/ConfigPageHelp.lua
+Modules/Config/ConfigPageMeters.lua
 Modules/Config/ConfigSearch.lua
 Modules/Config/ConfigFooter.lua
 Modules/Config/ConfigFlash.lua

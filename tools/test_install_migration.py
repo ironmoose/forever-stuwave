@@ -48,7 +48,7 @@ LOAD_ORDER = (
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageFrameAuras.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
     "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageActionBars.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",
     "ConfigPageGunsight.lua", "ConfigPageChat.lua", "ConfigPageMinimap.lua", "ConfigPageTracker.lua", "ConfigPageDataBar.lua",
-    "ConfigPageSkins.lua", "ConfigPageLoot.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageLayouts.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigSearch.lua",
+    "ConfigPageSkins.lua", "ConfigPageLoot.lua", "ConfigPageRoles.lua", "ConfigPageTheme.lua", "ConfigPageBackgrounds.lua", "ConfigPageLayouts.lua", "ConfigPageProfiles.lua", "ConfigPageHelp.lua", "ConfigPageMeters.lua", "ConfigSearch.lua",
     "ConfigFooter.lua", "ConfigFlash.lua", "ConfigTargets.lua", "ConfigShare.lua", "ConfigModules.lua",
     "MenuButton.lua", "LayoutEdit.lua", "BarEdit.lua",
 )

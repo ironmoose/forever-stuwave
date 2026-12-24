@@ -18,7 +18,13 @@ the case. Pinned:
     title (meter menu, segment menu, clock, minimise, close, plus), rows (rank, class icon, name, value, bar, own row pink,
     secret values only through the secret-safe setters), scroll range, the own row pinned at the bottom, the foot line, at most
     forty pooled rows; drag and resize saved; each window is a layout editor piece (Rect, Offsets, Move, Reset, inert once
-    closed).
+    closed);
+  * the Meters page's settings (the Look and Windows tabs): every key has a default that is today's look, a change applies
+    live (row height and gap re-lay the rows and change how many fit, the three text sizes restyle every font, rank, class icon
+    and fight clock switch off and give their room back, the window ground's opacity is its fill alpha), a saved value that is
+    out of range or not a number is held to the range, a profile switch re-reads them; the numbers default (`meters.numbers`)
+    is followed by every window until the window's own menu pick (kept, "both" included) overrides it; Reset positions puts
+    every window back in its default seat.
 
     python3 tools/meters-harness.py
 
@@ -37,6 +43,7 @@ except ImportError:
 
 ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
 FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua")
+PAGE = "Modules/Config/ConfigPageMeters.lua"
 
 
 def source(rel: str) -> str:
@@ -375,7 +382,14 @@ local function ThemeStub()
     function T.Bind(t) return t end
     function T.ApplyMono(fs, size, color) fs.font = { "mono", size }; if color then fs.tcolor = { color[1], color[2], color[3], color[4] } end end
     function T.SetFontChecked(fs, path, size, flags) fs.font = { path, size, flags }; return true end
-    function T.AddPanelChrome(frame, opts) T.chrome = T.chrome + 1; frame.chrome = opts; return {}, {}, {} end
+    function T.AddPanelChrome(frame, opts)
+        T.chrome = T.chrome + 1
+        frame.chrome = opts
+        local fill, glow, border = frame:CreateTexture(nil, "BACKGROUND"), frame:CreateTexture(nil, "BACKGROUND"), frame:CreateTexture(nil, "BORDER")
+        local c = opts and opts.fillColor
+        if c then fill:SetVertexColor(c[1], c[2], c[3], c[4] or 0.92) end
+        return fill, glow, border
+    end
     function T.FxA(_, a) return a end
     return T
 end
@@ -409,6 +423,10 @@ local function KitStub(Theme)
         fs.tcolor = color and { color[1], color[2], color[3], color[4] } or nil
         fs:SetText(text or "")
         return fs
+    end
+    function K.RestyleLabel(fs, host, px, color)
+        fs.font = { "mono", px }
+        if color then fs.tcolor = { color[1], color[2], color[3], color[4] } end
     end
     function K.Recolor(fs, color, alpha) fs.tcolor = { color[1], color[2], color[3], alpha or color[4] or 1 } end
     function K.Plate(host, c, w, h) return { host = host, c = c, w = w, h = h } end
@@ -515,6 +533,8 @@ case("gate_off_builds_nothing_and_leaves_the_api_defined", """
     eq(__dm.calls, 0, "the engine was asked")
     yes(type(D) == "table" and type(D.Read) == "function" and type(D.Start) == "function", "the data API is gone")
     yes(type(W) == "table" and type(W.Add) == "function", "the window API is gone")
+    yes(type(W.LOOK) == "table" and type(W.SETTING_NUMBERS) == "table" and type(W.ResetPositions) == "function", "the page's API is gone")
+    eq(FS.Config.GetDefault("meters.rowHeight"), 18, "the defaults are registered with the module off")
     eq(#__blizz, 0, "Blizzard's meter was touched")
 """)
 
@@ -898,7 +918,8 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     pickNumbers("Per second")
     eq(v.fmt, "%s", "one figure"); eq(v.args[1], "7", "only the per second figure")
     pickNumbers("Total (per second)")
-    eq(win.cfg.numbers, nil, "both is the default and is not saved")
+    eq(win.cfg.numbers, "both", "a pick is kept, both included, so a later change of the default does not move the window")
+    eq(FS.Config.Get("meters.windows")[1].numbers, "both")
     -- the segment menu: overall, current, the saved sessions
     __dm.list = { { sessionID = 4, name = "Boss", durationSeconds = 95 } }
     SetSession(BYID(4, "HealingDone"), { { "Old", "SHAMAN", 5, 1 } }, 5, 5)
@@ -1068,11 +1089,428 @@ case("window_closing_leaves_nothing_listening", """
 """)
 
 
+# ---- the Meters page's settings (look, numbers default, reset positions) ----------------------------------------------------
+
+case("look_every_key_has_a_default_and_the_default_is_todays_look", """
+    World({})
+    local win = W.Get(1)
+    local want = { nameSize = 11, numberSize = 11, titleSize = 11, rowHeight = 18, rowGap = 2, rank = true, icon = true,
+        bgOpacity = 85, clock = true }
+    for name, value in pairs(want) do
+        local def = W.LOOK[name]
+        yes(def, name .. " is a look setting")
+        eq(def.default, value, name .. " default")
+        eq(FS.Config.GetDefault(def.key), value, name .. " is registered")
+        yes(def.label and #def.label > 0 and def.tip and #def.tip > 0, name .. " has a label and a tip")
+        if type(value) == "number" then
+            yes(def.min <= value and value <= def.max, name .. " range holds the default")
+            eq(def.step, name == "bgOpacity" and 5 or 1, name .. " step")
+        end
+    end
+    eq(FS.Config.GetDefault("meters.numbers"), "both")
+    eq(W.SETTING_NUMBERS.default, "both")
+    -- nothing moved: the geometry is the one the windows have always had
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    win:Refresh()
+    local r1, r2 = win.rows[1], win.rows[2]
+    eq(r1.placed.h, 18, "row height"); eq(r2.placed.y - r1.placed.y, 20, "row pitch")
+    eq(r1.name.font[2], 11); eq(r1.rank.font[2], 11); eq(r1.value.font[2], 11)
+    eq(win.ui.title.font[2], 11); eq(win.ui.segment.font[2], 11); eq(win.ui.clock.font[2], 11)
+    eq(win:TitleHeight(), 21); eq(win:VisibleRows(), 8)
+    eq(r1.name.pts[1].x, 39, "the name starts after the rank and the icon")
+    eq(r1.icon.placed.w, 13)
+    yes(r1.rank.shown and r1.icon.shown and win.ui.clock.shown, "rank, icon and clock are on")
+    eq(win.ui.fill.vc[4], 0.85, "the ground keeps its alpha")
+    eq(win.ui.close.placed.w, 13)
+    eq(win.ui.clock.placed.w, 44)
+    eq(win.ui.segBtn.placed.w, 262 - (7 + 3 * 15 + 2) - 44 - 6 - win.ui.segBtn.placed.x)
+""")
+
+case("look_row_height_and_gap_relay_the_rows_live", """
+    World({})
+    SetSession(CURRENT("DamageDone"), ManySources(12, 0), 5000, 1200)
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win:VisibleRows(), 8); eq(win:RowCount(), 8)
+    FS.Config.Set("meters.rowHeight", 24)
+    local r1, r2 = win.rows[1], win.rows[2]
+    eq(r1.placed.h, 24, "the plate"); eq(r1.bar.placed.h, 22, "the bar inside the rim")
+    eq(r1.rim[3].placed.h, 24, "the side rim")
+    eq(r2.placed.y - r1.placed.y, 26, "the pitch follows the height")
+    eq(win:VisibleRows(), 6, "fewer rows fit")
+    eq(win:RowCount(), 6); no(win.rows[7]:IsShown(), "the rows past the room are hidden")
+    eq(win.ui.footL.text, "1-6 OF 12")
+    eq(r1.icon.placed.w, 19, "the icon grows with the row (three pixels inside the bar)")
+    FS.Config.Set("meters.rowGap", 4)
+    eq(win.rows[2].placed.y - win.rows[1].placed.y, 28, "the gap")
+    eq(win:VisibleRows(), 5)
+    eq(win.rows[3].placed.y, 4 + 2 * 28)
+    -- a smaller row fits more, up to what the pool allows
+    FS.Config.Set("meters.rowHeight", 12); FS.Config.Set("meters.rowGap", 0)
+    eq(win:VisibleRows(), 13); eq(win:RowCount(), 12, "all twelve fit now")
+    eq(win.rows[1].icon.placed.w, 7, "and never shrinks past a readable mark")
+    -- back to the default: the very same geometry as before
+    FS.Config.Set("meters.rowHeight", 18); FS.Config.Set("meters.rowGap", 2)
+    eq(win:VisibleRows(), 8)
+    eq(win.rows[2].placed.y - win.rows[1].placed.y, 20)
+""")
+
+case("look_text_sizes_restyle_every_font_live_and_new_rows_start_at_the_new_size", """
+    World({})
+    SetSession(CURRENT("DamageDone"), ManySources(3, 1), 500, 300)
+    local win = W.Get(1)
+    win:Refresh()
+    FS.Config.Set("meters.nameSize", 14)
+    for i = 1, 3 do
+        eq(win.rows[i].name.font[2], 14, "name " .. i); eq(win.rows[i].rank.font[2], 14, "rank " .. i)
+        eq(win.rows[i].value.font[2], 11, "the numbers keep their own size")
+    end
+    eq(win.pinned.name.font[2], 14, "the pinned row too")
+    eq(win.rows[1].rank.placed.w, 18, "the rank column grows with the text")
+    FS.Config.Set("meters.numberSize", 9)
+    eq(win.rows[1].value.font[2], 9); eq(win.rows[1].name.font[2], 14)
+    FS.Config.Set("meters.titleSize", 15)
+    eq(win.ui.title.font[2], 15); eq(win.ui.segment.font[2], 15); eq(win.ui.clock.font[2], 15)
+    eq(win.ui.plus.glyph.font[2], 15); eq(win.ui.min.glyph.font[2], 15); eq(win.ui.close.glyph.font[2], 15)
+    eq(win:TitleHeight(), 25, "the title bar grows with its text")
+    eq(win.ui.titleBar.h, 25)
+    eq(win.ui.body.h, 208 - 25, "the body is what is left")
+    eq(win.ui.close.placed.w, 17, "the buttons grow")
+    -- a row built after the change starts at the new sizes
+    win:SetSize(262, 400)
+    SetSession(CURRENT("DamageDone"), ManySources(8, 0), 500, 300)
+    win:Refresh()
+    yes(win.rows[8], "a new row")
+    eq(win.rows[8].name.font[2], 14); eq(win.rows[8].value.font[2], 9)
+    -- smaller than today is allowed and the title bar never goes under its own height
+    FS.Config.Set("meters.titleSize", 8)
+    eq(win:TitleHeight(), 21); eq(win.ui.title.font[2], 8)
+    -- the pixel scale changing re-sizes from the new px, not the old
+    FS.ControlKit.Reseat()
+    eq(win.rows[1].name.font[2], 14)
+""")
+
+case("look_rank_icon_and_clock_switch_off_and_give_their_room_back", """
+    World({})
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1)
+    win:Refresh()
+    local r = win.rows[1]
+    eq(r.name.pts[1].x, 39)
+    FS.Config.Set("meters.showRank", false)
+    no(r.rank:IsShown(), "no rank"); yes(r.icon:IsShown())
+    eq(r.name.pts[1].x, 21, "the icon moves into the rank column and the name follows")
+    eq(r.icon.placed.x, 3)
+    FS.Config.Set("meters.showIcon", false)
+    no(r.icon:IsShown(), "no icon"); eq(r.name.pts[1].x, 3)
+    FS.Config.Set("meters.showRank", true)
+    yes(r.rank:IsShown()); eq(r.name.pts[1].x, 21, "the rank only")
+    FS.Config.Set("meters.showIcon", true)
+    yes(r.icon:IsShown()); eq(r.name.pts[1].x, 39)
+    -- the rank and the icon are painted again on every row, the pinned one included
+    for i = 1, 5 do yes(win.rows[i].rank:IsShown() and win.rows[i].icon:IsShown(), "row " .. i) end
+    -- the clock: gone from the title bar, its room goes to the segment
+    local segW = win.ui.segBtn.placed.w
+    yes(win.ui.clock:IsShown())
+    FS.Config.Set("meters.showClock", false)
+    no(win.ui.clock:IsShown(), "no clock")
+    eq(win.ui.segBtn.placed.w, segW + 44, "the segment takes the clock's room")
+    FS.Config.Set("meters.showClock", true)
+    yes(win.ui.clock:IsShown()); eq(win.ui.segBtn.placed.w, segW)
+    -- a meter with no icon of its own keeps its icon column, as before
+    win:SetMeter("enemy")
+    SetSession(CURRENT("EnemyDamageTaken"), { { "Boss", nil, 100, 10 } }, 100, 100)
+    win:Refresh()
+    no(win.rows[1].icon:IsShown()); eq(win.rows[1].name.pts[1].x, 39)
+""")
+
+case("look_background_opacity_is_the_alpha_of_the_ground", """
+    World({})
+    local win = W.Get(1)
+    local fill = win.ui.fill
+    yes(fill, "the ground fill is kept")
+    eq(fill.vc[4], 0.85, "today's alpha")
+    local rgb = { fill.vc[1], fill.vc[2], fill.vc[3] }
+    FS.Config.Set("meters.bgOpacity", 40)
+    eq(fill.vc[4], 0.4)
+    eq(fill.vc[1], rgb[1]); eq(fill.vc[2], rgb[2]); eq(fill.vc[3], rgb[3])
+    FS.Config.Set("meters.bgOpacity", 0)
+    eq(fill.vc[4], 0, "clear")
+    FS.Config.Set("meters.bgOpacity", 100)
+    eq(fill.vc[4], 1)
+    -- a new window starts at the setting, not at the old default
+    FS.Config.Set("meters.bgOpacity", 60)
+    local second = W.Add({})
+    eq(second.ui.fill.vc[4], 0.6)
+""")
+
+case("look_saved_values_are_held_to_their_range_and_junk_is_ignored", """
+    World({})
+    local win = W.Get(1)
+    local C = FS.Config
+    C.Set("meters.rowHeight", 5000); eq(W.Look().rowHeight, W.LOOK.rowHeight.max)
+    C.Set("meters.rowHeight", -4); eq(W.Look().rowHeight, W.LOOK.rowHeight.min)
+    C.Set("meters.rowHeight", "tall"); eq(W.Look().rowHeight, 18, "not a number: the default")
+    C.Set("meters.rowHeight", 0 / 0); eq(W.Look().rowHeight, 18, "NaN: the default")
+    C.Set("meters.nameSize", 99); eq(W.Look().nameSize, W.LOOK.nameSize.max)
+    C.Set("meters.bgOpacity", 250); eq(W.Look().bgOpacity, 100)
+    C.Set("meters.rowGap", 2.6); eq(W.Look().rowGap, 3, "whole pixels")
+    C.Set("meters.showRank", "yes"); eq(W.Look().rank, true, "not a switch: the default")
+    C.Set("meters.numbers", "lots"); eq(W.Look().numbers, "both")
+    eq(win.rows[1] == nil or win.rows[1].placed.h <= W.LOOK.rowHeight.max, true)
+    eq(win:VisibleRows() >= 1, true, "the window always shows a row")
+""")
+
+case("look_a_profile_switch_applies_the_other_profiles_look", """
+    World({ settings = {} })
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1)
+    win:Refresh()
+    eq(win.rows[1].placed.h, 18)
+    FS.Config.Swap({ ["meters.rowHeight"] = 26, ["meters.showRank"] = false, ["meters.bgOpacity"] = 30, ["meters.nameSize"] = 13,
+        ["meters.numbers"] = "total" })
+    eq(win.rows[1].placed.h, 26); no(win.rows[1].rank:IsShown()); eq(win.ui.fill.vc[4], 0.3); eq(win.rows[1].name.font[2], 13)
+    eq(win.rows[1].value.fmt, "%s", "the numbers default of that profile")
+    FS.Config.Swap({})
+    eq(win.rows[1].placed.h, 18); yes(win.rows[1].rank:IsShown()); eq(win.ui.fill.vc[4], 0.85)
+    eq(win.rows[1].value.fmt, "%s (%s)")
+""")
+
+case("look_a_minimised_window_takes_the_change_when_it_opens_again", """
+    World({})
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1)
+    win:Refresh()
+    win:SetMinimized(true)
+    FS.Config.Set("meters.rowHeight", 26); FS.Config.Set("meters.nameSize", 15); FS.Config.Set("meters.titleSize", 14)
+    eq(win.frame:GetHeight(), win:TitleHeight(), "collapsed to the new title bar")
+    eq(win:TitleHeight(), 24)
+    win:SetMinimized(false)
+    eq(win.rows[1].placed.h, 26); eq(win.rows[1].name.font[2], 15)
+    eq(win.frame:GetHeight(), 208)
+""")
+
+case("numbers_default_is_followed_until_a_window_picks_its_own", """
+    World({})
+    SetSession(CURRENT("DamageDone"), { { "Heal", "SHAMAN", 70, 7, true } }, 70, 70)
+    local a = W.Get(1)
+    local b = W.Add({})
+    a:Refresh(); b:Refresh()
+    eq(a.rows[1].value.fmt, "%s (%s)", "both by default")
+    -- the default changes: every window that has no pick of its own follows, live
+    FS.Config.Set("meters.numbers", "total")
+    eq(a.rows[1].value.fmt, "%s"); eq(a.rows[1].value.args[1], "70")
+    eq(b.rows[1].value.fmt, "%s"); eq(b.rows[1].value.args[1], "70")
+    eq(a.cfg.numbers, nil, "nothing was written to the window")
+    -- a window's own pick wins over the default, both ways
+    b:SetNumbers("per")
+    eq(b.cfg.numbers, "per"); eq(b.rows[1].value.args[1], "7"); eq(a.rows[1].value.args[1], "70")
+    FS.Config.Set("meters.numbers", "per")
+    eq(a.rows[1].value.args[1], "7", "a follows"); eq(b.rows[1].value.args[1], "7")
+    FS.Config.Set("meters.numbers", "both")
+    eq(a.rows[1].value.fmt, "%s (%s)"); eq(b.rows[1].value.fmt, "%s", "b keeps its own pick")
+    -- both is a pick like any other: it holds while the default moves
+    b:SetNumbers("both")
+    eq(b.cfg.numbers, "both")
+    FS.Config.Set("meters.numbers", "total")
+    eq(b.rows[1].value.fmt, "%s (%s)", "b keeps both"); eq(a.rows[1].value.fmt, "%s")
+    -- no pick at all follows again
+    b:SetNumbers(nil)
+    eq(b.cfg.numbers, nil); eq(b.rows[1].value.fmt, "%s")
+    b:SetNumbers("junk")
+    eq(b.cfg.numbers, nil, "junk is no pick")
+    -- the picks are saved with the windows
+    b:SetNumbers("both")
+    local list = FS.Config.Get("meters.windows")
+    eq(list[1].numbers, nil); eq(list[2].numbers, "both")
+    World({ settings = FS.Config.settings })
+    eq(W.Get(2).cfg.numbers, "both"); eq(W.Get(1).cfg.numbers, nil)
+    SetSession(CURRENT("DamageDone"), { { "Heal", "SHAMAN", 70, 7, true } }, 70, 70)
+    W.Get(1):Refresh()
+    eq(W.Get(1).rows[1].value.fmt, "%s", "the saved default is followed by the window with no pick")
+    -- a default that is junk reads as both
+    FS.Config.Set("meters.numbers", "lots")
+    eq(W.Get(1).rows[1].value.fmt, "%s (%s)")
+""")
+
+case("numbers_the_menu_marks_what_the_window_shows_and_picks_are_kept", """
+    World({})
+    SetSession(CURRENT("DamageDone"), { { "Heal", "SHAMAN", 70, 7, true } }, 70, 70)
+    local win = W.Get(1)
+    win:Refresh()
+    local function marked()
+        Click(win.ui.typeBtn)
+        local text
+        local inNumbers = false
+        for _, it in ipairs(Menu.Items()) do
+            if it.header and it.text == "NUMBERS" then inNumbers = true
+            elseif inNumbers and it.selected then text = it.text end
+        end
+        Menu.Close()
+        return text
+    end
+    eq(marked(), "Total (per second)", "the default shows as picked")
+    FS.Config.Set("meters.numbers", "per")
+    eq(marked(), "Per second", "a window with no pick shows the default's entry")
+    local function pick(label)
+        Click(win.ui.typeBtn)
+        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
+        error("no menu entry " .. label)
+    end
+    pick("Total")
+    eq(win.cfg.numbers, "total"); eq(marked(), "Total")
+    pick("Per second")
+    eq(win.cfg.numbers, "per", "even the pick that equals the default is the window's own")
+    FS.Config.Set("meters.numbers", "both")
+    eq(win.cfg.numbers, "per"); eq(marked(), "Per second")
+""")
+
+case("numbers_in_combat_the_default_hands_a_secret_only_to_the_setters", """
+    World({})
+    local tot, per = Secret(), Secret()
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = Secret(), classFilename = "SHAMAN", totalAmount = tot, amountPerSecond = per, isLocalPlayer = true },
+    }, maxAmount = Secret(), totalAmount = Secret(), durationSeconds = Secret() }
+    __combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    local win = W.Get(1)
+    win:Refresh()
+    FS.Config.Set("meters.numbers", "per")
+    local row = win.rows[1]
+    eq(row.value.setter, "SetFormattedText"); eq(row.value.fmt, "%s")
+    same(__abbrSource[row.value.args[1]], per, "the per second figure, abbreviated by the client")
+    FS.Config.Set("meters.numbers", "total")
+    same(__abbrSource[row.value.args[1]], tot)
+    -- every look change in a fight lays out again without reading a secret
+    FS.Config.Set("meters.rowHeight", 22); FS.Config.Set("meters.nameSize", 13); FS.Config.Set("meters.showRank", false)
+    FS.Config.Set("meters.showIcon", false); FS.Config.Set("meters.showClock", false); FS.Config.Set("meters.bgOpacity", 55)
+    eq(win.rows[1].placed.h, 22)
+    same(__abbrSource[win.rows[1].value.args[1]], tot)
+""")
+
+case("reset_positions_puts_every_window_back_in_its_default_seat", """
+    World({})
+    W.Add({})
+    local w1, w2 = W.Get(1), W.Get(2)
+    local seat1 = { w1.frame:GetRight(), w1.frame:GetTop() }
+    local seat2 = { w2.frame:GetRight(), w2.frame:GetTop() }
+    yes(FS.LayoutEdit.pieces["meters.1"].provider.Move(-300, -90))
+    yes(FS.LayoutEdit.pieces["meters.2"].provider.Move(-500, -140))
+    yes(type(w1.cfg.x) == "number" and type(w2.cfg.x) == "number", "both were moved")
+    yes(w1.frame:GetRight() ~= seat1[1])
+    __combat = true
+    eq(W.ResetPositions(), 2, "it answers how many windows it moved")
+    __combat = false
+    eq(w1.cfg.x, nil); eq(w1.cfg.y, nil); eq(w2.cfg.x, nil); eq(w2.cfg.y, nil)
+    eq(w1.frame:GetRight(), seat1[1]); eq(w1.frame:GetTop(), seat1[2])
+    eq(w2.frame:GetRight(), seat2[1]); eq(w2.frame:GetTop(), seat2[2])
+    local list = FS.Config.Get("meters.windows")
+    eq(#list, 2); eq(list[1].x, nil); eq(list[2].y, nil)
+    -- size, meter and segment are left alone
+    eq(w1.cfg.w, 262); eq(w1.cfg.meter, "damage")
+    -- the profile keeps the reset: a fresh session seats them in the default places too
+    World({ settings = FS.Config.settings })
+    eq(W.Get(1).cfg.x, nil); eq(W.Get(1).frame:GetRight(), seat1[1])
+""")
+
+case("windows_the_page_can_count_the_open_ones_and_the_most_there_can_be", """
+    World({})
+    eq(W.Count(), 1); eq(W.LAY.MAX_WINDOWS, 10)
+    eq(W.Running(), true, "the module is on")
+    World({ off = true })
+    eq(W.Running(), false, "the module is off: nothing started")
+    eq(W.Count(), 0)
+    -- with nothing running a reset has no window to move and must not write an empty list over the saved ones
+    eq(W.ResetPositions(), 0)
+    eq(FS.Config.writes, 0, "the profile was left alone")
+""")
+
+
+case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
+    World({})
+    local W, calls, page = FS.MeterWindow, nil, nil
+    local UI = {}
+    for _, name in ipairs({ "Section", "Slider", "Toggle", "Segmented", "Info", "ButtonRow", "Note" }) do
+        UI[name] = function(content, o) calls[#calls + 1] = { name = name, o = o } end
+    end
+    FS.ConfigWindow = { UI = UI, RegisterCategory = function(spec) page = spec end }
+    assert(loadstring(PAGE_SRC, "@ConfigPageMeters.lua"))("forever-stuwave", FS)
+    eq(page.key, "meters", "the page key the module switch names"); eq(page.group, "PANELS"); eq(page.label, "Meters")
+    eq(#page.tabs, 2); eq(page.tabs[1].key, "windows"); eq(page.tabs[2].key, "look")
+    local function build(tab) calls = {}; page.tabs[tab].build({}); return calls end
+    local function keyed(list, kind)
+        local out = {}
+        for _, c in ipairs(list) do if c.name == kind then out[c.o.key] = c.o end end
+        return out
+    end
+    local function words(o)
+        for _, field in ipairs({ "label", "tip", "reason", "confirm", "text" }) do
+            local v = o[field]
+            if type(v) == "string" then no(v:find("\\226\\128\\148"), "an em dash in " .. v) end
+        end
+    end
+    -- Windows: the numbers default, the pin, the game's own meter, two buttons
+    local win = build(1)
+    local seg = keyed(win, "Segmented")[W.SETTING_NUMBERS.key]
+    yes(seg, "the numbers default is a segmented row")
+    local values = {}
+    for _, o in ipairs(seg.options) do values[#values + 1] = o.value end
+    eq(table.concat(values, ","), "both,total,per")
+    eq(W.SETTING_NUMBERS.default, "both")
+    local toggles = keyed(win, "Toggle")
+    yes(toggles["meters.pinMine"] and toggles["meters.hideStock"], "the pin and the game's meter")
+    eq(toggles["meters.pinMine"].label, W.SETTING_PIN.label); eq(toggles["meters.hideStock"].label, D.SETTING_HIDE.label)
+    eq(FS.Config.GetDefault("meters.hideStock"), true)
+    local buttons
+    for _, c in ipairs(win) do if c.name == "ButtonRow" then buttons = c.o end end
+    eq(#buttons, 2)
+    eq(buttons[1].text, "New window"); eq(buttons[2].text, "Reset positions")
+    for _, b in ipairs(buttons) do yes(b.enabled and b.reason, b.text .. " names a reason for being off"); words(b) end
+    yes(buttons[1].enabled() == true and buttons[2].enabled() == true, "both are live while the module runs")
+    buttons[1].onClick()
+    eq(W.Count(), 2, "New window adds one")
+    W.Get(1).cfg.x, W.Get(1).cfg.y = 10, -10
+    buttons[2].onClick()
+    eq(W.Get(1).cfg.x, nil, "Reset positions resets")
+    for i = 3, 10 do buttons[1].onClick() end
+    eq(W.Count(), 10); eq(buttons[1].enabled(), false, "ten is the most")
+    World({ off = true })
+    -- (the module never started: the buttons are off, nothing was built)
+    local W2 = FS.MeterWindow
+    eq(W2.Running(), false)
+    -- Look: every setting of W.LOOK is on the page once, with the module's own range
+    local look = build(2)
+    local sliders, switches = keyed(look, "Slider"), keyed(look, "Toggle")
+    local seen = 0
+    for name, def in pairs(FS.MeterWindow.LOOK) do
+        local row = sliders[def.key] or switches[def.key]
+        yes(row, name .. " has a row")
+        seen = seen + 1
+        eq(row.label, def.label, name); words(row)
+        if def.min then
+            yes(sliders[def.key], name .. " is a slider")
+            eq(row.min, def.min); eq(row.max, def.max); eq(row.step, def.step)
+        else
+            yes(switches[def.key], name .. " is a switch")
+        end
+        eq(FS.Config.GetDefault(def.key), def.default, name .. " default is registered")
+        yes(def.tip and #def.tip > 0, name .. " has a tip"); words(def)
+    end
+    eq(seen, 9, "nine look settings")
+    local n = 0
+    for _ in pairs(sliders) do n = n + 1 end
+    for _ in pairs(switches) do n = n + 1 end
+    eq(n, 9, "and nothing else on the tab")
+    words(seg); words(W.SETTING_NUMBERS)
+""")
+
+
 def run_case(body: str) -> str | None:
     rt = LuaRuntime(unpack_returned_tuples=False)
     try:
         rt.globals().SOURCES = rt.table_from({rel: source(rel) for rel in FILES})
         rt.globals().__files = rt.table_from(list(FILES))
+        rt.globals().PAGE_SRC = source(PAGE)
         rt.execute(MOCK)
         # a case that runs away fails at once (the instruction budget), it never hangs
         rt.execute('debug.sethook(function() error("case ran past its instruction budget", 2) end, "", 20000000)')

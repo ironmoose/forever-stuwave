@@ -17,6 +17,11 @@
 --     and SetFormattedText and StatusBar:SetMinMaxValues and SetValue only, through AbbreviateLargeNumbers; nothing here
 --     compares, adds or joins one. The class and the own row flag are never secret.
 --   * The game's meter being unavailable shows one row with the reason, never an empty window.
+--   * The look is the profile's, the same for every window (W.LOOK, set on the Meters page in /fsconfig): the three text sizes,
+--     the row height and gap, rank, class icon and fight clock on or off, the opacity of the ground. Each default is the look
+--     the windows always had. A change applies at once (Config.OnChange re-seats every window); the values are read at run
+--     time, never at file scope, and held to their range. What the right of a row shows (meters.numbers) is a default a
+--     window's own pick from its menu overrides; a window with no pick follows the default.
 --
 -- Module power: m.meters off, nothing starts (the gate is at the foot of this file).
 
@@ -43,10 +48,18 @@ W.SETTING_LIST = {
     key = "meters.windows", label = "Meter windows",
     default = { { id = 1, meter = "damage", segment = "current", w = 262, h = 208 } },
 }
-W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN }
+-- What the right of a row shows, for every window that has not picked its own from its menu.
+W.SETTING_NUMBERS = {
+    key = "meters.numbers", default = "both", label = "Show on the right",
+    tip = "What the right of each row shows: both figures, only the total, or only the per second figure. A window's own pick "
+        .. "from its meter menu overrides this for that window.",
+    options = { { value = "both", text = "Both" }, { value = "total", text = "Total" }, { value = "per", text = "Per second" } },
+}
+W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS }
 if Config and Config.RegisterDefault then
     Config.RegisterDefault(W.SETTING_PIN.key, W.SETTING_PIN.default)
     Config.RegisterDefault(W.SETTING_LIST.key, W.SETTING_LIST.default)
+    Config.RegisterDefault(W.SETTING_NUMBERS.key, W.SETTING_NUMBERS.default)
 end
 
 -------------------------------------------------------------------------------
@@ -92,6 +105,70 @@ local function Iron()
     return m and type(m.IsIron) == "function" and m.IsIron() or false
 end
 
+-------------------------------------------------------------------------------
+-- The look (the Meters page's Look tab)
+-------------------------------------------------------------------------------
+
+-- One entry per setting. `default` is the look the windows have always had (LAY above and the ground's own alpha), so nothing
+-- moves until a slider does; min, max and step are the page's slider and the range a saved value is held to.
+W.LOOK = {
+    nameSize = { key = "meters.nameSize", default = LAY.TEXT, min = 8, max = 16, step = 1, label = "Name size",
+        tip = "The size of the names and the rank numbers." },
+    numberSize = { key = "meters.numberSize", default = LAY.TEXT, min = 8, max = 16, step = 1, label = "Number size",
+        tip = "The size of the figures at the right of each row." },
+    titleSize = { key = "meters.titleSize", default = LAY.TEXT, min = 8, max = 16, step = 1, label = "Title size",
+        tip = "The size of the text in the title bar: the meter, the fight and the clock. The bar grows with it." },
+    rowHeight = { key = "meters.rowHeight", default = LAY.ROW_H, min = 12, max = 30, step = 1, label = "Row height",
+        tip = "How tall each row is. Taller rows leave room for fewer players before the list scrolls." },
+    rowGap = { key = "meters.rowGap", default = LAY.GAP, min = 0, max = 8, step = 1, label = "Row gap",
+        tip = "The space between one row and the next." },
+    rank = { key = "meters.showRank", default = true, label = "Rank numbers",
+        tip = "The place number at the left of each row." },
+    icon = { key = "meters.showIcon", default = true, label = "Class icon",
+        tip = "The class icon beside each name." },
+    bgOpacity = { key = "meters.bgOpacity", default = math.floor(TERM_BG[4] * 100 + 0.5), min = 0, max = 100, step = 5,
+        label = "Background opacity", tip = "How solid the dark ground behind the rows is. The border, the rows and the text stay solid." },
+    clock = { key = "meters.showClock", default = true, label = "Fight clock",
+        tip = "The running time of the fight in the title bar." },
+}
+if Config and Config.RegisterDefault then
+    for _, def in pairs(W.LOOK) do Config.RegisterDefault(def.key, def.default) end
+end
+
+local function CleanNumbers(v)
+    if v == "both" or v == "total" or v == "per" then return v end
+    return nil
+end
+
+-- The settings as the windows use them: numbers held to their range, anything else (a hand edit, an old file) read as the
+-- default. Read when the module starts and again on every change, so a window never reads the profile while it paints.
+local look
+local function ReadLook()
+    local out = {}
+    for name, def in pairs(W.LOOK) do
+        local v = Config and Config.Get(def.key)
+        if def.min then
+            if type(v) ~= "number" or v ~= v then v = def.default end
+            out[name] = Clamp(Round(v), def.min, def.max)
+        else
+            if type(v) ~= "boolean" then v = def.default end
+            out[name] = v
+        end
+    end
+    out.numbers = CleanNumbers(Config and Config.Get(W.SETTING_NUMBERS.key)) or W.SETTING_NUMBERS.default
+    look = out
+    return out
+end
+local function Look() return look or ReadLook() end
+function W.Look() return ReadLook() end
+
+-- What follows from the text sizes and the row height, in pixels of the mockup.
+local function TitleH(size) return math.max(LAY.TITLE_H, size + LAY.TITLE_H - LAY.TEXT) end
+local function GlyphSize(size) return math.max(LAY.GLYPH, size + LAY.GLYPH - LAY.TEXT) end
+local function ClockW(size) return Round(LAY.CLOCK_W * math.max(size, LAY.TEXT) / LAY.TEXT) end
+local function RankW(size) return Round(LAY.RANK_W * size / LAY.TEXT) end
+local function IconSize(rowH) return Clamp(LAY.ICON + rowH - LAY.ROW_H, 7, 40) end
+
 -- The chamfer of the title bar's top left corner and the fill triangle that follows it (the skin's own cut corner).
 local function CutCorner()
     local c = Theme.SnapCut and Theme.SnapCut(LAY.CUT) or 0
@@ -122,6 +199,15 @@ local faces = setmetatable({}, { __mode = "k" })
 local function Face(fs)
     local f = faces[fs]
     if f then Theme.SetFontChecked(fs, FONT, f.px * Kit.LAYOUT_SCALE / Kit.Ppu(f.host), "OUTLINE") end
+end
+
+-- Sets a row text to a new size (nothing happens while it already has it).
+local function Resize(fs, px)
+    local f = faces[fs]
+    if f and f.px ~= px then
+        f.px = px
+        Face(fs)
+    end
 end
 
 local function Text(host, px, color, justify)
@@ -194,7 +280,7 @@ function W.Save()
     for _, win in ipairs(W.List()) do
         local c = win.cfg
         list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil,
-            numbers = c.numbers ~= "both" and c.numbers or nil }
+            numbers = c.numbers }
     end
     if not Config or not Config.Set then return end
     saving = true
@@ -204,6 +290,24 @@ end
 
 function W.RefreshAll()
     for _, win in ipairs(W.List()) do win:Refresh() end
+end
+
+-- The look settings changed (or another profile came in): read them again and lay every window out from them.
+function W.ApplyLook()
+    ReadLook()
+    for _, win in ipairs(W.List()) do win:ApplyLook() end
+end
+
+-- Puts every window back in its default seat (size, meter and segment stay); answers how many it moved.
+function W.ResetPositions()
+    local list = W.List()
+    if #list == 0 then return 0 end
+    for _, win in ipairs(list) do
+        win.cfg.x, win.cfg.y = nil, nil
+        win:Seat()
+    end
+    W.Save()
+    return #list
 end
 
 -- ---- the frame ---------------------------------------------------------------------------------------------------------
@@ -229,7 +333,8 @@ function Win:Build()
     end)
 
     -- the ground, the cut edge and its glow; then the title bar's wash and rule, stepped in along the top left chamfer
-    Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    ui.fill = Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    ui.titleSize = LAY.TEXT
     local c, tri = CutCorner()
     ui.cut = c
     local wash = {}
@@ -347,53 +452,70 @@ function Win:NewRow()
     if row.bloom.SetGradient and type(_G.CreateColor) == "function" then
         row.bloom:SetGradient("HORIZONTAL", _G.CreateColor(1, 1, 1, 0), _G.CreateColor(1, 1, 1, LAY.BLOOM_A))
     end
-    row.rank = Text(row.bar, LAY.TEXT, WHITE, "LEFT")
+    local l = Look()
+    row.rank = Text(row.bar, l.nameSize, WHITE, "LEFT")
     row.icon = row.bar:CreateTexture(nil, "OVERLAY", nil, 1)
-    row.name = Text(row.bar, LAY.TEXT, WHITE, "LEFT")
-    row.value = Text(row.bar, LAY.TEXT, WHITE, "RIGHT")
+    row.name = Text(row.bar, l.nameSize, WHITE, "LEFT")
+    row.value = Text(row.bar, l.numberSize, WHITE, "RIGHT")
     row.shown = false
     row:Hide()
     return row
 end
 
--- Lays one row out at slot i (1 is the top) for a window `w` pixels wide.
+-- Lays one row out at slot i (1 is the top) for a window `w` pixels wide, from the look: the row's height and gap, whether the
+-- rank and the icon take room, the text sizes.
 function Win:SeatRow(row, slot, w)
+    local l = Look()
+    local rowH = l.rowHeight
     local inner = w - 2 * LAY.PAD_X
-    local y = LAY.PAD_TOP + (slot - 1) * (LAY.ROW_H + LAY.GAP)
-    Kit.Place(row, self.ui.body, LAY.PAD_X, y, inner, LAY.ROW_H)
+    local y = LAY.PAD_TOP + (slot - 1) * (rowH + l.rowGap)
+    Kit.Place(row, self.ui.body, LAY.PAD_X, y, inner, rowH)
     Kit.Move(row.rim[1], 0, 0, inner, 1)
-    Kit.Move(row.rim[2], 0, LAY.ROW_H - 1, inner, 1)
-    Kit.Move(row.rim[3], 0, 0, 1, LAY.ROW_H)
-    Kit.Move(row.rim[4], inner - 1, 0, 1, LAY.ROW_H)
-    local bw, bh = inner - 2, LAY.ROW_H - 2
+    Kit.Move(row.rim[2], 0, rowH - 1, inner, 1)
+    Kit.Move(row.rim[3], 0, 0, 1, rowH)
+    Kit.Move(row.rim[4], inner - 1, 0, 1, rowH)
+    local bw, bh = inner - 2, rowH - 2
     Kit.Place(row.bar, row, 1, 1, bw, bh)
-    local iconX = LAY.RANK_X + LAY.RANK_W + LAY.ICON_GAP
-    local nameX = iconX + LAY.ICON + LAY.NAME_GAP
-    Kit.Place(row.rank, row.bar, LAY.RANK_X, 1, LAY.RANK_W, bh - 2)
-    Kit.Place(row.icon, row.bar, iconX, math.floor((bh - LAY.ICON) / 2), LAY.ICON, LAY.ICON)
+    -- the rank, the icon and the name in a line: each takes its room only while it is shown
+    local x = LAY.RANK_X
+    local textH = math.max(bh - 2, l.nameSize + 2)
+    Kit.Place(row.rank, row.bar, x, math.floor((bh - textH) / 2), RankW(l.nameSize), textH)
+    if l.rank then x = x + RankW(l.nameSize) + LAY.ICON_GAP end
+    local icon = IconSize(rowH)
+    Kit.Place(row.icon, row.bar, x, math.floor((bh - icon) / 2), icon, icon)
+    if l.icon then x = x + icon + LAY.NAME_GAP end
     -- the figures take the width their text needs (never cut, secret text included: the client sizes it), the name the rest
     local k = Kit.U(row.bar, 1)
     row.value:ClearAllPoints()
     row.value:SetPoint("RIGHT", row.bar, "RIGHT", -LAY.VAL_R * k, 0)
     if row.value.SetWidth then row.value:SetWidth(0) end
     row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", row.bar, "LEFT", nameX * k, 0)
+    row.name:SetPoint("LEFT", row.bar, "LEFT", x * k, 0)
     row.name:SetPoint("RIGHT", row.value, "LEFT", -LAY.NAME_GAP * k, 0)
-    row.name:SetHeight((bh - 2) * k)
+    row.name:SetHeight(textH * k)
     row.laid = w .. ":" .. slot
+end
+
+-- Every text of one row at the sizes the look gives it.
+function Win:SizeRow(row)
+    local l = Look()
+    Resize(row.rank, l.nameSize)
+    Resize(row.name, l.nameSize)
+    Resize(row.value, l.numberSize)
 end
 
 -- ---- geometry ----------------------------------------------------------------------------------------------------------
 
-function Win:TitleHeight() return LAY.TITLE_H end
+function Win:TitleHeight() return TitleH(Look().titleSize) end
 
 -- The height of the part of the window under the title bar, in pixels.
-function Win:BodyHeight() return self.cfg.h - LAY.TITLE_H end
+function Win:BodyHeight() return self.cfg.h - self:TitleHeight() end
 
 -- How many rows the height has room for (the pool never holds more than MAX_ROWS).
 function Win:VisibleRows()
+    local l = Look()
     local avail = self:BodyHeight() - LAY.PAD_TOP - LAY.FOOT_H - LAY.PAD_BOTTOM
-    return Clamp(math.floor((avail + LAY.GAP) / (LAY.ROW_H + LAY.GAP)), 1, LAY.MAX_ROWS)
+    return Clamp(math.floor((avail + l.rowGap) / (l.rowHeight + l.rowGap)), 1, LAY.MAX_ROWS)
 end
 
 -- How many of those hold the list: one is kept for the pinned own row when the list scrolls and the player is in it.
@@ -451,13 +573,15 @@ end
 -- Lays the frame and everything on it out from cfg (skipSize: the engine is sizing the frame itself right now).
 function Win:Layout(skipSize)
     local f, cfg, ui = self.frame, self.cfg, self.ui
-    local w, h = cfg.w, cfg.min and LAY.TITLE_H or cfg.h
+    local tbh = self:TitleHeight()
+    local w, h = cfg.w, cfg.min and tbh or cfg.h
     if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
     if f.SetResizeBounds then
         f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, LAY.MIN_H), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
     end
     local c, wash = ui.cut, ui.wash
-    local tbh = LAY.TITLE_H
+    self:SizeTitle()
+    self:PaintGround()
     if Iron() then
         local mats = FS.ThemeMaterials
         local px, py = mats.IronPad(f, 0, 8), mats.IronPad(f, 0, 5)
@@ -490,30 +614,55 @@ function Win:Layout(skipSize)
     if self.data then self:Paint() end
 end
 
+-- The title bar's texts at the title size (nothing happens while they already have it).
+function Win:SizeTitle()
+    local ui, size = self.ui, Look().titleSize
+    if ui.titleSize == size or not Kit.RestyleLabel then return end
+    ui.titleSize = size
+    Kit.RestyleLabel(ui.title, ui.typeBtn, size, Kit.HOT)
+    Kit.RestyleLabel(ui.segment, ui.segBtn, size, MUTED)
+    Kit.RestyleLabel(ui.clock, ui.titleBar, size, AMBER)
+    for _, key in ipairs({ "plus", "min", "close" }) do Kit.RestyleLabel(ui[key].glyph, ui[key], size, MUTED) end
+end
+
+-- The ground's opacity: the alpha of its fill (the colour stays the theme's).
+function Win:PaintGround()
+    local fill = self.ui.fill
+    if fill and fill.SetVertexColor then
+        fill:SetVertexColor(TERM_BG[1], TERM_BG[2], TERM_BG[3], Look().bgOpacity / 100)
+    end
+end
+
 -- The title bar's pieces: the meter name and caret, the segment, the clock, the three glyph buttons.
 function Win:LayoutTitle()
-    local ui, w = self.ui, self.cfg.w
+    local ui, w, l = self.ui, self.cfg.w, Look()
+    local size = l.titleSize
+    local tbh = TitleH(size)
     local tb, y = ui.titleBar, 0
-    local g, step = LAY.GLYPH, LAY.GLYPH + LAY.GLYPH_GAP
-    local gy = math.floor((LAY.TITLE_H - 1 - g) / 2)
+    local g = GlyphSize(size)
+    local step = g + LAY.GLYPH_GAP
+    local gy = math.floor((tbh - 1 - g) / 2)
     Kit.Place(ui.close, tb, -LAY.TITLE_R, gy, g, g, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(ui.min, tb, -(LAY.TITLE_R + step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(ui.plus, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
-    local ty = math.floor((LAY.TITLE_H - 1 - LAY.TEXT) / 2)
+    local ty = math.floor((tbh - 1 - size) / 2)
     local clockRight = LAY.TITLE_R + 3 * step + 2
-    Kit.Place(ui.clock, tb, -clockRight, ty, LAY.CLOCK_W, LAY.TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+    local clockW = ClockW(size)
+    ui.clock:SetShown(l.clock)
+    Kit.Place(ui.clock, tb, -clockRight, ty, clockW, size + 2, "TOPRIGHT", "TOPRIGHT")
     local titleW = Round(ui.title:GetStringWidth() * Kit.Ppu(tb))
     local typeW = titleW + LAY.CARET_GAP + LAY.CARET_W + 4
-    Kit.Place(ui.typeBtn, tb, LAY.TITLE_L, y, typeW, LAY.TITLE_H - 1)
-    Kit.Place(ui.title, ui.typeBtn, 0, ty, titleW + 2, LAY.TEXT + 2)
-    local cy = math.floor((LAY.TITLE_H - 1 - LAY.CARET_H) / 2)
+    Kit.Place(ui.typeBtn, tb, LAY.TITLE_L, y, typeW, tbh - 1)
+    Kit.Place(ui.title, ui.typeBtn, 0, ty, titleW + 2, size + 2)
+    local cy = math.floor((tbh - 1 - LAY.CARET_H) / 2)
     for i, r in ipairs(ui.caret) do
         Kit.Move(r, titleW + LAY.CARET_GAP + (i - 1), cy + i - 1, LAY.CARET_W - 2 * (i - 1), 1)
     end
+    -- the segment takes what the clock leaves; with the clock off that is its room too
     local segX = LAY.TITLE_L + typeW + 6
-    local segW = math.max(20, w - clockRight - LAY.CLOCK_W - 6 - segX)
-    Kit.Place(ui.segBtn, tb, segX, y, segW, LAY.TITLE_H - 1)
-    Kit.Place(ui.segment, ui.segBtn, 0, ty, segW, LAY.TEXT + 2)
+    local segW = math.max(20, w - clockRight - (l.clock and clockW or 0) - 6 - segX)
+    Kit.Place(ui.segBtn, tb, segX, y, segW, tbh - 1)
+    Kit.Place(ui.segment, ui.segBtn, 0, ty, segW, size + 2)
 end
 
 -- ---- painting ----------------------------------------------------------------------------------------------------------
@@ -537,13 +686,13 @@ function Win:PaintTitle()
         self:LayoutTitle()
     end
     ui.segment:SetText(SegmentName(cfg.segment))
-    ui.clock:SetText(D.ClockText(D.Clock(cfg.segment)))
+    if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
 end
 
 -- One row from a source: ramp, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
 function Win:SetRow(row, data, res)
-    local info = res.type
+    local info, look = res.type, Look()
     row:Show()
     row.shown = true
     row.mine = data.mine
@@ -559,6 +708,7 @@ function Win:SetRow(row, data, res)
     row.rimColor = rim
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
     row.rank:SetText(tostring(data.rank))
+    row.rank:SetShown(look.rank)
     if row.nameMine ~= data.mine then
         row.nameMine = data.mine
         local nameColor = data.mine and NAME_MINE or WHITE
@@ -566,10 +716,10 @@ function Win:SetRow(row, data, res)
     end
     row.name:SetText(data.name)
     local atlas = data.class and ("classicon-" .. data.class:lower())
-    local iconKey = info.noIcon and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
+    local iconKey = (info.noIcon or not look.icon) and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
     if row.iconKey ~= iconKey then
         row.iconKey = iconKey
-        if info.noIcon then
+        if iconKey == "none" then
             row.icon:Hide()
         elseif iconKey == atlas then
             row.icon:SetAtlas(atlas)
@@ -593,7 +743,7 @@ function Win:SetRow(row, data, res)
     else
         local main, sub = data.total, data.per
         if info.per then main, sub = data.per, data.total end
-        local numbers = self.cfg.numbers
+        local numbers = self:Numbers()
         if info.noSub or numbers == "total" or numbers == "per" then
             if not info.noSub and numbers == "total" then main = data.total elseif not info.noSub and numbers == "per" then main = data.per end
             row.value:SetFormattedText("%s", D.Abbrev(main))
@@ -720,6 +870,19 @@ function Win:Refresh()
     self:Paint()
 end
 
+-- A setting of the look changed: every text to its size, every row seated again, the title bar and the body laid out, painted.
+-- A minimised window is laid out too (the title bar), and its rows are seated when it opens again.
+function Win:ApplyLook()
+    for _, row in ipairs(self.rows) do
+        self:SizeRow(row)
+        row.laid = nil
+    end
+    self:SizeRow(self.pinned)
+    self.pinned.laid = nil
+    self:Layout()
+    self:PaintTitle()
+end
+
 function Win:ScrollTo(offset)
     self.offset = Clamp(Round(offset), 0, self:MaxOffset())
     self:Paint()
@@ -740,11 +903,17 @@ function Win:SetMeter(key)
     self:Refresh()
 end
 
--- What the right of each row shows: both figures (the meter's lead first), only the total, or only the per second figure.
+-- What the right of each row shows: both figures (the meter's lead first), only the total, or only the per second figure. The
+-- window's own pick when it has one, else the default on the Meters page.
+function Win:Numbers()
+    return CleanNumbers(self.cfg.numbers) or Look().numbers
+end
+
+-- The window's own pick; anything else (nil too) takes the pick back, so the window follows the default again.
 function Win:SetNumbers(mode)
-    mode = (mode == "total" or mode == "per") and mode or "both"
-    if (self.cfg.numbers or "both") ~= mode then
-        self.cfg.numbers = mode ~= "both" and mode or nil
+    mode = CleanNumbers(mode)
+    if self.cfg.numbers ~= mode then
+        self.cfg.numbers = mode
         W.Save()
     end
     self:Refresh()
@@ -785,7 +954,7 @@ function Win:OpenTypeMenu()
     end
     local info = D.TypeInfo(self.cfg.meter)
     if not info.noSub then
-        local n = self.cfg.numbers or "both"
+        local n = self:Numbers()
         local both = info.per and "Per second (total)" or "Total (per second)"
         items[#items + 1] = { rule = true }
         items[#items + 1] = { text = "NUMBERS", header = true }
@@ -910,7 +1079,7 @@ local function Sanitize(entry, taken)
         w = Clamp(type(entry.w) == "number" and Round(entry.w) or LAY.W, LAY.MIN_W, LAY.MAX_W),
         h = Clamp(type(entry.h) == "number" and Round(entry.h) or LAY.H, LAY.MIN_H, LAY.MAX_H),
         min = entry.min == true or nil,
-        numbers = (entry.numbers == "total" or entry.numbers == "per") and entry.numbers or nil,
+        numbers = CleanNumbers(entry.numbers),
     }
     if type(entry.x) == "number" and type(entry.y) == "number" then out.x, out.y = entry.x, entry.y end
     return out
@@ -999,12 +1168,20 @@ function W.Load()
 end
 
 local started = false
+function W.Running() return started end
+
 function W.Start()
     if started then return end
     started = true
+    ReadLook()
     D.Subscribe(W.RefreshAll)
     if Config and Config.OnChange then
         Config.OnChange(W.SETTING_PIN.key, W.RefreshAll)
+        Config.OnChange(W.SETTING_NUMBERS.key, function()
+            ReadLook()
+            W.RefreshAll()
+        end)
+        for _, def in pairs(W.LOOK) do Config.OnChange(def.key, W.ApplyLook) end
         Config.OnChange(W.SETTING_LIST.key, function()
             if not saving then W.Load() end
         end)

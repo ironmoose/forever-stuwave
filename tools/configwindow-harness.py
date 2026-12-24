@@ -466,7 +466,7 @@ end
 -- Categories
 -------------------------------------------------------------------------------
 
-local BASE = "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,profiles,help"
+local BASE = "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,meters,role,profiles,help"
 
 function T.categories_register_sorted_by_group_then_order()
     local W = boot()
@@ -474,17 +474,17 @@ function T.categories_register_sorted_by_group_then_order()
     local c = W.Categories()
     eq(c[1].label, "Unit Frames"); eq(c[1].group, "FRAMES")
     eq(c[7].label, "Gunsight HUD"); eq(c[7].group, "SCREEN")
-    eq(c[20].label, "Profiles"); eq(c[20].group, "GENERAL")
+    eq(c[21].label, "Profiles"); eq(c[21].group, "GENERAL")
 end
 
 function T.register_before_the_window_is_built_sorts_in()
     local W = boot()
     yes(W.RegisterCategory({ key = "mine", label = "Mine", group = "GENERAL", order = 1.5, build = function() end }))
-    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,mine,profiles,help")
+    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,meters,role,mine,profiles,help")
     W.Open()
     local nav = {}
     for _, o in ipairs(ALL) do if o.fsCategory and o:IsVisible() then nav[#nav + 1] = o.fsCategory end end
-    eq(table.concat(nav, ","), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,mine,profiles,help", "nav entries in order")
+    eq(table.concat(nav, ","), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,meters,role,mine,profiles,help", "nav entries in order")
 end
 
 function T.register_after_the_window_is_built_adds_a_nav_entry()
@@ -552,18 +552,18 @@ function T.register_rejects_bad_specs_and_replaces_a_repeated_key()
     local W = boot()
     no(W.RegisterCategory(nil)); no(W.RegisterCategory({})); no(W.RegisterCategory({ key = "x" }))
     no(W.RegisterCategory({ key = "x", label = "X", build = "nope" }))
-    eq(#W.Categories(), 21)
+    eq(#W.Categories(), 22)
     W.RegisterCategory({ key = "mine", label = "Mine", build = function() end })
     W.RegisterCategory({ key = "mine", label = "Mine 2", build = function() end })
-    eq(#W.Categories(), 22, "a repeated key replaces")
-    eq(W.Categories()[22].label, "Mine 2")
+    eq(#W.Categories(), 23, "a repeated key replaces")
+    eq(W.Categories()[23].label, "Mine 2")
 end
 
 function T.equal_orders_sort_by_key()
     local W = boot()
     W.RegisterCategory({ key = "b", label = "B", group = "GENERAL", order = 5, build = function() end })
     W.RegisterCategory({ key = "a", label = "A", group = "GENERAL", order = 5, build = function() end })
-    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,role,profiles,help,a,b")
+    eq(keys(W.Categories()), "unit,party,raid,pet,cast,plates,gunsight,ab,auras,tabs,classmod,chat,mini,bags,track,data,skins,loot,meters,role,profiles,help,a,b")
 end
 
 -------------------------------------------------------------------------------
@@ -798,6 +798,172 @@ function T.the_bags_page_row_is_a_registry_row_that_search_and_reset_can_see()
     FS.Config.Set(SPECIAL_KEY, false)
     eq(#W.ChangedKeys("bags"), 1, "off is a change from the default")
     eq(W.ChangedKeys("bags")[1], SPECIAL_KEY)
+end
+
+-- The Meters page. The page reads FS.MeterWindow (SETTING_PIN, SETTING_NUMBERS, LOOK, Count, Running, Add, ResetPositions,
+-- LAY.MAX_WINDOWS) and FS.MeterData.SETTING_HIDE; this world has no ControlKit, so a module of that shape stands in (the real
+-- module is checked against the page's reads in meters-harness.py).
+local function meterModule(state)
+    state = state or {}
+    return function()
+        local C = FS.Config
+        FS.MeterData = { SETTING_HIDE = { key = "meters.hideStock", default = true, label = "Hide the game's own meter", tip = "Turns it off." } }
+        local look = {
+            nameSize = { key = "meters.nameSize", default = 11, min = 8, max = 16, step = 1, label = "Name size", tip = "Names." },
+            numberSize = { key = "meters.numberSize", default = 11, min = 8, max = 16, step = 1, label = "Number size", tip = "Figures." },
+            titleSize = { key = "meters.titleSize", default = 11, min = 8, max = 16, step = 1, label = "Title size", tip = "Title." },
+            rowHeight = { key = "meters.rowHeight", default = 18, min = 12, max = 30, step = 1, label = "Row height", tip = "Height." },
+            rowGap = { key = "meters.rowGap", default = 2, min = 0, max = 8, step = 1, label = "Row gap", tip = "Gap." },
+            rank = { key = "meters.showRank", default = true, label = "Rank numbers", tip = "Rank." },
+            icon = { key = "meters.showIcon", default = true, label = "Class icon", tip = "Icon." },
+            bgOpacity = { key = "meters.bgOpacity", default = 85, min = 0, max = 100, step = 5, label = "Background opacity", tip = "Ground." },
+            clock = { key = "meters.showClock", default = true, label = "Fight clock", tip = "Clock." },
+        }
+        local W = {
+            LAY = { MAX_WINDOWS = 10 }, LOOK = look,
+            SETTING_PIN = { key = "meters.pinMine", default = true, label = "Always show my row", tip = "Pin." },
+            SETTING_NUMBERS = { key = "meters.numbers", default = "both", label = "Show on the right", tip = "Numbers.",
+                options = { { value = "both", text = "Both" }, { value = "total", text = "Total" }, { value = "per", text = "Per second" } } },
+        }
+        W.SETTINGS = { FS.MeterData.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS }
+        for _, def in pairs(look) do C.RegisterDefault(def.key, def.default) end
+        for _, def in ipairs(W.SETTINGS) do C.RegisterDefault(def.key, def.default) end
+        state.count, state.running, state.added, state.resets = state.count or 1, state.running ~= false, 0, 0
+        function W.Count() return state.count end
+        function W.Running() return state.running end
+        function W.Add() state.added = state.added + 1; state.count = state.count + 1; return {} end
+        function W.ResetPositions() state.resets = state.resets + 1; return state.count end
+        FS.MeterWindow = W
+    end
+end
+
+function T.the_meters_page_sits_in_panels_with_a_windows_and_a_look_tab()
+    local W = boot({ preWindow = meterModule() })
+    local page
+    for _, c in ipairs(W.Categories()) do if c.key == "meters" then page = c end end
+    yes(page, "a Meters page")
+    eq(page.label, "Meters"); eq(page.group, "PANELS")
+    eq(#page.tabs, 2)
+    eq(page.tabs[1].label, "Windows"); eq(page.tabs[2].label, "Look")
+    -- it follows the Loot page in the PANELS list
+    eq(keys(W.Categories()):match("skins,loot,meters,role") ~= nil, true, "after Loot")
+end
+
+function T.the_meters_windows_tab_has_the_numbers_default_the_pin_the_buttons_and_the_game_meter()
+    local state = {}
+    local W = boot({ preWindow = meterModule(state) })
+    W.Open("meters")
+    for _, label in ipairs({ "Show on the right", "Always show my row", "Hide the game's own meter" }) do
+        yes(row(label), "row " .. label)
+    end
+    yes(findText("Open windows", win()), "the window count row")
+    yes(findText("New window", win()) and findText("Reset positions", win()), "the two buttons")
+    for _, title in ipairs({ "WINDOWS", "GAME METER" }) do yes(findText(title, win()), "section " .. title) end
+    -- no row of the Look tab is here
+    no(row("Name size"), "the Look rows live on the other tab")
+    eq(findText("1 of 10", win()) ~= nil, true, "the count of open windows")
+    -- the numbers default is a segmented row that writes its key
+    local seg = row("Show on the right")
+    yes(seg and seg.control, "a segmented row")
+    click("Total", win())
+    eq(FS.Config.Get("meters.numbers"), "total")
+    click("Per second", win())
+    eq(FS.Config.Get("meters.numbers"), "per")
+    click("Both", win())
+    eq(FS.Config.Get("meters.numbers"), "both")
+    -- the pin and the game's own meter are switches on their own keys
+    yes(row("Always show my row").control.fsChecked, "on by default")
+    press("Always show my row")
+    eq(FS.Config.Get("meters.pinMine"), false)
+    press("Hide the game's own meter")
+    eq(FS.Config.Get("meters.hideStock"), false)
+    -- a new window: one click, and the count follows at once
+    eq(click("New window", win()), true)
+    eq(state.added, 1); yes(findText("2 of 10", win()), "the count follows")
+    -- Reset positions asks first
+    click("Reset positions", win())
+    eq(state.resets, 0, "confirm first")
+    yes(dialog():IsVisible() and hasText(dialog(), "default place"), "the dialog says what happens")
+    click("Cancel", dialog())
+    eq(state.resets, 0, "cancel does nothing")
+    click("Reset positions", win()); click("Confirm", dialog())
+    eq(state.resets, 1)
+end
+
+function T.the_meters_new_window_button_stops_at_ten_and_waits_for_a_running_module()
+    local state = { count = 10 }
+    local W = boot({ preWindow = meterModule(state) })
+    W.Open("meters")
+    eq(click("New window", win()), false, "ten windows is the most")
+    eq(state.added, 0)
+    state.count = 9; W.RefreshAll()
+    eq(click("New window", win()), true, "room for one more")
+    eq(state.added, 1)
+    -- the module is on in the profile but did not start this session: nothing to add to or reset
+    state.running = false; W.RefreshAll()
+    eq(click("New window", win()), false); eq(click("Reset positions", win()), false)
+    eq(state.added, 1); eq(state.resets, 0)
+end
+
+function T.the_meters_look_tab_has_the_sliders_and_switches_on_the_modules_keys_and_ranges()
+    local W = boot({ preWindow = meterModule() })
+    W.Open("meters", "look")
+    local want = {
+        { "Name size", "meters.nameSize", 8, 16, "11 px" }, { "Number size", "meters.numberSize", 8, 16, "11 px" },
+        { "Title size", "meters.titleSize", 8, 16, "11 px" }, { "Row height", "meters.rowHeight", 12, 30, "18 px" },
+        { "Row gap", "meters.rowGap", 0, 8, "2 px" }, { "Background opacity", "meters.bgOpacity", 0, 100, "85%" },
+    }
+    for _, w in ipairs(want) do
+        local r = row(w[1])
+        yes(r, "slider " .. w[1])
+        local entry = W.RowByKey(w[2], "meters")
+        yes(entry, "registered " .. w[2])
+        eq(entry.min, w[3], w[1] .. " min"); eq(entry.max, w[4], w[1] .. " max")
+        eq(r.fsReadout:GetText(), w[5], w[1] .. " reads today's value")
+        no(W.I.EntryChanged(entry), w[1] .. " starts at its default")
+    end
+    for _, label in ipairs({ "Rank numbers", "Class icon", "Fight clock" }) do
+        yes(row(label).control.fsChecked, label .. " is on by default")
+    end
+    for _, title in ipairs({ "TEXT", "ROWS", "WINDOW" }) do yes(findText(title, win()), "section " .. title) end
+    -- a switch writes its key
+    press("Rank numbers")
+    eq(FS.Config.Get("meters.showRank"), false)
+    press("Class icon"); press("Fight clock")
+    eq(FS.Config.Get("meters.showIcon"), false); eq(FS.Config.Get("meters.showClock"), false)
+    -- a setting changed elsewhere shows, and counts as a change on the page
+    FS.Config.Set("meters.rowHeight", 24)
+    eq(row("Row height").fsReadout:GetText(), "24 px")
+    local changed = {}
+    for _, k in ipairs(W.ChangedKeys("meters")) do changed[k] = true end
+    yes(changed["meters.rowHeight"] and changed["meters.showRank"], "the page counts what was moved")
+    -- the edit box commits a typed value, held to the slider's range
+    local r = row("Name size")
+    r.fsEdit:SetText("40"); r.fsEdit.scripts.OnEnterPressed(r.fsEdit)
+    eq(FS.Config.Get("meters.nameSize"), 16, "held to the top of the range")
+    -- the opacity moves in steps of five
+    local g = row("Background opacity")
+    g.fsEdit:SetText("43"); g.fsEdit.scripts.OnEnterPressed(g.fsEdit)
+    eq(FS.Config.Get("meters.bgOpacity"), 45, "snapped to the step")
+end
+
+function T.the_meters_page_says_so_when_the_module_is_absent()
+    local W = boot()
+    W.Open("meters")
+    yes(hasText(win(), "No settings yet"), "the windows tab")
+    W.Open("meters", "look")
+    yes(hasText(win(), "No settings yet"), "the look tab")
+end
+
+function T.the_meters_rows_are_searchable_and_reset_with_the_page()
+    local W = boot({ preWindow = meterModule() })
+    W.Open("meters", "look")
+    FS.Config.Set("meters.rowHeight", 26); FS.Config.Set("meters.showClock", false)
+    local keysChanged = W.ChangedKeys("meters")
+    eq(#keysChanged, 2)
+    W.ResetKeys(keysChanged)
+    eq(FS.Config.Get("meters.rowHeight"), 18); eq(FS.Config.Get("meters.showClock"), true)
+    eq(#W.ChangedKeys("meters"), 0)
 end
 
 function T.the_toggle_states_show_on_and_off()
