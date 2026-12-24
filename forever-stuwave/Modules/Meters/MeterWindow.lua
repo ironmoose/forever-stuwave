@@ -57,7 +57,7 @@ local LAY = {
     W = 262, H = 208, MIN_W = 150, MIN_H = 88, MAX_W = 700, MAX_H = 1200,
     TITLE_H = 21, TITLE_L = 11, TITLE_R = 7, CARET_W = 8, CARET_H = 4, CARET_GAP = 4, GLYPH = 13, GLYPH_GAP = 2, CLOCK_W = 44,
     PAD_X = 5, PAD_TOP = 4, PAD_BOTTOM = 6, ROW_H = 18, GAP = 2, FOOT_H = 18, FOOT_X = 10,
-    RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6, VAL_W = 88,
+    RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6,
     TEXT = 11, FOOT_TEXT = 10, THUMB_W = 3, THUMB_R = 1, GRIP = 14, DOT = 2,
     SEAT_R = 20, SEAT_B = 220, SEAT_STEP = 28, WHEEL = 2, MAX_ROWS = 40, MAX_WINDOWS = 10,
     CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
@@ -193,7 +193,8 @@ function W.Save()
     local list = {}
     for _, win in ipairs(W.List()) do
         local c = win.cfg
-        list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil }
+        list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil,
+            numbers = c.numbers ~= "both" and c.numbers or nil }
     end
     if not Config or not Config.Set then return end
     saving = true
@@ -367,12 +368,18 @@ function Win:SeatRow(row, slot, w)
     local bw, bh = inner - 2, LAY.ROW_H - 2
     Kit.Place(row.bar, row, 1, 1, bw, bh)
     local iconX = LAY.RANK_X + LAY.RANK_W + LAY.ICON_GAP
-    local valW = math.min(LAY.VAL_W, math.floor(bw * 0.42))
     local nameX = iconX + LAY.ICON + LAY.NAME_GAP
     Kit.Place(row.rank, row.bar, LAY.RANK_X, 1, LAY.RANK_W, bh - 2)
     Kit.Place(row.icon, row.bar, iconX, math.floor((bh - LAY.ICON) / 2), LAY.ICON, LAY.ICON)
-    Kit.Place(row.name, row.bar, nameX, 1, math.max(10, bw - nameX - LAY.VAL_R - valW - LAY.NAME_GAP), bh - 2)
-    Kit.Place(row.value, row.bar, -LAY.VAL_R, 1, valW, bh - 2, "TOPRIGHT", "TOPRIGHT")
+    -- the figures take the width their text needs (never cut, secret text included: the client sizes it), the name the rest
+    local k = Kit.U(row.bar, 1)
+    row.value:ClearAllPoints()
+    row.value:SetPoint("RIGHT", row.bar, "RIGHT", -LAY.VAL_R * k, 0)
+    if row.value.SetWidth then row.value:SetWidth(0) end
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row.bar, "LEFT", nameX * k, 0)
+    row.name:SetPoint("RIGHT", row.value, "LEFT", -LAY.NAME_GAP * k, 0)
+    row.name:SetHeight((bh - 2) * k)
     row.laid = w .. ":" .. slot
 end
 
@@ -586,7 +593,9 @@ function Win:SetRow(row, data, res)
     else
         local main, sub = data.total, data.per
         if info.per then main, sub = data.per, data.total end
-        if info.noSub then
+        local numbers = self.cfg.numbers
+        if info.noSub or numbers == "total" or numbers == "per" then
+            if not info.noSub and numbers == "total" then main = data.total elseif not info.noSub and numbers == "per" then main = data.per end
             row.value:SetFormattedText("%s", D.Abbrev(main))
         else
             row.value:SetFormattedText("%s (%s)", D.Abbrev(main), D.Abbrev(sub))
@@ -731,6 +740,16 @@ function Win:SetMeter(key)
     self:Refresh()
 end
 
+-- What the right of each row shows: both figures (the meter's lead first), only the total, or only the per second figure.
+function Win:SetNumbers(mode)
+    mode = (mode == "total" or mode == "per") and mode or "both"
+    if (self.cfg.numbers or "both") ~= mode then
+        self.cfg.numbers = mode ~= "both" and mode or nil
+        W.Save()
+    end
+    self:Refresh()
+end
+
 function Win:SetSegment(seg)
     if seg ~= self.cfg.segment then
         self.cfg.segment = seg
@@ -763,6 +782,16 @@ function Win:OpenTypeMenu()
                     onClick = function() self:SetMeter(info.key) end }
             end
         end
+    end
+    local info = D.TypeInfo(self.cfg.meter)
+    if not info.noSub then
+        local n = self.cfg.numbers or "both"
+        local both = info.per and "Per second (total)" or "Total (per second)"
+        items[#items + 1] = { rule = true }
+        items[#items + 1] = { text = "NUMBERS", header = true }
+        items[#items + 1] = { text = both, selected = n == "both", onClick = function() self:SetNumbers("both") end }
+        items[#items + 1] = { text = "Total", selected = n == "total", onClick = function() self:SetNumbers("total") end }
+        items[#items + 1] = { text = "Per second", selected = n == "per", onClick = function() self:SetNumbers("per") end }
     end
     Menu.Open(self.ui.typeBtn, items)
 end
@@ -881,6 +910,7 @@ local function Sanitize(entry, taken)
         w = Clamp(type(entry.w) == "number" and Round(entry.w) or LAY.W, LAY.MIN_W, LAY.MAX_W),
         h = Clamp(type(entry.h) == "number" and Round(entry.h) or LAY.H, LAY.MIN_H, LAY.MAX_H),
         min = entry.min == true or nil,
+        numbers = (entry.numbers == "total" or entry.numbers == "per") and entry.numbers or nil,
     }
     if type(entry.x) == "number" and type(entry.y) == "number" then out.x, out.y = entry.x, entry.y end
     return out

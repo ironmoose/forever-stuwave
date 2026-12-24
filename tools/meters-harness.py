@@ -875,7 +875,7 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     yes(picked, "Healing Done is listed")
     local n = 0
     for _, it in ipairs(items) do if it.onClick then n = n + 1 end end
-    eq(n, 11, "all eleven meter types")
+    eq(n, 14, "all eleven meter types and the three number choices")
     Menu.Choose(picked)
     no(Menu.IsOpen(), "closed on a pick")
     eq(win.cfg.meter, "healing")
@@ -883,6 +883,22 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     win:Refresh()
     eq(win.ui.title.text, "HEALING")
     eq(win.rows[1].name.text, "Heal")
+    -- the numbers on the right: both by default, then only the total, then only the per second figure, saved per window
+    local v = win.rows[1].value
+    eq(v.fmt, "%s (%s)", "both figures by default")
+    local function pickNumbers(label)
+        Click(win.ui.typeBtn)
+        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
+        error("no menu entry " .. label)
+    end
+    pickNumbers("Total")
+    eq(win.cfg.numbers, "total")
+    eq(FS.Config.Get("meters.windows")[1].numbers, "total")
+    eq(v.fmt, "%s", "one figure"); eq(v.args[1], "70", "only the total")
+    pickNumbers("Per second")
+    eq(v.fmt, "%s", "one figure"); eq(v.args[1], "7", "only the per second figure")
+    pickNumbers("Total (per second)")
+    eq(win.cfg.numbers, nil, "both is the default and is not saved")
     -- the segment menu: overall, current, the saved sessions
     __dm.list = { { sessionID = 4, name = "Boss", durationSeconds = 95 } }
     SetSession(BYID(4, "HealingDone"), { { "Old", "SHAMAN", 5, 1 } }, 5, 5)
