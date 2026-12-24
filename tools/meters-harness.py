@@ -28,7 +28,9 @@ the case. Pinned:
 
     python3 tools/meters-harness.py
 
-Exit 0 = every check passed.
+Exit 0 = every check passed. `python3 tools/meters-harness.py --png [DIR]` instead draws the four minimized looks (out of
+combat, in combat with secret figures, in first place, alone) from the same mocked frame tree to DIR (default debug/) as
+meters-min-<look>-<date>.png, to look at next to the mockup.
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ except ImportError:
     sys.exit("lupa is missing; see parse-gate.py for the venv recipe.")
 
 ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
-FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua")
+FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua", "Modules/Meters/MeterMini.lua")
 PAGE = "Modules/Config/ConfigPageMeters.lua"
 
 
@@ -193,13 +195,18 @@ function Obj:SetText(t) self.text = t; self.setter = "SetText"; self.fmt = nil e
 function Obj:SetFormattedText(fmt, ...) self.fmt = fmt; self.args = { n = select("#", ...), ... }; self.setter = "SetFormattedText"; self.text = nil end
 function Obj:GetText() return self.text end
 function Obj:SetTextColor(r, g, b, a) self.tcolor = { r, g, b, a } end
+function Obj:SetJustifyH(j) self.just = j end
+function Obj:SetStatusBarColor(r, g, b, a) self.sbColor = { r, g, b, a } end
 function Obj:SetFont(path, size, flags) self.font = { path, size, flags }; return true end
 function Obj:GetStringWidth() return 40 end
 function Obj:GetStringHeight() return 10 end
 
 function Obj:SetMinMaxValues(a, b) self.minv, self.maxv = a, b end
 function Obj:SetValue(v) self.value = v end
-function Obj:GetStatusBarTexture() self.sbTex = self.sbTex or self:CreateTexture(nil, "ARTWORK"); return self.sbTex end
+function Obj:GetStatusBarTexture()
+    if not self.sbTex then self.sbTex = self:CreateTexture(nil, "ARTWORK"); self.sbTex.sbOwner = self end
+    return self.sbTex
+end
 function Obj:SetStatusBarTexture(t) self:GetStatusBarTexture():SetTexture(t) end
 function Obj:SetEnabled(v) self.enabled = v end
 
@@ -429,7 +436,7 @@ local function KitStub(Theme)
         if color then fs.tcolor = { color[1], color[2], color[3], color[4] } end
     end
     function K.Recolor(fs, color, alpha) fs.tcolor = { color[1], color[2], color[3], alpha or color[4] or 1 } end
-    function K.Plate(host, c, w, h) return { host = host, c = c, w = w, h = h } end
+    function K.Plate(host, c, w, h) local plate = { host = host, c = c, w = w, h = h }; host.plate = plate; return plate end
     function K.PaintPlate(plate, fill, fa, edge, ea) plate.fill, plate.edge, plate.edgeAlpha = fill, edge, ea end
     function K.OnReseat(fn) K.reseaters[#K.reseaters + 1] = fn end
     function K.Reseat() for _, fn in ipairs(K.reseaters) do fn() end end
@@ -487,7 +494,7 @@ function World(opts)
         if not fn then error(err, 0) end
         fn("forever-stuwave", FS)
     end
-    D, W, Menu = FS.MeterData, FS.MeterWindow, FS.MeterMenu
+    D, W, Menu, Mini = FS.MeterData, FS.MeterWindow, FS.MeterMenu, FS.MeterMini
     if opts.pre then opts.pre() end
     if not opts.noBoot then
         -- ADDON_LOADED: the queued gates run for the modules that are on
@@ -514,6 +521,40 @@ end
 function yes(v, msg) if not v then error(msg or "expected true", 2) end end
 function no(v, msg) if v then error(msg or "expected false", 2) end end
 function same(a, b, msg) if not rawequal(a, b) then error((msg or "") .. " not the same value", 2) end end
+
+LOOKS = { "plate", "scoreboard", "chase", "hud" }
+
+-- one window minimised in `look` over the five players (the player third of five), painted
+function MiniWin(look, sources)
+    World({})
+    SetSession(CURRENT("DamageDone"), sources or FiveSources(), 25000, 9000)
+    local win = W.Get(1)
+    win:SetMinLook(look)
+    win:SetMinimized(true)
+    return win
+end
+
+-- a fight in progress: n sources whose names and figures are secret, in the engine's order, the player the k-th
+function SecretFight(n, k)
+    local s = { names = {}, tots = {}, pers = {}, maxv = Secret(), sum = Secret() }
+    local src = {}
+    for i = 1, n do
+        s.names[i], s.tots[i], s.pers[i] = Secret(), Secret(), Secret()
+        src[i] = { name = s.names[i], classFilename = i % 2 == 0 and "SHAMAN" or "WARRIOR", totalAmount = s.tots[i],
+            amountPerSecond = s.pers[i], isLocalPlayer = i == k }
+    end
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = src, maxAmount = s.maxv, totalAmount = s.sum, durationSeconds = Secret() }
+    __combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    return s
+end
+
+-- the pip states of the scoreboard look, left to right, as one string
+function PipStates(look)
+    local out = {}
+    for _, pip in ipairs(look.pips) do if pip:IsShown() then out[#out + 1] = pip.state end end
+    return table.concat(out, ",")
+end
 """
 
 CASES: list[tuple[str, str]] = []
@@ -895,7 +936,7 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     yes(picked, "Healing Done is listed")
     local n = 0
     for _, it in ipairs(items) do if it.onClick then n = n + 1 end end
-    eq(n, 14, "all eleven meter types and the three number choices")
+    eq(n, 18, "all eleven meter types, the three number choices and the four minimized looks")
     Menu.Choose(picked)
     no(Menu.IsOpen(), "closed on a pick")
     eq(win.cfg.meter, "healing")
@@ -951,13 +992,13 @@ case("window_buttons_close_plus_and_minimise", """
     eq(W.Count(), 2, "plus opens a new window")
     Click(win.ui.min)
     eq(win.cfg.min, true)
-    local th = win:TitleHeight()
-    eq(win.frame:GetHeight(), th, "collapsed to the title bar")
+    eq(win.frame:GetHeight(), Mini.Height("plate"), "shrunk to the minimized look, the plate by default")
     no(win.ui.body:IsShown(), "the rows are hidden")
+    no(win.ui.titleBar:IsShown(), "the title bar is down")
     eq(FS.Config.Get("meters.windows")[1].min, true, "kept")
-    Click(win.ui.min)
+    win:SetMinimized(false)
     eq(win.frame:GetHeight(), h, "restored")
-    yes(win.ui.body:IsShown())
+    yes(win.ui.body:IsShown()); yes(win.ui.titleBar:IsShown())
     Click(W.Get(2).ui.close)
     eq(W.Count(), 1)
     yes(not W.Get(2))
@@ -1283,7 +1324,8 @@ case("look_a_minimised_window_takes_the_change_when_it_opens_again", """
     win:Refresh()
     win:SetMinimized(true)
     FS.Config.Set("meters.rowHeight", 26); FS.Config.Set("meters.nameSize", 15); FS.Config.Set("meters.titleSize", 14)
-    eq(win.frame:GetHeight(), win:TitleHeight(), "collapsed to the new title bar")
+    eq(win.frame:GetHeight(), Mini.Height("plate"), "the minimized plate follows the row height")
+    eq(win.frame:GetHeight(), 36)
     eq(win:TitleHeight(), 24)
     win:SetMinimized(false)
     eq(win.rows[1].placed.h, 26); eq(win.rows[1].name.font[2], 15)
@@ -1343,7 +1385,7 @@ case("numbers_the_menu_marks_what_the_window_shows_and_picks_are_kept", """
         local text
         local inNumbers = false
         for _, it in ipairs(Menu.Items()) do
-            if it.header and it.text == "NUMBERS" then inNumbers = true
+            if it.header then inNumbers = it.text == "NUMBERS"
             elseif inNumbers and it.selected then text = it.text end
         end
         Menu.Close()
@@ -1386,6 +1428,468 @@ case("numbers_in_combat_the_default_hands_a_secret_only_to_the_setters", """
     FS.Config.Set("meters.showIcon", false); FS.Config.Set("meters.showClock", false); FS.Config.Set("meters.bgOpacity", 55)
     eq(win.rows[1].placed.h, 22)
     same(__abbrSource[win.rows[1].value.args[1]], tot)
+""")
+
+# ---- the minimized looks -----------------------------------------------------------------------------------------------------
+
+case("mini_the_default_and_a_windows_own_pick_are_saved_and_followed", """
+    World({})
+    eq(FS.Config.GetDefault("meters.minLook"), "plate", "plate is the default")
+    eq(W.SETTING_MINLOOK.default, "plate")
+    local values = {}
+    for _, o in ipairs(W.SETTING_MINLOOK.options) do values[#values + 1] = o.value end
+    eq(table.concat(values, ","), "plate,scoreboard,chase,hud")
+    local win = W.Get(1)
+    eq(win:MinLook(), "plate", "no pick follows the default")
+    -- the default moves every window with no pick
+    FS.Config.Set("meters.minLook", "scoreboard")
+    eq(win:MinLook(), "scoreboard"); eq(win.cfg.minLook, nil, "nothing was written to the window")
+    -- the window's own pick wins and is kept
+    win:SetMinLook("hud")
+    eq(win.cfg.minLook, "hud"); eq(win:MinLook(), "hud")
+    eq(FS.Config.Get("meters.windows")[1].minLook, "hud", "saved with the window")
+    FS.Config.Set("meters.minLook", "chase")
+    eq(win:MinLook(), "hud", "the pick holds while the default moves")
+    win:SetMinLook("chase")
+    eq(win.cfg.minLook, "chase", "a pick that equals the default is still a pick")
+    FS.Config.Set("meters.minLook", "plate")
+    eq(win:MinLook(), "chase")
+    -- junk and nil take the pick back
+    win:SetMinLook("junk")
+    eq(win.cfg.minLook, nil, "junk is no pick"); eq(win:MinLook(), "plate")
+    win:SetMinLook("hud"); win:SetMinLook(nil)
+    eq(win.cfg.minLook, nil); eq(FS.Config.Get("meters.windows")[1].minLook, nil)
+    -- a default that is junk reads as the plate
+    FS.Config.Set("meters.minLook", "lots")
+    eq(win:MinLook(), "plate")
+    -- the pick is saved with the profile and read back by a fresh session
+    FS.Config.Set("meters.minLook", "plate")
+    win:SetMinLook("scoreboard")
+    World({ settings = FS.Config.settings })
+    eq(W.Get(1).cfg.minLook, "scoreboard")
+    -- junk in a saved file is dropped, a saved default is followed, a profile switch brings the other default in live
+    World({ settings = { ["meters.windows"] = { { id = 1, meter = "damage", segment = "current", w = 262, h = 208, minLook = "bogus" } } } })
+    eq(W.Get(1).cfg.minLook, nil)
+    World({ settings = { ["meters.minLook"] = "hud" } })
+    eq(W.Get(1):MinLook(), "hud", "a saved default is followed")
+    FS.Config.Swap({ ["meters.minLook"] = "chase" })
+    eq(W.Get(1):MinLook(), "chase")
+""")
+
+case("mini_the_menu_has_a_minimized_section_that_marks_what_the_window_shows", """
+    World({})
+    local win = W.Get(1)
+    local function section()
+        Click(win.ui.typeBtn)
+        local out, inside = {}, false
+        for _, it in ipairs(Menu.Items()) do
+            if it.header then inside = it.text == "MINIMIZED"
+            elseif inside and not it.rule then out[#out + 1] = it end
+        end
+        Menu.Close()
+        return out
+    end
+    local function marked()
+        local texts, mark = {}, nil
+        for _, it in ipairs(section()) do texts[#texts + 1] = it.text; if it.selected then mark = (mark and mark .. "+" or "") .. it.text end end
+        return table.concat(texts, "|"), mark
+    end
+    local texts, mark = marked()
+    eq(texts, "Plate|Scoreboard|Chase|HUD line"); eq(mark, "Plate", "the default shows as the pick")
+    FS.Config.Set("meters.minLook", "chase")
+    eq(select(2, marked()), "Chase", "a window with no pick shows the default's entry")
+    local function pick(label)
+        Click(win.ui.typeBtn)
+        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
+        error("no menu entry " .. label)
+    end
+    pick("HUD line")
+    eq(win.cfg.minLook, "hud"); eq(select(2, marked()), "HUD line")
+    eq(FS.Config.Get("meters.windows")[1].minLook, "hud", "saved")
+    pick("Chase")
+    eq(win.cfg.minLook, "chase", "even the pick that equals the default is the window's own")
+    FS.Config.Set("meters.minLook", "scoreboard")
+    eq(select(2, marked()), "Chase", "the window keeps its pick")
+    -- a meter with one figure has no NUMBERS section and still has this one
+    win:SetMeter("interrupts")
+    eq(#section(), 4)
+""")
+
+case("mini_nothing_is_built_until_a_window_is_minimised_and_each_look_when_it_is_first_used", """
+    World({})
+    local win = W.Get(1)
+    eq(win.mini, nil, "no mini frame yet")
+    local before = #__frames
+    win:SetMinimized(true)
+    yes(win.mini and win.mini.frame, "built on the first minimise")
+    yes(#__frames > before)
+    yes(win.mini.looks.plate, "the plate")
+    eq(win.mini.looks.scoreboard, nil); eq(win.mini.looks.chase, nil); eq(win.mini.looks.hud, nil)
+    win:SetMinLook("scoreboard")
+    yes(win.mini.looks.scoreboard, "built when first used")
+    local n = #__frames
+    win:SetMinLook("plate"); win:SetMinLook("scoreboard")
+    eq(#__frames, n, "a look is built once")
+""")
+
+case("mini_plate_is_a_tab_and_your_own_row", """
+    local win = MiniWin("plate")
+    eq(win:IsMini(), true)
+    local m = win.mini
+    local p = m.looks.plate
+    yes(m.frame:IsShown() and p.root:IsShown(), "the plate look is up")
+    for _, name in ipairs({ "scoreboard", "chase", "hud" }) do no(m.looks[name] and m.looks[name].root:IsShown(), name .. " is not up") end
+    eq(p.label.text, "DAMAGE", "the meter's short name on the tab")
+    local row = p.row
+    eq(row.rank.text, "#3", "your rank"); eq(row.name.text, "Stu")
+    eq(row.value.fmt, "%s (%s)"); eq(row.value.args[1], "5.0K"); eq(row.value.args[2], "50")
+    eq(row.bar.maxv, 9000); eq(row.bar.value, 5000, "the plate is filled by your figure over the top one")
+    eq(row.mine, true)
+    yes(row.rimColor[1] > 0.9 and row.rimColor[3] > 0.4, "the pink rim of your own row")
+    eq(row.icon.atlas, "classicon-shaman", "the class icon, as the full rows")
+    yes(row.rank.shown, "the rank is shown")
+    -- the full window's pieces are down and the window is the plate's size
+    no(win.ui.body:IsShown()); no(win.ui.titleBar:IsShown()); no(win.ui.grip:IsShown())
+    eq(win.frame:GetHeight(), Mini.Height("plate")); eq(win.frame:GetHeight(), 28)
+    eq(win.frame:GetWidth(), 262, "the width stays the window's")
+    -- rank numbers off in the look does not take your rank away
+    FS.Config.Set("meters.showRank", false)
+    yes(p.row.rank.shown); eq(p.row.rank.text, "#3")
+    -- the class icon follows the look's switch, the figures follow the numbers choice
+    FS.Config.Set("meters.showIcon", false)
+    no(p.row.icon:IsShown())
+    FS.Config.Set("meters.numbers", "per")
+    eq(row.value.fmt, "%s"); eq(row.value.args[1], "50")
+    -- the plate follows the row height and the text sizes
+    FS.Config.Set("meters.rowHeight", 26); FS.Config.Set("meters.nameSize", 14); FS.Config.Set("meters.numberSize", 13)
+    eq(win.frame:GetHeight(), 36); eq(row.placed.h, 26); eq(row.name.font[2], 14); eq(row.value.font[2], 13)
+""")
+
+case("mini_scoreboard_is_a_badge_pips_and_a_big_figure", """
+    local win = MiniWin("scoreboard")
+    local s = win.mini.looks.scoreboard
+    yes(s.root:IsShown(), "up")
+    eq(win.frame:GetHeight(), 42); eq(Mini.Height("scoreboard"), 42)
+    eq(s.badgeText.text, "#3"); eq(s.label.text, "DAMAGE")
+    local c = s.badgePlate.fill
+    yes(c[1] < 0.5 and c[3] > 0.9, "a cyan badge below first place")
+    eq(PipStates(s), "on,on,me,off,off", "one pip per player, lit to you, pink at you, dim after")
+    eq(s.big.fmt, "%s"); eq(s.big.args[1], "5.0K", "the lead figure, big")
+    eq(s.caption.fmt, "%s PER SEC"); eq(s.caption.args[1], "50", "the other figure and what it is")
+    -- first place: a pink badge and the pink pip first
+    SetSession(CURRENT("DamageDone"), { { "Stu", "SHAMAN", 9000, 90, true }, { "Gruk", "WARRIOR", 7000, 70 } }, 16000, 9000)
+    win:Refresh()
+    eq(s.badgeText.text, "#1")
+    local p = s.badgePlate.fill
+    yes(p[1] > 0.9 and p[2] < 0.4 and p[3] > 0.4, "a pink badge for first place")
+    eq(PipStates(s), "me,off")
+    -- one figure: the caption is its unit
+    FS.Config.Set("meters.numbers", "per")
+    eq(s.big.args[1], "90"); eq(s.caption.setter, "SetText"); eq(s.caption.text, "PER SEC")
+    FS.Config.Set("meters.numbers", "total")
+    eq(s.big.args[1], "9.0K"); eq(s.caption.text, "TOTAL")
+    -- a big group: the pips are what the width has room for, the pink one at your standing
+    SetSession(CURRENT("DamageDone"), ManySources(40, 20), 99999, 4000)
+    win:Refresh()
+    local n = 0
+    for _, pip in ipairs(s.pips) do if pip:IsShown() then n = n + 1 end end
+    yes(n >= 5 and n < 40, "pips " .. n)
+    local states = PipStates(s)
+    yes(states:find("me", 1, true) and not states:find("me.*me"), "one pink pip: " .. states)
+    -- a meter with no second figure and the deaths meter
+    win:SetMeter("interrupts")
+    SetSession(CURRENT("Interrupts"), { { "Stu", "SHAMAN", 7, 0, true }, { "Gruk", "WARRIOR", 5, 0 } }, 12, 7)
+    win:Refresh()
+    eq(s.big.args[1], "7"); eq(s.caption.text, "INTERRUPTS")
+""")
+
+case("mini_chase_is_you_and_the_player_ahead", """
+    local win = MiniWin("chase")
+    local c = win.mini.looks.chase
+    yes(c.root:IsShown(), "up")
+    eq(win.frame:GetHeight(), 54); eq(Mini.Height("chase"), 54)
+    eq(c.label.text, "DAMAGE")
+    local top, bot = c.rows[1], c.rows[2]
+    eq(top.name.text, "Mira"); eq(top.rank.text, "2", "the player just ahead")
+    eq(top.value.args[1], "7.0K", "their figure, as text")
+    eq(top.mine, false)
+    eq(bot.name.text, "Stu"); eq(bot.rank.text, "3"); eq(bot.mine, true)
+    eq(bot.value.args[1], "5.0K")
+    eq(bot.bar.maxv, 9000); eq(bot.bar.value, 5000); eq(top.bar.value, 7000)
+    eq(bot.bar:GetStatusBarTexture():GetAlpha(), 1); eq(top.bar:GetStatusBarTexture():GetAlpha(), 0.55, "the player ahead is the dimmer plate")
+    eq(bot.gap.text, "-2.0K", "the gap to the player ahead")
+    yes(bot.gap.tcolor[1] > 0.9 and bot.gap.tcolor[3] < 0.5, "amber when you are behind")
+    eq(top.gap.text, "", "the gap is on your plate only")
+    -- first place: you on top and the player just below
+    SetSession(CURRENT("DamageDone"), { { "Stu", "SHAMAN", 9000, 90, true }, { "Gruk", "WARRIOR", 7000, 70 }, { "Mira", "SHAMAN", 100, 1 } }, 16100, 9000)
+    win:Refresh()
+    eq(top.name.text, "Stu"); eq(top.rank.text, "1"); eq(top.mine, true)
+    eq(bot.name.text, "Gruk"); eq(bot.rank.text, "2")
+    eq(top.gap.text, "+2.0K", "your lead over the one below"); eq(bot.gap.text, "")
+    yes(top.gap.tcolor[1] < 0.5 and top.gap.tcolor[3] > 0.9, "cyan when you lead")
+    -- alone: one plate
+    SetSession(CURRENT("DamageDone"), { { "Stu", "SHAMAN", 9000, 90, true } }, 9000, 9000)
+    win:Refresh()
+    eq(top.name.text, "Stu"); no(bot:IsShown(), "no second plate"); eq(top.gap.text, "")
+    eq(win.frame:GetHeight(), 54, "the window keeps its size")
+    -- the numbers choice
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    FS.Config.Set("meters.numbers", "per")
+    win:Refresh()
+    eq(bot.value.args[1], "50"); eq(top.value.args[1], "70"); eq(bot.gap.text, "-20")
+    -- the two controls of the mock: a new window and close (close closes the window it is on)
+    yes(c.plus and c.close)
+    eq(W.Count(), 1)
+    Click(c.plus)
+    eq(W.Count(), 2, "plus opens a new window")
+    local mine = win.id
+    Click(c.close)
+    eq(W.Count(), 1, "close closes it")
+    eq(W.Get(mine), nil, "the window it was on is gone"); yes(W.Get(2), "the new one is left")
+""")
+
+case("mini_hud_line_is_one_line_with_no_box", """
+    local win = MiniWin("hud")
+    local h = win.mini.looks.hud
+    yes(h.root:IsShown(), "up")
+    eq(win.frame:GetHeight(), 24); eq(Mini.Height("hud"), 24)
+    eq(h.label.text, "DAMAGE"); eq(h.rank.text, "#3")
+    eq(h.bar.maxv, 9000); eq(h.bar.value, 5000, "the thin share line")
+    eq(h.big.fmt, "%s"); eq(h.big.args[1], "5.0K")
+    yes(#win.ui.chrome == 3)
+    for i, t in ipairs(win.ui.chrome) do no(t:IsShown(), "the box is down in the hud line " .. i) end
+    -- the other looks have their box
+    win:SetMinLook("plate")
+    for i, t in ipairs(win.ui.chrome) do yes(t:IsShown(), "the box is up in the plate look " .. i) end
+    no(h.root:IsShown(), "the hud line is down")
+    win:SetMinLook("hud")
+    for i, t in ipairs(win.ui.chrome) do no(t:IsShown(), "and gone again " .. i) end
+    win:SetMinimized(false)
+    for i, t in ipairs(win.ui.chrome) do yes(t:IsShown(), "the full window has its box back " .. i) end
+""")
+
+case("mini_in_combat_every_look_keeps_your_rank_and_hands_secrets_only_to_the_setters", """
+    for _, look in ipairs(LOOKS) do
+        World({})
+        local s = SecretFight(3, 2)
+        local win = W.Get(1)
+        win:SetMinLook(look)
+        win:SetMinimized(true)
+        win:Refresh()
+        local m = win.mini.looks[look]
+        if look == "plate" then
+            local row = m.row
+            eq(row.rank.text, "#2", look)
+            same(row.name.text, s.names[2]); eq(row.name.setter, "SetText")
+            eq(row.value.setter, "SetFormattedText"); same(__abbrSource[row.value.args[1]], s.tots[2], "the figure, abbreviated by the client")
+            same(row.bar.maxv, s.maxv); same(row.bar.value, s.tots[2])
+        elseif look == "scoreboard" then
+            eq(m.badgeText.text, "#2", look)
+            eq(PipStates(m), "on,me,off", "the pips come from your place in the list, not from a figure")
+            eq(m.big.setter, "SetFormattedText"); same(__abbrSource[m.big.args[1]], s.tots[2])
+            eq(m.caption.setter, "SetFormattedText"); eq(m.caption.fmt, "%s PER SEC"); same(__abbrSource[m.caption.args[1]], s.pers[2])
+        elseif look == "chase" then
+            same(m.rows[1].name.text, s.names[1]); same(m.rows[2].name.text, s.names[2])
+            eq(m.rows[1].rank.text, "1"); eq(m.rows[2].rank.text, "2")
+            same(__abbrSource[m.rows[1].value.args[1]], s.tots[1], "the player ahead's figure is only text")
+            same(m.rows[1].bar.value, s.tots[1]); same(m.rows[2].bar.value, s.tots[2]); same(m.rows[2].bar.maxv, s.maxv)
+            eq(m.rows[2].gap.text, "", "no gap while the figures are secret")
+        else
+            eq(m.rank.text, "#2", look)
+            same(m.bar.maxv, s.maxv); same(m.bar.value, s.tots[2])
+            same(__abbrSource[m.big.args[1]], s.tots[2])
+        end
+        -- every change of look in a fight lays out again without reading a secret
+        FS.Config.Set("meters.rowHeight", 22); FS.Config.Set("meters.nameSize", 13); FS.Config.Set("meters.showRank", false)
+        FS.Config.Set("meters.showIcon", false); FS.Config.Set("meters.bgOpacity", 55); FS.Config.Set("meters.numbers", "per")
+        for _, other in ipairs(LOOKS) do win:SetMinLook(other) end
+        win:SetMinimized(false)
+        win:SetMinimized(true)
+    end
+""")
+
+case("mini_the_gap_shows_only_when_both_figures_are_plain_and_comes_back_after_the_fight", """
+    World({})
+    local s = SecretFight(3, 3)
+    local win = W.Get(1)
+    win:SetMinLook("chase")
+    win:SetMinimized(true)
+    local c = win.mini.looks.chase
+    eq(c.rows[2].gap.text, "", "hidden while the figures are secret")
+    -- the fight ends and the numbers turn plain a moment later
+    __combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    RunTimers(); Pump(0.3)
+    eq(c.rows[2].gap.text, "-2.0K", "shown once the figures are plain")
+    -- one secret figure in the pair keeps it down
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = "Gruk", classFilename = "WARRIOR", totalAmount = Secret(), amountPerSecond = 9, isLocalPlayer = false },
+        { name = "Stu", classFilename = "SHAMAN", totalAmount = 500, amountPerSecond = 5, isLocalPlayer = true },
+    }, maxAmount = 500, totalAmount = 600 }
+    win:Refresh()
+    eq(c.rows[2].gap.text, "", "a secret on the other side hides it too")
+    __dm.sessions[CURRENT("DamageDone")] = { combatSources = {
+        { name = "Gruk", classFilename = "WARRIOR", totalAmount = 800, amountPerSecond = 9, isLocalPlayer = false },
+        { name = "Stu", classFilename = "SHAMAN", totalAmount = Secret(), amountPerSecond = 5, isLocalPlayer = true },
+    }, maxAmount = 800, totalAmount = 1300 }
+    win:Refresh()
+    eq(c.rows[2].gap.text, "", "and a secret on your side")
+    -- a tie has no gap to show
+    SetSession(CURRENT("DamageDone"), { { "Gruk", "WARRIOR", 500, 5 }, { "Stu", "SHAMAN", 500, 5, true } }, 1000, 500)
+    win:Refresh()
+    eq(c.rows[2].gap.text, "")
+""")
+
+case("mini_without_your_row_or_data_it_says_so", """
+    for _, look in ipairs(LOOKS) do
+        World({})
+        SetSession(CURRENT("DamageDone"), { { "Gruk", "WARRIOR", 9000, 90 }, { "Mira", "SHAMAN", 7000, 70 } }, 16000, 9000)
+        local win = W.Get(1)
+        win:SetMinLook(look)
+        win:SetMinimized(true)
+        local m = win.mini.looks[look]
+        local function rankText()
+            if look == "plate" then return m.row.rank.text end
+            if look == "scoreboard" then return m.badgeText.text end
+            if look == "chase" then return m.rows[1].rank.text end
+            return m.rank.text
+        end
+        eq(rankText(), "-", look .. ": you are not in the list")
+        if look == "chase" then no(m.rows[2]:IsShown(), "one note row") end
+        if look == "scoreboard" then eq(PipStates(m), "off,off", "no pink pip") end
+        -- the game's meter unavailable, then nothing recorded
+        __dm.available, __dm.reason = false, "Nope"
+        win:Refresh()
+        eq(rankText(), "-", look)
+        __dm.available = true
+        __dm.sessions = {}
+        win:Refresh()
+        eq(rankText(), "-", look)
+    end
+    -- the plate and the chase say why in words
+    local win = MiniWin("plate", { { "Gruk", "WARRIOR", 9000, 90 } })
+    eq(win.mini.looks.plate.row.name.text, "Not listed")
+    __dm.available, __dm.reason = false, "Nope"
+    win:Refresh()
+    yes(win.mini.looks.plate.row.name.text:find("Nope", 1, true), win.mini.looks.plate.row.name.text)
+""")
+
+case("mini_a_click_restores_the_window_and_a_drag_moves_it", """
+    local win = MiniWin("plate")
+    local mini = win.mini.frame
+    yes(mini.scripts.OnClick and mini.scripts.OnDragStart and mini.scripts.OnDragStop, "click and drag are wired")
+    -- a drag moves it, saves the place, and the release is not a click
+    __drag = { -30, 20 }
+    local left0, top0 = win.frame:GetLeft(), win.frame:GetTop()
+    mini.scripts.OnMouseDown(mini, "LeftButton")
+    mini.scripts.OnDragStart(mini)
+    yes(win.frame.moving, "moving")
+    mini.scripts.OnDragStop(mini)
+    eq(win.frame:GetLeft(), left0 - 30); eq(win.frame:GetTop(), top0 + 20)
+    yes(type(FS.Config.Get("meters.windows")[1].x) == "number", "the place is saved")
+    mini.scripts.OnClick(mini, "LeftButton")
+    eq(win.cfg.min, true, "the click that ends a drag restores nothing")
+    -- a plain click restores the full window where it stands
+    local left, top = win.frame:GetLeft(), win.frame:GetTop()
+    mini.scripts.OnMouseDown(mini, "LeftButton")
+    Click(mini)
+    eq(win.cfg.min, nil); no(win:IsMini())
+    eq(win.frame:GetHeight(), 208); eq(win.frame:GetLeft(), left); eq(win.frame:GetTop(), top)
+    yes(win.ui.body:IsShown() and win.ui.titleBar:IsShown() and win.ui.grip:IsShown(), "the full window is back")
+    no(win.mini.frame:IsShown(), "the mini is down")
+    eq(FS.Config.Get("meters.windows")[1].min, nil, "saved")
+    -- the look the window had is the look it comes back to
+    win:SetMinLook("hud"); win:SetMinimized(true)
+    Click(win.mini.frame)
+    win:SetMinimized(true)
+    eq(win:MinLook(), "hud")
+    yes(win.mini.looks.hud.root:IsShown())
+""")
+
+case("mini_keeps_its_place_and_is_still_a_layout_piece", """
+    World({})
+    local win = W.Get(1)
+    local P = FS.LayoutEdit.pieces["meters.1"].provider
+    yes(P.Move(-300, -90))
+    local left, top = win.frame:GetLeft(), win.frame:GetTop()
+    for _, look in ipairs(LOOKS) do
+        win:SetMinLook(look)
+        win:SetMinimized(true)
+        eq(win.frame:GetLeft(), left, look .. " keeps its left"); eq(win.frame:GetTop(), top, look .. " keeps its top")
+        local l, t, w, h = P.Rect()
+        eq(l, left); eq(t, top); eq(w, 262); eq(h, Mini.Height(look))
+        yes(P.Ready() and FS.LayoutEdit.HasHandle("meters.1"), look .. " has a handle")
+        yes(P.Move(-320, -100), "the editor moves it")
+        eq(win.frame:GetRight(), UIParent:GetRight() - 320)
+        yes(P.Move(-300, -90))
+        win:SetMinimized(false)
+        eq(win.frame:GetLeft(), left, look .. " restored in place"); eq(win.frame:GetTop(), top)
+        eq(win.frame:GetHeight(), 208)
+    end
+    -- a window that was never moved keeps its default seat while it is minimised
+    World({})
+    local w = W.Get(1)
+    local right, topNow = w.frame:GetRight(), w.frame:GetTop()
+    w:SetMinimized(true)
+    eq(w.frame:GetRight(), right)
+""")
+
+case("mini_every_look_builds_at_the_smallest_and_widest_window_and_at_any_text_size", """
+    for _, look in ipairs(LOOKS) do
+        for _, width in ipairs({ 150, 262, 700 }) do
+            World({})
+            SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+            local win = W.Get(1)
+            win:SetSize(width, 208)
+            win:SetMinLook(look)
+            win:SetMinimized(true)
+            eq(win.frame:GetWidth(), width, look .. " " .. width)
+            eq(win.frame:GetHeight(), Mini.Height(look))
+            for _, size in ipairs({ 8, 16 }) do
+                FS.Config.Set("meters.nameSize", size); FS.Config.Set("meters.numberSize", size); FS.Config.Set("meters.titleSize", size)
+            end
+        end
+    end
+""")
+
+case("mini_a_change_of_look_applies_live_to_a_minimised_window", """
+    local win = MiniWin("plate")
+    local other = W.Add({})
+    other:SetMinLook("chase")
+    other:SetMinimized(true)
+    eq(win.frame:GetHeight(), 28)
+    FS.Config.Set("meters.minLook", "hud")
+    eq(win:MinLook(), "plate", "the window's own pick holds")
+    win:SetMinLook(nil)
+    eq(win.frame:GetHeight(), 24, "no pick: the default's look, live")
+    yes(win.mini.looks.hud.root:IsShown()); no(win.mini.looks.plate.root:IsShown())
+    eq(other.frame:GetHeight(), 54, "a window with its own pick keeps it")
+    win:SetMinLook("scoreboard")
+    eq(win.frame:GetHeight(), 42)
+    yes(win.mini.looks.scoreboard.root:IsShown()); no(win.mini.looks.hud.root:IsShown())
+    -- the text sizes reach the plate of a minimised window
+    win:SetMinLook("plate")
+    FS.Config.Set("meters.nameSize", 14)
+    eq(win.mini.looks.plate.row.name.font[2], 14)
+    -- a profile switch brings the other profile's look in
+    FS.Config.Swap({ ["meters.minLook"] = "scoreboard" })
+    eq(other:MinLook(), "chase")
+""")
+
+case("mini_the_window_menu_and_title_stay_usable_after_a_restore", """
+    local win = MiniWin("scoreboard")
+    win:SetMinimized(false)
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    win:Refresh()
+    eq(win:RowCount(), 5, "the rows are back")
+    eq(win.rows[3].name.text, "Stu")
+    eq(win.ui.title.text, "DAMAGE")
+    -- minimise by the title bar's glyph, restore by the glyph again (the window can be toggled either way)
+    Click(win.ui.min)
+    eq(win:IsMini(), true)
+    win:SetMinimized(false)
+    eq(win:IsMini(), false)
 """)
 
 case("reset_positions_puts_every_window_back_in_its_default_seat", """
@@ -1502,7 +2006,399 @@ case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
     for _ in pairs(switches) do n = n + 1 end
     eq(n, 9, "and nothing else on the tab")
     words(seg); words(W.SETTING_NUMBERS)
+    -- the minimized look is one segmented row in a section of its own, between the rows and the window
+    local ml = keyed(look, "Segmented")[W.SETTING_MINLOOK.key]
+    yes(ml, "the minimized look is a segmented row on the Look tab")
+    local mv = {}
+    for _, o in ipairs(ml.options) do mv[#mv + 1] = o.value end
+    eq(table.concat(mv, ","), "plate,scoreboard,chase,hud")
+    eq(ml.label, W.SETTING_MINLOOK.label); eq(ml.tip, W.SETTING_MINLOOK.tip)
+    yes(#ml.tip > 0 and #W.SETTING_MINLOOK.label > 0)
+    eq(W.SETTING_MINLOOK.default, "plate"); eq(FS.Config.GetDefault("meters.minLook"), "plate", "registered with the module off")
+    words(ml); words(W.SETTING_MINLOOK)
+    local titles = {}
+    for _, c in ipairs(look) do if c.name == "Section" then titles[#titles + 1] = c.o.title end end
+    eq(table.concat(titles, ","), "Text,Rows,Minimized,Window")
+    local at, minAt = 0, 0
+    for i, c in ipairs(look) do
+        if c.name == "Section" and c.o.title == "Minimized" then at = i end
+        if c.name == "Segmented" and c.o.key == "meters.minLook" then minAt = i end
+    end
+    eq(minAt, at + 1, "the row sits right under its section head")
+    -- the page leaves the row out when the module has no such setting (a stand in module without it)
+    W.SETTING_MINLOOK = nil
+    eq(keyed(build(2), "Segmented")["meters.minLook"], nil)
 """)
+
+
+# ---- the picture: `--png DIR` draws the minimized looks from the mocked frame tree ------------------------------------------
+# The mock has no renderer of its own. This one solves the anchors of the real frame tree the Lua files built (the same one
+# the checks above read), puts the text in a monospace face and draws rectangles, gradients and plates with PIL. It is a check
+# of layout, colour and what each look says; the client's own art (nine sliced chrome, the class icons, its font hinting) is
+# stood in for (a cut panel for the chrome, a colour swatch for a class icon).
+RENDER_LUA = r"""
+__reveal = setmetatable({}, { __mode = "k" })
+local LAYER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+
+local function Reveal(v)
+    if issecretvalue(v) then return __reveal[v] end
+    return v
+end
+
+local function AbbrevPlain(v)
+    if v >= 1e6 then return string.format("%.2fM", v / 1e6) end
+    if v >= 1e3 then return string.format("%.1fK", v / 1e3) end
+    return tostring(math.floor(v))
+end
+
+local function Str(v)
+    if type(v) == "string" or type(v) == "number" then return tostring(v) end
+    if issecretvalue(v) then
+        local src = __abbrSource[v]
+        if src then
+            local n = Reveal(src)
+            return n and AbbrevPlain(n) or "?"
+        end
+        local r = __reveal[v]
+        return r ~= nil and tostring(r) or "?"
+    end
+    return tostring(v)
+end
+
+local function Display(fs)
+    if fs.fmt then
+        local i = 0
+        return (fs.fmt:gsub("%%s", function() i = i + 1; return Str(fs.args[i]) end))
+    end
+    if fs.text == nil then return "" end
+    return Str(fs.text)
+end
+
+local Obj = getmetatable(UIParent)
+function Obj:GetStringWidth() return #Display(self) * ADVANCE * (self.font and self.font[2] or 10) end
+
+function Dump(win)
+    local ops, cache, chrome = {}, {}, {}
+    for i, t in ipairs(win.ui.chrome) do chrome[t] = ({ "fill", "glow", "border" })[i] end
+    local function fraction(bar)
+        local v, mx = Reveal(bar.value), Reveal(bar.maxv)
+        if type(v) ~= "number" or type(mx) ~= "number" or mx <= 0 then return 0 end
+        return math.max(0, math.min(1, v / mx))
+    end
+    local rect
+    local function solve(o)
+        if o == win.frame or chrome[o] then return 0, 0, win.frame.w, win.frame.h end
+        if o.sbOwner then
+            local l, t, w, h = rect(o.sbOwner)
+            if not l then return nil end
+            return l, t, w * fraction(o.sbOwner), h
+        end
+        local l, r, cx, t, b, cy
+        for _, p in ipairs(o.pts) do
+            local rl, rt, rw, rh = rect(p.rel)
+            if not rl then return nil end
+            local rp, q = p.relPoint, p.point
+            local x = rl + (rp:find("LEFT") and 0 or rp:find("RIGHT") and rw or rw / 2) + p.x
+            local y = rt + (rp:find("TOP") and 0 or rp:find("BOTTOM") and rh or rh / 2) - p.y
+            if q:find("LEFT") then l = x elseif q:find("RIGHT") then r = x else cx = x end
+            if q:find("TOP") then t = y elseif q:find("BOTTOM") then b = y else cy = y end
+        end
+        local w, h = o.w, o.h
+        if l and r then w = r - l end
+        if t and b then h = b - t end
+        if o.kind == "FontString" then
+            if not w or w == 0 then w = o:GetStringWidth() end
+            if not h or h == 0 then h = (o.font and o.font[2] or 10) + 2 end
+        end
+        local left = l or (r and r - w) or (cx and cx - w / 2)
+        local top = t or (b and b - h) or (cy and cy - h / 2)
+        if not left or not top then return nil end
+        return left, top, math.max(w, 0), h
+    end
+    function rect(o)
+        local c = cache[o]
+        if c == nil then
+            local l, t, w, h = solve(o)
+            c = l and { l, t, w, h } or false
+            cache[o] = c
+        end
+        if not c then return nil end
+        return c[1], c[2], c[3], c[4]
+    end
+    local function region(t, alpha)
+        local l, tp, w, h = rect(t)
+        if not l or not t.shown then return end
+        local a = alpha * (t.alpha or 1)
+        if chrome[t] then
+            local c = t.vc or { 0.03, 0.012, 0.1, 0.85 }
+            ops[#ops + 1] = { k = "panel", role = chrome[t], c = { c[1], c[2], c[3], (c[4] or 1) * a } }
+        elseif t.kind == "FontString" then
+            local text = Display(t)
+            if text ~= "" then
+                ops[#ops + 1] = { k = "text", l = l, t = tp, w = w, h = h, text = text, size = t.font and t.font[2] or 10,
+                    c = t.tcolor or { 1, 1, 1, 1 }, just = t.just or "CENTER", a = a }
+            end
+        elseif t.atlas then
+            ops[#ops + 1] = { k = "atlas", l = l, t = tp, w = w, h = h, atlas = t.atlas, a = a }
+        elseif type(t.tex) == "string" and t.tex:find("^fill_cut") then
+            local v = t.vc or { 1, 1, 1, 1 }
+            ops[#ops + 1] = { k = "tri", l = l, t = tp, w = w, h = h, c = { v[1], v[2], v[3], (v[4] or 1) * a } }
+        elseif t.tex == "color" or t.tex == "flat" then
+            local c = t.color or t.vc or { 1, 1, 1, 1 }
+            if t.sbOwner and t.sbOwner.sbColor then c = t.sbOwner.sbColor end
+            local op = { k = "rect", l = l, t = tp, w = w, h = h, c = { c[1], c[2], c[3], (c[4] or 1) * a } }
+            if t.grad then
+                local g1, g2 = t.grad[2], t.grad[3]
+                op.grad = { t.grad[1], { g1.r, g1.g, g1.b, g1.a * a }, { g2.r, g2.g, g2.b, g2.a * a } }
+            elseif t.tex == "flat" and t.vc then
+                op.c = { t.vc[1], t.vc[2], t.vc[3], (t.vc[4] or 1) * a }
+            end
+            ops[#ops + 1] = op
+        end
+    end
+    local function walk(f, alpha)
+        if not f.shown then return end
+        local a = alpha * (f.alpha or 1)
+        if f.plate and f.plate.fill then
+            local l, t, w, h = rect(f)
+            if l then
+                local e = f.plate.edge
+                ops[#ops + 1] = { k = "plate", l = l, t = t, w = w, h = h, c = f.plate.c, fill = f.plate.fill, edge = e or f.plate.fill, a = a }
+            end
+        end
+        local list = {}
+        for i, r in ipairs(f.regions) do list[#list + 1] = { r = r, rank = LAYER[r.layer] or 3, sub = r.sub or 0, i = i } end
+        table.sort(list, function(x, y)
+            if x.rank ~= y.rank then return x.rank < y.rank end
+            if x.sub ~= y.sub then return x.sub < y.sub end
+            return x.i < y.i
+        end)
+        for _, e in ipairs(list) do region(e.r, a) end
+        for _, k in ipairs(f.kids) do
+            if k.kind ~= "Texture" and k.kind ~= "FontString" then walk(k, a) end
+        end
+    end
+    walk(win.frame, 1)
+    return ops
+end
+
+-- a tiny JSON writer: tables of numbers, strings and booleans
+function Json(v)
+    local t = type(v)
+    if t == "number" then return string.format("%.4f", v) end
+    if t == "boolean" then return tostring(v) end
+    if t == "string" then return '"' .. v:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"' end
+    if t == "table" then
+        local out = {}
+        if #v > 0 then
+            for _, x in ipairs(v) do out[#out + 1] = Json(x) end
+            return "[" .. table.concat(out, ",") .. "]"
+        end
+        for k, x in pairs(v) do out[#out + 1] = Json(tostring(k)) .. ":" .. Json(x) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    return "null"
+end
+
+-- a secret that the picture can read
+local function Hide(v) local s = Secret(); __reveal[s] = v; return s end
+
+-- One window minimised in `look`. state: plain (out of combat, the player third of five), fight (the same list in combat, every
+-- name and figure secret), first (out of combat, the player first), alone (the player the only one listed).
+function Scene(look, state, numbers)
+    World({})
+    local names = { "Gruk", "Mira", "Stu", "Tam", "Ula" }
+    local classes = { "WARRIOR", "SHAMAN", "SHAMAN", "WARRIOR", "SHAMAN" }
+    local tots, pers = { 9000, 7000, 5000, 3000, 1000 }, { 90, 70, 50, 30, 10 }
+    local k = 3
+    if state == "first" then
+        names = { "Stu", "Gruk", "Mira", "Tam", "Ula" }
+        classes = { "SHAMAN", "WARRIOR", "SHAMAN", "WARRIOR", "SHAMAN" }
+        k = 1
+    elseif state == "alone" then
+        names, classes, tots, pers, k = { "Stu" }, { "SHAMAN" }, { 9000 }, { 90 }, 1
+    end
+    if numbers then FS.Config.Set("meters.numbers", numbers) end
+    local win = W.Get(1)
+    win:SetMinLook(look)
+    local src = {}
+    for i = 1, #names do
+        if state == "fight" then
+            src[i] = { name = Hide(names[i]), classFilename = classes[i], totalAmount = Hide(tots[i]), amountPerSecond = Hide(pers[i]),
+                isLocalPlayer = i == k }
+        else
+            src[i] = { name = names[i], classFilename = classes[i], totalAmount = tots[i], amountPerSecond = pers[i], isLocalPlayer = i == k }
+        end
+    end
+    local sum = 0
+    for _, v in ipairs(tots) do sum = sum + v end
+    if state == "fight" then
+        __dm.sessions[CURRENT("DamageDone")] = { combatSources = src, maxAmount = Hide(tots[1]), totalAmount = Hide(sum), durationSeconds = Secret() }
+        __combat = true
+        Fire("PLAYER_REGEN_DISABLED")
+    else
+        __dm.sessions[CURRENT("DamageDone")] = { combatSources = src, maxAmount = tots[1], totalAmount = sum, durationSeconds = 41 }
+    end
+    win:SetMinimized(true)
+    win:Refresh()
+    return Json({ w = win.frame.w, h = win.frame.h, ops = Dump(win) })
+end
+"""
+
+
+LOOK_NAMES = ("plate", "scoreboard", "chase", "hud")
+STATES = (
+    ("plain", None, "out of combat, you third of five"),
+    ("fight", None, "in combat, every name and figure secret"),
+    ("first", None, "out of combat, you in first place"),
+    ("alone", None, "out of combat, you alone in the list"),
+    ("plain", "per", "out of combat, numbers: per second"),
+)
+ICON_COLORS = {"classicon-shaman": (0, 112, 221), "classicon-warrior": (199, 156, 110)}
+BACKDROP = (12, 7, 30, 255)
+SCALE = 3
+
+
+def _color(c, extra=1.0):
+    a = c[3] if len(c) > 3 else 1.0
+    return tuple(int(round(max(0.0, min(1.0, v)) * 255)) for v in (c[0], c[1], c[2])) + (int(round(max(0.0, min(1.0, a * extra)) * 255)),)
+
+
+def _cut_polygon(left, top, w, h, c):
+    """A box with its top left and bottom right corners cut by c (all in pixels already scaled)."""
+    return [(left + c, top), (left + w, top), (left + w, top + h - c), (left + w - c, top + h), (left, top + h), (left, top + c)]
+
+
+def _draw_ops(canvas, ox, oy, scene, font_path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    S = SCALE
+    W, H = scene["w"], scene["h"]
+    fonts: dict[int, object] = {}
+
+    def font(px: float):
+        size = max(6, int(round(px * S)))
+        if size not in fonts:
+            fonts[size] = ImageFont.truetype(str(font_path), size)
+        return fonts[size]
+
+    def layer():
+        return Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+
+    def box(op):
+        return ox + op["l"] * S, oy + op["t"] * S, op["w"] * S, op["h"] * S
+
+    out = canvas
+    for op in scene["ops"]:
+        k = op["k"]
+        lay = layer()
+        d = ImageDraw.Draw(lay)
+        if k == "panel":
+            c = 6 * S
+            if op["role"] == "fill":
+                d.polygon(_cut_polygon(ox, oy, W * S, H * S, c), fill=_color(op["c"]))
+            else:
+                cyan = (0.133, 0.878, 1.0, 1.0)
+                pts = _cut_polygon(ox, oy, W * S - 1, H * S - 1, c)
+                if op["role"] == "glow":
+                    d.line(pts + [pts[0]], fill=_color(cyan, 0.16), width=3 * S, joint="curve")
+                else:
+                    d.line(pts + [pts[0]], fill=_color(cyan), width=S, joint="curve")
+        elif k == "rect":
+            l, t, w, h = box(op)
+            x0, y0, x1, y1 = int(round(l)), int(round(t)), int(round(l + w)) - 1, int(round(t + h)) - 1
+            if x1 < x0 or y1 < y0:
+                continue
+            if "grad" in op:
+                orient, lo, hi = op["grad"]
+                if orient == "VERTICAL":
+                    n = max(1, y1 - y0)
+                    for i in range(y1 - y0 + 1):
+                        f = 1 - i / n  # the max colour is at the top
+                        col = [lo[j] + (hi[j] - lo[j]) * f for j in range(4)]
+                        d.line([(x0, y0 + i), (x1, y0 + i)], fill=_color(col))
+                else:
+                    n = max(1, x1 - x0)
+                    for i in range(x1 - x0 + 1):
+                        f = i / n
+                        col = [lo[j] + (hi[j] - lo[j]) * f for j in range(4)]
+                        d.line([(x0 + i, y0), (x0 + i, y1)], fill=_color(col))
+            else:
+                d.rectangle([x0, y0, x1, y1], fill=_color(op["c"]))
+        elif k == "tri":
+            l, t, w, h = box(op)
+            d.polygon([(l, t + h), (l + w, t), (l + w, t + h)], fill=_color(op["c"]))
+        elif k == "plate":
+            l, t, w, h = box(op)
+            d.polygon(_cut_polygon(l, t, w, h, op["c"] * S), fill=_color(op["fill"], op["a"]))
+        elif k == "atlas":
+            l, t, w, h = box(op)
+            col = ICON_COLORS.get(op["atlas"], (64, 232, 255))
+            cut = 3 * S
+            d.polygon(_cut_polygon(l, t, w, h, cut), fill=(0, 0, 0, 255))
+            d.polygon(_cut_polygon(l + S, t + S, w - 2 * S, h - 2 * S, cut - S), fill=col + (255,))
+        elif k == "text":
+            l, t, w, h = box(op)
+            f = font(op["size"])
+            text = op["text"]
+            while text and f.getlength(text) > w + S:
+                text = text[:-1]
+            if not text:
+                continue
+            col = _color(op["c"], op["a"])
+            cy = t + h / 2
+            stroke = max(1, S // 2)
+            if op["just"] == "LEFT":
+                xy, anchor = (l, cy), "lm"
+            elif op["just"] == "RIGHT":
+                xy, anchor = (l + w, cy), "rm"
+            else:
+                xy, anchor = (l + w / 2, cy), "mm"
+            d.text(xy, text, font=f, fill=col, anchor=anchor, stroke_width=stroke, stroke_fill=(0, 0, 0, col[3]))
+        out = Image.alpha_composite(out, lay)
+    return out
+
+
+def render_pngs(outdir: Path) -> int:
+    """Draws every look in every state to outdir/meters-min-<look>-<date>.png and prints the paths."""
+    import datetime
+    import json
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = ADDON / "Media" / "Fonts" / "MononokiNerdFontMono-Bold.ttf"
+    advance = ImageFont.truetype(str(font_path), 100).getlength("M") / 100
+    rt = LuaRuntime(unpack_returned_tuples=False)
+    rt.globals().SOURCES = rt.table_from({rel: source(rel) for rel in FILES})
+    rt.globals().__files = rt.table_from(list(FILES))
+    rt.globals().PAGE_SRC = source(PAGE)
+    rt.globals().ADVANCE = advance
+    rt.execute(MOCK)
+    rt.execute("World({})")
+    rt.execute(RENDER_LUA)
+    scene = rt.eval("Scene")
+    stamp = datetime.date.today().isoformat()
+    outdir.mkdir(parents=True, exist_ok=True)
+    caption_font = ImageFont.truetype(str(font_path), 11 * SCALE // 2)
+    pad = 14 * SCALE
+    for look in LOOK_NAMES:
+        scenes = []
+        for state, numbers, caption in STATES:
+            data = json.loads(scene(look, state, numbers))
+            scenes.append((caption, data))
+        width = int(round(max(d["w"] for _, d in scenes) * SCALE)) + 2 * pad
+        height = int(round(sum(d["h"] * SCALE + 2 * pad + 12 * SCALE for _, d in scenes)))
+        canvas = Image.new("RGBA", (width, height), BACKDROP)
+        y = 0
+        for caption, data in scenes:
+            ImageDraw.Draw(canvas).text((pad, y + 6 * SCALE), f"{look}: {caption}", font=caption_font, fill=(150, 140, 190, 255), anchor="lm")
+            y += 12 * SCALE
+            canvas = _draw_ops(canvas, pad, y + pad, data, font_path)
+            y += data["h"] * SCALE + 2 * pad
+        path = outdir / f"meters-min-{look}-{stamp}.png"
+        canvas.convert("RGB").save(path)
+        print(path)
+    return 0
 
 
 def run_case(body: str) -> str | None:
@@ -1521,6 +2417,8 @@ def run_case(body: str) -> str | None:
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--png":
+        return render_pngs(Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "debug")
     failures = 0
     for name, body in CASES:
         err = run_case(body)

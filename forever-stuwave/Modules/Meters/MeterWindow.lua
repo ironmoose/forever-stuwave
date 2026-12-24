@@ -8,8 +8,12 @@
 --     meters.windows (the default is one Damage / Current window). The last window cannot be closed: turning the Meters module
 --     off is how they all go, so the player is never left with no way back.
 --   * The title bar: the meter name and a caret (click: the list of meters), the segment (click: Current, Overall, the saved
---     fights), the fight clock in amber, then + (a new window), - (collapse to the title bar) and x (close). Drag the title to
---     move the window, the corner grip to resize it; /fsedit places it too (each window is a layout editor piece).
+--     fights), the fight clock in amber, then + (a new window), - (minimize) and x (close). Drag the title to move the
+--     window, the corner grip to resize it; /fsedit places it too (each window is a layout editor piece).
+--   * Minimized (cfg.min): the window shrinks to one of four looks that show only the player's own rank and figure for its
+--     meter: a plate, a scoreboard, a chase of the player just ahead, or a HUD line (MeterMini.lua). The default look is the
+--     profile's (meters.minLook); a window's own pick (cfg.minLook, from its meter menu) overrides it. A click on a minimized
+--     window restores it; it can be dragged and keeps its place.
 --   * The rows are a window onto the list: a pool of at most MAX_ROWS row frames shows the part the height has room for, the
 --     wheel scrolls it, a thin thumb on the right shows where it is, and the foot reads "12-22 OF 40" and the total. With
 --     "Always show my row" (default on) the player's own row sits pinned in the last slot while it is scrolled out of view.
@@ -55,11 +59,22 @@ W.SETTING_NUMBERS = {
         .. "from its meter menu overrides this for that window.",
     options = { { value = "both", text = "Both" }, { value = "total", text = "Total" }, { value = "per", text = "Per second" } },
 }
-W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS }
+-- How a minimized window looks, for every window that has not picked its own from its menu (the looks are in MeterMini.lua).
+W.SETTING_MINLOOK = {
+    key = "meters.minLook", default = "plate", label = "Minimized look",
+    tip = "How a window looks once you minimize it, showing only your own rank and figure: Plate (a tab with your own row), "
+        .. "Scoreboard (a rank badge, a pip for each player and a big figure), Chase (you and the player just ahead) or HUD line "
+        .. "(one thin line). Click a minimized window to bring it back. A window's own pick from its meter menu overrides this "
+        .. "for that window.",
+    options = { { value = "plate", text = "Plate" }, { value = "scoreboard", text = "Scoreboard" }, { value = "chase", text = "Chase" },
+        { value = "hud", text = "HUD line" } },
+}
+W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS, W.SETTING_MINLOOK }
 if Config and Config.RegisterDefault then
     Config.RegisterDefault(W.SETTING_PIN.key, W.SETTING_PIN.default)
     Config.RegisterDefault(W.SETTING_LIST.key, W.SETTING_LIST.default)
     Config.RegisterDefault(W.SETTING_NUMBERS.key, W.SETTING_NUMBERS.default)
+    Config.RegisterDefault(W.SETTING_MINLOOK.key, W.SETTING_MINLOOK.default)
 end
 
 -------------------------------------------------------------------------------
@@ -140,6 +155,11 @@ local function CleanNumbers(v)
     return nil
 end
 
+local function CleanMinLook(v)
+    if v == "plate" or v == "scoreboard" or v == "chase" or v == "hud" then return v end
+    return nil
+end
+
 -- The settings as the windows use them: numbers held to their range, anything else (a hand edit, an old file) read as the
 -- default. Read when the module starts and again on every change, so a window never reads the profile while it paints.
 local look
@@ -156,6 +176,7 @@ local function ReadLook()
         end
     end
     out.numbers = CleanNumbers(Config and Config.Get(W.SETTING_NUMBERS.key)) or W.SETTING_NUMBERS.default
+    out.minLook = CleanMinLook(Config and Config.Get(W.SETTING_MINLOOK.key)) or W.SETTING_MINLOOK.default
     look = out
     return out
 end
@@ -255,6 +276,17 @@ local function PinWanted()
     return not Config or Config.Get(W.SETTING_PIN.key) ~= false
 end
 
+-- What MeterMini.lua (the minimized looks) draws with: the same helpers and colours as the rows, so a look is made of the same
+-- parts as the window it stands in for.
+W.Shared = {
+    Text = Text, Tex = Tex, Resize = Resize, Tip = Tip, Look = Look, Round = Round, Clamp = Clamp, CutCorner = CutCorner,
+    Iron = Iron, RampOf = RampOf,
+    PINK = PINK, LINE = LINE, MUTED = MUTED, WHITE = WHITE, AMBER = AMBER, INK = INK, NAME_MINE = NAME_MINE,
+}
+
+-- The look of a minimized window (MeterMini.lua loads after this file; nil until it has).
+local function Mini() return FS.MeterMini end
+
 -------------------------------------------------------------------------------
 -- The window object
 -------------------------------------------------------------------------------
@@ -280,7 +312,7 @@ function W.Save()
     for _, win in ipairs(W.List()) do
         local c = win.cfg
         list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil,
-            numbers = c.numbers }
+            numbers = c.numbers, minLook = c.minLook }
     end
     if not Config or not Config.Set then return end
     saving = true
@@ -333,7 +365,9 @@ function Win:Build()
     end)
 
     -- the ground, the cut edge and its glow; then the title bar's wash and rule, stepped in along the top left chamfer
-    ui.fill = Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    local fill, glow, border = Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    ui.fill = fill
+    ui.chrome = { fill, glow, border }   -- the box: the HUD line look puts it down
     ui.titleSize = LAY.TEXT
     local c, tri = CutCorner()
     ui.cut = c
@@ -388,7 +422,7 @@ function Win:Build()
         ui[key] = b
     end
     Glyph("plus", "+", "New window", function() self:AddSibling() end)
-    Glyph("min", "-", "Collapse or expand", function() self:SetMinimized(not self.cfg.min) end)
+    Glyph("min", "-", "Minimize", function() self:SetMinimized(not self.cfg.min) end)
     Glyph("close", "x", "Close", function() W.Close(self.id) end)
 
     -- the body: rows, thumb, foot
@@ -428,9 +462,10 @@ function Win:Build()
     self.pinned = self:NewRow()
 end
 
--- One row frame: the ink well and rim, the bar (the class ramp, a gloss and a bloom on its fill), rank, icon, name, value.
-function Win:NewRow()
-    local row = _G.CreateFrame("Frame", nil, self.ui.body)
+-- One row frame (in the window's body unless a parent is given): the ink well and rim, the bar (the class ramp, a gloss and a
+-- bloom on its fill), rank, icon, name, value.
+function Win:NewRow(parent)
+    local row = _G.CreateFrame("Frame", nil, parent or self.ui.body)
     row:EnableMouse(false)
     row.bg = Tex(row, "BACKGROUND", 0, INK, 1)
     row.bg:SetAllPoints(row)
@@ -462,14 +497,11 @@ function Win:NewRow()
     return row
 end
 
--- Lays one row out at slot i (1 is the top) for a window `w` pixels wide, from the look: the row's height and gap, whether the
--- rank and the icon take room, the text sizes.
-function Win:SeatRow(row, slot, w)
-    local l = Look()
-    local rowH = l.rowHeight
-    local inner = w - 2 * LAY.PAD_X
-    local y = LAY.PAD_TOP + (slot - 1) * (rowH + l.rowGap)
-    Kit.Place(row, self.ui.body, LAY.PAD_X, y, inner, rowH)
+-- Seats a row frame in `host`, (x, y) pixels from its top left, `inner` wide and rowH tall. o: rank (the rank column takes
+-- room), rankW (its width), icon (the icon column takes room), size (the name's text size), tail (a text between the name and
+-- the figures, which the name gives way to).
+function Win:PlaceRow(row, host, x0, y, inner, rowH, o)
+    Kit.Place(row, host, x0, y, inner, rowH)
     Kit.Move(row.rim[1], 0, 0, inner, 1)
     Kit.Move(row.rim[2], 0, rowH - 1, inner, 1)
     Kit.Move(row.rim[3], 0, 0, 1, rowH)
@@ -478,12 +510,12 @@ function Win:SeatRow(row, slot, w)
     Kit.Place(row.bar, row, 1, 1, bw, bh)
     -- the rank, the icon and the name in a line: each takes its room only while it is shown
     local x = LAY.RANK_X
-    local textH = math.max(bh - 2, l.nameSize + 2)
-    Kit.Place(row.rank, row.bar, x, math.floor((bh - textH) / 2), RankW(l.nameSize), textH)
-    if l.rank then x = x + RankW(l.nameSize) + LAY.ICON_GAP end
+    local textH = math.max(bh - 2, o.size + 2)
+    Kit.Place(row.rank, row.bar, x, math.floor((bh - textH) / 2), o.rankW, textH)
+    if o.rank then x = x + o.rankW + LAY.ICON_GAP end
     local icon = IconSize(rowH)
     Kit.Place(row.icon, row.bar, x, math.floor((bh - icon) / 2), icon, icon)
-    if l.icon then x = x + icon + LAY.NAME_GAP end
+    if o.icon then x = x + icon + LAY.NAME_GAP end
     -- the figures take the width their text needs (never cut, secret text included: the client sizes it), the name the rest
     local k = Kit.U(row.bar, 1)
     row.value:ClearAllPoints()
@@ -491,8 +523,24 @@ function Win:SeatRow(row, slot, w)
     if row.value.SetWidth then row.value:SetWidth(0) end
     row.name:ClearAllPoints()
     row.name:SetPoint("LEFT", row.bar, "LEFT", x * k, 0)
-    row.name:SetPoint("RIGHT", row.value, "LEFT", -LAY.NAME_GAP * k, 0)
+    local tail = row.value
+    if o.tail then
+        o.tail:ClearAllPoints()
+        o.tail:SetPoint("RIGHT", row.value, "LEFT", -LAY.NAME_GAP * k, 0)
+        if o.tail.SetWidth then o.tail:SetWidth(0) end
+        tail = o.tail
+    end
+    row.name:SetPoint("RIGHT", tail, "LEFT", -LAY.NAME_GAP * k, 0)
     row.name:SetHeight(textH * k)
+end
+
+-- Lays one row out at slot i (1 is the top) for a window `w` pixels wide, from the look: the row's height and gap, whether the
+-- rank and the icon take room, the text sizes.
+function Win:SeatRow(row, slot, w)
+    local l = Look()
+    local y = LAY.PAD_TOP + (slot - 1) * (l.rowHeight + l.rowGap)
+    self:PlaceRow(row, self.ui.body, LAY.PAD_X, y, w - 2 * LAY.PAD_X, l.rowHeight,
+        { rank = l.rank, rankW = RankW(l.nameSize), icon = l.icon, size = l.nameSize })
     row.laid = w .. ":" .. slot
 end
 
@@ -574,7 +622,8 @@ end
 function Win:Layout(skipSize)
     local f, cfg, ui = self.frame, self.cfg, self.ui
     local tbh = self:TitleHeight()
-    local w, h = cfg.w, cfg.min and tbh or cfg.h
+    local mini = self:IsMini()
+    local w, h = cfg.w, mini and Mini().Height(self:MinLook()) or cfg.h
     if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
     if f.SetResizeBounds then
         f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, LAY.MIN_H), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
@@ -597,9 +646,17 @@ function Win:Layout(skipSize)
     end
     Span(ui.titleBar, f, 0, 0, 0, tbh)
     self:LayoutTitle()
-    ui.body:SetShown(not cfg.min)
-    ui.grip:SetShown(not cfg.min)
-    if cfg.min then return end
+    -- a minimized window is its look alone: the title bar, its wash, the rows and the grip are down
+    ui.titleBar:SetShown(not mini)
+    for _, piece in pairs(wash) do piece:SetShown(not mini) end
+    ui.body:SetShown(not mini)
+    ui.grip:SetShown(not mini)
+    if mini then
+        Mini().Layout(self)
+        return
+    elseif Mini() then
+        Mini().Leave(self)
+    end
 
     local bodyH = self:BodyHeight()
     Span(ui.body, f, 0, tbh, 0, bodyH)
@@ -690,9 +747,37 @@ function Win:PaintTitle()
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
 end
 
+-- What a row's bar is filled with, as (max, value): the deaths meter fills every bar, and a plain max of nothing counts as 1.
+-- Both go to StatusBar:SetMinMaxValues and SetValue only, so a secret needs no reading.
+function Win:BarValues(res, data)
+    if res.type.deaths then return 1, 1 end
+    local max = res.max
+    if not D.IsSecret(max) and max <= 0 then max = 1 end
+    return max, data.total
+end
+
+-- The figures a row shows on the right for `data`, as: whether there are two, the first, the second, and what the first is
+-- ("total", "per", or "count" for a meter that has one figure). The meter's own lead figure comes first. Figures only travel
+-- through here; a secret is never read.
+function Win:Figures(info, data)
+    if info.noSub then return false, data.total, nil, "count" end
+    local numbers = self:Numbers()
+    if numbers == "total" then return false, data.total, nil, "total" end
+    if numbers == "per" then return false, data.per, nil, "per" end
+    if info.per then return true, data.per, data.total, "per" end
+    return true, data.total, data.per, "total"
+end
+
 -- One row from a source: ramp, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
-function Win:SetRow(row, data, res)
+-- o (the minimized looks): rank and icon force the rank and the icon on or off in place of the look's switches, mark is put
+-- before the rank, single shows the one figure the meter leads with.
+function Win:SetRow(row, data, res, o)
     local info, look = res.type, Look()
+    local showRank, showIcon = look.rank, look.icon
+    if o then
+        if o.rank ~= nil then showRank = o.rank end
+        if o.icon ~= nil then showIcon = o.icon end
+    end
     row:Show()
     row.shown = true
     row.mine = data.mine
@@ -707,8 +792,8 @@ function Win:SetRow(row, data, res)
     local rim = data.mine and PINK or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
     row.rimColor = rim
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
-    row.rank:SetText(tostring(data.rank))
-    row.rank:SetShown(look.rank)
+    row.rank:SetText((o and o.mark or "") .. tostring(data.rank))
+    row.rank:SetShown(showRank)
     if row.nameMine ~= data.mine then
         row.nameMine = data.mine
         local nameColor = data.mine and NAME_MINE or WHITE
@@ -716,7 +801,7 @@ function Win:SetRow(row, data, res)
     end
     row.name:SetText(data.name)
     local atlas = data.class and ("classicon-" .. data.class:lower())
-    local iconKey = (info.noIcon or not look.icon) and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
+    local iconKey = (info.noIcon or not showIcon) and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
     if row.iconKey ~= iconKey then
         row.iconKey = iconKey
         if iconKey == "none" then
@@ -730,25 +815,17 @@ function Win:SetRow(row, data, res)
             row.icon:Show()
         end
     end
-    local max, value = res.max, data.total
-    if info.deaths then
-        max, value = 1, 1
-    elseif not D.IsSecret(max) and max <= 0 then
-        max = 1
-    end
+    local max, value = self:BarValues(res, data)
     row.bar:SetMinMaxValues(0, max)
     row.bar:SetValue(value)
     if info.deaths then
         row.value:SetText("")
     else
-        local main, sub = data.total, data.per
-        if info.per then main, sub = data.per, data.total end
-        local numbers = self:Numbers()
-        if info.noSub or numbers == "total" or numbers == "per" then
-            if not info.noSub and numbers == "total" then main = data.total elseif not info.noSub and numbers == "per" then main = data.per end
-            row.value:SetFormattedText("%s", D.Abbrev(main))
-        else
+        local both, main, sub = self:Figures(info, data)
+        if both and not (o and o.single) then
             row.value:SetFormattedText("%s (%s)", D.Abbrev(main), D.Abbrev(sub))
+        else
+            row.value:SetFormattedText("%s", D.Abbrev(main))
         end
     end
 end
@@ -774,7 +851,11 @@ function Win:RowCount() return self.shownRows or 0 end
 
 function Win:Paint()
     local res, ui, cfg = self.data, self.ui, self.cfg
-    if not res or cfg.min then return end
+    if not res then return end
+    if self:IsMini() then
+        Mini().Paint(self, res)
+        return
+    end
     local V = self:VisibleRows()
     local list = res.ok and not res.note and res.rows or nil
     local n = list and #list or 0
@@ -865,13 +946,12 @@ end
 function Win:Refresh()
     if not self.cfg then return end
     self:PaintTitle()
-    if self.cfg.min then return end
     self.data = D.Read(self.cfg.meter, self.cfg.segment)
     self:Paint()
 end
 
 -- A setting of the look changed: every text to its size, every row seated again, the title bar and the body laid out, painted.
--- A minimised window is laid out too (the title bar), and its rows are seated when it opens again.
+-- A minimized window is laid out too (its look), and its rows are seated when it opens again.
 function Win:ApplyLook()
     for _, row in ipairs(self.rows) do
         self:SizeRow(row)
@@ -884,6 +964,7 @@ function Win:ApplyLook()
 end
 
 function Win:ScrollTo(offset)
+    if self:IsMini() then return end
     self.offset = Clamp(Round(offset), 0, self:MaxOffset())
     self:Paint()
 end
@@ -935,6 +1016,29 @@ function Win:SetMinimized(on)
     W.Save()
 end
 
+-- Whether the window shows as a minimized look right now.
+function Win:IsMini()
+    return self.cfg.min == true and Mini() ~= nil
+end
+
+-- How the window looks while it is minimized: its own pick when it has one, else the default on the Meters page.
+function Win:MinLook()
+    return CleanMinLook(self.cfg.minLook) or Look().minLook
+end
+
+-- The window's own pick; anything else (nil too) takes the pick back, so the window follows the default again.
+function Win:SetMinLook(pick)
+    pick = CleanMinLook(pick)
+    if self.cfg.minLook ~= pick then
+        self.cfg.minLook = pick
+        W.Save()
+    end
+    if self:IsMini() then
+        self:Layout()
+        self:Refresh()
+    end
+end
+
 function Win:AddSibling()
     W.Add({ w = self.cfg.w, h = self.cfg.h })
 end
@@ -961,6 +1065,12 @@ function Win:OpenTypeMenu()
         items[#items + 1] = { text = both, selected = n == "both", onClick = function() self:SetNumbers("both") end }
         items[#items + 1] = { text = "Total", selected = n == "total", onClick = function() self:SetNumbers("total") end }
         items[#items + 1] = { text = "Per second", selected = n == "per", onClick = function() self:SetNumbers("per") end }
+    end
+    local picked = self:MinLook()
+    items[#items + 1] = { rule = true }
+    items[#items + 1] = { text = "MINIMIZED", header = true }
+    for _, opt in ipairs(W.SETTING_MINLOOK.options) do
+        items[#items + 1] = { text = opt.text, selected = opt.value == picked, onClick = function() self:SetMinLook(opt.value) end }
     end
     Menu.Open(self.ui.typeBtn, items)
 end
@@ -1080,6 +1190,7 @@ local function Sanitize(entry, taken)
         h = Clamp(type(entry.h) == "number" and Round(entry.h) or LAY.H, LAY.MIN_H, LAY.MAX_H),
         min = entry.min == true or nil,
         numbers = CleanNumbers(entry.numbers),
+        minLook = CleanMinLook(entry.minLook),
     }
     if type(entry.x) == "number" and type(entry.y) == "number" then out.x, out.y = entry.x, entry.y end
     return out
@@ -1182,6 +1293,7 @@ function W.Start()
             W.RefreshAll()
         end)
         for _, def in pairs(W.LOOK) do Config.OnChange(def.key, W.ApplyLook) end
+        Config.OnChange(W.SETTING_MINLOOK.key, W.ApplyLook)
         Config.OnChange(W.SETTING_LIST.key, function()
             if not saving then W.Load() end
         end)

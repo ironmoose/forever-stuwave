@@ -1,7 +1,7 @@
 -- Forever STUwave: Config page, Meters
 -- The Meters module's page (its power button in the list turns the meter windows off). Two tabs: Windows (the numbers default,
--- your own row, a new window, putting the windows back, the game's own meter) and Look (the text sizes, the rows, the ground),
--- the same for every window. Each row is read from the module that owns it (FS.MeterWindow.SETTING_* and .LOOK,
+-- your own row, a new window, putting the windows back, the game's own meter) and Look (the text sizes, the rows, the look of a
+-- minimized window, the ground), the same for every window. Each row is read from the module that owns it (FS.MeterWindow.SETTING_* and .LOOK,
 -- FS.MeterData.SETTING_HIDE) and left out when that module is absent.
 
 local _, FS = ...
@@ -57,6 +57,11 @@ local function BuildLook(content)
     Slider(content, L.rowGap)
     Toggle(content, L.rank)
     Toggle(content, L.icon)
+    local min = FS.MeterWindow.SETTING_MINLOOK
+    if min then
+        UI.Section(content, { title = "Minimized" })
+        UI.Segmented(content, { label = min.label, key = min.key, options = min.options, tip = min.tip })
+    end
     UI.Section(content, { title = "Window" })
     Slider(content, L.bgOpacity, "%d%%")
     Toggle(content, L.clock)
