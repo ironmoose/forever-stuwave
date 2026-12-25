@@ -624,6 +624,12 @@ case("SocialUIFrame: friend cards are held for a card with an LED in the presenc
         assert(r.scripts.OnClick and r.scripts.OnEnter, 'click lost on ' .. i)
     end
     assert(S.cards[UI_CATEGORY] and UI_CATEGORY.ButtonText.fontPath ~= 'stock.ttf', 'category header not a card')
+    local key = UI_CARDS[1].PartyButton
+    local icon = key.ActionIcon
+    key:Disable()
+    assert(icon.desat and icon.vertex and icon.vertex[4] < 0.5, 'disabled invite key does not fade and grey its icon')
+    key:Enable()
+    assert(not icon.desat and icon.vertex[4] == 1, 'enabled invite key still faded')
 """)
 
 case("SocialUIFrame: the terminal card runs a trace online and away, a DND line busy, pips offline, and follows the theme", f"""

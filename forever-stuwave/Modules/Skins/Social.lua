@@ -644,7 +644,7 @@ local function SkinCard(row)
     rec.chip = Chip(row, row.Level or row, 5, 2)
     BuildLane(row, rec)
     local party = Region(row, "PartyButton")
-    if party then G.Square(party, { icon = Region(party, "ActionIcon") }) end
+    if party then G.Square(party, { icon = Region(party, "ActionIcon"), fade = true }) end
     rec.state = Kit.Track(row, PaintCard)
     PaintCard(row)
 end

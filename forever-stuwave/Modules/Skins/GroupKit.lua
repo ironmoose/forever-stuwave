@@ -213,23 +213,27 @@ local function PaintSquare(btn)
     local hover = on and s.state and (s.state.hover or s.state.pressed)
     local sel = s.selected and s.selected() or false
     local edge = not on and C.dim or (sel and C.cyan or (hover and C.cyan or s.accent))
-    Char.PaintBox(s.box, sel and C.band or C.ink, 1, edge, on and 1 or 0.6, (sel or hover) and 2 or 1)
+    local faded = s.fade and not on
+    Char.PaintBox(s.box, sel and C.band or C.ink, faded and 0.3 or 1, edge, faded and 0.3 or (on and 1 or 0.6), (sel or hover) and 2 or 1)
     if s.icon and s.icon.SetVertexColor then
         local v = on and ((hover or sel) and 1 or 0.8) or 0.4
-        pcall(s.icon.SetVertexColor, s.icon, v, v, v, 1)
+        pcall(s.icon.SetVertexColor, s.icon, v, v, v, faded and 0.35 or 1)
     end
+    if s.fade and s.icon and s.icon.SetDesaturated then pcall(s.icon.SetDesaturated, s.icon, not on) end
 end
 
 -- Skins `btn` in place as a square key. opts.icon is the button's own picture (kept, not held), opts.accent the idle edge colour
 -- (violet by default), opts.selected a function that says it is the chosen one (a cyan edge and band). The stock art is held
 -- FIRST and the box made after it. Returns the record.
 -- opts.ref: a region the box follows instead of the button (a key drawn smaller than its stock hit rect).
+-- opts.fade: a key that is often off for a reason the player cannot see (the friend card's invite key): off, the box, edge and
+-- icon fade to about a third and the icon greys, so it reads as unavailable rather than as a dim live key.
 function G.Square(btn, opts)
     if type(btn) ~= "table" or type(btn.CreateTexture) ~= "function" then return nil end
     if squares[btn] then return squares[btn] end
     opts = opts or {}
     HeldArt.HoldButton(btn, opts.icon and { [opts.icon] = true } or nil)
-    local s = { box = Char.Box(btn, "BORDER", opts.ref), icon = opts.icon, accent = opts.accent or C.violet, selected = opts.selected }
+    local s = { box = Char.Box(btn, "BORDER", opts.ref), icon = opts.icon, accent = opts.accent or C.violet, selected = opts.selected, fade = opts.fade }
     squares[btn] = s
     s.state = Kit.Track(btn, PaintSquare)
     PaintSquare(btn)
