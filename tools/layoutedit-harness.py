@@ -1113,6 +1113,38 @@ function T.a_slider_change_moves_the_chat_handle()
     near(h:GetWidth(), before + 100 * FS.Layout.Scale(), 1e-6, "the handle follows the saved width")
 end
 
+function T.the_action_handle_covers_the_stack_at_the_size_its_bars_gave_it()
+    edit()
+    local f = seat("action")
+    f:SetSize(900, 150)
+    FS.LayoutEdit.Enter()
+    local h = FS.LayoutEdit.GetHandle("action")
+    near(h:GetWidth(), 900, 1e-6, "not the layout entry's width")
+    near(h:GetHeight(), 150, 1e-6)
+    local fx, fy = f:GetCenter()
+    local hx, hy = h:GetCenter()
+    near(hx, fx, 1e-6, "on the stack")
+    near(hy, fy, 1e-6)
+end
+
+function T.the_chat_outline_and_hit_area_go_round_the_drawn_window_not_the_message_frame()
+    edit()
+    local frame = seat("chat")
+    local backdrop = CreateFrame()
+    backdrop:SetSize(frame:GetWidth() + 20, frame:GetHeight() + 50)
+    backdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", -10, 30)
+    backdrop:Show()
+    frame.fsBackdrop = backdrop
+    FS.LayoutEdit.Enter()
+    local h = FS.LayoutEdit.GetHandle("chat")
+    local tl, br = h.fill._points[1], h.fill._points[2]
+    eq(tl.point, "TOPLEFT"); eq(br.point, "BOTTOMRIGHT")
+    near(tl.x, -(10 + h.outline), 1e-6, "the ring is left of the drawn window")
+    near(tl.y, 30 + h.outline, 1e-6, "and above its title row")
+    near(br.x, 10 + h.outline, 1e-6)
+    near(br.y, -(20 + h.outline), 1e-6, "and below its prompt")
+end
+
 function T.a_minimised_or_maximised_chat_has_no_handle()
     edit()
     FS.Chat = { windowState = "min", ReassertPrimaryChat = function() end }

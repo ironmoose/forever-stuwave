@@ -392,6 +392,31 @@ local function SyncRaidHandle(id)
     if left then SeatHandleOnRect(handle, left, top, width, height) end
 end
 
+-- Pieces whose module resizes the frame after Apply, so the frame, not the layout entry, has the drawn size.
+local SELF_SIZED = { action = true }
+
+-- A frame's size and its screen rect in UIParent units (the handles' units), or nil when the client will not say. A secret or
+-- throwing read is nil too.
+local function ScreenRect(frame)
+    local ok, l, t, r, b, k = pcall(function()
+        local ui = UIParent:GetEffectiveScale()
+        local es = frame:GetEffectiveScale() / ui
+        local left, top, right, bottom = frame:GetLeft(), frame:GetTop(), frame:GetRight(), frame:GetBottom()
+        if not (left and top and right and bottom) then return nil end
+        return left * es, top * es, right * es, bottom * es
+    end)
+    if ok and l and r > l and t > b then return l, t, r, b end
+end
+
+local function UiSize(frame)
+    local ok, w, h = pcall(function()
+        local es = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local fw, fh = frame:GetWidth(), frame:GetHeight()
+        if fw and fh and fw > 0 and fh > 0 then return fw * es, fh * es end
+    end)
+    if ok and w then return w, h end
+end
+
 local function SeatHandle(id)
     if RAID_IDS[id] then return SyncRaidHandle(id) end
     local provider = Provider(id)
@@ -408,9 +433,12 @@ local function SeatHandle(id)
         local growW, growH = PL.Grow()
         w, h = w + growW * scale, h + growH * scale
     end
-    if L.noSize then
-        local fw, fh = frame:GetWidth(), frame:GetHeight()
-        if fw and fw > 0 and fh and fh > 0 then w, h = fw, fh end
+    -- a frame that sizes itself (noSize) or that its module resizes after Apply (the action bar stack takes the size its bars
+    -- need, not the layout entry's 1089 x 178) is drawn at its own size; the rest keep the entry's, which leads the frame (a
+    -- chat size write reaches this handle before the window)
+    if L.noSize or SELF_SIZED[id] then
+        local fw, fh = UiSize(frame)
+        if fw then w, h = fw, fh end
     end
     handle:SetSize(math.max(w or MIN_HANDLE, MIN_HANDLE), math.max(h or MIN_HANDLE, MIN_HANDLE))
     handle:ClearAllPoints()
@@ -424,6 +452,32 @@ local function SeatHandle(id)
     else
         handle:SetPoint(L.point, UIParent, L.relPoint, L.x * scale, L.y * scale)
     end
+end
+
+-- What the player sees of a piece, where that is not the covered frame itself: the chat window's drawn panel is its backdrop
+-- (the title row and prompt sit outside ChatFrame1), the action bars' is the Console plate (shoulders and all) while it is drawn.
+-- Each answers a frame or nil; nil, a hidden frame or an unreadable rect falls back to the covered frame.
+local REACH = setmetatable({}, { __mode = "k" })   -- handle -> { left, top, right, bottom } reach past it, VisualReach
+local VISUAL = {
+    chat = function(frame) return frame and frame.fsBackdrop end,
+    action = function()
+        local console = FS.Console
+        if console and type(console.IsDrawn) == "function" and console.IsDrawn() then return _G.FSConsole end
+    end,
+}
+
+-- The outline's reach past the handle on each side (left, top, right, bottom; UIParent units, negative is inside), from the
+-- visual frame's screen rect against the covered frame's. All zero when there is no visual or a rect cannot be read.
+local function VisualReach(id, frame)
+    local fn = VISUAL[id]
+    local ok, vis = pcall(function() return fn and fn(frame) end)
+    if not (ok and type(vis) == "table" and vis ~= frame and frame and type(vis.IsShown) == "function" and vis:IsShown()) then
+        return 0, 0, 0, 0
+    end
+    local vl, vt, vr, vb = ScreenRect(vis)
+    local fl, ft, fr, fb = ScreenRect(frame)
+    if not (vl and fl) then return 0, 0, 0, 0 end
+    return fl - vl, vt - ft, vr - fr, fb - vb
 end
 
 -- Physical pixels per UI unit at `frame` (FrameHelpers.PixelsPerUnit); 1 where the client will not say.
@@ -449,26 +503,33 @@ end
 local function SeatOutline(handle)
     local es = PixelsPerUnit(handle)
     local thick, out = EDGE_PX / es, (EDGE_PX + GAP_PX) / es
+    -- a piece drawn bigger (or smaller) than the frame it covers reaches past it: its ring and hit area go round what is drawn
+    local reach = REACH[handle]
+    local function snap(v) return math.floor(v * es + 0.5) / es end
+    local rl, rt, rr, rb = 0, 0, 0, 0
+    if reach then rl, rt, rr, rb = snap(reach[1]), snap(reach[2]), snap(reach[3]), snap(reach[4]) end
+    local ol, ot, orr, ob = out + rl, out + rt, out + rr, out + rb
     local top, bottom, left, right = handle.edges[1], handle.edges[2], handle.edges[3], handle.edges[4]
     top:ClearAllPoints()
-    top:SetPoint("TOPLEFT", handle, "TOPLEFT", -out, out)
-    top:SetPoint("TOPRIGHT", handle, "TOPRIGHT", out, out)
+    top:SetPoint("TOPLEFT", handle, "TOPLEFT", -ol, ot)
+    top:SetPoint("TOPRIGHT", handle, "TOPRIGHT", orr, ot)
     top:SetHeight(thick)
     bottom:ClearAllPoints()
-    bottom:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", -out, -out)
-    bottom:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", out, -out)
+    bottom:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", -ol, -ob)
+    bottom:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", orr, -ob)
     bottom:SetHeight(thick)
     left:ClearAllPoints()
-    left:SetPoint("TOPLEFT", handle, "TOPLEFT", -out, out - thick)
-    left:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", -out, -(out - thick))
+    left:SetPoint("TOPLEFT", handle, "TOPLEFT", -ol, ot - thick)
+    left:SetPoint("BOTTOMLEFT", handle, "BOTTOMLEFT", -ol, -(ob - thick))
     left:SetWidth(thick)
     right:ClearAllPoints()
-    right:SetPoint("TOPRIGHT", handle, "TOPRIGHT", out, out - thick)
-    right:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", out, -(out - thick))
+    right:SetPoint("TOPRIGHT", handle, "TOPRIGHT", orr, ot - thick)
+    right:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", orr, -(ob - thick))
     right:SetWidth(thick)
     handle.fill:ClearAllPoints()
-    handle.fill:SetPoint("TOPLEFT", handle, "TOPLEFT", -out, out)
-    handle.fill:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", out, -out)
+    handle.fill:SetPoint("TOPLEFT", handle, "TOPLEFT", -ol, ot)
+    handle.fill:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", orr, -ob)
+    if handle.SetHitRectInsets then handle:SetHitRectInsets(-rl, -rr, -rt, -rb) end
     handle.outline = out
 end
 
@@ -491,6 +552,12 @@ local function SyncHandle(id)
     SeatHandle(id)
     local handle = handles[id]
     if handle then
+        if not RAID_IDS[id] and not Provider(id) then
+            local l, t, r, b = VisualReach(id, AppliedFrame(id))
+            local reach = REACH[handle] or {}
+            REACH[handle] = reach
+            reach[1], reach[2], reach[3], reach[4] = l, t, r, b
+        end
         SeatOutline(handle)
         SeatLabel(handle)
         if id == selected and RefreshPosition then RefreshPosition() end
