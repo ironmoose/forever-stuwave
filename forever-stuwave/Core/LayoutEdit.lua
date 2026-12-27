@@ -530,6 +530,15 @@ local function SeatOutline(handle)
     handle.fill:SetPoint("TOPLEFT", handle, "TOPLEFT", -ol, ot)
     handle.fill:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", orr, -ob)
     if handle.SetHitRectInsets then handle:SetHitRectInsets(-rl, -rr, -rt, -rb) end
+    -- the label sits on the middle of what is drawn and the resize corner on its bottom right, not the covered frame's
+    if type(handle.label) == "table" and handle.labelOutside ~= true then
+        handle.label:ClearAllPoints()
+        handle.label:SetPoint("CENTER", handle, "CENTER", (rr - rl) / 2, (rt - rb) / 2)
+    end
+    if type(handle.corner) == "table" then
+        handle.corner:ClearAllPoints()
+        handle.corner:SetPoint("BOTTOMRIGHT", handle, "BOTTOMRIGHT", rr, -rb)
+    end
     handle.outline = out
 end
 
@@ -1675,8 +1684,11 @@ local function CornerSize(handle)
     if not (x and y and es and es > 0 and left and top) then return nil end
     local unit = FS.Layout.Scale()
     local spec = FS.Chat.SIZE
-    local w = math.floor((x / es - left) / unit + 0.5)
-    local h = math.floor((top - y / es) / unit + 0.5)
+    -- the square sits on the drawn window's corner, past the covered frame's by the reach
+    local reach = REACH[handle]
+    local rr, rb = reach and reach[3] or 0, reach and reach[4] or 0
+    local w = math.floor((x / es - left - rr) / unit + 0.5)
+    local h = math.floor((top - y / es - rb) / unit + 0.5)
     return math.max(spec.w.min, math.min(spec.w.max, w)), math.max(spec.h.min, math.min(spec.h.max, h))
 end
 
@@ -1773,7 +1785,7 @@ local function NewHandle(def)
     handle.label:SetPoint("CENTER", handle, "CENTER")
     handle.label:SetText(def.label)
     handle.labelOutside = def.raid == true
-    if id == "chat" then handle.corner = NewCorner(handle) end
+    if id == "chat" then handle.corner = NewCorner(handle) SeatOutline(handle) end
 
     handle:SetScript("OnMouseDown", function()
         if editing then LayoutEdit.Select(id) end

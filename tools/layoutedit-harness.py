@@ -1143,6 +1143,36 @@ function T.the_chat_outline_and_hit_area_go_round_the_drawn_window_not_the_messa
     near(tl.y, 30 + h.outline, 1e-6, "and above its title row")
     near(br.x, 10 + h.outline, 1e-6)
     near(br.y, -(20 + h.outline), 1e-6, "and below its prompt")
+    local lp = h.label._points[1]
+    eq(lp.point, "CENTER")
+    near(lp.x, 0, 1e-6, "the label is on the drawn window's middle")
+    near(lp.y, 5, 1e-6)
+    local cp = h.corner._points[1]
+    eq(cp.point, "BOTTOMRIGHT")
+    near(cp.x, 10, 1e-6, "the resize square is on the drawn window's corner")
+    near(cp.y, -20, 1e-6)
+end
+
+function T.a_corner_drag_on_the_drawn_window_sizes_the_message_frame_to_the_pointer()
+    edit()
+    local frame = seat("chat")
+    local calls = fakeChat()
+    local backdrop = CreateFrame()
+    backdrop:SetSize(frame:GetWidth() + 20, frame:GetHeight() + 50)
+    backdrop:SetPoint("TOPLEFT", frame, "TOPLEFT", -10, 30)
+    backdrop:Show()
+    frame.fsBackdrop = backdrop
+    FS.LayoutEdit.Enter()
+    setSnap(false)
+    local h = FS.LayoutEdit.GetHandle("chat")
+    local left, top = h:GetLeft(), h:GetTop()
+    local unit = FS.Layout.Scale()
+    -- the pointer on the drawn window's corner, 10 right and 20 below the message frame's
+    __cursor = { left + 800 * unit + 10, top - 400 * unit - 20 }
+    h.corner._scripts.OnDragStart(h.corner)
+    h.corner._scripts.OnUpdate(h.corner, 1)
+    h.corner._scripts.OnDragStop(h.corner)
+    eq(#calls, 1); eq(calls[1][1], 800); eq(calls[1][2], 400)
 end
 
 function T.a_minimised_or_maximised_chat_has_no_handle()
