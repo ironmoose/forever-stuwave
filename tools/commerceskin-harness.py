@@ -603,6 +603,7 @@ VLSETUP = """    local O = getmetatable(CreateFrame('Frame')).__index
         { 'Milk', 0, 20, 5, true }, { 'Plans: Veteran Belt', 9, 4500, 1, true }, { 'Robe', 4, 40000, 1, false },
     }
     for i = 7, 40 do items[i] = { 'Plans: Item ' .. i, 9, 1000 + i, 1, true } end
+    items[7] = { 'Symbol of Kings', 5, 2000, 1, true }
     GetMerchantNumItems = function() return #items end
     C_MerchantFrame = C_MerchantFrame or {}
     C_MerchantFrame.GetItemInfo = function(i) local t = items[i]; return t and { name = t[1], texture = 'icon' .. i, price = t[3], stackCount = t[4], isUsable = t[5] } end
@@ -634,7 +635,9 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     assert(VL.Item(1).marker == 'KNOWN' and VL.Item(3).marker == "CAN'T USE" and VL.Item(2).marker == 'x5', 'markers')
     assert(VL.Item(6).kind == 'gear' and VL.Item(2).kind == 'food', 'kinds')
     -- chips and counts
-    assert(VL.counts.recipe == 37 and VL.counts.food == 2 and VL.counts.gear == 1 and VL.counts.usable == 38, 'counts')
+    assert(VL.counts.recipe == 36 and VL.counts.food == 2 and VL.counts.gear == 1 and VL.counts.reagent == 1 and VL.counts.usable == 38, 'counts')
+    VL.chip = 'reagent'; VL.Refresh()
+    assert(#VL.items == 1 and VL.items[1].name == 'Symbol of Kings', 'reagent chip')
     VL.chip = 'food'; VL.Refresh()
     assert(#VL.items == 2, 'food chip')
     VL.chip = 'all'; VL.hideKnown = true; VL.Refresh()

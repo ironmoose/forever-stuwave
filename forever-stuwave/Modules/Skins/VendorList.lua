@@ -98,7 +98,7 @@ function VL.SetClassOnly(on)
 end
 
 VL.CHIPS = { { key = "all", label = "All" }, { key = "usable", label = "Usable" }, { key = "recipe", label = "Recipes" },
-    { key = "gear", label = "Gear" }, { key = "food", label = "Food" } }
+    { key = "gear", label = "Gear" }, { key = "food", label = "Food" }, { key = "reagent", label = "Reagents" } }
 VL.GROUPS = { recipe = { order = 1, label = "RECIPES" }, gear = { order = 2, label = "GEAR" },
     food = { order = 3, label = "FOOD & DRINK" }, reagent = { order = 4, label = "REAGENTS" }, other = { order = 5, label = "OTHER" } }
 
