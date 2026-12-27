@@ -936,7 +936,7 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     yes(picked, "Healing Done is listed")
     local n = 0
     for _, it in ipairs(items) do if it.onClick then n = n + 1 end end
-    eq(n, 18, "all eleven meter types, the three number choices and the four minimized looks")
+    eq(n, 19, "all eleven meter types, threat, the three number choices and the four minimized looks")
     Menu.Choose(picked)
     no(Menu.IsOpen(), "closed on a pick")
     eq(win.cfg.meter, "healing")
@@ -1940,7 +1940,7 @@ case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
     FS.ConfigWindow = { UI = UI, RegisterCategory = function(spec) page = spec end }
     assert(loadstring(PAGE_SRC, "@ConfigPageMeters.lua"))("forever-stuwave", FS)
     eq(page.key, "meters", "the page key the module switch names"); eq(page.group, "PANELS"); eq(page.label, "Meters")
-    eq(#page.tabs, 2); eq(page.tabs[1].key, "windows"); eq(page.tabs[2].key, "look")
+    eq(#page.tabs, 3); eq(page.tabs[1].key, "windows"); eq(page.tabs[2].key, "look"); eq(page.tabs[3].key, "threat")
     local function build(tab) calls = {}; page.tabs[tab].build({}); return calls end
     local function keyed(list, kind)
         local out = {}
@@ -1952,6 +1952,21 @@ case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
             local v = o[field]
             if type(v) == "string" then no(v:find("\\226\\128\\148"), "an em dash in " .. v) end
         end
+    end
+    -- Threat: every setting of D.THREAT once, with its own range, a tip, and its default registered
+    do
+        local th = build(3)
+        local sl, sw = keyed(th, "Slider"), keyed(th, "Toggle")
+        local count = 0
+        for name, def in pairs(D.THREAT) do
+            local row = sl[def.key] or sw[def.key]
+            yes(row, "threat " .. name .. " has a row"); count = count + 1
+            eq(row.label, def.label); words(row); words(def)
+            if def.min then eq(row.min, def.min); eq(row.max, def.max) end
+            eq(FS.Config.GetDefault(def.key), def.default, name .. " default")
+            yes(def.tip and #def.tip > 0, name .. " tip")
+        end
+        eq(count, 4, "four threat settings")
     end
     -- Windows: the numbers default, the pin, the game's own meter, two buttons
     local win = build(1)
@@ -2257,6 +2272,143 @@ STATES = (
 ICON_COLORS = {"classicon-shaman": (0, 112, 221), "classicon-warrior": (199, 156, 110)}
 BACKDROP = (12, 7, 30, 255)
 SCALE = 3
+
+
+# ---- threat -------------------------------------------------------------------------------------------------------------------
+
+THREAT_WORLD = """
+    -- a party: Graxx (party1, tanking), Vexa (party2), Stu (the player), a hunter pet (partypet3 of Tolwin, party3)
+    __units = {
+        player = { name = "Stu", class = "SHAMAN" }, target = { name = "Bloodscalp Axe Thrower", enemy = true },
+        party1 = { name = "Graxx", class = "WARRIOR" }, party2 = { name = "Vexa", class = "MAGE" },
+        party3 = { name = "Tolwin", class = "HUNTER" }, partypet3 = { name = "Wolf", class = "?" },
+    }
+    __threat = { party1 = { true, 3, 100, 100, 1000 }, party2 = { false, 1, 64, 71, 710 }, player = { false, 1, 52.7, 58, 580 },
+        partypet3 = { false, 0, 20, 22, 220 } }
+    function UnitExists(u) return __units[u] ~= nil end
+    function UnitCanAttack(a, u) return __units[u] ~= nil and __units[u].enemy == true end
+    function UnitName(u) return __units[u] and __units[u].name end
+    function UnitClass(u) local x = __units[u]; return x and x.class, x and x.class end
+    function UnitIsUnit(a, b) return a == b end
+    function IsInRaid() return false end
+    function UnitDetailedThreatSituation(u, mob)
+        local t = __threat[u]
+        if not t then return nil end
+        return t[1], t[2], t[3], t[4], t[5]
+    end
+    __sounds = 0
+    function PlaySound() __sounds = __sounds + 1 end
+"""
+
+case("threat_reads_the_group_against_the_target_sorted_with_the_tank_at_100", THREAT_WORLD + """
+    World({})
+    local r = D.Read("threat", "current")
+    yes(r.ok, "ok"); eq(r.note, nil)
+    eq(r.mob, "Bloodscalp Axe Thrower")
+    eq(#r.rows, 4)
+    eq(r.rows[1].name, "Graxx"); eq(r.rows[1].total, 100); eq(r.rows[1].tanking, true)
+    eq(r.rows[2].name, "Vexa"); eq(math.floor(r.rows[2].total + .5), 71)
+    eq(r.rows[3].name, "Stu"); eq(r.rows[3].mine, true); eq(r.rows[3].rank, 3)
+    eq(r.rows[4].name, "Wolf"); eq(r.rows[4].class, "HUNTER", "a pet takes its owner's class")
+    -- your pull line: 580 is 52.7% of it, so it sits at 1100.6, 110% of the tank
+    eq(math.floor(r.pull + .5), 110)
+    yes(r.max >= r.pull, "the scale covers the pull line")
+    eq(r.warn, false, "52.7% is under the default 80")
+""")
+
+case("threat_follows_what_a_friendly_target_is_fighting_and_says_when_there_is_nothing", THREAT_WORLD + """
+    World({})
+    __units.target = { name = "Graxx", enemy = false }
+    eq(D.Read("threat", "current").note, "No enemy targeted.")
+    __units.targettarget = { name = "Ogre", enemy = true }
+    local r = D.Read("threat", "current")
+    eq(r.mob, "Ogre"); eq(#r.rows, 4)
+    __threat = {}
+    eq(D.Read("threat", "current").note, "No threat on it yet.")
+""")
+
+case("threat_a_secret_answer_drops_that_unit_and_is_never_computed_on", THREAT_WORLD + """
+    World({})
+    __threat.party2 = { Secret(), Secret(), Secret(), Secret(), Secret() }
+    local r = D.Read("threat", "current")
+    eq(#r.rows, 3, "Vexa dropped")
+    for _, row in ipairs(r.rows) do no(row.name == "Vexa") end
+    __threat = { player = { Secret(), Secret(), Secret(), Secret(), Secret() } }
+    eq(D.Read("threat", "current").note, "Threat is hidden on this client.")
+""")
+
+case("threat_warns_past_the_warn_point_once_with_the_sound_and_never_while_tanking", THREAT_WORLD + """
+    World({ settings = { ["meters.threatSound"] = true } })
+    __threat.player = { false, 1, 85, 90, 900 }
+    local r = D.Read("threat", "current")
+    eq(r.warn, true); eq(__sounds, 1)
+    D.Read("threat", "current")
+    eq(__sounds, 1, "once per crossing")
+    __threat.player = { false, 1, 40, 50, 500 }
+    eq(D.Read("threat", "current").warn, false)
+    __threat.player = { false, 1, 85, 90, 900 }
+    D.Read("threat", "current")
+    eq(__sounds, 2, "again after dropping back")
+    __threat.player = { true, 3, 100, 100, 2000 }
+    local t = D.Read("threat", "current")
+    eq(t.warn, false, "no warning while you tank"); eq(t.pull, nil, "no pull line while you tank")
+    -- the warn point and the switch follow the page
+    __threat.player = { false, 1, 85, 90, 900 }
+    FS.Config.Set("meters.threatWarnAt", 90)
+    eq(D.Read("threat", "current").warn, false, "85 is under 90")
+    FS.Config.Set("meters.threatWarnAt", 80)
+    FS.Config.Set("meters.threatWarn", false)
+    eq(D.Read("threat", "current").warn, false, "the warning is off")
+""")
+
+case("threat_window_shows_the_mob_percents_tags_and_the_pull_tick", THREAT_WORLD + """
+    World({})
+    local win = W.Get(1)
+    win:SetMeter("threat")
+    eq(win.ui.title:GetText(), "THREAT")
+    eq(win.ui.segment:GetText(), "BLOODSCALP AXE THROWER")
+    eq(win.ui.clock:GetText(), "")
+    local function shown(row) return row.value.fmt:format(unpack(row.value.args, 1, row.value.args.n)) end
+    yes(shown(win.rows[1]):find("TANK") and shown(win.rows[1]):find("100%%"), shown(win.rows[1]))
+    yes(shown(win.rows[2]):find("71%%"), shown(win.rows[2]))
+    yes(shown(win.rows[3]):find("53%% OF PULL") and shown(win.rows[3]):find("58%%"), shown(win.rows[3]))
+    -- the pull tick: on every bar at 110 of the scale, hidden with the setting off
+    for i = 1, 4 do yes(win.rows[i].tick and win.rows[i].tick:IsShown(), "tick " .. i) end
+    eq(win.ui.footR:GetText(), "", "no total for threat")
+    FS.Config.Set("meters.threatTick", false)
+    Pump(1)
+    for i = 1, 4 do no(win.rows[i].tick:IsShown(), "tick off " .. i) end
+    -- the segment menu has nothing to pick
+    Click(win.ui.segBtn)
+    local n = 0
+    for _, it in ipairs(Menu.Items()) do if it.onClick then n = n + 1 end end
+    eq(n, 0)
+    -- the warning paints your rim amber
+    __threat.player = { false, 1, 85, 90, 900 }
+    win:Refresh()
+    local own
+    for _, row in ipairs(win.rows) do if row.shown and row.mine then own = row end end
+    yes(own, "own row")
+    eq(own.rimColor, FS.Theme.COLOR_AMBER, "amber rim")
+    yes(shown(own):find("ffb648"), "amber tag")
+""")
+
+case("threat_minimized_looks_show_your_percent", THREAT_WORLD + """
+    World({})
+    local win = W.Get(1)
+    win:SetMeter("threat")
+    for _, look in ipairs(LOOKS) do
+        win:SetMinLook(look)
+        win:SetMinimized(true)
+        win:Refresh()
+        win:SetMinimized(false)
+    end
+    -- the HUD line's figure reads as a percent
+    win:SetMinLook("hud")
+    win:SetMinimized(true)
+    local L = win.mini.looks.hud
+    eq(L.big.fmt, "%s"); eq(L.big.args[1], "58%")
+""")
 
 
 def _color(c, extra=1.0):

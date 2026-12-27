@@ -14,6 +14,8 @@
 -- rows are sorted here (by the amount the type shows), so a saved fight reads in the right order even when the engine's is
 -- not. One secret amount anywhere in a read keeps the engine's order for the whole list.
 --
+-- Threat is our own read, not the game's meter: see "Threat" below. It has no segments and follows your target.
+--
 -- When the game's meter is not there (no C_DamageMeter, or IsDamageMeterAvailable says no) a read answers ok = false and a
 -- reason, which the window shows as its one row; nothing recorded yet answers ok with a note.
 --
@@ -75,8 +77,9 @@ D.TYPES = {
     { key = "dispels", enum = "Dispels", short = "DISPELS", label = "Dispels", global = "DAMAGE_METER_TYPE_DISPELS", group = "ACTIONS", noSub = true },
     { key = "deaths", enum = "Deaths", short = "DEATHS", label = "Deaths", global = "DAMAGE_METER_TYPE_DEATHS", group = "ACTIONS",
         noSub = true, deaths = true },
+    { key = "threat", short = "THREAT", label = "Threat", group = "THREAT", noSub = true, threat = true, pct = true },
 }
-D.GROUPS = { "DAMAGE", "HEALING", "ACTIONS" }
+D.GROUPS = { "DAMAGE", "HEALING", "ACTIONS", "THREAT" }
 
 local BY_KEY = {}
 for _, t in ipairs(D.TYPES) do BY_KEY[t.key] = t end
@@ -133,6 +136,12 @@ function D.Abbrev(v)
     if v >= 1e6 then return ("%.2fM"):format(v / 1e6) end
     if v >= 1e3 then return ("%.1fK"):format(v / 1e3) end
     return ("%d"):format(v)
+end
+
+-- A row's figure as text: a percent for the threat meter, else the short form above. A secret goes to D.Abbrev.
+function D.FigureText(info, v)
+    if info and info.pct and not IsSecret(v) and type(v) == "number" then return ("%d%%"):format(math.floor(v + 0.5)) end
+    return D.Abbrev(v)
 end
 
 -- Seconds as 1:42 (1:02:03 past an hour); "" for what is not a number.
@@ -212,6 +221,7 @@ end
 -- One read: see the header. `segment` is "current", "overall" or a saved fight's id.
 function D.Read(meterKey, segment)
     local info = D.TypeInfo(meterKey)
+    if info.threat then return D.ReadThreat(info) end
     local out = { type = info, segment = segment, rows = {}, ok = false, secret = false }
     local ok, why = D.Available()
     if not ok then
@@ -272,6 +282,156 @@ function D.Read(meterKey, segment)
 end
 
 -------------------------------------------------------------------------------
+-- Threat
+-------------------------------------------------------------------------------
+-- The mob is your target when you can attack it, else what your target is fighting (a healer on the tank). One
+-- UnitDetailedThreatSituation per group token (player and pet, party1-4 and their pets, or raid1-40 and theirs) against it.
+-- Forever hands these back plain; a value that comes back secret anyway drops that unit, so nothing here ever computes on
+-- one. A row's figure is its threat as a percent of the tank's (the unit holding aggro is 100; with nobody of the group on
+-- it, of the highest). Your pull line (the API's scaled percent is your threat against it: 100 pulls) is put in the same
+-- units as `pull`, and `max` runs past it, so a bar and the pull tick share one scale. `mine.scaled` is your percent of pull.
+
+D.THREAT = {
+    tick = { key = "meters.threatTick", default = true, label = "Pull tick on each bar",
+        tip = "A thin amber line on every threat bar at the point where you would pull aggro." },
+    warn = { key = "meters.threatWarn", default = true, label = "Ease off warning",
+        tip = "Your threat row turns amber once you pass the warn point, and shows how close you are to pulling." },
+    warnAt = { key = "meters.threatWarnAt", default = 80, min = 50, max = 100, step = 5, label = "Warn at",
+        tip = "The percent of your pull line where the warning starts." },
+    sound = { key = "meters.threatSound", default = false, label = "Warning sound",
+        tip = "Plays a short sound once each time you cross the warn point." },
+}
+if Config and Config.RegisterDefault then
+    for _, def in pairs(D.THREAT) do Config.RegisterDefault(def.key, def.default) end
+end
+
+local NO_TARGET = "No enemy targeted."
+local NO_THREAT = "No threat on it yet."
+local HIDDEN = "Threat is hidden on this client."
+
+local THREAT_UNITS = { solo = { { "player" }, { "pet", "player" } }, party = { { "player" }, { "pet", "player" } }, raid = {} }
+for i = 1, 4 do
+    local t = THREAT_UNITS.party
+    t[#t + 1] = { "party" .. i }
+    t[#t + 1] = { "partypet" .. i, "party" .. i }
+end
+for i = 1, 40 do
+    local t = THREAT_UNITS.raid
+    t[#t + 1] = { "raid" .. i }
+    t[#t + 1] = { "raidpet" .. i, "raid" .. i }
+end
+
+local function Call(name, ...)
+    local f = _G[name]
+    if type(f) ~= "function" then return nil end
+    local ok, a, b, c, d, e = pcall(f, ...)
+    if not ok then return nil end
+    return a, b, c, d, e
+end
+
+local function Yes(v) return not IsSecret(v) and v == true end
+
+local function PlainText(v)
+    if IsSecret(v) or type(v) ~= "string" or v == "" then return nil end
+    return v
+end
+
+-- The mob whose threat is shown, or nil.
+function D.ThreatMob()
+    if Yes(Call("UnitExists", "target")) and Yes(Call("UnitCanAttack", "player", "target")) then return "target" end
+    if Yes(Call("UnitExists", "targettarget")) and Yes(Call("UnitCanAttack", "player", "targettarget")) then return "targettarget" end
+    return nil
+end
+
+local warned = false
+
+local function Warn(info, me)
+    local cfg = D.ThreatLook()
+    local over = me ~= nil and not me.tanking and cfg.warn and me.scaled >= cfg.warnAt
+    if over and not warned and cfg.sound and type(_G.PlaySound) == "function" then
+        local kit = _G.SOUNDKIT
+        pcall(_G.PlaySound, type(kit) == "table" and kit.RAID_WARNING or 8959, "Master")
+    end
+    warned = over and true or false
+    return over
+end
+
+local look
+-- The threat settings, read once and again on a change (never while painting).
+function D.ThreatLook()
+    if look then return look end
+    local function get(def)
+        local v = Config and Config.Get and Config.Get(def.key)
+        if v == nil then v = def.default end
+        return v
+    end
+    local at = tonumber(get(D.THREAT.warnAt)) or D.THREAT.warnAt.default
+    at = math.max(D.THREAT.warnAt.min, math.min(D.THREAT.warnAt.max, math.floor(at + 0.5)))
+    look = { tick = get(D.THREAT.tick) ~= false, warn = get(D.THREAT.warn) ~= false, warnAt = at, sound = get(D.THREAT.sound) == true }
+    return look
+end
+
+function D.ReadThreat(info)
+    info = info or D.TypeInfo("threat")
+    local out = { type = info, segment = "threat", rows = {}, ok = true, secret = false, max = 100, total = 0 }
+    local mob = D.ThreatMob()
+    if not mob then
+        warned = false
+        out.note = NO_TARGET
+        return out
+    end
+    out.mob = PlainText(Call("UnitName", mob))
+    local list = Yes(Call("IsInRaid")) and THREAT_UNITS.raid or THREAT_UNITS.party
+    local hidden = false
+    local rows, me, tankRaw, topRaw = out.rows, nil, nil, 0
+    for i, pair in ipairs(list) do
+        local unit, owner = pair[1], pair[2]
+        if Yes(Call("UnitExists", unit)) then
+            local tanking, _, scaled, _, raw = Call("UnitDetailedThreatSituation", unit, mob)
+            if IsSecret(tanking) or IsSecret(scaled) or IsSecret(raw) then
+                hidden = true
+            elseif type(raw) == "number" and raw > 0 then
+                local _, class = Call("UnitClass", owner or unit)
+                local row = { engine = i, unit = unit, name = PlainText(Call("UnitName", unit)) or "?", class = PlainText(class),
+                    mine = unit == "player" or Yes(Call("UnitIsUnit", unit, "player")), tanking = tanking == true, raw = raw,
+                    scaled = type(scaled) == "number" and scaled or 0, pet = owner ~= nil, per = 0 }
+                rows[#rows + 1] = row
+                if row.mine then me = row end
+                if row.tanking then tankRaw = raw end
+                if raw > topRaw then topRaw = raw end
+            end
+        end
+    end
+    if #rows == 0 then
+        warned = false
+        out.note = hidden and HIDDEN or NO_THREAT
+        return out
+    end
+    local ref = tankRaw or topRaw
+    for _, row in ipairs(rows) do
+        row.total = row.tanking and 100 or row.raw * 100 / ref
+        row.key = row.raw
+    end
+    table.sort(rows, function(a, b)
+        if a.raw ~= b.raw then return a.raw > b.raw end
+        return a.engine < b.engine
+    end)
+    local max = 100
+    for i, row in ipairs(rows) do
+        row.rank = i
+        if row.total > max then max = row.total end
+    end
+    if me and not me.tanking and me.scaled > 0 then
+        out.pull = me.raw * 100 / me.scaled * 100 / ref
+        -- the scale runs a little past the line, so its tick sits inside the bars
+        if out.pull * 1.15 > max then max = out.pull * 1.15 end
+    end
+    out.max, out.mine = max, me
+    out.warn = Warn(info, me)
+    return out
+end
+
+-------------------------------------------------------------------------------
 -- The fight clock
 -------------------------------------------------------------------------------
 
@@ -281,6 +441,7 @@ function D.InCombat() return inCombat end
 
 -- Seconds the segment has run: our own count while a fight is on (the game's is secret then), else the game's.
 function D.Clock(segment)
+    if segment == "threat" then return nil end
     if segment == "current" and inCombat and combatStart then return math.max(0, Now() - combatStart) end
     if type(segment) == "number" then
         for _, s in ipairs(D.Sessions()) do
@@ -382,7 +543,8 @@ end
 -------------------------------------------------------------------------------
 
 local EVENTS = { "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD" }
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "UNIT_THREAT_LIST_UPDATE",
+    "UNIT_THREAT_SITUATION_UPDATE", "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "UNIT_PET" }
 
 local function OnEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
@@ -407,7 +569,15 @@ function D.Start()
         inCombat, combatStart = true, Now()
         StartTick()
     end
-    if Config and Config.OnChange then Config.OnChange(D.SETTING_HIDE.key, function() D.ApplyStock() end) end
+    if Config and Config.OnChange then
+        Config.OnChange(D.SETTING_HIDE.key, function() D.ApplyStock() end)
+        for _, def in pairs(D.THREAT) do
+            Config.OnChange(def.key, function()
+                look = nil
+                D.Dirty()
+            end)
+        end
+    end
     D.ApplyStock()
 end
 

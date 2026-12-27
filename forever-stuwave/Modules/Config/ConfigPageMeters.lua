@@ -1,8 +1,9 @@
 -- Forever STUwave: Config page, Meters
--- The Meters module's page (its power button in the list turns the meter windows off). Two tabs: Windows (the numbers default,
--- your own row, a new window, putting the windows back, the game's own meter) and Look (the text sizes, the rows, the look of a
--- minimized window, the ground), the same for every window. Each row is read from the module that owns it (FS.MeterWindow.SETTING_* and .LOOK,
--- FS.MeterData.SETTING_HIDE) and left out when that module is absent.
+-- The Meters module's page (its power button in the list turns the meter windows off). Three tabs: Windows (the numbers default,
+-- your own row, a new window, putting the windows back, the game's own meter), Look (the text sizes, the rows, the look of a
+-- minimized window, the ground), the same for every window, and Threat (the pull tick and the ease off warning of every
+-- threat window). Each row is read from the module that owns it (FS.MeterWindow.SETTING_* and .LOOK, FS.MeterData.SETTING_HIDE
+-- and .THREAT) and left out when that module is absent.
 
 local _, FS = ...
 
@@ -67,10 +68,22 @@ local function BuildLook(content)
     Toggle(content, L.clock)
 end
 
+local function BuildThreat(content)
+    local T = FS.MeterData and FS.MeterData.THREAT
+    if not T then return Absent(content) end
+    UI.Section(content, { title = "Threat windows" })
+    UI.Note(content, "Pick Threat from a window's meter list. It follows your target, or what your target is fighting.")
+    Toggle(content, T.tick)
+    Toggle(content, T.warn)
+    Slider(content, T.warnAt, "%d%%")
+    Toggle(content, T.sound)
+end
+
 CW.RegisterCategory({
     key = "meters", label = "Meters", group = "PANELS", order = 8,
     tabs = {
         { key = "windows", label = "Windows", build = BuildWindows },
         { key = "look", label = "Look", build = BuildLook },
+        { key = "threat", label = "Threat", build = BuildThreat },
     },
 })

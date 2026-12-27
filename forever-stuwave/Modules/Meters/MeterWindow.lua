@@ -508,6 +508,7 @@ function Win:PlaceRow(row, host, x0, y, inner, rowH, o)
     Kit.Move(row.rim[4], inner - 1, 0, 1, rowH)
     local bw, bh = inner - 2, rowH - 2
     Kit.Place(row.bar, row, 1, 1, bw, bh)
+    row.barW, row.barH, row.tickAt = bw, bh, nil
     -- the rank, the icon and the name in a line: each takes its room only while it is shown
     local x = LAY.RANK_X
     local textH = math.max(bh - 2, o.size + 2)
@@ -742,8 +743,14 @@ function Win:PaintTitle()
         ui.title:SetText(info.short)
         self:LayoutTitle()
     end
-    ui.segment:SetText(SegmentName(cfg.segment))
-    if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
+    if info.threat then
+        local res = self.data
+        ui.segment:SetText(res and res.type == info and res.mob and res.mob:upper() or "TARGET")
+        ui.clock:SetText("")
+    else
+        ui.segment:SetText(SegmentName(cfg.segment))
+        if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
+    end
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
 end
 
@@ -768,6 +775,17 @@ function Win:Figures(info, data)
     return true, data.total, data.per, "total"
 end
 
+-- The words before a threat row's percent: TANK on the unit holding aggro, and on your own row how close you are to pulling
+-- (amber past the warn point). Plain values only: the threat read drops anything secret.
+local TAG_TANK, TAG_PULL, TAG_WARN = "|cff22e0ffTANK|r  ", "|cff9a90c0%d%% OF PULL|r  ", "|cffffb648%d%% OF PULL|r  "
+local function ThreatTag(data, res)
+    if data.tanking then return TAG_TANK end
+    if data.mine and res.pull and data.scaled then
+        return ((res.warn and TAG_WARN or TAG_PULL)):format(math.floor(data.scaled + 0.5))
+    end
+    return ""
+end
+
 -- One row from a source: ramp, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
 -- o (the minimized looks): rank and icon force the rank and the icon on or off in place of the look's switches, mark is put
 -- before the rank, single shows the one figure the meter leads with.
@@ -789,7 +807,7 @@ function Win:SetRow(row, data, res, o)
             fill:SetGradient("VERTICAL", _G.CreateColor(ramp[1][1], ramp[1][2], ramp[1][3], 1), _G.CreateColor(ramp[2][1], ramp[2][2], ramp[2][3], 1))
         end
     end
-    local rim = data.mine and PINK or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
+    local rim = data.mine and (res.warn and AMBER or PINK) or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
     row.rimColor = rim
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
     row.rank:SetText((o and o.mark or "") .. tostring(data.rank))
@@ -818,8 +836,11 @@ function Win:SetRow(row, data, res, o)
     local max, value = self:BarValues(res, data)
     row.bar:SetMinMaxValues(0, max)
     row.bar:SetValue(value)
+    self:PaintTick(row, res)
     if info.deaths then
         row.value:SetText("")
+    elseif info.threat then
+        row.value:SetFormattedText("%s%s", ThreatTag(data, res), D.FigureText(info, data.total))
     else
         local both, main, sub = self:Figures(info, data)
         if both and not (o and o.single) then
@@ -828,6 +849,25 @@ function Win:SetRow(row, data, res, o)
             row.value:SetFormattedText("%s", D.Abbrev(main))
         end
     end
+end
+
+-- The amber pull tick on a threat bar: where you would pull aggro, on the bar's own scale (res.pull of res.max, both plain).
+-- Hidden on every other meter, while you tank, and with the setting off.
+function Win:PaintTick(row, res)
+    local at
+    if res.type.threat and res.pull and row.barW and D.ThreatLook().tick then
+        at = Round(row.barW * math.min(1, res.pull / res.max))
+        if at < 1 or at >= row.barW then at = nil end
+    end
+    if at == row.tickAt then return end
+    row.tickAt = at
+    if not at then
+        if row.tick then row.tick:Hide() end
+        return
+    end
+    if not row.tick then row.tick = Kit.Rect(row.bar, 0, 0, 1, 1, AMBER, 1, "OVERLAY", 3) end
+    Kit.Place(row.tick, row.bar, at, 0, 1, row.barH)
+    row.tick:Show()
 end
 
 -- A row that is only words: the reason the meter cannot be read, or that nothing is recorded yet.
@@ -916,7 +956,7 @@ function Win:Paint()
     -- the foot: where the window stands in the list, and the total
     if list and n > 0 then
         ui.footL:SetText(("%d-%d OF %d"):format(offset + 1, math.min(n, offset + slots), n))
-        if res.type.deaths then
+        if res.type.deaths or res.type.threat then
             ui.footR:SetText("")
         else
             ui.footR:SetFormattedText(CLOCK_FMT, D.Abbrev(res.total))
@@ -945,8 +985,8 @@ end
 -- Reads the data again and draws it.
 function Win:Refresh()
     if not self.cfg then return end
-    self:PaintTitle()
     self.data = D.Read(self.cfg.meter, self.cfg.segment)
+    self:PaintTitle()
     self:Paint()
 end
 
@@ -1077,6 +1117,10 @@ end
 
 function Win:OpenSegmentMenu()
     if not Menu then return end
+    if D.TypeInfo(self.cfg.meter).threat then
+        Menu.Open(self.ui.segBtn, { { text = "Threat follows your target", header = true } })
+        return
+    end
     local seg = self.cfg.segment
     local items = {
         { text = "Current", selected = seg == "current", onClick = function() self:SetSegment("current") end },

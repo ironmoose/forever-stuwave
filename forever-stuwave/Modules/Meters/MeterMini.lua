@@ -281,9 +281,9 @@ Paint.scoreboard = function(win, L, res, list, n, own)
     PaintPips(L, n, own)
     if own and not info.deaths then
         local both, main, sub, unit = win:Figures(info, list[own])
-        L.big:SetFormattedText("%s", D.Abbrev(main))
+        L.big:SetFormattedText("%s", D.FigureText(info, main))
         if both then
-            L.caption:SetFormattedText("%s " .. UNIT[unit == "per" and "total" or "per"], D.Abbrev(sub))
+            L.caption:SetFormattedText("%s " .. UNIT[unit == "per" and "total" or "per"], D.FigureText(info, sub))
         else
             L.caption:SetText(UNIT[unit] or info.short)
         end
@@ -363,7 +363,7 @@ local function GapText(win, info, mine, other, behind)
     if D.IsSecret(a) or D.IsSecret(b) or type(a) ~= "number" or type(b) ~= "number" then return nil end
     local diff = behind and b - a or a - b
     if diff <= 0 then return nil end
-    return (behind and "-" or "+") .. D.Abbrev(diff)
+    return (behind and "-" or "+") .. D.FigureText(info, diff)
 end
 
 Paint.chase = function(win, L, res, list, n, own)
@@ -471,7 +471,7 @@ Paint.hud = function(win, L, res, list, _, own)
             L.big:SetText("")
         else
             local _, main = win:Figures(info, data)
-            L.big:SetFormattedText("%s", D.Abbrev(main))
+            L.big:SetFormattedText("%s", D.FigureText(info, main))
         end
     else
         L.rank:SetText("-")

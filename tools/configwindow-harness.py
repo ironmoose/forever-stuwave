@@ -837,14 +837,14 @@ local function meterModule(state)
     end
 end
 
-function T.the_meters_page_sits_in_panels_with_a_windows_and_a_look_tab()
+function T.the_meters_page_sits_in_panels_with_a_windows_a_look_and_a_threat_tab()
     local W = boot({ preWindow = meterModule() })
     local page
     for _, c in ipairs(W.Categories()) do if c.key == "meters" then page = c end end
     yes(page, "a Meters page")
     eq(page.label, "Meters"); eq(page.group, "PANELS")
-    eq(#page.tabs, 2)
-    eq(page.tabs[1].label, "Windows"); eq(page.tabs[2].label, "Look")
+    eq(#page.tabs, 3)
+    eq(page.tabs[1].label, "Windows"); eq(page.tabs[2].label, "Look"); eq(page.tabs[3].label, "Threat")
     -- it follows the Loot page in the PANELS list
     eq(keys(W.Categories()):match("skins,loot,meters,role") ~= nil, true, "after Loot")
 end
