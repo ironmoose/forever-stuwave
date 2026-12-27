@@ -8,6 +8,7 @@
 ## SavedVariablesPerCharacter: ForeverSTUwaveCharDB
 
 Core/ErrorLog.lua
+Core/TaintTrace.lua
 Modules/Nameplates/Nameplates.lua
 Core/Theme.lua
 Core/Layout.lua
