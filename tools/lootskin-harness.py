@@ -1488,6 +1488,46 @@ case2("/fsroll takes a count, a raid, a link and off, passes for you when time r
     assert(next(W.practice) and W.practice[next(W.practice)].link == LINK, 'the link was not used')
 """)
 
+case2("the layout editor moves the cards: the handle is up with no roll, the place holds, the top half stacks down, reset", BOOT + r"""
+    local W = FS.LootRollWindow
+    local SW, SH = 1920, 1080
+    UIParent.GetWidth, UIParent.GetHeight = function() return SW end, function() return SH end
+    local def
+    W.registered = nil
+    FS.LayoutEdit = { RegisterPiece = function(d) def = d end }
+    W.RegisterPiece()
+    local P = def.provider
+    assert(def.label == 'Loot rolls' and def.page == 'loot' and not def.hiddenWhen() and P.Ready() and #W.order == 0, 'no piece')
+    local function pt(f) local q = f.points[1]; return q.rel, q.x, q.y end
+    local function near(a, b, what) assert(math.abs(a - b) < 0.01, what .. ' ' .. tostring(a) .. ' want ' .. tostring(b)) end
+    local l0, t0, w, h = P.Rect()
+    near(l0 + w / 2, SW / 2, 'default middle')
+    -- where the editor asks is where the handle and the holder land
+    assert(P.Move(-100, -700))
+    local x, y = P.Offsets()
+    near(x, -100, 'x'); near(y, -700, 'y')
+    local card = OpenCard(3)
+    local rel, hx, hy = pt(W.holder)
+    local l, t = P.Rect()
+    assert(rel == UIParent)
+    near(hx, l + w / 2 - SW / 2, 'holder x'); near(hy, t - h, 'holder y')
+    local _, _, cy = pt(card.frame)
+    near(cy, 0, 'low cards sit on the bottom')
+    local second = OpenCard(1)
+    local _, _, sy = pt(second.frame)
+    assert(sy > 0, 'low cards stack up')
+    -- the upper half: the first card hangs from the handle's top, the next goes under it
+    P.Move(-100, -20)
+    _, _, cy = pt(card.frame)
+    near(cy + card.frame:GetHeight(), h, 'the first card hangs from the top')
+    _, _, sy = pt(second.frame)
+    assert(sy + second.frame:GetHeight() < cy, 'high cards stack down')
+    P.Reset()
+    local l1, t1 = P.Rect()
+    near(l1, l0, 'reset x')
+    assert(FS.Config.Get('loot.rollX') == nil and FS.Config.Get('loot.rollY') == nil, 'reset left a place')
+""")
+
 
 if __name__ == "__main__":
     first = H.main("loot skin", SCENES)

@@ -35,7 +35,7 @@ local Config = FS.Config
 W.SETTING = {
     key = "loot.rollWindow", default = true, label = "STUwave roll cards",
     tip = "Loot rolls open on STUwave's own cards: a countdown, the advice at full length, and a board with what everyone in the "
-        .. "group picked and rolled. Off brings the game's roll toasts back. Takes effect after a reload.",
+        .. "group picked and rolled. Move them in the layout editor (/fsedit). Off brings the game's roll toasts back. Takes effect after a reload.",
 }
 if Config and Config.RegisterDefault then Config.RegisterDefault(W.SETTING.key, W.SETTING.default) end
 
@@ -297,9 +297,31 @@ W.holder = holder
 -- Seated on UIParent, never anchored to the stock container: GroupLootContainer is a managed frame, and the manager clears its
 -- points every time it hides (the moment the last stock toast closes, which is right after a roll), so anything anchored to it
 -- loses its rect and stops drawing. Its bottom is copied while it has one, and the last good place is kept.
+-- A place picked in the layout editor (loot.rollX and loot.rollY: the bottom middle of the first card from the bottom middle of
+-- the screen) wins over it. Picked in the upper half of the screen, the cards hang from the top of that place and stack down.
 local SEAT_Y = 240
+local KEY_SX, KEY_SY = "loot.rollX", "loot.rollY"
+local HANDLE_H = LAY.BOARD_Y + 5 * LAY.RH + LAY.FOOT      -- a full party's card
 local seatY
+local function Picked()
+    if not (Config and Config.Get) then return nil end
+    local x, y = Config.Get(KEY_SX), Config.Get(KEY_SY)
+    if type(x) == "number" and type(y) == "number" then return x, y end
+end
+
+local function GrowsDown()
+    local _, y = Picked()
+    local h = Plain(Try(_G.UIParent.GetHeight, _G.UIParent))
+    return y ~= nil and type(h) == "number" and y + HANDLE_H * Kit.U(holder, 1) / 2 > h / 2
+end
+
 local function Anchor()
+    local px, py = Picked()
+    if px then
+        holder:ClearAllPoints()
+        holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", px, py)
+        return
+    end
     local stock = _G.GroupLootContainer
     if type(stock) == "table" and Plain(Try(stock.IsShown, stock)) == true then
         local b = Plain(Try(stock.GetBottom, stock))
@@ -763,14 +785,16 @@ end
 function W.Layout()
     Anchor()
     local u = Kit.U(holder, 1)
-    local y = 0
+    local down = GrowsDown()
+    local y = down and HANDLE_H or 0
     for _, id in ipairs(order) do
         local card = active[id]
         if card then
             card.frame:ClearAllPoints()
-            card.frame:SetPoint("BOTTOM", holder, "BOTTOM", 0, y * u)
-            card.frame:SetSize(LAY.W * u, (card.h or 200) * u)
-            y = y + (card.h or 200) + LAY.GAP
+            local h = card.h or 200
+            card.frame:SetPoint("BOTTOM", holder, "BOTTOM", 0, (down and y - h or y) * u)
+            card.frame:SetSize(LAY.W * u, h * u)
+            y = down and y - h - LAY.GAP or y + h + LAY.GAP
         end
     end
     holder:SetShown(#order > 0)
@@ -893,6 +917,54 @@ function W.RepaintAll()
         Repaint(card)
     end
     W.Layout()
+end
+
+-------------------------------------------------------------------------------
+-- The layout editor
+-------------------------------------------------------------------------------
+-- One piece, "Loot rolls": the handle is the size of a party's card and is there whether or not a roll is up.
+
+local Seat = {}
+W.Seat = Seat
+function Seat.Ready() return W.started == true end
+function Seat.Rect()
+    local ui = _G.UIParent
+    local width = Plain(Try(ui.GetWidth, ui))
+    if type(width) ~= "number" then return nil end
+    local u = Kit.U(holder, 1)
+    local x, y = Picked()
+    local w, h = LAY.W * u, HANDLE_H * u
+    y = y or seatY or SEAT_Y
+    return width / 2 + (x or 0) - w / 2, y + h, w, h
+end
+function Seat.Offsets()
+    local left, top, w = Seat.Rect()
+    if not left then return nil end
+    return left + w - _G.UIParent:GetWidth(), top - _G.UIParent:GetHeight()
+end
+function Seat.Move(x, y)
+    local ui = _G.UIParent
+    local _, _, w, h = Seat.Rect()
+    if not w then return false, "no screen size" end
+    Config.Set(KEY_SX, x + ui:GetWidth() / 2 - w / 2)
+    Config.Set(KEY_SY, y + ui:GetHeight() - h)
+    W.Layout()
+    return true
+end
+function Seat.Reset()
+    Config.Set(KEY_SX, nil)
+    Config.Set(KEY_SY, nil)
+    W.Layout()
+    return true
+end
+
+-- Core/LayoutEdit.lua loads after this file, so the piece registers once the addon has loaded.
+function W.RegisterPiece()
+    local LE = FS.LayoutEdit
+    if W.registered or not (LE and LE.RegisterPiece) then return end
+    W.registered = true
+    LE.RegisterPiece({ id = "lootrolls", label = "Loot rolls", provider = Seat, page = "loot", tab = "rolls", row = W.SETTING.key,
+        hiddenWhen = function() return not W.started end })
 end
 
 -------------------------------------------------------------------------------
@@ -1019,6 +1091,7 @@ function W.OnEvent(_, event, a, b)
     elseif event == "CANCEL_ALL_LOOT_ROLLS" then for _, id in ipairs({ unpack(order) }) do W.End(id) end
     elseif event == "LOOT_HISTORY_UPDATE_DROP" then W.Drop(a, b)
     elseif event == "PLAYER_ENTERING_WORLD" then
+        W.RegisterPiece()
         -- rolls already open (a reload mid roll): their full time is not known, the time left stands in
         local ids = Plain(Try(_G.GetActiveLootRollIDs))
         if type(ids) == "table" then
@@ -1041,6 +1114,11 @@ function W.Start()
         "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
         "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
         pcall(events.RegisterEvent, events, ev)
+    end
+    W.RegisterPiece()
+    if Config and Config.OnChange then
+        Config.OnChange(KEY_SX, W.Layout)
+        Config.OnChange(KEY_SY, W.Layout)
     end
     local A = FS.LootAdvice
     if Config and Config.OnChange and A then
