@@ -1523,7 +1523,7 @@ case2("the layout editor moves the cards: the handle is up with no roll, the pla
     _, _, cy = pt(card.frame)
     near(cy + card.frame:GetHeight(), h, 'the first card hangs from the top')
     _, _, sy = pt(second.frame)
-    assert(sy + second.frame:GetHeight() < cy, 'high cards stack down')
+    assert(sy + second.frame:GetHeight() < cy + 0.01, 'high cards stack down')
     P.Reset()
     local l1, t1 = P.Rect()
     near(l1, l0, 'reset x')
@@ -1605,6 +1605,24 @@ case2("the loot window drags by its title, keeps the place through the client's 
     near(win.points[1].x, 16, 'after reset')
 """)
 
+
+case2("every open roll sits in one box: no plate on a card, no gap, a seam between two, and the box follows the rolls", BOOT + r"""
+    local W = FS.LootRollWindow
+    local a = OpenCard(3)
+    assert(W.box:GetHeight() == a.frame:GetHeight() and W.box:GetWidth() == a.frame:GetWidth(), 'the box is not the card')
+    assert(not a.seam:IsShown(), 'a seam on a single roll')
+    local b, c = OpenCard(2), OpenCard(1)
+    local function bottom(f) return f.points[1].y end
+    assert(math.abs(bottom(b.frame) - bottom(a.frame) - a.frame:GetHeight()) < 0.01, 'a gap')
+    assert(math.abs(W.box:GetHeight() - a.frame:GetHeight() - b.frame:GetHeight() - c.frame:GetHeight()) < 0.01, 'the box is short')
+    assert(a.seam:IsShown() and b.seam:IsShown() and not c.seam:IsShown(), 'seams')
+    assert(a.plate == nil, 'a card has its own plate')
+    a.low = true; W.PaintBox()
+    assert(W.box.low == true, 'no warning edge')
+    W.Close(3)
+    assert(W.box.low == false, 'the warning edge outlived its roll')
+    assert(math.abs(W.box:GetHeight() - b.frame:GetHeight() - c.frame:GetHeight()) < 0.01 and bottom(W.box) == 0, 'the box did not close up')
+""")
 
 if __name__ == "__main__":
     first = H.main("loot skin", SCENES)

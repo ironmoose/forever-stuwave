@@ -53,7 +53,7 @@ end
 -------------------------------------------------------------------------------
 
 local LAY = {
-    W = 360, GAP = 4, CUT = 8, CARDS = 4,
+    W = 360, CUT = 8, CARDS = 4,
     HEAD_X = 8, HEAD_Y = 8, HEAD_H = 44,
     ICON_X = 14, ICON_Y = 12, ICON = 36, ICON_IN = 4,
     NAME_X = 58, NAME_Y = 15, NAME = 11, KIND_Y = 31, KIND = 8,
@@ -520,14 +520,30 @@ local function DragHandle(f)
     f:SetScript("OnDragStop", StopDrag)
 end
 
+-- Every open roll sits in ONE box: the box is a frame under the cards, a card has no plate of its own, and a violet seam parts
+-- it from the one above. The box's edge goes pink while any of its rolls is about to run out.
+local box = _G.CreateFrame("Frame", nil, holder)
+if box.SetFrameLevel and holder.GetFrameLevel then box:SetFrameLevel(holder:GetFrameLevel()) end
+box:SetSize(1, 1)
+box.plate = Kit.Plate(box, LAY.CUT, LAY.W, 200)
+W.box = box
+
+function W.PaintBox()
+    local low = false
+    for _, id in ipairs(order) do low = low or (active[id] ~= nil and active[id].low == true) end
+    if low == box.low then return end
+    box.low = low
+    Kit.PaintPlate(box.plate, C.ink, 0.96, low and C.pink or C.violet, 1, 1)
+end
+W.PaintBox()
+
 local function BuildCard(n)
     local frame = _G.CreateFrame("Frame", nil, holder)
     frame:SetSize(1, 1)
     Mouse(frame, true)
     DragHandle(frame)
     local card = { frame = frame, n = n, rows = {} }
-    card.plate = Kit.Plate(frame, LAY.CUT, LAY.W, 200)
-    Kit.PaintPlate(card.plate, C.ink, 0.96, C.violet, 1, 1)
+    card.seam = Kit.Rect(frame, 6, 0, LAY.W - 12, 1, C.violet, 0.8, "ARTWORK", 3)
     -- header
     local hw = LAY.W - 2 * LAY.HEAD_X
     card.head = Kit.Rect(frame, LAY.HEAD_X, LAY.HEAD_Y, hw, LAY.HEAD_H, C.ink, 1, "BACKGROUND", 2)
@@ -803,7 +819,7 @@ function W.Tick(card, now)
     local low = not card.ended and left <= LAY.CRITICAL
     if low ~= card.low then
         card.low = low
-        Kit.PaintPlate(card.plate, C.ink, 0.96, low and C.pink or C.violet, 1, 1)
+        W.PaintBox()
     end
     local beat = math.floor(now * 8)
     for _, row in ipairs(card.rows) do
@@ -828,16 +844,23 @@ function W.Layout()
     local u = Kit.U(holder, 1)
     local down = GrowsDown()
     local y = down and HANDLE_H or 0
-    for _, id in ipairs(order) do
+    local start = y
+    for i, id in ipairs(order) do
         local card = active[id]
         if card then
             card.frame:ClearAllPoints()
             local h = card.h or 200
             card.frame:SetPoint("BOTTOM", holder, "BOTTOM", 0, (down and y - h or y) * u)
             card.frame:SetSize(LAY.W * u, h * u)
-            y = down and y - h - LAY.GAP or y + h + LAY.GAP
+            y = down and y - h or y + h
+            -- the seam is a card's top line: every card but the one at the top of the box has it
+            card.seam:SetShown(i ~= (down and 1 or #order))
         end
     end
+    box:ClearAllPoints()
+    box:SetPoint("BOTTOM", holder, "BOTTOM", 0, math.min(start, y) * u)
+    box:SetSize(LAY.W * u, math.max(1, math.abs(y - start)) * u)
+    W.PaintBox()
     holder:SetShown(#order > 0)
 end
 
