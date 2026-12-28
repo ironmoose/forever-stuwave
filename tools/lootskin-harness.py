@@ -1311,7 +1311,7 @@ case2("a roll opens a card: the name in its quality colour, the kind line, the c
     assert(card.clock:GetText() == '45', 'clock ' .. tostring(card.clock:GetText()))
     local _, _, fw = Px(card.barFill, card.frame)
     local l = Px(card.barFill, card.frame)
-    assert(math.abs((fw - l) - math.floor(344 * 0.75 + 0.5)) <= 1, 'bar width ' .. (fw - l))
+    assert(math.abs((fw - l) - math.floor(314 * 0.75 + 0.5)) <= 1, 'bar width ' .. (fw - l))
     -- under six seconds: pink clock and a pink card edge
     ROLL_LEFT[3] = 5000
     W.Tick(card, NOW)
@@ -1364,7 +1364,7 @@ case2("the board: rolls land as bars and numbers, the winner row is gold with a 
     assert(k.won and k.tint.shown and k.crown[1].tex.shown, 'no winner row')
     assert(k.roll:GetText() == '88' and k.fill.shown, 'no roll bar')
     local l, _, r = Px(k.fill, k.frame)
-    assert(math.abs((r - l) - math.floor(110 * 0.88 + 0.5)) <= 1, 'bar ' .. (r - l))
+    assert(math.abs((r - l) - math.floor(90 * 0.88 + 0.5)) <= 1, 'bar ' .. (r - l))
     assert(card.rows[3].bad and not card.rows[2].bad, 'mail bracers: the mage needing them is flagged, the shaman is not')
     assert(card.ended and card.clock:GetText() == '--', 'not ended')
     NOW = NOW + 5
@@ -1431,8 +1431,11 @@ ROLL_SCENES = {
             Info('Pip', 'ROGUE', 5), Info('Mendle', 'PRIEST', 0, 12) } }
         Fire('LOOT_HISTORY_UPDATE_DROP', 7, 3)
         for _, id in ipairs(W.order) do W.Tick(W.active[id], NOW) end
+        if OPENED then W.active[OPENED].toggle.btn:RunScript('OnClick') end
         return DumpOps({ W.holder })""",
 }
+ROLL_SCENES["open"] = "OPENED = 2; " + ROLL_SCENES["cards"]
+ROLL_SCENES["cards"] = "OPENED = nil; " + ROLL_SCENES["cards"]
 
 case2("/fsroll runs a whole practice roll on the real card and sends nothing to the game", BOOT + r"""
     local W = FS.LootRollWindow
@@ -1503,7 +1506,7 @@ case2("the layout editor moves the cards: the handle is up with no roll, the pla
     local function pt(f) local q = f.points[1]; return q.rel, q.x, q.y end
     local function near(a, b, what) assert(math.abs(a - b) < 0.01, what .. ' ' .. tostring(a) .. ' want ' .. tostring(b)) end
     local l0, t0, w, h = P.Rect()
-    near(l0 + w / 2, SW / 2, 'default middle')
+    assert(l0 > 0 and l0 + w < SW / 3, 'the default is not off to the side')
     -- where the editor asks is where the handle and the holder land
     assert(P.Move(-100, -700))
     local x, y = P.Offsets()
@@ -1608,6 +1611,7 @@ case2("the loot window drags by its title, keeps the place through the client's 
 
 case2("every open roll sits in one box: no plate on a card, no gap, a seam between two, and the box follows the rolls", BOOT + r"""
     local W = FS.LootRollWindow
+    FS.Config.Set('loot.rollX', 0); FS.Config.Set('loot.rollY', 100)      -- low on the screen: they stack up
     local a = OpenCard(3)
     assert(W.box:GetHeight() == a.frame:GetHeight() and W.box:GetWidth() == a.frame:GetWidth(), 'the box is not the card')
     assert(not a.seam:IsShown(), 'a seam on a single roll')
@@ -1622,6 +1626,31 @@ case2("every open roll sits in one box: no plate on a card, no gap, a seam betwe
     W.Close(3)
     assert(W.box.low == false, 'the warning edge outlived its roll')
     assert(math.abs(W.box:GetHeight() - b.frame:GetHeight() - c.frame:GetHeight()) < 0.01 and bottom(W.box) == 0, 'the box did not close up')
+""")
+
+case2("a roll is a slim strip: the board stays shut until its button is clicked, the button counts the picks, the line names the winner", BOOT + r"""
+    local W = FS.LootRollWindow
+    local a, b = OpenCard(2), OpenCard(3)
+    assert(a.h <= 60 and b.h <= 60, 'a closed roll is ' .. a.h .. ' tall')
+    for _, r in ipairs(a.rows) do assert(not r.frame:IsShown(), 'a row on a closed roll') end
+    assert(a.toggle.text:GetText() == '0/5', 'count ' .. tostring(a.toggle.text:GetText()))
+    a.toggle.btn:RunScript('OnClick')
+    assert(a.open and a.rows[5].frame:IsShown() and a.kind:IsShown() and a.h > 150, 'the board did not open')
+    assert(not b.open and b.h <= 60, 'the other roll opened too')
+    assert(math.abs(W.box:GetHeight() - a.frame:GetHeight() - b.frame:GetHeight()) < 0.01, 'the box did not follow')
+    a.toggle.btn:RunScript('OnClick')
+    assert(not a.rows[1].frame:IsShown() and a.h <= 60, 'the board did not shut')
+    DROPS['7:2'] = { itemHyperlink = 'drop2', winner = {}, rollInfos = {
+        Info('Urgal', 'SHAMAN', 3, 41), Info('Kordak', 'SHAMAN', 0, 88, { isWinner = true }), Info('Velyra', 'MAGE', 4) } }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 7, 2)
+    assert(a.toggle.text:GetText() == '2/3', 'count ' .. tostring(a.toggle.text:GetText()))
+    assert(a.detail:GetText() == 'WON BY KORDAK  88' and not a.chip:IsShown(), 'winner line ' .. tostring(a.detail:GetText()))
+    assert(not a.rows[1].frame:IsShown(), 'an update opened the board')
+    -- the next roll on the same card starts shut, with its own advice
+    a.toggle.btn:RunScript('OnClick')
+    W.Close(2)
+    local again = OpenCard(2)
+    assert(not again.open and again.result == nil and again.chip:IsShown(), 'the last roll was left on the card')
 """)
 
 if __name__ == "__main__":

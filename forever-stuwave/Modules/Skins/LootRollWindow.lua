@@ -1,13 +1,15 @@
 -- Forever STUwave: Loot roll window (the arcade scoreboard)
 -- Our own roll cards in place of the stock group loot toasts (mockups/loot-roll-window-v2-2026-12-21.html, direction A, with a
--- draining timer bar under the header). One card per roll the client opens, stacked upward from where the stock toasts sit:
+-- draining timer bar). Every roll the client opens is a slim strip in one box off to the side of the screen, and a button on the
+-- strip opens its board:
 --
---   * the header: the item (icon, name in its quality colour, a kind line), a seven segment countdown;
---   * the timer bar under the header: drains with the time left, cyan, amber under 12 seconds, pink under 6 with a pink card edge;
---   * the advice line (FS.LootAdvice): the verdict chip and the WHOLE detail (hover for why, right click for the spec);
+--   * the strip: the item (icon, name in its quality colour), a seven segment countdown;
+--   * the timer bar at the strip's foot: drains with the time left, cyan, amber under 12 seconds, pink under 6 with a pink box edge;
+--   * the advice line (FS.LootAdvice): the verdict chip and the detail (hover for why, right click for the spec);
 --   * the keys: need (die), greed (coin; a gold star when the drop offers transmog instead), pass (cross). A click sends the same
 --     RollOnLoot the stock buttons send; the pick stays lit and the others dim. The key the advice suggests wears a pulsing ring;
---   * the board: one row per player from the client's loot history (C_LootHistory.GetSortedInfoForDrop, matched to the roll by its
+--   * the count button (3/5 have picked) that opens the board; with the winner known the advice line says who won;
+--   * the board, shut until asked for: a kind line and one row per player from the client's loot history (C_LootHistory.GetSortedInfoForDrop, matched to the roll by its
 --     item link): what they picked, a roll bar that flickers while they wait on the dice and fills to the roll when it lands, the
 --     roll number, CAN'T USE on a need for armor heavier than the class can ever wear or a shield it cannot carry, and the winner
 --     (gold row, crown, a sweep). Before the history knows the drop the rows are the group roster, all waiting.
@@ -34,8 +36,8 @@ local Config = FS.Config
 
 W.SETTING = {
     key = "loot.rollWindow", default = true, label = "STUwave roll cards",
-    tip = "Loot rolls open on STUwave's own cards: a countdown, the advice at full length, and a board with what everyone in the "
-        .. "group picked and rolled. Move them in the layout editor (/fsedit). Off brings the game's roll toasts back. Takes effect after a reload.",
+    tip = "Loot rolls open in STUwave's own small box at the side of the screen: a countdown, the advice, and a button that shows "
+        .. "what everyone in the group picked and rolled. Drag it to move it. Off brings the game's roll toasts back. Takes effect after a reload.",
 }
 if Config and Config.RegisterDefault then Config.RegisterDefault(W.SETTING.key, W.SETTING.default) end
 
@@ -53,17 +55,18 @@ end
 -------------------------------------------------------------------------------
 
 local LAY = {
-    W = 360, CUT = 8, CARDS = 4,
-    HEAD_X = 8, HEAD_Y = 8, HEAD_H = 44,
-    ICON_X = 14, ICON_Y = 12, ICON = 36, ICON_IN = 4,
-    NAME_X = 58, NAME_Y = 15, NAME = 11, KIND_Y = 31, KIND = 8,
-    CLOCK_W = 46, CLOCK_H = 36, CLOCK_R = 16, CLOCK = 26,
-    BAR_Y = 55, BAR_H = 3,
-    ADV_Y = 63, ADV_H = 15, ADV = 10, ADV_PAD = 5, CHAR = 6,
-    KEY = 26, KEY_Y = 59, KEY_GAP = 6, KEY_R = 14, KEY_CUT = 5,
-    BOARD_Y = 96, RH = 19, ROWS = 8, FOOT = 8, MORE_H = 14,
-    IDX_X = 14, YOU_X = 8, PNAME_X = 32, PNAME = 10, PICK_X = 102, BAR_X = 122, ROLLBAR_W = 110, ROLL_R = 256,
-    CHIP_X = 262, CROWN_R = 12, CELLS = 11,
+    W = 330, CUT = 8, CARDS = 4,
+    HEAD_X = 8, CLOSED_H = 58,
+    ICON_X = 8, ICON_Y = 9, ICON = 36, ICON_IN = 3,
+    NAME_X = 50, NAME_Y = 9, NAME = 11, KIND = 8,
+    CLOCK_W = 28, CLOCK_H = 20, CLOCK_Y = 8, CLOCK = 17,
+    BAR_Y = 53, BAR_H = 2,
+    ADV_Y = 34, ADV_H = 15, ADV = 10, ADV_PAD = 5, CHAR = 6,
+    KEY = 26, KEY_Y = 5, KEY_GAP = 6, KEY_R = 10, KEY_CUT = 5,
+    MORE_W = 44, CARET = 7,
+    KIND_Y = 62, BOARD_Y = 76, RH = 19, ROWS = 8, FOOT = 6, MORE_H = 14,
+    IDX_X = 14, YOU_X = 8, PNAME_X = 32, PNAME = 10, PICK_X = 102, BAR_X = 122, ROLLBAR_W = 90, ROLL_R = 236,
+    CHIP_X = 242, CROWN_R = 6, CELLS = 9,
     LOW = 12, CRITICAL = 6, LINGER = 6, ORPHAN = 3,
 }
 
@@ -294,47 +297,36 @@ holder:SetSize(1, 1)
 holder:Hide()
 W.holder = holder
 
--- Seated on UIParent, never anchored to the stock container: GroupLootContainer is a managed frame, and the manager clears its
--- points every time it hides (the moment the last stock toast closes, which is right after a roll), so anything anchored to it
--- loses its rect and stops drawing. Its bottom is copied while it has one, and the last good place is kept.
--- A place picked by dragging a card or in the layout editor (loot.rollX and loot.rollY: the bottom middle of the first card from the bottom middle of
--- the screen) wins over it. Picked in the upper half of the screen, the cards hang from the top of that place and stack down.
-local SEAT_Y = 240
+-- Seated on UIParent, never anchored to the stock GroupLootContainer: it is a managed frame whose points are cleared each time it
+-- hides, and anything anchored to it loses its rect.
+-- loot.rollX and loot.rollY hold a place picked by dragging the box or in the layout editor: the bottom middle of a handle
+-- HANDLE_H tall, from the bottom middle of the screen. With none picked the box sits off to the side, at the left edge. In the
+-- upper half of the screen the rolls hang from the handle's top and stack down, else they stand on its bottom and stack up.
+local SIDE, SIDE_TOP = 24, 0.62      -- the default: this far in from the left, its top at this share of the screen's height
 local KEY_SX, KEY_SY = "loot.rollX", "loot.rollY"
-local HANDLE_H = LAY.BOARD_Y + 5 * LAY.RH + LAY.FOOT      -- a full party's card
-local seatY
-local function Picked()
-    if not (Config and Config.Get) then return nil end
-    local x, y = Config.Get(KEY_SX), Config.Get(KEY_SY)
+local HANDLE_H = 199                 -- three closed rolls and a bit; saved places are counted with it
+local function SeatPos()
+    local x, y
+    if Config and Config.Get then x, y = Config.Get(KEY_SX), Config.Get(KEY_SY) end
     if type(x) == "number" and type(y) == "number" then return x, y end
+    local ui, u = _G.UIParent, Kit.U(holder, 1)
+    local w, h = Plain(Try(ui.GetWidth, ui)), Plain(Try(ui.GetHeight, ui))
+    if type(w) ~= "number" or type(h) ~= "number" then return 0, 240 end
+    return (SIDE + LAY.W / 2) * u - w / 2, h * SIDE_TOP - HANDLE_H * u
 end
 
 local function GrowsDown()
-    local _, y = Picked()
+    local _, y = SeatPos()
     local h = Plain(Try(_G.UIParent.GetHeight, _G.UIParent))
-    return y ~= nil and type(h) == "number" and y + HANDLE_H * Kit.U(holder, 1) / 2 > h / 2
+    return type(h) == "number" and y + HANDLE_H * Kit.U(holder, 1) / 2 > h / 2
 end
 
 local dragging = false
 local function Anchor()
     if dragging then return end
-    local px, py = Picked()
-    if px then
-        holder:ClearAllPoints()
-        holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", px, py)
-        return
-    end
-    local stock = _G.GroupLootContainer
-    if type(stock) == "table" and Plain(Try(stock.IsShown, stock)) == true then
-        local b = Plain(Try(stock.GetBottom, stock))
-        local s, hs = Plain(Try(stock.GetEffectiveScale, stock)), Plain(Try(holder.GetEffectiveScale, holder))
-        if type(b) == "number" and b > 0 then
-            local k = (type(s) == "number" and type(hs) == "number" and hs > 0) and s / hs or 1
-            seatY = b * k
-        end
-    end
+    local x, y = SeatPos()
     holder:ClearAllPoints()
-    holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, seatY or SEAT_Y)
+    holder:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", x, y)
 end
 
 local function Edge(host, x, y, w, h, color, alpha, layer, sub)
@@ -520,6 +512,47 @@ local function DragHandle(f)
     f:SetScript("OnDragStop", StopDrag)
 end
 
+-- The button that opens the board: how many of the group have picked, and a caret that points the way it goes.
+local function BuildToggle(card)
+    local b = _G.CreateFrame("Button", nil, card.frame)
+    Kit.Place(b, card.frame, LAY.W - LAY.KEY_R - LAY.MORE_W, LAY.ADV_Y, LAY.MORE_W, LAY.ADV_H)
+    local t = { btn = b, caret = {} }
+    t.fill = Kit.Rect(b, 0, 0, LAY.MORE_W, LAY.ADV_H, C.ink, 1, "ARTWORK", 1)
+    t.edge = Edge(b, 0, 0, LAY.MORE_W, LAY.ADV_H, C.line, 1, "ARTWORK", 2)
+    t.text = Kit.Label(b, "", 9, C.text)
+    Kit.Place(t.text, b, 5, 2, LAY.MORE_W - LAY.CARET - 10, LAY.ADV_H - 4)
+    for i = 0, 3 do t.caret[i + 1] = Kit.Rect(b, LAY.MORE_W - LAY.CARET - 5 + i, 6 + i, LAY.CARET - 2 * i, 1, C.cyan, 1, "OVERLAY", 3) end
+    b:SetScript("OnClick", function()
+        card.open = not card.open
+        W.PaintBoard(card)
+        W.Layout()
+    end)
+    b:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if type(tip) ~= "table" then return end
+        pcall(tip.SetOwner, tip, self, "ANCHOR_RIGHT")
+        pcall(tip.SetText, tip, card.open and "Hide what everyone rolled" or "Show what everyone rolled")
+        pcall(tip.Show, tip)
+    end)
+    b:SetScript("OnLeave", HideTip)
+    t.state = Kit.Track(b, function() W.PaintToggle(card) end)
+    return t
+end
+
+function W.PaintToggle(card)
+    local t = card.toggle
+    if not t then return end
+    local hot = card.open or (t.state and (t.state.hover or t.state.pressed))
+    local fill = t.state and t.state.pressed and C.well or C.ink
+    t.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
+    PaintEdge(t.edge, hot and C.cyan or C.line, 1)
+    t.text:SetText(card.countText or "")
+    for i, r in ipairs(t.caret) do
+        local n = i - 1
+        Kit.Move(r, LAY.MORE_W - LAY.CARET - 5 + n, card.open and 9 - n or 6 + n, LAY.CARET - 2 * n, 1)
+    end
+end
+
 -- Every open roll sits in ONE box: the box is a frame under the cards, a card has no plate of its own, and a violet seam parts
 -- it from the one above. The box's edge goes pink while any of its rolls is about to run out.
 local box = _G.CreateFrame("Frame", nil, holder)
@@ -544,11 +577,8 @@ local function BuildCard(n)
     DragHandle(frame)
     local card = { frame = frame, n = n, rows = {} }
     card.seam = Kit.Rect(frame, 6, 0, LAY.W - 12, 1, C.violet, 0.8, "ARTWORK", 3)
-    -- header
     local hw = LAY.W - 2 * LAY.HEAD_X
-    card.head = Kit.Rect(frame, LAY.HEAD_X, LAY.HEAD_Y, hw, LAY.HEAD_H, C.ink, 1, "BACKGROUND", 2)
-    card.headEdge = Edge(frame, LAY.HEAD_X, LAY.HEAD_Y, hw, LAY.HEAD_H, C.line, 1, "BORDER", 2)
-    card.rail = Kit.Rect(frame, 1, LAY.CUT, 2, 1, C.gold, 1, "ARTWORK", 2)
+    card.rail = Kit.Rect(frame, 2, LAY.ICON_Y, 2, LAY.ICON, C.gold, 1, "ARTWORK", 2)
     -- the icon: a button for the item tooltip and a modified click (link to chat, dress up)
     local icon = _G.CreateFrame("Button", nil, frame)
     Kit.Place(icon, frame, LAY.ICON_X, LAY.ICON_Y, LAY.ICON, LAY.ICON)
@@ -575,9 +605,7 @@ local function BuildCard(n)
     card.name = Text(frame, FONT.DISPLAY, LAY.NAME, C.text)
     card.kind = Kit.Label(frame, "", LAY.KIND, C.muted)
     -- the countdown
-    card.clockBox = Kit.Rect(frame, 0, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H, { 0.02, 0.008, 0.043 }, 1, "ARTWORK", 1)
-    card.clockEdge = Edge(frame, 0, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H, C.line, 1, "ARTWORK", 2)
-    card.clock = Text(frame, FONT.SEGMENT, LAY.CLOCK, C.cyan, "CENTER")
+    card.clock = Text(frame, FONT.SEGMENT, LAY.CLOCK, C.cyan, "RIGHT")
     -- the timer bar
     card.barTrack = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, hw, LAY.BAR_H, C.off, 1, "ARTWORK", 1)
     card.barFill = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, 1, LAY.BAR_H, C.cyan, 1, "ARTWORK", 2)
@@ -588,7 +616,7 @@ local function BuildCard(n)
     if R.ShowTip then chip:SetScript("OnEnter", R.ShowTip) end
     if R.HideTip then chip:SetScript("OnLeave", R.HideTip); chip:SetScript("OnHide", R.HideTip) end
     if R.SpecMenu then chip:SetScript("OnMouseUp", R.SpecMenu) end
-    Kit.Place(chip, frame, LAY.ICON_X - 2, LAY.ADV_Y, 1, LAY.ADV_H)
+    Kit.Place(chip, frame, LAY.NAME_X, LAY.ADV_Y, 1, LAY.ADV_H)
     card.chip = chip
     card.chipFill = Kit.Rect(chip, 0, 0, 1, LAY.ADV_H, C.ink, 1, "ARTWORK", 4)
     card.chipEdge = Edge(chip, 0, 0, 1, LAY.ADV_H, C.steel, 1, "ARTWORK", 5)
@@ -597,7 +625,7 @@ local function BuildCard(n)
     -- the keys
     card.keys = { need = BuildKey(card, "need"), greed = BuildKey(card, "greed"), mog = BuildKey(card, "mog"), pass = BuildKey(card, "pass") }
     -- the board
-    card.divider = Kit.Rect(frame, LAY.HEAD_X, LAY.BOARD_Y - 6, hw, 1, C.line, 1, "ARTWORK", 1)
+    card.toggle = BuildToggle(card)
     for i = 1, LAY.ROWS do card.rows[i] = BuildRow(card, i) end
     card.more = Kit.Label(frame, "", 9, C.muted)
     card.frame:Hide()
@@ -653,6 +681,7 @@ function W.PaintKeys(card)
 end
 
 local function KeysLeft() return LAY.W - LAY.KEY_R - 3 * LAY.KEY - 2 * LAY.KEY_GAP end
+local function LineRight() return LAY.W - LAY.KEY_R - LAY.MORE_W - 6 end
 
 function W.PaintAdvice(card)
     local A = FS.LootAdvice
@@ -662,6 +691,16 @@ function W.PaintAdvice(card)
     else adv = A and A.For and card.rollID and A.For(card.rollID) or nil end
     card.advice = adv
     card.chip.fsAdvice = adv
+    -- once it is decided the line says who won: the board may be shut
+    if card.result then
+        card.chip:Hide()
+        card.detail:SetText(card.result)
+        Kit.Recolor(card.detail, C.gold)
+        Kit.Place(card.detail, card.frame, LAY.NAME_X, LAY.ADV_Y + 2, LineRight() - LAY.NAME_X, LAY.ADV_H - 2)
+        card.detail:Show()
+        return
+    end
+    Kit.Recolor(card.detail, C.text)
     if not adv then
         card.chip:Hide(); card.detail:Hide()
         return
@@ -671,7 +710,7 @@ function W.PaintAdvice(card)
     Kit.Recolor(card.chipText, hue)
     local tw = #adv.text * LAY.CHAR
     local cw = tw + 2 * LAY.ADV_PAD
-    Kit.Move(card.chip, LAY.ICON_X - 2, LAY.ADV_Y, cw, LAY.ADV_H)
+    Kit.Move(card.chip, LAY.NAME_X, LAY.ADV_Y, cw, LAY.ADV_H)
     Kit.Move(card.chipFill, 0, 0, cw, LAY.ADV_H)
     local fill = R.FILL and R.FILL[adv.color] or C.ink
     card.chipFill:SetColorTexture(fill[1], fill[2], fill[3], 1)
@@ -679,8 +718,8 @@ function W.PaintAdvice(card)
     PaintEdge(card.chipEdge, hue, 0.9)
     Kit.Place(card.chipText, card.chip, LAY.ADV_PAD, 2, tw + 2, LAY.ADV_H - 2)
     card.chip:Show()
-    local dx = LAY.ICON_X - 2 + cw + 7
-    local room = KeysLeft() - 6 - dx
+    local dx = LAY.NAME_X + cw + 7
+    local room = LineRight() - dx
     if adv.detail and room >= 3 * LAY.CHAR then
         local text = adv.detail
         local chars = math.floor(room / LAY.CHAR)
@@ -760,21 +799,37 @@ function W.PaintBoard(card)
     else
         rows, raid = Roster()
     end
+    local picked, result = 0, nil
+    for _, r in ipairs(rows) do
+        if r.pick ~= "wait" then picked = picked + 1 end
+        if r.won then
+            result = (r.self and "YOU WON" or "WON BY " .. string.upper(r.name)) .. (r.roll and "  " .. r.roll or "")
+        end
+    end
+    if not result and card.drop and Plain(card.drop.allPassed) == true then result = "EVERYONE PASSED" end
+    card.countText = picked .. "/" .. #rows
+    if result ~= card.result then
+        card.result = result
+        W.PaintAdvice(card)
+    end
+    W.PaintToggle(card)
     local shown, more = W.BoardRows(rows, raid)
     card.shownRows, card.moreText = shown, more
+    card.kind:SetShown(card.open == true)
     for i, row in ipairs(card.rows) do
         PaintRow(card, row, shown[i])
+        if not card.open then row.frame:Hide() end
         Kit.Place(row.frame, card.frame, LAY.HEAD_X, LAY.BOARD_Y + (i - 1) * LAY.RH, LAY.W - 2 * LAY.HEAD_X, LAY.RH - 2)
     end
     local n = math.min(#shown, LAY.ROWS)
-    if more then
+    if more and card.open then
         card.more:SetText(more)
         Kit.Place(card.more, card.frame, LAY.PNAME_X, LAY.BOARD_Y + n * LAY.RH, LAY.W - LAY.PNAME_X - LAY.HEAD_X, LAY.MORE_H - 2)
         card.more:Show()
     else
         card.more:Hide()
     end
-    card.h = LAY.BOARD_Y + n * LAY.RH + (more and LAY.MORE_H or 0) + LAY.FOOT
+    card.h = not card.open and LAY.CLOSED_H or LAY.BOARD_Y + n * LAY.RH + (more and LAY.MORE_H or 0) + LAY.FOOT
 end
 
 function W.PaintHead(card)
@@ -787,12 +842,10 @@ function W.PaintHead(card)
     card.rail:SetColorTexture(qc[1], qc[2], qc[3], 1)
     card.kind:SetText(KindOf(item))
     card.count:SetText(type(item.count) == "number" and item.count > 1 and tostring(item.count) or "")
-    local clockX = LAY.W - LAY.CLOCK_R - LAY.CLOCK_W
-    Kit.Move(card.clockBox, clockX, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H)
-    SeatEdge(card.clockEdge, clockX, LAY.ICON_Y, LAY.CLOCK_W, LAY.CLOCK_H)
-    Kit.Place(card.clock, card.frame, clockX, LAY.ICON_Y + 2, LAY.CLOCK_W, LAY.CLOCK_H - 2)
-    Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y - 6, clockX - LAY.NAME_X - 6, 14)
-    Kit.Place(card.kind, card.frame, LAY.NAME_X, LAY.KIND_Y - 4, clockX - LAY.NAME_X - 6, 10)
+    local clockX = KeysLeft() - 6 - LAY.CLOCK_W
+    Kit.Place(card.clock, card.frame, clockX, LAY.CLOCK_Y, LAY.CLOCK_W, LAY.CLOCK_H)
+    Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y + 2, clockX - LAY.NAME_X - 4, 14)
+    Kit.Place(card.kind, card.frame, LAY.HEAD_X + 2, LAY.KIND_Y, LAY.W - 2 * LAY.HEAD_X, 10)
 end
 
 -- The ticking parts: the countdown, the timer bar, the flicker of the rollers' bars, the winner's sweep. Our own textures only.
@@ -892,7 +945,7 @@ function W.Open(rollID, ms)
     card.openedAt = Kit.Now()
     card.item = ItemOf(rollID) or {}
     card.mine, card.ended, card.endedAt, card.drop, card.low = nil, nil, nil, nil, nil
-    card.dropKey, card.decided = nil, nil
+    card.dropKey, card.decided, card.open, card.result = nil, nil, nil, nil
     active[rollID] = card
     order[#order + 1] = rollID
     Repaint(card)
@@ -996,10 +1049,9 @@ function Seat.Rect()
     local width = Plain(Try(ui.GetWidth, ui))
     if type(width) ~= "number" then return nil end
     local u = Kit.U(holder, 1)
-    local x, y = Picked()
+    local x, y = SeatPos()
     local w, h = LAY.W * u, HANDLE_H * u
-    y = y or seatY or SEAT_Y
-    return width / 2 + (x or 0) - w / 2, y + h, w, h
+    return width / 2 + x - w / 2, y + h, w, h
 end
 function Seat.Offsets()
     local left, top, w = Seat.Rect()
