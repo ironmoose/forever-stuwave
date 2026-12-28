@@ -16,7 +16,10 @@
 --   * a slot that is still inside a roll (the stock code reds its icon) swaps the pips for an amber die;
 --   * the coin row is the same card with a gold rail and no pips.
 --
--- Skin only, as in Commerce.lua: no SetScript, no SetAttribute, no reparent, no resize or re-anchor of a Blizzard frame,
+-- The window can be moved: drag its title band, or the "Loot window" piece in the layout editor (see "Where it opens"). With no
+-- place picked it opens where the client puts it.
+--
+-- Skin only otherwise, as in Commerce.lua: no SetScript, no SetAttribute, no reparent, no resize of a Blizzard frame,
 -- post-hooks and alpha holds (FS.HeldArt) only, so every click, modified click, drag and tooltip stays stock. Names are the real
 -- tree; each is feature-detected and a missing one is skipped. The rows are pooled: the stock code re-runs Init on a recycled
 -- row, so the card repaints from a post-hook on Init and from the ScrollBox's own update.
@@ -281,6 +284,104 @@ end
 -- The window
 -------------------------------------------------------------------------------
 
+-- ---- where it opens --------------------------------------------------------------------------------------------------------
+-- loot.windowX and loot.windowY: its top left from the bottom left of the screen. The client re-anchors the window each time it
+-- opens and whenever another panel does, so the place is put back after each of its own anchor calls. The window is an Edit Mode
+-- frame: the Base setters are the ones that leave Edit Mode's own data alone, and while Edit Mode is up nothing is touched.
+
+local KEY_X, KEY_Y = "loot.windowX", "loot.windowY"
+local GRIP_H, GRIP_RIGHT = 24, 28      -- the title band, short of the close key
+local moving = false
+
+local function Place(win)
+    local Config = FS.Config
+    local x, y = Config and Config.Get(KEY_X), Config and Config.Get(KEY_Y)
+    if moving or type(x) ~= "number" or type(y) ~= "number" then return end
+    local edit = _G.EditModeManagerFrame
+    if type(edit) == "table" and Try(edit.IsShown, edit) == true then return end
+    Try(win.ClearAllPointsBase or win.ClearAllPoints, win)
+    Try(win.SetPointBase or win.SetPoint, win, "TOPLEFT", _G.UIParent, "BOTTOMLEFT", x, y)
+end
+
+local function KeepPlace(win)
+    if not moving then return end
+    moving = false
+    Try(win.StopMovingOrSizing, win)
+    Try(win.SetUserPlaced, win, false)
+    local x, y = Try(win.GetLeft, win), Try(win.GetTop, win)
+    if type(x) == "number" and type(y) == "number" then
+        FS.Config.Set(KEY_X, x)
+        FS.Config.Set(KEY_Y, y)
+    end
+    Place(win)
+end
+
+local function Movable(win)
+    if S.done.move or not FS.Config then return end
+    S.done.move = true
+    local grip = _G.CreateFrame("Frame", nil, win)
+    grip:SetPoint("TOPLEFT", win, "TOPLEFT", 0, 0)
+    grip:SetPoint("TOPRIGHT", win, "TOPRIGHT", -GRIP_RIGHT, 0)
+    grip:SetHeight(GRIP_H)
+    grip:SetFrameLevel(win:GetFrameLevel() + 20)
+    grip:EnableMouse(true)
+    grip:RegisterForDrag("LeftButton")
+    grip:SetScript("OnDragStart", function()
+        win:SetMovable(true)
+        moving = true
+        win:StartMoving()
+    end)
+    grip:SetScript("OnDragStop", function() KeepPlace(win) end)
+    grip:SetScript("OnHide", function() KeepPlace(win) end)
+    L.grip = grip
+    local placing = false
+    Kit.HookFunc(win, "SetPoint", function()
+        if placing then return end
+        placing = true
+        Place(win)
+        placing = false
+    end)
+    Kit.HookFunc(win, "Open", function() Place(win) end)
+
+    -- the layout editor's handle, there with no loot open
+    local P = {}
+    L.Seat = P
+    function P.Ready() return true end
+    function P.Rect()
+        local ui = _G.UIParent
+        local k = win:GetEffectiveScale() / ui:GetEffectiveScale()
+        local w, h = win:GetWidth() * k, win:GetHeight() * k
+        local x, y = FS.Config.Get(KEY_X), FS.Config.Get(KEY_Y)
+        if type(x) ~= "number" or type(y) ~= "number" then x, y = Try(win.GetLeft, win), Try(win.GetTop, win) end
+        if type(x) ~= "number" or type(y) ~= "number" then return 16, ui:GetHeight() - 116, w, h end
+        return x * k, y * k, w, h
+    end
+    function P.Offsets()
+        local ui = _G.UIParent
+        local left, top, w = P.Rect()
+        return left + w - ui:GetWidth(), top - ui:GetHeight()
+    end
+    function P.Move(x, y)
+        local ui = _G.UIParent
+        local k = win:GetEffectiveScale() / ui:GetEffectiveScale()
+        FS.Config.Set(KEY_X, (x + ui:GetWidth()) / k - win:GetWidth())
+        FS.Config.Set(KEY_Y, (y + ui:GetHeight()) / k)
+        Place(win)
+        return true
+    end
+    -- the client seats it again the next time it opens
+    function P.Reset()
+        FS.Config.Set(KEY_X, nil)
+        FS.Config.Set(KEY_Y, nil)
+        return true
+    end
+    local LE = FS.LayoutEdit
+    if LE and LE.RegisterPiece then
+        LE.RegisterPiece({ id = "lootwindow", label = "Loot window", provider = P, page = "loot", tab = "rolls" })
+    end
+    Place(win)
+end
+
 local SKIN = { fillColor = Theme.COLOR_BG, accent = C.violet, title = "loot" }
 
 local function SkinWindow(win)
@@ -302,6 +403,7 @@ end
 
 local function Build()
     Step("window", SkinWindow, G.Named("LootFrame"))
+    if type(_G.LootFrame) == "table" then Step("move", Movable, _G.LootFrame) end
 end
 
 PanelSkins.RegisterInspect("Loot", { { name = "LootFrame", guard = "fsSkinCache" } })

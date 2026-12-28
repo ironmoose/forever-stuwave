@@ -52,6 +52,8 @@ BLIZZARD = r"""
 local blz, tex, fstring, atex = BLZ.blz, BLZ.tex, BLZ.fstring, nil
 
 -- a texture keeps its filter and texcoords; a loot_keys sprite is drawn in the render as a plain box (the die teal, the coin gold)
+function Obj:RegisterForDrag(...) self.dragWith = { ... } end
+if not Obj.GetEffectiveScale then function Obj:GetEffectiveScale() return 1 end end
 function Obj:SetTexture(path, hwrap, vwrap, filter)
     self.path, self.color, self.filter = path, nil, filter
     if type(path) == "string" and path:find("loot_keys") then self.stock = { 0.13, 0.75, 0.72 } end
@@ -1526,6 +1528,81 @@ case2("the layout editor moves the cards: the handle is up with no roll, the pla
     local l1, t1 = P.Rect()
     near(l1, l0, 'reset x')
     assert(FS.Config.Get('loot.rollX') == nil and FS.Config.Get('loot.rollY') == nil, 'reset left a place')
+""")
+
+
+DRAG = r"""
+    local function near(a, b, what) assert(type(a) == 'number' and math.abs(a - b) < 0.01, what .. ' ' .. tostring(a) .. ' want ' .. tostring(b)) end
+    UIParent.GetWidth, UIParent.GetHeight = function() return 1920 end, function() return 1080 end
+"""
+
+case2("a roll card drags the stack: the place is kept, high cards stack down from it, a card closing under the mouse ends the drag", BOOT + DRAG + r"""
+    local W, C = FS.LootRollWindow, FS.Config
+    local card = OpenCard(3)
+    local h = W.holder
+    local moved, stopped = 0, 0
+    h.SetMovable = function() end
+    h.StartMoving = function() moved = moved + 1 end
+    h.StopMovingOrSizing = function() stopped = stopped + 1 end
+    local f = card.frame
+    local w, ch = f:GetWidth(), f:GetHeight()
+    local function drop(left, bottom)
+        f.GetLeft, f.GetBottom = function() return left end, function() return bottom end
+        f:RunScript('OnDragStart')
+        W.Layout()
+        f:RunScript('OnDragStop')
+    end
+    drop(300, 100)
+    assert(moved == 1 and stopped == 1, 'the holder did not move')
+    near(C.Get('loot.rollX'), 300 + w / 2 - 960, 'x'); near(C.Get('loot.rollY'), 100, 'y')
+    local function top() return h.points[1].y + f.points[1].y + f:GetHeight() end
+    near(top(), 100 + ch, 'where it was let go')
+    drop(300, 800)
+    near(top(), 800 + ch, 'high: where it was let go')
+    local second = OpenCard(1)
+    assert(second.frame.points[1].y < f.points[1].y, 'high cards stack down')
+    -- the icon is a handle too
+    assert(card.iconBtn.scripts.OnDragStart, 'the icon does not drag')
+    f:RunScript('OnDragStart')
+    for i = #W.order, 1, -1 do W.Close(W.order[i]) end
+    assert(stopped == 3, 'the drag outlived the cards')
+""")
+
+case2("the loot window drags by its title, keeps the place through the client's own anchors, and Edit Mode and reset are left alone", OPEN + DRAG + r"""
+    local C, L, win = FS.Config, FS.LootSkin, LootFrame
+    local grip = L.grip
+    assert(grip and grip.scripts.OnDragStart, 'no grip')
+    local before = win.points[1]
+    win:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 16, -116)
+    assert(win.points[#win.points].x == 16, 'moved with no place picked')
+    local moved = 0
+    win.SetMovable, win.StartMoving, win.StopMovingOrSizing = function() end, function() moved = moved + 1 end, function() end
+    win.GetLeft, win.GetTop = function() return 700 end, function() return 500 end
+    grip:RunScript('OnDragStart'); grip:RunScript('OnDragStop')
+    assert(moved == 1)
+    near(C.Get('loot.windowX'), 700, 'x'); near(C.Get('loot.windowY'), 500, 'y')
+    -- a panel opening beside it, or the next loot, seats it again: the place wins
+    win:ClearAllPoints()
+    win:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 16, -116)
+    local p = win.points[1]
+    assert(#win.points == 1 and p.relPoint == 'BOTTOMLEFT', 'not put back')
+    near(p.x, 700, 'put back x'); near(p.y, 500, 'put back y')
+    -- Edit Mode moves it freely
+    EditModeManagerFrame = { IsShown = function() return true end }
+    win:ClearAllPoints()
+    win:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 16, -116)
+    near(win.points[1].x, 16, 'Edit Mode')
+    EditModeManagerFrame = nil
+    -- the layout editor's piece
+    local P = L.Seat
+    assert(P.Move(-50, -60))
+    local x, y = P.Offsets()
+    near(x, -50, 'editor x'); near(y, -60, 'editor y')
+    P.Reset()
+    assert(C.Get('loot.windowX') == nil and C.Get('loot.windowY') == nil, 'reset left a place')
+    win:ClearAllPoints()
+    win:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', 16, -116)
+    near(win.points[1].x, 16, 'after reset')
 """)
 
 

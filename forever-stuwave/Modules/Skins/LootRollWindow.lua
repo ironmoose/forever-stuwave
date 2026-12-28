@@ -297,7 +297,7 @@ W.holder = holder
 -- Seated on UIParent, never anchored to the stock container: GroupLootContainer is a managed frame, and the manager clears its
 -- points every time it hides (the moment the last stock toast closes, which is right after a roll), so anything anchored to it
 -- loses its rect and stops drawing. Its bottom is copied while it has one, and the last good place is kept.
--- A place picked in the layout editor (loot.rollX and loot.rollY: the bottom middle of the first card from the bottom middle of
+-- A place picked by dragging a card or in the layout editor (loot.rollX and loot.rollY: the bottom middle of the first card from the bottom middle of
 -- the screen) wins over it. Picked in the upper half of the screen, the cards hang from the top of that place and stack down.
 local SEAT_Y = 240
 local KEY_SX, KEY_SY = "loot.rollX", "loot.rollY"
@@ -315,7 +315,9 @@ local function GrowsDown()
     return y ~= nil and type(h) == "number" and y + HANDLE_H * Kit.U(holder, 1) / 2 > h / 2
 end
 
+local dragging = false
 local function Anchor()
+    if dragging then return end
     local px, py = Picked()
     if px then
         holder:ClearAllPoints()
@@ -483,10 +485,46 @@ local function BuildRow(card, i)
     return row
 end
 
+-- Dragging any card moves the whole stack (the cards hang off the holder), and where it is let go is kept. The place is worked
+-- out from the first card, from its top when it lands in the half of the screen where the cards stack down.
+local function StopDrag()
+    if not dragging then return end
+    dragging = false
+    holder:StopMovingOrSizing()
+    if holder.SetUserPlaced then pcall(holder.SetUserPlaced, holder, false) end
+    local ui, first = _G.UIParent, W.active[W.order[1]]
+    local width, height = Plain(Try(ui.GetWidth, ui)), Plain(Try(ui.GetHeight, ui))
+    local f = first and first.frame
+    local left, bottom = f and Plain(Try(f.GetLeft, f)), f and Plain(Try(f.GetBottom, f))
+    if type(width) == "number" and type(height) == "number" and type(left) == "number" and type(bottom) == "number" then
+        local w, h, box = f:GetWidth(), f:GetHeight(), HANDLE_H * Kit.U(holder, 1)
+        local y = bottom + h - box
+        if y + box / 2 <= height / 2 then y = bottom end
+        Config.Set(KEY_SX, left + w / 2 - width / 2)
+        Config.Set(KEY_SY, y)
+    end
+    W.Layout()
+end
+
+local function StartDrag(self)
+    if dragging or not (Config and Config.Set) then return end
+    dragging = true
+    HideTip(self)
+    holder:SetMovable(true)
+    holder:StartMoving()
+end
+
+local function DragHandle(f)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", StartDrag)
+    f:SetScript("OnDragStop", StopDrag)
+end
+
 local function BuildCard(n)
     local frame = _G.CreateFrame("Frame", nil, holder)
     frame:SetSize(1, 1)
     Mouse(frame, true)
+    DragHandle(frame)
     local card = { frame = frame, n = n, rows = {} }
     card.plate = Kit.Plate(frame, LAY.CUT, LAY.W, 200)
     Kit.PaintPlate(card.plate, C.ink, 0.96, C.violet, 1, 1)
@@ -517,6 +555,7 @@ local function BuildCard(n)
         if card.item and card.item.link and type(_G.HandleModifiedItemClick) == "function" then pcall(_G.HandleModifiedItemClick, card.item.link) end
     end)
     card.iconBtn = icon
+    DragHandle(icon)
     card.name = Text(frame, FONT.DISPLAY, LAY.NAME, C.text)
     card.kind = Kit.Label(frame, "", LAY.KIND, C.muted)
     -- the countdown
@@ -783,6 +822,8 @@ end
 -------------------------------------------------------------------------------
 
 function W.Layout()
+    -- the last card closed under the mouse: no drag stop will come
+    if dragging and #order == 0 then dragging = false holder:StopMovingOrSizing() end
     Anchor()
     local u = Kit.U(holder, 1)
     local down = GrowsDown()
