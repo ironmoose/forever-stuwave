@@ -40,6 +40,11 @@ local function BuildWindows(content)
         { text = "Reset positions", enabled = W.Running, reason = NOT_RUNNING,
           confirm = "Put every meter window back in its default place?", onClick = function() W.ResetPositions() end },
     })
+    if W.SETTING_SNAP then
+        UI.Section(content, { title = "Snapping" })
+        Toggle(content, W.SETTING_SNAP)
+        Slider(content, W.SETTING_SNAPDIST)
+    end
     if D and D.SETTING_HIDE then
         UI.Section(content, { title = "Game meter" })
         Toggle(content, D.SETTING_HIDE)

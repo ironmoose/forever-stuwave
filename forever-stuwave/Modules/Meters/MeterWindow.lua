@@ -9,7 +9,8 @@
 --     off is how they all go, so the player is never left with no way back.
 --   * The title bar: the meter name and a caret (click: the list of meters), the segment (click: Current, Overall, the saved
 --     fights), the fight clock in amber, then + (a new window), - (minimize) and x (close). Drag the title to move the
---     window, the corner grip to resize it; /fsedit places it too (each window is a layout editor piece).
+--     window (any part of the window does), the corner grip to resize it, the padlock to hold it in place; /fsedit places it
+--     too (each window is a layout editor piece). Dropped against another window it joins it into one panel ("Snapping" below).
 --   * Minimized (cfg.min): the window shrinks to one of four looks that show only the player's own rank and figure for its
 --     meter: a plate, a scoreboard, a chase of the player just ahead, or a HUD line (MeterMini.lua). The default look is the
 --     profile's (meters.minLook); a window's own pick (cfg.minLook, from its meter menu) overrides it. A click on a minimized
@@ -69,12 +70,23 @@ W.SETTING_MINLOOK = {
     options = { { value = "plate", text = "Plate" }, { value = "scoreboard", text = "Scoreboard" }, { value = "chase", text = "Chase" },
         { value = "hud", text = "HUD line" } },
 }
-W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS, W.SETTING_MINLOOK }
+W.SETTING_SNAP = {
+    key = "meters.snap", default = true, label = "Snap windows together",
+    tip = "Drop a meter window against the edge of another one and the two join into one panel that moves as one. A cyan line "
+        .. "shows where it will join. Hold Shift while you drag to pull a window out, or to drop it without joining.",
+}
+W.SETTING_SNAPDIST = {
+    key = "meters.snapDistance", default = 12, min = 4, max = 40, step = 1, label = "Snap distance",
+    tip = "How close two edges have to be before they join.",
+}
+W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS, W.SETTING_MINLOOK, W.SETTING_SNAP, W.SETTING_SNAPDIST }
 if Config and Config.RegisterDefault then
     Config.RegisterDefault(W.SETTING_PIN.key, W.SETTING_PIN.default)
     Config.RegisterDefault(W.SETTING_LIST.key, W.SETTING_LIST.default)
     Config.RegisterDefault(W.SETTING_NUMBERS.key, W.SETTING_NUMBERS.default)
     Config.RegisterDefault(W.SETTING_MINLOOK.key, W.SETTING_MINLOOK.default)
+    Config.RegisterDefault(W.SETTING_SNAP.key, W.SETTING_SNAP.default)
+    Config.RegisterDefault(W.SETTING_SNAPDIST.key, W.SETTING_SNAPDIST.default)
 end
 
 -------------------------------------------------------------------------------
@@ -83,7 +95,7 @@ end
 
 local LAY = {
     W = 262, H = 208, MIN_W = 150, MIN_H = 88, MAX_W = 700, MAX_H = 1200,
-    TITLE_H = 21, TITLE_L = 11, TITLE_R = 7, CARET_W = 8, CARET_H = 4, CARET_GAP = 4, GLYPH = 13, GLYPH_GAP = 2, CLOCK_W = 44,
+    TITLE_H = 21, SUB_H = 18, TITLE_L = 11, TITLE_R = 7, CARET_W = 8, CARET_H = 4, CARET_GAP = 4, GLYPH = 13, GLYPH_GAP = 2, CLOCK_W = 44,
     PAD_X = 5, PAD_TOP = 4, PAD_BOTTOM = 6, ROW_H = 18, GAP = 2, FOOT_H = 18, FOOT_X = 10,
     RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6,
     TEXT = 11, FOOT_TEXT = 10, THUMB_W = 3, THUMB_R = 1, GRIP = 14, DOT = 2,
@@ -100,6 +112,7 @@ local PINK = Theme.COLOR_HEALTH
 local LINE = Theme.COLOR_BAR_BORDER
 local MUTED = Theme.COLOR_MUTED
 local WHITE = Theme.COLOR_TEXT_WHITE
+local VIOLET = Theme.COLOR_BORDER
 local AMBER = Theme.COLOR_AMBER
 local DIS = Theme.COLOR_CTRL_DIS or { 0.361, 0.329, 0.502, 1 }
 local INK = Bind({ 0.039, 0.016, 0.086, 1 }, "COLOR_BAR_TRACK")         -- the plate's ink well
@@ -261,7 +274,7 @@ local function Tip(button, text)
         local tip = _G.GameTooltip
         if tip and tip.SetOwner then
             tip:SetOwner(self, "ANCHOR_BOTTOM")
-            tip:SetText(text)
+            tip:SetText(type(text) == "function" and text() or text)
             tip:Show()
         end
     end)
@@ -272,6 +285,13 @@ local function Tip(button, text)
     end)
 end
 
+-- The width a text needs, in the host's pixels. A text seated at a width answers with the cut width ("..."), so the seat's
+-- width comes off first; the caller seats it again.
+local function TextWidth(fs, host)
+    fs:SetWidth(0)
+    return Round(fs:GetStringWidth() * Kit.Ppu(host))
+end
+
 local function PinWanted()
     return not Config or Config.Get(W.SETTING_PIN.key) ~= false
 end
@@ -280,7 +300,7 @@ end
 -- parts as the window it stands in for.
 W.Shared = {
     Text = Text, Tex = Tex, Resize = Resize, Tip = Tip, Look = Look, Round = Round, Clamp = Clamp, CutCorner = CutCorner,
-    Iron = Iron, RampOf = RampOf,
+    Iron = Iron, RampOf = RampOf, TextWidth = TextWidth,
     PINK = PINK, LINE = LINE, MUTED = MUTED, WHITE = WHITE, AMBER = AMBER, INK = INK, NAME_MINE = NAME_MINE,
 }
 
@@ -312,7 +332,7 @@ function W.Save()
     for _, win in ipairs(W.List()) do
         local c = win.cfg
         list[#list + 1] = { id = win.id, meter = c.meter, segment = c.segment, w = c.w, h = c.h, x = c.x, y = c.y, min = c.min or nil,
-            numbers = c.numbers, minLook = c.minLook }
+            numbers = c.numbers, minLook = c.minLook, locked = c.locked or nil, group = c.group, at = c.at, axis = c.axis }
     end
     if not Config or not Config.Set then return end
     saving = true
@@ -336,13 +356,20 @@ function W.ResetPositions()
     if #list == 0 then return 0 end
     for _, win in ipairs(list) do
         win.cfg.x, win.cfg.y = nil, nil
-        win:Seat()
+        win.cfg.group, win.cfg.at, win.cfg.axis = nil, nil, nil
     end
+    W.Regroup()
     W.Save()
     return #list
 end
 
 -- ---- the frame ---------------------------------------------------------------------------------------------------------
+
+-- The padlock and the chain, in rects { x, y, w, h } on a 13 pixel box (drawn: the mono face has neither). The padlock's third
+-- rect is the leg of the shackle that is up while it is open.
+local LOCK_ART = { { 4, 1, 5, 1 }, { 3, 2, 1, 4 }, { 9, 2, 1, 4 }, { 2, 6, 9, 5 } }
+local LOCK_LEG = 3
+local CHAIN_ART = { { 1, 4, 5, 1 }, { 1, 8, 5, 1 }, { 0, 5, 1, 3 }, { 7, 4, 5, 1 }, { 7, 8, 5, 1 }, { 12, 5, 1, 3 }, { 4, 6, 5, 1 } }
 
 function Win:Build()
     local id, ui = self.id, {}
@@ -350,6 +377,7 @@ function Win:Build()
     local f = _G.CreateFrame("Frame", "ForeverSTUwaveMeter" .. id, _G.UIParent)
     self.frame = f
     f:SetFrameStrata("MEDIUM")
+    f:SetFrameLevel(5)   -- over the panel of a group (level 1)
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:SetResizable(true)
@@ -362,7 +390,9 @@ function Win:Build()
         self.cfg.w = Clamp(Round(w * ppu), LAY.MIN_W, LAY.MAX_W)
         self.cfg.h = Clamp(Round(h * ppu), LAY.MIN_H, LAY.MAX_H)
         self:Layout(true)
+        W.MatchGroup(self)
     end)
+    self:Draggable(f)
 
     -- the ground, the cut edge and its glow; then the title bar's wash and rule, stepped in along the top left chamfer
     local fill, glow, border = Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
@@ -388,17 +418,17 @@ function Win:Build()
     end
     wash.rule = Tex(f, "BACKGROUND", 3, Kit.HOT, LAY.RULE_A)
     ui.wash = wash
+    ui.seam = Tex(f, "ARTWORK", 0, VIOLET, 0.8)   -- between two joined windows
 
     -- the title bar: the drag handle and the holder of the buttons
     local tb = _G.CreateFrame("Frame", nil, f)
     ui.titleBar = tb
     tb:EnableMouse(true)
-    tb:RegisterForDrag("LeftButton")
-    tb:SetScript("OnDragStart", function() self:Pin(); f:StartMoving() end)
-    tb:SetScript("OnDragStop", function() f:StopMovingOrSizing(); self:SavePosition() end)
+    self:Draggable(tb)
 
     ui.typeBtn = _G.CreateFrame("Button", nil, tb)
-    ui.typeBtn:SetScript("OnClick", function() self:OpenTypeMenu() end)
+    ui.typeBtn:SetScript("OnClick", function() if not self:WasDrag() then self:OpenTypeMenu() end end)
+    self:Draggable(ui.typeBtn)
     ui.title = Kit.Label(ui.typeBtn, "", LAY.TEXT, Kit.HOT)
     ui.title:SetJustifyH("LEFT")
     ui.caret = {}
@@ -406,7 +436,8 @@ function Win:Build()
         ui.caret[i] = Kit.Rect(ui.typeBtn, 0, 0, LAY.CARET_W - 2 * (i - 1), 1, Kit.HOT, 1, "OVERLAY", 1)
     end
     ui.segBtn = _G.CreateFrame("Button", nil, tb)
-    ui.segBtn:SetScript("OnClick", function() self:OpenSegmentMenu() end)
+    ui.segBtn:SetScript("OnClick", function() if not self:WasDrag() then self:OpenSegmentMenu() end end)
+    self:Draggable(ui.segBtn)
     ui.segment = Kit.Label(ui.segBtn, "", LAY.TEXT, MUTED)
     ui.segment:SetJustifyH("LEFT")
     ui.clock = Kit.Label(tb, "", LAY.TEXT, AMBER)
@@ -424,6 +455,13 @@ function Win:Build()
     Glyph("plus", "+", "New window", function() self:AddSibling() end)
     Glyph("min", "-", "Minimize", function() self:SetMinimized(not self.cfg.min) end)
     Glyph("close", "x", "Close", function() W.Close(self.id) end)
+    Glyph("lock", "", function()
+        return self.cfg.locked and "Locked. Click to unlock." or "Unlocked: drag the window to move it. Click to lock."
+    end, function() self:SetLocked(not self.cfg.locked) end)
+    Glyph("chain", "", "Unsnap this window (or drag it with Shift held)", function() W.Unlink(self) end)
+    ui.lockArt, ui.chainArt = {}, {}
+    for i, r in ipairs(LOCK_ART) do ui.lockArt[i] = Kit.Rect(ui.lock, r[1], r[2], r[3], r[4], MUTED, 1, "OVERLAY", 1) end
+    for i, r in ipairs(CHAIN_ART) do ui.chainArt[i] = Kit.Rect(ui.chain, r[1], r[2], r[3], r[4], Kit.HOT, 1, "OVERLAY", 1) end
 
     -- the body: rows, thumb, foot
     local body = _G.CreateFrame("Frame", nil, f)
@@ -447,7 +485,7 @@ function Win:Build()
         ui.dots[i] = Kit.Rect(grip, p[1], p[2], LAY.DOT, LAY.DOT, DIS, 1, "OVERLAY", 1)
     end
     grip:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" then return end
+        if button ~= "LeftButton" or self.cfg.locked then return end
         self:Pin()
         self.sizing = true
         f:StartSizing("BOTTOMRIGHT")
@@ -555,7 +593,18 @@ end
 
 -- ---- geometry ----------------------------------------------------------------------------------------------------------
 
-function Win:TitleHeight() return TitleH(Look().titleSize) end
+-- (a window joined under another has a slim header)
+function Win:TitleHeight()
+    local size = Look().titleSize
+    if self:Under() then return size + LAY.SUB_H - LAY.TEXT end
+    return TitleH(size)
+end
+
+-- The window hangs under another one of its group.
+function Win:Under() return self.prev ~= nil and self.cfg.axis ~= "h" end
+
+-- The height the window stands at now, in pixels.
+function Win:Height() return self:IsMini() and Mini().Height(self:MinLook()) or self.cfg.h end
 
 -- The height of the part of the window under the title bar, in pixels.
 function Win:BodyHeight() return self.cfg.h - self:TitleHeight() end
@@ -571,9 +620,74 @@ end
 function Win:ListSlots() return self.slots or self:VisibleRows() end
 function Win:MaxOffset() return math.max(0, (self.n or 0) - self:ListSlots()) end
 
+-- ---- moving ------------------------------------------------------------------------------------------------------------
+
+-- Makes a piece of the window a handle: the whole window drags from it, title texts included.
+function Win:Draggable(piece)
+    piece:RegisterForDrag("LeftButton")
+    piece:SetScript("OnMouseDown", function() self.dragged = false end)
+    piece:SetScript("OnDragStart", function() self:StartDrag() end)
+    piece:SetScript("OnDragStop", function() self:StopDrag() end)
+end
+
+-- True once after a drag: the click that ends one is not a click.
+function Win:WasDrag()
+    local was = self.dragged
+    self.dragged = false
+    return was == true
+end
+
+local function ShiftDown() return type(_G.IsShiftKeyDown) == "function" and _G.IsShiftKeyDown() == true end
+
+-- A joined window takes its whole group along (the others hang off the first one, so that one is what moves). Shift pulls the
+-- window out first. A locked one stays.
+function Win:StartDrag()
+    self.dragged = true
+    if self.cfg.locked then return end
+    if self.cfg.group and ShiftDown() then W.Unlink(self, true) end
+    local head = W.Members(self)[1]
+    self.moving = head
+    head:Pin()
+    head.frame:StartMoving()
+    W.WatchSnap(head)
+end
+
+function Win:StopDrag()
+    local head = self.moving
+    if not head then return end
+    self.moving = nil
+    head.frame:StopMovingOrSizing()
+    W.WatchSnap(nil)
+    local target, side = W.FindSnap(head)
+    head:SavePosition()
+    if target then W.Link(head, target, side) end
+end
+
+function Win:SetLocked(on)
+    for _, win in ipairs(W.Members(self)) do
+        win.cfg.locked = on and true or nil
+        win:PaintLock()
+    end
+    W.Save()
+end
+
+function Win:PaintLock()
+    local ui, locked = self.ui, self.cfg.locked == true
+    local c = locked and Kit.HOT or MUTED
+    for i, r in ipairs(ui.lockArt) do
+        r:SetColorTexture(c[1], c[2], c[3], 1)
+        r:SetShown(locked or i ~= LOCK_LEG)
+    end
+    ui.grip:SetShown(not locked and not self:IsMini())
+end
+
 function Win:Seat()
     local f, cfg = self.frame, self.cfg
     f:ClearAllPoints()
+    if self.prev then
+        f:SetPoint("TOPLEFT", self.prev.frame, cfg.axis == "h" and "TOPRIGHT" or "BOTTOMLEFT", 0, 0)
+        return
+    end
     if type(cfg.x) == "number" and type(cfg.y) == "number" then
         f:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", cfg.x, cfg.y)
     else
@@ -592,6 +706,11 @@ function Win:Pin()
 end
 
 function Win:SavePosition()
+    if self.prev then
+        self:Seat()
+        W.Save()
+        return
+    end
     local f = self.frame
     local left, top = f:GetLeft(), f:GetTop()
     if not (left and top) then return end
@@ -608,6 +727,7 @@ function Win:AfterSize()
     self.cfg.h = Clamp(Round(f:GetHeight() * ppu), LAY.MIN_H, LAY.MAX_H)
     self:Layout()
     self:Refresh()
+    W.MatchGroup(self)
     self:SavePosition()
 end
 
@@ -616,6 +736,7 @@ function Win:SetSize(w, h)
     self.cfg.h = Clamp(Round(h), LAY.MIN_H, LAY.MAX_H)
     self:Layout()
     self:Refresh()
+    W.MatchGroup(self)
     W.Save()
 end
 
@@ -624,7 +745,7 @@ function Win:Layout(skipSize)
     local f, cfg, ui = self.frame, self.cfg, self.ui
     local tbh = self:TitleHeight()
     local mini = self:IsMini()
-    local w, h = cfg.w, mini and Mini().Height(self:MinLook()) or cfg.h
+    local w, h = cfg.w, self:Height()
     if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
     if f.SetResizeBounds then
         f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, LAY.MIN_H), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
@@ -632,6 +753,15 @@ function Win:Layout(skipSize)
     local c, wash = ui.cut, ui.wash
     self:SizeTitle()
     self:PaintGround()
+    self:ShowChrome(true)
+    if cfg.group then W.LayPanel(cfg.group) end
+    local under, inner = self:Under(), self.prev ~= nil
+    if inner and cfg.axis == "h" then
+        Kit.Place(ui.seam, f, 0, 4, 1, h - 8)
+    elseif inner then
+        Span(ui.seam, f, 6, 0, 6, 1)
+    end
+    ui.seam:SetShown(inner)
     if Iron() then
         local mats = FS.ThemeMaterials
         local px, py = mats.IronPad(f, 0, 8), mats.IronPad(f, 0, 5)
@@ -640,7 +770,7 @@ function Win:Layout(skipSize)
     else
         if wash.tri then
             Kit.Place(wash.tri, f, 0, 0, c, c)
-            Span(wash.run, f, c, 0, 0, c)
+            Span(wash.run, f, inner and 0 or c, 0, 0, c)
         end
         Span(wash.band, f, 0, c, 0, tbh - 1 - c)
         Span(wash.rule, f, 1, tbh - 1, 1, 1)
@@ -649,9 +779,10 @@ function Win:Layout(skipSize)
     self:LayoutTitle()
     -- a minimized window is its look alone: the title bar, its wash, the rows and the grip are down
     ui.titleBar:SetShown(not mini)
-    for _, piece in pairs(wash) do piece:SetShown(not mini) end
+    for _, piece in pairs(wash) do piece:SetShown(not mini and not under) end
+    if wash.tri and inner then wash.tri:Hide() end
     ui.body:SetShown(not mini)
-    ui.grip:SetShown(not mini)
+    self:PaintLock()
     if mini then
         Mini().Layout(self)
         return
@@ -670,6 +801,11 @@ function Win:Layout(skipSize)
     for _, row in ipairs(self.rows) do row.laid = nil end
     self.pinned.laid = nil
     if self.data then self:Paint() end
+end
+
+-- The window's own box: down while it is part of a group (the group's panel stands in for it).
+function Win:ShowChrome(on)
+    for _, piece in ipairs(self.ui.chrome) do piece:SetShown(on and self.cfg.group == nil) end
 end
 
 -- The title bar's texts at the title size (nothing happens while they already have it).
@@ -695,7 +831,7 @@ end
 function Win:LayoutTitle()
     local ui, w, l = self.ui, self.cfg.w, Look()
     local size = l.titleSize
-    local tbh = TitleH(size)
+    local tbh = self:TitleHeight()
     local tb, y = ui.titleBar, 0
     local g = GlyphSize(size)
     local step = g + LAY.GLYPH_GAP
@@ -703,12 +839,21 @@ function Win:LayoutTitle()
     Kit.Place(ui.close, tb, -LAY.TITLE_R, gy, g, g, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(ui.min, tb, -(LAY.TITLE_R + step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(ui.plus, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    -- the first window of a group (or one on its own) has + and the padlock, the ones joined to it the chain in their place
+    local inner = self.prev ~= nil
+    Kit.Place(ui.lock, tb, -(LAY.TITLE_R + 3 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    Kit.Place(ui.chain, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    ui.plus:SetShown(not inner)
+    ui.lock:SetShown(not inner)
+    ui.chain:SetShown(inner)
+    local off = math.floor((g - LAY.GLYPH) / 2)
+    for i, r in ipairs(ui.lockArt) do Kit.Move(r, LOCK_ART[i][1] + off, LOCK_ART[i][2] + off) end
+    for i, r in ipairs(ui.chainArt) do Kit.Move(r, CHAIN_ART[i][1] + off, CHAIN_ART[i][2] + off) end
     local ty = math.floor((tbh - 1 - size) / 2)
-    local clockRight = LAY.TITLE_R + 3 * step + 2
+    local clockRight = LAY.TITLE_R + (inner and 3 or 4) * step + 2
     local clockW = ClockW(size)
-    ui.clock:SetShown(l.clock)
     Kit.Place(ui.clock, tb, -clockRight, ty, clockW, size + 2, "TOPRIGHT", "TOPRIGHT")
-    local titleW = Round(ui.title:GetStringWidth() * Kit.Ppu(tb))
+    local titleW = TextWidth(ui.title, tb)
     local typeW = titleW + LAY.CARET_GAP + LAY.CARET_W + 4
     Kit.Place(ui.typeBtn, tb, LAY.TITLE_L, y, typeW, tbh - 1)
     Kit.Place(ui.title, ui.typeBtn, 0, ty, titleW + 2, size + 2)
@@ -718,7 +863,11 @@ function Win:LayoutTitle()
     end
     -- the segment takes what the clock leaves; with the clock off that is its room too
     local segX = LAY.TITLE_L + typeW + 6
-    local segW = math.max(20, w - clockRight - (l.clock and clockW or 0) - 6 - segX)
+    -- (threat has no clock, and a window too narrow for both drops it)
+    local room = w - clockRight - 6 - segX
+    local clock = l.clock and not D.TypeInfo(self.cfg.meter).threat and room - clockW >= 20
+    ui.clock:SetShown(clock)
+    local segW = math.max(1, room - (clock and clockW or 0))
     Kit.Place(ui.segBtn, tb, segX, y, segW, tbh - 1)
     Kit.Place(ui.segment, ui.segBtn, 0, ty, segW, size + 2)
 end
@@ -1052,6 +1201,7 @@ end
 function Win:SetMinimized(on)
     self.cfg.min = on and true or nil
     self:Layout()
+    W.MatchGroup(self)
     self:Refresh()
     W.Save()
 end
@@ -1142,6 +1292,248 @@ function Win:OpenSegmentMenu()
 end
 
 -------------------------------------------------------------------------------
+-- Snapping: windows joined into one panel
+-------------------------------------------------------------------------------
+-- A group is a stack (axis "v") or a row ("h"): cfg.group is its number, cfg.at the place in it. The first window holds the
+-- saved place and each other one hangs off the one before it (win.prev), so moving, sizing or minimizing one carries the rest.
+-- A stack shares one width, a row one height. The group wears one box, a plain frame under its windows (W.panels).
+
+local panels = {}
+W.panels = panels
+
+-- The windows of win's group, first to last (just itself on its own).
+function W.Members(win)
+    if not win.cfg.group then return { win } end
+    local list = {}
+    for _, w in ipairs(W.List()) do
+        if w.cfg.group == win.cfg.group then list[#list + 1] = w end
+    end
+    table.sort(list, function(a, b)
+        if a.cfg.at ~= b.cfg.at then return a.cfg.at < b.cfg.at end
+        return a.id < b.id
+    end)
+    return list
+end
+
+-- The group's box in pixels: a stack adds the heights up, a row the widths.
+local function GroupSize(list)
+    local w, h = 0, 0
+    local row = list[1].cfg.axis == "h"
+    for _, win in ipairs(list) do
+        local ww, wh = win.cfg.w, win:Height()
+        if row then w, h = w + ww, math.max(h, wh) else w, h = math.max(w, ww), h + wh end
+    end
+    return w, h
+end
+
+local function Panel(group)
+    local p = panels[group]
+    if p then return p end
+    p = _G.CreateFrame("Frame", nil, _G.UIParent)
+    p:SetFrameStrata("MEDIUM")
+    p:SetFrameLevel(1)
+    p:EnableMouse(false)
+    p.fill = Theme.AddPanelChrome(p, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
+    panels[group] = p
+    return p
+end
+
+function W.LayPanel(group)
+    local first
+    for _, win in ipairs(W.List()) do
+        if win.cfg.group == group then first = win break end
+    end
+    if not first then return end
+    local list = W.Members(first)
+    if #list < 2 then return end
+    local head, p = list[1].frame, Panel(group)
+    local w, h = GroupSize(list)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
+    p:SetSize(Kit.U(p, w), Kit.U(p, h))
+    if p.fill and p.fill.SetVertexColor then p.fill:SetVertexColor(TERM_BG[1], TERM_BG[2], TERM_BG[3], Look().bgOpacity / 100) end
+    p:Show()
+    -- the whole group stays on the screen, not only the window that moves
+    if head.SetClampRectInsets then
+        head:SetClampRectInsets(0, Kit.U(head, w - list[1].cfg.w), 0, -Kit.U(head, h - list[1]:Height()))
+    end
+end
+
+-- Works every group out again from the windows' own numbers and seats and lays out what changed. A group of one is no group.
+function W.Regroup()
+    for _, p in pairs(panels) do p:Hide() end
+    local list, seen = W.List(), {}
+    for _, win in ipairs(list) do
+        local g = win.cfg.group
+        if g and not seen[g] then
+            seen[g] = true
+            local members = W.Members(win)
+            local first = members[1].cfg
+            for i, m in ipairs(members) do
+                m.prev = members[i - 1]
+                m.cfg.at, m.cfg.axis = i, first.axis
+                if first.axis == "h" then m.cfg.h = first.h else m.cfg.w = first.w end
+            end
+            if #members < 2 then first.group, first.at, first.axis = nil, nil, nil end
+        elseif not g then
+            win.prev = nil
+        end
+    end
+    -- every window lets go first: two that trade places must never hang off each other
+    for _, win in ipairs(list) do win.frame:ClearAllPoints() end
+    for _, win in ipairs(list) do
+        win.frame:SetClampedToScreen(win.prev == nil)
+        if win.frame.SetClampRectInsets then win.frame:SetClampRectInsets(0, 0, 0, 0) end
+        win:Seat()
+    end
+    for _, win in ipairs(list) do
+        win:Layout()
+        win:Refresh()
+    end
+end
+
+-- A window of a group changed size: the others take the shared side.
+function W.MatchGroup(win)
+    if not win.cfg.group then return end
+    for _, m in ipairs(W.Members(win)) do
+        local key = m.cfg.axis == "h" and "h" or "w"
+        if m ~= win and m.cfg[key] ~= win.cfg[key] then
+            m.cfg[key] = win.cfg[key]
+            m:Layout()
+        end
+    end
+    W.LayPanel(win.cfg.group)
+end
+
+-- Writes down where a window stands, so it keeps its place when what it hangs from goes.
+local function Here(win)
+    local left, top = win.frame:GetLeft(), win.frame:GetTop()
+    if not (left and top) then return end
+    win.cfg.x = Round2(left - _G.UIParent:GetLeft())
+    win.cfg.y = Round2(top - _G.UIParent:GetTop())
+end
+
+-- Takes one window out of its group. It steps aside by a snap's length so the two are seen to be apart (stay: it does not).
+function W.Unlink(win, stay)
+    if not win.cfg.group then return end
+    for _, m in ipairs(W.Members(win)) do Here(m) end
+    win.cfg.group, win.cfg.at, win.cfg.axis = nil, nil, nil
+    if not stay and win.cfg.x then
+        local d = Kit.U(win.frame, W.SETTING_SNAPDIST.max + 8)
+        win.cfg.x, win.cfg.y = win.cfg.x + d, win.cfg.y - d
+    end
+    W.Regroup()
+    W.Save()
+end
+
+-- Joins the group of `win` to the group of `target` on that side of it ("above", "below", "left", "right").
+function W.Link(win, target, side)
+    local moving, there = W.Members(win), W.Members(target)
+    local axis = (side == "left" or side == "right") and "h" or "v"
+    local list, before = {}, side == "above" or side == "left"
+    for _, m in ipairs(before and moving or there) do list[#list + 1] = m end
+    for _, m in ipairs(before and there or moving) do list[#list + 1] = m end
+    -- the ones already there keep their place, their size and their lock
+    local anchor = there[1]
+    Here(anchor)
+    local x, y, w, h = anchor.cfg.x, anchor.cfg.y, anchor.cfg.w, anchor.cfg.h
+    local locked = anchor.cfg.locked
+    local mw, mh = GroupSize(moving)
+    if not (x and y) then return end
+    if side == "above" then y = y + Kit.U(anchor.frame, mh) elseif side == "left" then x = x - Kit.U(anchor.frame, mw) end
+    local id = 1
+    for _, m in ipairs(W.List()) do
+        if m.cfg.group and m.cfg.group >= id then id = m.cfg.group + 1 end
+    end
+    if there[1].cfg.group then id = there[1].cfg.group end
+    for i, m in ipairs(list) do
+        m.cfg.group, m.cfg.at, m.cfg.axis, m.cfg.locked = id, i, axis, locked
+        if axis == "h" then m.cfg.h = h else m.cfg.w = w end
+    end
+    list[1].cfg.x, list[1].cfg.y = Round2(x), Round2(y)
+    W.Regroup()
+    W.Save()
+end
+
+-- A group's box on the screen, in UIParent units: left, top, right, bottom.
+local function Box(list)
+    local l, t, r, b
+    for _, m in ipairs(list) do
+        local f = m.frame
+        local fl, ft = f:GetLeft(), f:GetTop()
+        if not (fl and ft) then return nil end
+        local fr, fb = fl + f:GetWidth(), ft - f:GetHeight()
+        l, t, r, b = math.min(l or fl, fl), math.max(t or ft, ft), math.max(r or fr, fr), math.min(b or fb, fb)
+    end
+    return l, t, r, b
+end
+
+-- Where the group of `win` would join if it were dropped now: a window of the other group and the side, plus the guide's line
+-- (x, y, w, h from the bottom left of the screen). Stacks join end to end, rows side by side; a stack and a row do not mix.
+function W.FindSnap(win)
+    if Config and Config.Get(W.SETTING_SNAP.key) == false or ShiftDown() then return nil end
+    local mine = W.Members(win)
+    local l, t, r, b = Box(mine)
+    if not l then return nil end
+    local dist = Config and tonumber(Config.Get(W.SETTING_SNAPDIST.key)) or W.SETTING_SNAPDIST.default
+    local best = Kit.U(win.frame, Clamp(dist, W.SETTING_SNAPDIST.min, W.SETTING_SNAPDIST.max))
+    local axis = #mine > 1 and mine[1].cfg.axis or nil
+    local target, side, line
+    for _, other in ipairs(W.List()) do
+        local list = W.Members(other)
+        if list[1] == other and other ~= mine[1] then
+            local ol, ot, o_r, ob = Box(list)
+            local oaxis = #list > 1 and list[1].cfg.axis or nil
+            local function Try(want, name, gap, x, y, w, h)
+                gap = math.abs(gap)
+                if gap <= best and (axis or want) == want and (oaxis or want) == want then
+                    best, target, side, line = gap, other, name, { x, y, w, h }
+                end
+            end
+            if ol and l < o_r and r > ol then
+                Try("v", "below", t - ob, ol, ob, o_r - ol, 0)
+                Try("v", "above", b - ot, ol, ot, o_r - ol, 0)
+            end
+            if ol and b < ot and t > ob then
+                Try("h", "right", l - o_r, o_r, ob, 0, ot - ob)
+                Try("h", "left", r - ol, ol, ob, 0, ot - ob)
+            end
+        end
+    end
+    return target, side, line
+end
+
+-- While a window is dragged a cyan line shows the edge it would join (nil: the drag is over).
+local guide
+function W.WatchSnap(win)
+    if not guide then
+        if not win then return end
+        guide = _G.CreateFrame("Frame", nil, _G.UIParent)
+        guide:SetFrameStrata("HIGH")
+        guide:SetSize(1, 1)
+        guide:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 0, 0)
+        guide.line = Tex(guide, "OVERLAY", 7, Kit.HOT, 1)
+        W.guide = guide
+    end
+    guide.line:Hide()
+    if not win then
+        guide:SetScript("OnUpdate", nil)
+        guide:Hide()
+        return
+    end
+    guide:Show()
+    guide:SetScript("OnUpdate", function()
+        local _, _, at = W.FindSnap(win)
+        guide.line:SetShown(at ~= nil)
+        if not at then return end
+        local thick = Kit.U(guide, 2)
+        guide.line:ClearAllPoints()
+        guide.line:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", at[1] - (at[3] == 0 and thick / 2 or 0), at[2] - (at[4] == 0 and thick / 2 or 0))
+        guide.line:SetSize(math.max(at[3], thick), math.max(at[4], thick))
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- The layout editor: each window is a piece
 -------------------------------------------------------------------------------
 
@@ -1173,6 +1565,13 @@ local function Provider(id)
         if not win then return false, "closed" end
         local left = _G.UIParent:GetRight() + x - win.frame:GetWidth()
         local top = _G.UIParent:GetTop() + y
+        if win.prev then
+            -- a joined window takes its group along
+            local head = W.Members(win)[1]
+            left = left + head.frame:GetLeft() - win.frame:GetLeft()
+            top = top + head.frame:GetTop() - win.frame:GetTop()
+            win = head
+        end
         win.cfg.x = Round2(left - _G.UIParent:GetLeft())
         win.cfg.y = Round2(top - _G.UIParent:GetTop())
         win:Seat()
@@ -1183,6 +1582,7 @@ local function Provider(id)
         if _G.InCombatLockdown() then return false, "combat" end
         local win = Win_()
         if not win then return false, "closed" end
+        if win.cfg.group then W.Unlink(win, true) end
         win.cfg.x, win.cfg.y = nil, nil
         win:Seat()
         W.Save()
@@ -1237,6 +1637,10 @@ local function Sanitize(entry, taken)
         minLook = CleanMinLook(entry.minLook),
     }
     if type(entry.x) == "number" and type(entry.y) == "number" then out.x, out.y = entry.x, entry.y end
+    out.locked = entry.locked == true or nil
+    if type(entry.group) == "number" and type(entry.at) == "number" then
+        out.group, out.at, out.axis = entry.group, entry.at, entry.axis == "h" and "h" or "v"
+    end
     return out
 end
 
@@ -1257,7 +1661,7 @@ function W.Make(entry)
         win:Build()
         cache[id] = win
     end
-    win.cfg, win.offset, win.data = entry, 0, nil
+    win.cfg, win.offset, win.data, win.prev = entry, 0, nil, nil
     windows[id] = win
     Insert(id)
     win.frame:Show()
@@ -1296,6 +1700,7 @@ end
 function W.Close(id)
     local win = windows[id]
     if not win or #order <= 1 then return false end
+    if win.cfg.group then W.Unlink(win, true) end
     Retire(win)
     DropPiece(id)
     W.Save()
@@ -1320,6 +1725,7 @@ function W.Load()
         end
     end
     if made == 0 then W.Make(Fresh(1)) end
+    W.Regroup()
 end
 
 local started = false

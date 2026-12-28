@@ -85,24 +85,9 @@ local function State(win)
     btn:SetAllPoints(f)
     btn:EnableMouse(true)
     btn:RegisterForClicks("LeftButtonUp")
-    btn:RegisterForDrag("LeftButton")
-    btn:SetScript("OnMouseDown", function() st.dragged = false end)
-    btn:SetScript("OnDragStart", function()
-        st.dragged = true
-        win:Pin()
-        f:StartMoving()
-    end)
-    btn:SetScript("OnDragStop", function()
-        f:StopMovingOrSizing()
-        win:SavePosition()
-    end)
+    win:Draggable(btn)
     btn:SetScript("OnClick", function()
-        -- the click that ends a drag is not a click
-        if st.dragged then
-            st.dragged = false
-            return
-        end
-        win:SetMinimized(false)
+        if not win:WasDrag() then win:SetMinimized(false) end
     end)
     st.frame = btn
     win.mini = st
@@ -166,7 +151,7 @@ Lay.plate = function(win, L)
     local w, h = win.cfg.w, M.Height("plate")
     L.meter = win.cfg.meter
     L.label:SetText(D.TypeInfo(L.meter).short)
-    local textW = S.Round(L.label:GetStringWidth() * Kit.Ppu(root))
+    local textW = S.TextWidth(L.label, root)
     local tabW = S.Clamp(math.max(K.TAB_W, textW + K.TAB_PAD), K.TAB_W, math.max(K.TAB_W, math.floor(w / 2)))
     LayWash(L.wash, win.frame, K.EDGE + tabW, h)
     Kit.Place(L.label, root, K.EDGE, math.floor((h - K.LABEL) / 2), tabW, K.LABEL + 2)
@@ -496,7 +481,7 @@ function M.Layout(win)
     end
     for name, other in pairs(st.looks) do other.root:SetShown(name == look) end
     st.frame:Show()
-    for _, piece in ipairs(win.ui.chrome) do piece:SetShown(look ~= "hud") end
+    win:ShowChrome(look ~= "hud")
     Lay[look](win, L)
     if win.data then M.Paint(win, win.data) end
 end
@@ -506,7 +491,7 @@ function M.Leave(win)
     local st = win.mini
     if not st then return end
     st.frame:Hide()
-    for _, piece in ipairs(win.ui.chrome) do piece:Show() end
+    win:ShowChrome(true)
 end
 
 -- Draws the player's own data from a read (`res`, MeterData.lua's answer) in the window's look.

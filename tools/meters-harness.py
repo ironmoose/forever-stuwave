@@ -100,12 +100,15 @@ function Obj:SetHeight(h) self.h = h end
 function Obj:GetWidth() return self.w end
 function Obj:GetHeight() return self.h end
 
-local function Rect(f)
+local Rect
+function Rect(f)
     if f == UIParent then return 0, UIH, UIW, 0 end
     local p = f.pts[1]
-    if not p or p.rel ~= UIParent then return nil end
-    local ax = p.relPoint:find("LEFT") and 0 or p.relPoint:find("RIGHT") and UIW or UIW / 2
-    local ay = p.relPoint:find("BOTTOM") and 0 or p.relPoint:find("TOP") and UIH or UIH / 2
+    if not p or not p.rel then return nil end
+    local L, T, R, B = Rect(p.rel)
+    if not L then return nil end
+    local ax = p.relPoint:find("LEFT") and L or p.relPoint:find("RIGHT") and R or (L + R) / 2
+    local ay = p.relPoint:find("BOTTOM") and B or p.relPoint:find("TOP") and T or (T + B) / 2
     local x, y = ax + p.x, ay + p.y
     local fx = p.point:find("LEFT") and 0 or p.point:find("RIGHT") and f.w or f.w / 2
     local fy = p.point:find("BOTTOM") and 0 or p.point:find("TOP") and f.h or f.h / 2
@@ -1164,7 +1167,7 @@ case("look_every_key_has_a_default_and_the_default_is_todays_look", """
     eq(win.ui.fill.vc[4], 0.85, "the ground keeps its alpha")
     eq(win.ui.close.placed.w, 13)
     eq(win.ui.clock.placed.w, 44)
-    eq(win.ui.segBtn.placed.w, 262 - (7 + 3 * 15 + 2) - 44 - 6 - win.ui.segBtn.placed.x)
+    eq(win.ui.segBtn.placed.w, 262 - (7 + 4 * 15 + 2) - 44 - 6 - win.ui.segBtn.placed.x)
 """)
 
 case("look_row_height_and_gap_relay_the_rows_live", """
@@ -2261,6 +2264,40 @@ end
 """
 
 
+GROUP_LUA = """
+-- windows joined together, drawn as one picture: axis "v" or "h"
+function GroupScene(axis)
+    World({})
+    function UnitExists() return false end
+    local function plain(ty, k)
+        local src = {}
+        for i, r in ipairs({ { "Gruk", "WARRIOR", 9000 }, { "Mira", "SHAMAN", 7000 }, { "Stu", "SHAMAN", 5000 }, { "Tam", "WARRIOR", 3000 } }) do
+            src[i] = { name = r[1], classFilename = r[2], totalAmount = r[3] * k, amountPerSecond = r[3] * k / 100, isLocalPlayer = i == 3 }
+        end
+        __dm.sessions[CURRENT(ty)] = { combatSources = src, maxAmount = 9000 * k, totalAmount = 24000 * k, durationSeconds = 41 }
+    end
+    plain("Dps", 1); plain("HealingDone", 0.4)
+    local a = W.Get(1)
+    a:SetMeter("dps"); a:SetSize(262, 124)
+    W.Link(W.Add({ meter = "threat", h = 80 }), a, axis == "v" and "below" or "right")
+    if axis == "v" then W.Link(W.Add({ meter = "healing", h = 110 }), W.Get(2), "below") end
+    W.RefreshAll()
+    local list = W.Members(a)
+    local p = W.panels[a.cfg.group]
+    local ops = {}
+    for _, role in ipairs({ "fill", "glow", "border" }) do ops[#ops + 1] = { k = "panel", role = role, c = { 0.027, 0.012, 0.102, 0.85 } } end
+    local l0, t0 = a.frame:GetLeft(), a.frame:GetTop()
+    for _, win in ipairs(list) do
+        for _, op in ipairs(Dump(win)) do
+            op.l, op.t = op.l + win.frame:GetLeft() - l0, op.t + t0 - win.frame:GetTop()
+            ops[#ops + 1] = op
+        end
+    end
+    return Json({ w = p.w, h = p.h, ops = ops })
+end
+"""
+
+
 LOOK_NAMES = ("plate", "scoreboard", "chase", "hud")
 STATES = (
     ("plain", None, "out of combat, you third of five"),
@@ -2411,6 +2448,194 @@ case("threat_minimized_looks_show_your_percent", THREAT_WORLD + """
 """)
 
 
+# ---- moving, locking and snapping -----------------------------------------------------------------------------------------
+
+SNAP_WORLD = """
+    World({})
+    __shift = false
+    function IsShiftKeyDown() return __shift end
+    -- drops window `win` with its top left at (x, y) from the top left of the screen, by a drag from its title text
+    function DropAt(win, x, y, piece)
+        piece = piece or win.ui.typeBtn
+        local head = W.Members(win)[1]
+        piece.scripts.OnMouseDown(piece, "LeftButton")
+        __drag = { x - win.frame:GetLeft(), (UIH + y) - win.frame:GetTop() }
+        piece.scripts.OnDragStart(piece)
+        piece.scripts.OnDragStop(piece)
+    end
+    function At(win, x, y, msg)
+        eq(win.frame:GetLeft(), x, (msg or "") .. " left"); eq(win.frame:GetTop() - UIH, y, (msg or "") .. " top")
+    end
+    A = W.Get(1)
+    DropAt(A, 100, -100)
+"""
+
+case("move_every_part_of_the_window_drags_it_and_the_padlock_holds_it", SNAP_WORLD + """
+    for i, key in ipairs({ "titleBar", "typeBtn", "segBtn" }) do
+        DropAt(A, 100 + i * 50, -100, A.ui[key])
+        At(A, 100 + i * 50, -100, key)
+    end
+    DropAt(A, 60, -60, A.frame)
+    At(A, 60, -60, "the body")
+    -- the release of a drag opens no menu, a plain click does
+    A.ui.typeBtn.scripts.OnMouseDown(A.ui.typeBtn, "LeftButton")
+    A.ui.typeBtn.scripts.OnClick(A.ui.typeBtn)
+    yes(Menu.IsOpen(), "a drag by the body is over: the click counts") Menu.Close()
+    DropAt(A, 100, -100)
+    A.ui.typeBtn.scripts.OnClick(A.ui.typeBtn)
+    no(Menu.IsOpen(), "the click that ends a drag opened the menu")
+    A.ui.typeBtn.scripts.OnClick(A.ui.typeBtn)
+    yes(Menu.IsOpen()) Menu.Close()
+    -- one click locks: no move, no grip, saved; one click unlocks
+    Click(A.ui.lock)
+    eq(A.cfg.locked, true); no(A.ui.grip:IsShown(), "no grip while locked")
+    eq(FS.Config.Get("meters.windows")[1].locked, true)
+    DropAt(A, 400, -400)
+    At(A, 100, -100, "locked")
+    World({ settings = FS.Config.settings })
+    A = W.Get(1)
+    eq(A.cfg.locked, true, "a new session keeps the lock"); no(A.ui.grip:IsShown())
+    Click(A.ui.lock)
+    eq(A.cfg.locked, nil); yes(A.ui.grip:IsShown())
+    DropAt(A, 400, -400)
+    At(A, 400, -400, "unlocked")
+""")
+
+case("snap_a_window_dropped_under_another_joins_it_into_one_panel", SNAP_WORLD + """
+    local B = W.Add({ w = 200, h = 120 })
+    DropAt(B, 110, -(100 + 208 + 9))
+    At(B, 100, -308, "flush under")
+    eq(B.cfg.w, 262, "it takes the width of the window it joins"); eq(B.cfg.h, 120)
+    local g = A.cfg.group
+    yes(g and g == B.cfg.group and B:Under() and not A:Under(), "a stack")
+    local p = W.panels[g]
+    yes(p.shown); eq(p.w, 262); eq(p.h, 208 + 120)
+    for _, w in ipairs({ A, B }) do for _, t in ipairs(w.ui.chrome) do no(t:IsShown(), "a box inside the panel") end end
+    yes(B.ui.seam:IsShown() and not A.ui.seam:IsShown())
+    yes(B:TitleHeight() < A:TitleHeight(), "a slim header")
+    yes(B.ui.chain:IsShown() and not B.ui.lock:IsShown() and A.ui.lock:IsShown() and not A.ui.chain:IsShown())
+    -- dragging either one takes both along
+    DropAt(B, 500, -500)
+    At(B, 500, -500); At(A, 500, -292, "the first came along")
+    DropAt(A, 100, -100)
+    At(A, 100, -100); At(B, 100, -308)
+    -- a session later they are still one
+    World({ settings = FS.Config.settings })
+    A, B = W.Get(1), W.Get(2)
+    At(A, 100, -100); At(B, 100, -308); yes(A.cfg.group and A.cfg.group == B.cfg.group)
+    -- a third over the top: the stack keeps its place
+    local C = W.Add({ h = 100 })
+    DropAt(C, 95, -(100 - 100 + 4) )
+    At(C, 100, 0); At(A, 100, -100); At(B, 100, -308)
+    eq(W.Members(B)[1], C); eq(#W.Members(A), 3)
+    -- minimizing the middle one closes the stack up, sizing one keeps the shared width
+    A:SetMinimized(true)
+    At(B, 100, -(100 + A:Height()), "closed up")
+    A:SetMinimized(false)
+    At(B, 100, -308)
+    __grow = { 40, 10 }
+    B.ui.grip.scripts.OnMouseDown(B.ui.grip, "LeftButton"); B.ui.grip.scripts.OnMouseUp(B.ui.grip, "LeftButton")
+    eq(A.cfg.w, 302); eq(C.cfg.w, 302); eq(B.cfg.h, 130); eq(A.cfg.h, 208)
+    At(B, 100, -308, "sized in place")
+    eq(W.panels[A.cfg.group].w, 302)
+""")
+
+case("snap_a_row_side_by_side_shares_its_height_and_rows_and_stacks_do_not_mix", SNAP_WORLD + """
+    local B = W.Add({ w = 200, h = 120 })
+    DropAt(B, 100 + 262 + 5, -120)
+    At(B, 362, -100, "beside"); eq(B.cfg.h, 208); eq(B.cfg.w, 200); eq(B.cfg.axis, "h")
+    eq(B:TitleHeight(), A:TitleHeight(), "a row keeps its full titles")
+    local C = W.Add({ h = 100 })
+    DropAt(C, 100, -315)
+    eq(C.cfg.group, nil, "no stack under a row"); At(C, 100, -315)
+    -- to the left: the row keeps its place
+    DropAt(A, 600, -100)
+    DropAt(C, 600 - 262 - 3, -110)
+    At(C, 338, -100); At(A, 600, -100); eq(W.Members(A)[1], C)
+""")
+
+case("snap_shift_and_the_chain_pull_a_window_out_and_the_setting_turns_it_off", SNAP_WORLD + """
+    local B, C = W.Add({ h = 100 }), W.Add({ h = 100 })
+    DropAt(B, 100, -308); DropAt(C, 100, -408)
+    eq(#W.Members(A), 3)
+    -- Shift pulls the middle one out and drops it without joining; the rest closes up
+    __shift = true
+    DropAt(B, 100, -520)
+    __shift = false
+    eq(B.cfg.group, nil); At(B, 100, -520); At(C, 100, -308); eq(#W.Members(A), 2)
+    for _, t in ipairs(B.ui.chrome) do yes(t:IsShown(), "its own box is back") end
+    -- the first one goes: the other stays where it stands and the group is over
+    __shift = true
+    DropAt(A, 900, -100)
+    __shift = false
+    eq(C.cfg.group, nil); At(C, 100, -308)
+    for _, p in pairs(W.panels) do no(p.shown, "a panel with no group") end
+    -- the chain
+    DropAt(B, 100, -408)
+    eq(#W.Members(C), 2)
+    Click(B.ui.chain)
+    eq(B.cfg.group, nil); yes(B.frame:GetLeft() > 100, "it steps aside")
+    -- off, nothing joins
+    FS.Config.Set("meters.snap", false)
+    DropAt(B, 100, -410)
+    eq(B.cfg.group, nil); At(B, 100, -410)
+    -- the distance is the page's
+    FS.Config.Set("meters.snap", true)
+    DropAt(B, 100, -428)
+    eq(B.cfg.group, nil, "20 is past 12")
+    FS.Config.Set("meters.snapDistance", 24)
+    DropAt(B, 100, -428)
+    yes(B.cfg.group, "20 is within 24")
+    -- closing one ends the pair, Reset positions ends every group
+    W.Close(B.id)
+    eq(C.cfg.group, nil); At(C, 100, -308)
+    DropAt(A, 100, -90)
+    yes(A.cfg.group)
+    W.ResetPositions()
+    eq(A.cfg.group, nil); eq(C.cfg.group, nil)
+""")
+
+case("snap_the_guide_shows_while_a_drag_is_near_and_the_lock_covers_the_group", SNAP_WORLD + """
+    local B = W.Add({ h = 100 })
+    DropAt(B, 600, -100)
+    local tb = B.ui.titleBar
+    tb.scripts.OnDragStart(tb)
+    W.guide.scripts.OnUpdate(W.guide, 0.1)
+    no(W.guide.line:IsShown(), "nothing near")
+    B.frame.pts = { { point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 104, y = -312 } }
+    W.guide.scripts.OnUpdate(W.guide, 0.1)
+    yes(W.guide.line:IsShown(), "the guide"); eq(W.guide.line.w, 262)
+    __drag = { 0, 0 }
+    tb.scripts.OnDragStop(tb)
+    eq(W.guide.scripts.OnUpdate, nil, "nothing runs once the drag is over"); no(W.guide:IsShown())
+    yes(B.cfg.group)
+    Click(A.ui.lock)
+    eq(B.cfg.locked, true); no(B.ui.grip:IsShown())
+    DropAt(B, 700, -700)
+    At(B, 100, -308, "the group is locked")
+    -- the layout editor moves the group by any of its handles
+    local P = FS.LayoutEdit.pieces["meters.2"].provider
+    local x, y = P.Offsets()
+    yes(P.Move(x + 50, y - 20))
+    At(A, 150, -120); At(B, 150, -328)
+""")
+
+case("title_a_longer_meter_name_is_never_cut_to_the_width_of_the_last_one", THREAT_WORLD + """
+    World({})
+    local win = W.Get(1)
+    -- the client's own answer: a text with a width set is measured cut to it
+    win.ui.title.GetStringWidth = function(self)
+        local w = 7 * #(self.text or "")
+        return self.w > 0 and math.min(w, self.w) or w
+    end
+    win:SetMeter("dps")
+    win:SetMeter("threat")
+    yes(win.ui.title.placed.w >= 7 * 6, "THREAT has " .. win.ui.title.placed.w)
+    no(win.ui.clock:IsShown(), "threat has no clock")
+    win:SetMeter("dps")
+    yes(win.ui.title.placed.w < 7 * 4); yes(win.ui.clock:IsShown())
+""")
+
 def _color(c, extra=1.0):
     a = c[3] if len(c) > 3 else 1.0
     return tuple(int(round(max(0.0, min(1.0, v)) * 255)) for v in (c[0], c[1], c[2])) + (int(round(max(0.0, min(1.0, a * extra)) * 255)),)
@@ -2528,11 +2753,18 @@ def render_pngs(outdir: Path) -> int:
     rt.execute(MOCK)
     rt.execute("World({})")
     rt.execute(RENDER_LUA)
+    rt.execute(GROUP_LUA)
     scene = rt.eval("Scene")
     stamp = datetime.date.today().isoformat()
     outdir.mkdir(parents=True, exist_ok=True)
     caption_font = ImageFont.truetype(str(font_path), 11 * SCALE // 2)
     pad = 14 * SCALE
+    for axis, name in (("v", "stack"), ("h", "row")):
+        data = json.loads(rt.eval("GroupScene")(axis))
+        canvas = Image.new("RGBA", (int(data["w"] * SCALE) + 2 * pad, int(data["h"] * SCALE) + 2 * pad), BACKDROP)
+        path = outdir / f"meters-group-{name}-{stamp}.png"
+        _draw_ops(canvas, pad, pad, data, font_path).convert("RGB").save(path)
+        print(path)
     for look in LOOK_NAMES:
         scenes = []
         for state, numbers, caption in STATES:
