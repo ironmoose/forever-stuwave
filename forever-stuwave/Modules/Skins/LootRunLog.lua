@@ -1,15 +1,20 @@
--- Forever STUwave: Run loot log
+-- Forever STUwave: Loot log
 -- Who won what and who needed on what, for the whole run (mockups/loot-run-log-2026-12-28.html). FS.LootRunLog.
 --
 --   * The recorder: every drop the client's loot history reports (LOOT_HISTORY_UPDATE_DROP, C_LootHistory.GetSortedInfoForDrop) is
 --     kept with each player's pick and roll, the winner, and whether a need was on gear the class can never use
 --     (FS.LootRollWindow.CantUse). It runs whether or not the window is open and whether or not the roll cards are on.
---   * A run starts with the first roll in an instance. The same instance goes on being the same run (a wipe, a reload, a trip to
---     town) until it is reset, another instance has a roll, or GAP passes with no roll. Rolls outside an instance are a run of
---     their own. The last KEEP runs are saved, account wide, in ForeverSTUwaveDB.lootRuns, newest first.
+--   * What the player picks up (CHAT_MSG_LOOT, "You receive loot"), alone or in a group, is kept beside the rolls, one entry per
+--     item with its count (setting loot.logItems). Quest rewards, crafted and bought items are not loot and are left out.
+--   * Money: what the purse gained (PLAYER_MONEY: coin off mobs, quest money), except while a vendor, the mail, the auction house,
+--     a trade or a guild bank is open or has just closed; and what a vendor pays for the items picked up. Spending is not counted.
+--   * A run starts with the first loot in an instance. The same instance goes on being the same run (a wipe, a reload, a trip to
+--     town) until it is reset, another instance has loot, or GAP passes with none. Loot outside an instance is a run of its own,
+--     "Open world". The last KEEP instance runs and KEEP_WORLD world ones are saved, account wide, in
+--     ForeverSTUwaveDB.lootRuns, newest first.
 --   * The window: the players, most needs first, with their need, greed, pass and win counts and the needs they could not use; the
 --     items with the winner and the winning roll. An item clicked shows everyone's roll, a player clicked shows only what they
---     needed on. A menu in the title goes back to older runs. Dragged by its title, Escape closes it.
+--     needed on. PICKED UP in the section line shows the player's own loot instead (a run with no rolls shows it at once). A menu in the title goes back to older runs. Dragged by its title, Escape closes it.
 --   * Ways in: the loot key in the micro menu (setting loot.logKey), the LOG tab on the roll box, /fsloot. With loot.logAuto on it
 --     opens by itself on leaving an instance that had rolls. /fsloot sample shows a made up run, never saved.
 
@@ -24,14 +29,16 @@ FS.LootRunLog = G
 local C, Config = L.C, FS.Config
 local Plain, Try = Kit.Plain, Kit.Try
 
-local KEEP, MOST, GAP = 20, 200, 3600     -- runs kept, rolls kept in one, seconds with no roll that end a run
+local KEEP, KEEP_WORLD, MOST, GAP = 20, 5, 200, 3600     -- instance and world runs kept, rolls (and items) in one, idle seconds that end one
 
 G.SETTING_KEY = { key = "loot.logKey", default = true, label = "Key in the micro menu",
-    tip = "A treasure chest key at the end of the micro menu opens and closes the run loot log." }
+    tip = "A treasure chest key at the end of the micro menu opens and closes the loot log." }
+G.SETTING_ITEMS = { key = "loot.logItems", default = true, label = "Track what I pick up",
+    tip = "The loot log also keeps the items and money you pick up yourself, alone or in a group." }
 G.SETTING_AUTO = { key = "loot.logAuto", default = false, label = "Open when a run ends",
-    tip = "The run loot log opens by itself when you leave a dungeon or raid that had loot rolls." }
+    tip = "The loot log opens by itself when you leave a dungeon or raid that had loot rolls." }
 if Config and Config.RegisterDefault then
-    for _, def in ipairs({ G.SETTING_KEY, G.SETTING_AUTO }) do Config.RegisterDefault(def.key, def.default) end
+    for _, def in ipairs({ G.SETTING_KEY, G.SETTING_ITEMS, G.SETTING_AUTO }) do Config.RegisterDefault(def.key, def.default) end
 end
 
 -------------------------------------------------------------------------------
@@ -69,12 +76,26 @@ local entered = {}    -- place key -> when the player came in, so a run's time s
 
 function G.Run(make)
     local runs, key, name = Runs(), Place()
-    local now, run = Now(), runs[1]
-    if run and run.key == key and not run.over and now - (run.last or 0) < GAP then return run end
+    local now = Now()
+    -- world loot on a trip outside does not end an instance run, another instance's does
+    for i, run in ipairs(runs) do
+        if run.key == key then
+            if run.over or now - (run.last or 0) >= GAP then break end
+            table.insert(runs, 1, table.remove(runs, i))
+            return run
+        end
+        if key ~= "world" and run.key ~= "world" then break end
+    end
     if not make then return nil end
-    run = { key = key, name = name, start = entered[key] or now, last = now, rolls = {} }
+    local run = { key = key, name = name, start = entered[key] or now, last = now, rolls = {}, items = {} }
     table.insert(runs, 1, run)
-    while #runs > KEEP do table.remove(runs) end
+    local inside, world = 0, 0
+    local i = 1
+    while i <= #runs do
+        local out
+        if runs[i].key == "world" then world = world + 1; out = world > KEEP_WORLD else inside = inside + 1; out = inside > KEEP end
+        if out then table.remove(runs, i) else i = i + 1 end
+    end
     return run
 end
 
@@ -89,8 +110,9 @@ local function ItemOf(link)
     local ok, _, _, _, equipLoc, icon, classID, subID = pcall(inst, link)
     if ok then item.equipLoc, item.icon, item.classID, item.subID = Plain(equipLoc), Plain(icon), Plain(classID), Plain(subID) end
     local info = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
-    local okI, name, _, quality = pcall(info, link)
-    if okI then item.name, item.quality = Plain(name), Plain(quality) end
+    local okI, name, _, quality, _, _, _, _, _, _, _, sell = pcall(info, link)
+    if okI then item.name, item.quality, item.sell = Plain(name), Plain(quality), Plain(sell) end
+    if type(item.sell) ~= "number" then item.sell = nil end
     return item
 end
 
@@ -124,6 +146,91 @@ function G.Take(id, drop)
     run.last = Now()
     G.fresh = not (G.win and G.win:IsShown())
     G.Changed()
+end
+
+-- The client's own sentence as a pattern: "You receive loot: %s." reads back the link, "%sx%d." the link and the count.
+local function Pattern(form)
+    if type(form) ~= "string" then return nil end
+    local p = form:gsub("%%%d%$", "%%"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    return "^" .. p .. "$"
+end
+
+-- The windows that move money which is not earned on the run: open now, or closed a moment ago (the money can come after).
+local BUSY = { MERCHANT_SHOW = "vendor", MERCHANT_CLOSED = "vendor", MAIL_SHOW = "mail", MAIL_CLOSED = "mail", TRADE_SHOW = "trade",
+    TRADE_CLOSED = "trade", AUCTION_HOUSE_SHOW = "auction", AUCTION_HOUSE_CLOSED = "auction", GUILDBANKFRAME_OPENED = "bank",
+    GUILDBANKFRAME_CLOSED = "bank" }
+local QUIET = 2
+local busy, quietUntil, purse = {}, 0, nil
+
+local function Purse()
+    local v = type(_G.GetMoney) == "function" and Plain(Try(_G.GetMoney))
+    return type(v) == "number" and v or nil
+end
+
+function G.TakeMoney()
+    local have, had = Purse(), purse
+    purse = have or purse
+    if not (have and had) or have <= had or next(busy) or Kit.Now() < quietUntil then return end
+    if Config and Config.Get(G.SETTING_ITEMS.key) == false then return end
+    local run = G.Run(true)
+    run.money = (run.money or 0) + have - had
+    run.last = Now()
+    G.Changed()
+end
+
+-- What a vendor pays for the items picked up.
+function G.Worth(run)
+    local sum = 0
+    for _, it in ipairs(run and run.items or {}) do
+        if not it.sell and it.link then it.sell = ItemOf(it.link).sell end
+        sum = sum + (it.sell or 0) * (it.count or 1)
+    end
+    return sum
+end
+
+local COIN = { { 10000, "g", "ffb648" }, { 100, "s", "c7edff" }, { 1, "c", "ff6b8c" } }   -- the data bar's coin colours
+local function Coins(copper)
+    local parts = {}
+    for _, c in ipairs(COIN) do
+        local n = math.floor(copper / c[1])
+        copper = copper - n * c[1]
+        if n > 0 or (c[1] == 1 and #parts == 0) then parts[#parts + 1] = ("|cff%s%d%s|r"):format(c[3], n, c[2]) end
+    end
+    return table.concat(parts, " ")
+end
+
+-- One "You receive loot" line onto the run's items.
+function G.TakeItem(text)
+    if type(text) ~= "string" or (Config and Config.Get(G.SETTING_ITEMS.key) == false) then return end
+    local many, one = Pattern(_G.LOOT_ITEM_SELF_MULTIPLE), Pattern(_G.LOOT_ITEM_SELF)
+    local link, count
+    if many then link, count = text:match(many) end
+    if not link and one then link = text:match(one) end
+    if not link then return end
+    local run = G.Run(true)
+    run.items = run.items or {}
+    local entry
+    for i, it in ipairs(run.items) do
+        if it.link == link then entry = table.remove(run.items, i) break end
+    end
+    if not entry then
+        if #run.items >= MOST then table.remove(run.items) end
+        entry = { link = link, count = 0 }
+    end
+    table.insert(run.items, 1, entry)      -- the latest first
+    local item = ItemOf(link)
+    entry.count = entry.count + (tonumber(count) or 1)
+    entry.name = item.name or entry.name or NameOf(link)
+    entry.quality, entry.icon = item.quality or entry.quality, item.icon or entry.icon
+    entry.sell = item.sell or entry.sell
+    run.last = Now()
+    G.Changed()
+end
+
+function G.ItemCount(run)
+    local n = 0
+    for _, it in ipairs(run and run.items or {}) do n = n + (it.count or 1) end
+    return n
 end
 
 -- The counts of a run: one entry per player, the most needs first, then the most wins.
@@ -186,6 +293,18 @@ function G.Lines(run, who, open)
     return lines
 end
 
+-- The player's own loot, best quality first and the latest first within one.
+function G.ItemLines(run)
+    local lines = {}
+    for i, it in ipairs(run and run.items or {}) do lines[i] = { item = it, at = i } end
+    table.sort(lines, function(a, b)
+        local qa, qb = a.item.quality or 1, b.item.quality or 1
+        if qa ~= qb then return qa > qb end
+        return a.at < b.at
+    end)
+    return lines
+end
+
 -------------------------------------------------------------------------------
 -- The window
 -------------------------------------------------------------------------------
@@ -230,11 +349,14 @@ local function Fit(fs, text)
     fs:SetText(text)
     fs:SetWidth(0)
     local w = Plain(Try(fs.GetStringWidth, fs))
-    if type(w) ~= "number" or w <= 0 then return math.ceil(#text * faces[fs].px * LAY.ESTIMATE) end
+    if type(w) ~= "number" or w <= 0 then
+        text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        return math.ceil(#text * faces[fs].px * LAY.ESTIMATE)
+    end
     return math.ceil(w / Kit.U(faces[fs].host, 1)) + 1
 end
 
-local win, view = nil, { who = nil, open = nil, top = 0, ptop = 0 }
+local win, view = nil, { who = nil, open = nil, items = false, top = 0, ptop = 0 }
 G.view = view
 
 local function Edge(host, color, alpha)
@@ -306,7 +428,7 @@ local function BuildPlayer(i)
     row.bad = Tag(b, 10)
     b:SetScript("OnClick", function()
         view.who = view.who ~= row.who and row.who or nil
-        view.open, view.top = nil, 0
+        view.open, view.top, view.items = nil, 0, false
         G.Refresh()
     end)
     row.state = Kit.Track(b, function() G.PaintPlayer(row) end)
@@ -335,18 +457,22 @@ local function BuildLine()
     line.who = Text(b, "name", 11, C.text, "RIGHT")
     line.note = Text(b, "small", 11, C.muted, "RIGHT")
     line.num = Text(b, "segment", 16, C.gold, "RIGHT")
+    function line.Link()
+        local at = line.data and (line.data.roll or line.data.item)
+        return at and at.link
+    end
     b:SetScript("OnClick", function()
-        local link = line.data and line.data.roll and line.data.roll.link
+        local link = line.Link()
         if link and type(_G.IsModifiedClick) == "function" and Plain(Try(_G.IsModifiedClick)) then
             if type(_G.HandleModifiedItemClick) == "function" then pcall(_G.HandleModifiedItemClick, link) end
             return
         end
-        if not line.data then return end
+        if not line.data or line.data.item then return end
         view.open = view.open ~= line.data.at and line.data.at or nil
         G.Refresh()
     end)
     b:HookScript("OnEnter", function(self)
-        local tip, link = _G.GameTooltip, line.data and line.data.roll and line.data.roll.link
+        local tip, link = _G.GameTooltip, line.Link()
         if type(tip) ~= "table" or not link or sample then return end
         pcall(tip.SetOwner, tip, self, "ANCHOR_RIGHT")
         pcall(tip.SetHyperlink, tip, link)
@@ -363,18 +489,29 @@ local function PaintLine(line, data)
     line.data = data
     line.btn:SetShown(data ~= nil)
     if not data then return end
-    local roll, p = data.roll, data.player
+    local roll, p, item = data.roll, data.player, data.item
     local right, mid = LAY.W - 2 * LAY.PAD - 6, math.floor((LAY.LINE_H - 16) / 2)
     line.opened = roll ~= nil and view.open == data.at
     line.hot:SetShown(line.opened)
-    line.icon:SetShown(roll ~= nil)
-    line.iconEdge:SetShown(roll ~= nil)
+    line.icon:SetShown(p == nil)
+    line.iconEdge:SetShown(p == nil)
     line.stem:SetShown(p ~= nil)
     line.pick:SetShown(p ~= nil)
     line.note:SetText("")
     line.who:SetText("")
     local num, x, bad = nil, 36, nil
-    if roll then
+    if item then
+        local q = L.Q[L.QualityOf(item.quality)] or C.text
+        line.icon:SetTexture(item.icon or BLANK)
+        line.iconEdge:SetColorTexture(q[1], q[2], q[3], 1)
+        line.tag.frame:Hide()
+        line.name:SetText(item.name or "?")
+        Kit.Place(line.name, line.btn, x, mid, right - 60 - x, 16)
+        Paint(line.name, q)
+        Kit.Place(line.num, line.btn, right - 50, mid, 50, 16)
+        Paint(line.num, C.text)
+        num = (item.count or 1) > 1 and item.count or nil
+    elseif roll then
         local q = L.Q[L.QualityOf(roll.quality)] or C.text
         line.icon:SetTexture(roll.icon or BLANK)
         line.iconEdge:SetColorTexture(q[1], q[2], q[3], 1)
@@ -446,7 +583,7 @@ end
 
 local function PickRun(run)
     shownRun, sample = run, nil
-    view.who, view.open, view.top, view.ptop = nil, nil, 0, 0
+    view.who, view.open, view.items, view.top, view.ptop = nil, nil, false, 0, 0
     G.Refresh()
 end
 
@@ -455,7 +592,7 @@ local function OpenMenu(anchor)
     if not M then return end
     local items = { { text = "RUNS", header = true } }
     for i, run in ipairs(Runs()) do
-        items[#items + 1] = { text = i == 1 and "Latest run" or (run.name .. "  " .. When(run)), selected = Shown() == run,
+        items[#items + 1] = { text = run.name .. "  " .. (i == 1 and "latest" or When(run)), selected = Shown() == run,
             onClick = function() PickRun(run ~= Runs()[1] and run or nil) end }
     end
     if #items == 1 then items[2] = { text = "No runs yet", disabled = true } end
@@ -524,8 +661,18 @@ local function Build()
     win.secTop = Kit.Rect(win.sec, 1, 0, LAY.W - 2, 1, C.line, 1, "ARTWORK", 2)
     win.secFoot = Kit.Rect(win.sec, 1, LAY.SEC_H - 1, LAY.W - 2, 1, C.line, 0.5, "ARTWORK", 2)
     win.label = Text(win.sec, "name", 11, C.text)
-    win.all = Button(win.sec, function() view.who, view.open, view.top = nil, nil, 0; G.Refresh() end)
+    win.all = Button(win.sec, function()
+        if view.who then view.who = nil else view.items = not view.items end
+        view.open, view.top = nil, 0
+        G.Refresh()
+    end)
     for i = 1, LAY.LINES do win.lines[i] = BuildLine() end
+    win.foot = _G.CreateFrame("Frame", nil, win)
+    Kit.Rect(win.foot, 1, 0, LAY.W - 2, 1, C.line, 1, "ARTWORK", 2)
+    win.coins = {}
+    for i, label in ipairs({ "MONEY", "ITEMS SELL FOR", "TOTAL" }) do
+        win.coins[i] = { label = Text(win.foot, "small", 10, C.muted), value = Text(win.foot, "small", 12, C.text), name = label }
+    end
     win.empty = Text(win, "small", 12, C.muted, "CENTER")
     win.thumb = Kit.Rect(win, 0, 0, 2, 10, C.cyan, 0.8, "OVERLAY", 3)
     win.pthumb = Kit.Rect(win, 0, 0, 2, 10, C.cyan, 0.8, "OVERLAY", 3)
@@ -565,12 +712,14 @@ function G.Refresh()
 
     -- the title: the place, how long and how many
     local left = 14
-    local tw = math.min(Fit(win.title, run and string.upper(run.name or "?") or "LOOT LOG"), 220)
+    local tw = Fit(win.title, "LOOT LOG")
     Kit.Place(win.title, win.bar, left, 8, tw, 18)
     local x = SeatButton(win.close, win.bar, "X", LAY.W - 10, 8, 18)
     x = SeatButton(win.runs, win.bar, (sample and "SAMPLE" or (not shownRun or shownRun == Runs()[1]) and "LATEST" or string.upper(When(run))) .. " v", x - 6, 8, 18)
     local mins = run and math.max(1, math.floor(((run.last or 0) - (run.start or 0)) / 60 + 0.5)) or 0
-    win.sub:SetText(run and ("%d min  %d roll%s"):format(mins, total, total == 1 and "" or "s") or "")
+    local picked = G.ItemCount(run)
+    local many = total > 0 and ("%d roll%s"):format(total, total == 1 and "" or "s") or ("%d item%s"):format(picked, picked == 1 and "" or "s")
+    win.sub:SetText(run and ("%s  %d min  %s"):format(run.name or "?", mins, many) or "")
     Kit.Place(win.sub, win.bar, left + tw + 10, 9, math.max(10, x - left - tw - 16), 16)
 
     local rows = math.min(#players, LAY.PLAYERS)
@@ -602,19 +751,21 @@ function G.Refresh()
     for _, fs in ipairs(win.heads) do fs:SetShown(#players > 0) end
     y = #players > 0 and y + rows * LAY.PLAYER_H + 6 or LAY.HEAD_H
 
-    local lines = G.Lines(run, view.who, view.open)
-    win.sec:SetShown(total > 0)
-    if total > 0 then
+    -- the rolls, or the player's own loot: asked for, or all there is
+    local own = picked > 0 and (view.items or total == 0)
+    local lines = own and G.ItemLines(run) or G.Lines(run, view.who, view.open)
+    win.sec:SetShown(total + picked > 0)
+    if total + picked > 0 then
         Kit.Place(win.sec, win, 0, y, LAY.W, LAY.SEC_H)
-        local count = total
+        local count = own and picked or total
         if view.who then
             count = 0
             for _, p in ipairs(players) do if p.name == view.who then count = p.need end end
         end
-        win.label:SetText((view.who and string.upper(view.who) .. " NEEDED" or "ALL ROLLS") .. "  " .. count)
+        win.label:SetText((view.who and string.upper(view.who) .. " NEEDED" or own and "PICKED UP" or "ALL ROLLS") .. "  " .. count)
         Kit.Place(win.label, win.sec, 14, 6, 300, 16)
-        win.all:SetShown(view.who ~= nil)
-        if view.who then SeatButton(win.all, win.sec, "SHOW ALL", LAY.W - 14, 5, 18) end
+        win.all:SetShown(view.who ~= nil or (total > 0 and picked > 0))
+        SeatButton(win.all, win.sec, view.who and "SHOW ALL" or own and "ROLLS " .. total or "PICKED UP " .. picked, LAY.W - 14, 5, 18)
         y = y + LAY.SEC_H + 6
     end
     local fit = math.min(#lines, LAY.LINES)
@@ -625,13 +776,30 @@ function G.Refresh()
     end
     PaintThumb(win.thumb, y, fit * LAY.LINE_H, view.top, fit, #lines)
     y = y + fit * LAY.LINE_H
-    local note = total == 0 and "No loot rolls yet. They show up here as your group rolls."
-        or (#lines == 0 and "No needs in this run." or nil)
+    local money, worth = run and run.money or 0, G.Worth(run)
+    local note = total + picked + money == 0 and "Nothing yet. What you loot and what your group rolls on shows up here."
+        or (#lines == 0 and view.who and "No needs in this run." or nil)
     win.empty:SetShown(note ~= nil)
     if note then
         win.empty:SetText(note)
         Kit.Place(win.empty, win, 10, y + 22, LAY.W - 20, 16)
         y = y + 60
+    end
+    win.foot:SetShown(money + worth > 0)
+    if money + worth > 0 then
+        y = y + 6
+        Kit.Place(win.foot, win, 0, y, LAY.W, LAY.LINE_H)
+        local at = 14
+        for i, copper in ipairs({ money, worth, money + worth }) do
+            local coin = win.coins[i]
+            local lw = Fit(coin.label, coin.name)
+            local vw = Fit(coin.value, Coins(copper))
+            if i == 3 then at = LAY.W - 14 - lw - 6 - vw end      -- the total sits at the right
+            Kit.Place(coin.label, win.foot, at, 7, lw, 14)
+            Kit.Place(coin.value, win.foot, at + lw + 6, 6, vw, 16)
+            at = at + lw + vw + 22
+        end
+        y = y + LAY.LINE_H - LAY.FOOT + 2
     end
     win:SetSize(Kit.U(win, LAY.W), Kit.U(win, y + LAY.FOOT))
 end
@@ -662,8 +830,14 @@ end
 
 local function KeyTip()
     local run = Runs()[1]
-    if not run then return "Run loot log", "Who won what, and who needed on what." end
-    return "Run loot log", ("%s: %d roll%s"):format(run.name or "?", #run.rolls, #run.rolls == 1 and "" or "s")
+    if not run then return "Loot log", "What you looted, who won what, and who needed on what." end
+    local rolls, items = #run.rolls, G.ItemCount(run)
+    local parts = {}
+    if rolls > 0 then parts[1] = ("%d roll%s"):format(rolls, rolls == 1 and "" or "s") end
+    if items > 0 then parts[#parts + 1] = ("%d item%s picked up"):format(items, items == 1 and "" or "s") end
+    local earned = (run.money or 0) + G.Worth(run)
+    if earned > 0 then parts[#parts + 1] = Coins(earned) end
+    return "Loot log", (run.name or "?") .. ": " .. table.concat(parts, ", ")
 end
 
 -- LOG, a tab on the roll box's top right corner.
@@ -690,7 +864,10 @@ function G.Sample()
     table.insert(who, 1, { me, Plain(class), true })
     local items = { { "Heavy Oak Helm", 3, 4 }, { "Rusty Mail Gloves", 2, 3 }, { "Silk Trimmed Robe", 2, 1 }, { "Hunter's Long Bow", 3 },
         { "Band of the Quiet Road", 2 }, { "Studded Leather Boots", 2, 2 }, { "Warden's Plate Belt", 3, 4 }, { "Cloak of Dusk", 2 } }
-    local run = { name = "Sample run", start = 0, last = 47 * 60, rolls = {} }
+    local run = { name = "Sample run", start = 0, last = 47 * 60, money = 13872, rolls = {}, items = {
+        { name = "Light Leather", quality = 1, count = 14, sell = 15 }, { name = "Heavy Oak Helm", quality = 3, count = 1, sell = 3120 },
+        { name = "Studded Leather Boots", quality = 2, count = 1 }, { name = "Cracked Tusk", quality = 0, count = 6, sell = 88 },
+        { name = "Healing Potion", quality = 1, count = 2 } } }
     for i, it in ipairs(items) do
         local roll = { id = "s" .. i, name = it[1], quality = it[2], players = {} }
         local best
@@ -717,7 +894,7 @@ if type(_G.SlashCmdList) == "table" then
         if type(msg) == "string" and msg:lower():find("sample") then
             Build()
             sample = G.Sample()
-            view.who, view.open, view.top, view.ptop = nil, nil, 0, 0
+            view.who, view.open, view.items, view.top, view.ptop = nil, nil, false, 0, 0
             win:Show()
             G.Refresh()
             return
@@ -740,27 +917,40 @@ function G.OnEvent(_, event, a, b)
         local ok, drop = pcall(lh.GetSortedInfoForDrop, a, b)
         if ok then G.Take(tostring(a) .. ":" .. tostring(b), drop) end
     elseif event == "PLAYER_ENTERING_WORLD" then
+        busy, purse = {}, Purse()
         local key, _, inside = Place()
         if inside then
             if was ~= key then entered[key] = Now() end
             was = key
         elseif was then
-            local run = Runs()[1]
-            local mine = run and run.key == was and #run.rolls > 0 and Now() - (run.last or 0) < GAP
+            local run
+            for _, r in ipairs(Runs()) do if r.key == was then run = r break end end
+            local mine = run and #run.rolls > 0 and Now() - (run.last or 0) < GAP
             was = nil
             if mine and Config and Config.Get(G.SETTING_AUTO.key) == true then
                 Build()
-                PickRun(nil)
+                PickRun(run)
                 win:Show()
             end
         end
+    elseif event == "PLAYER_MONEY" then
+        G.TakeMoney()
+    elseif BUSY[event] then
+        if event:find("CLOSED") then
+            busy[BUSY[event]] = nil
+            quietUntil = Kit.Now() + QUIET
+        else
+            busy[BUSY[event]] = true
+        end
+    elseif event == "CHAT_MSG_LOOT" then
+        G.TakeItem(Plain(a))
     elseif event == "CHAT_MSG_SYSTEM" then
         -- "Razorfen Kraul has been reset.": going back in is a new run
-        local text, run = Plain(a), Runs()[1]
-        local form = _G.INSTANCE_RESET_SUCCESS
-        if type(text) == "string" and type(form) == "string" and run and type(run.name) == "string" and not run.over then
-            local at, stop = form:find("%s", 1, true)
-            if at and text == form:sub(1, at - 1) .. run.name .. form:sub(stop + 1) then run.over = true end
+        local text, form = Plain(a), _G.INSTANCE_RESET_SUCCESS
+        if type(text) ~= "string" or type(form) ~= "string" then return end
+        local at, stop = form:find("%s", 1, true)
+        for _, run in ipairs(at and Runs() or {}) do
+            if run.key ~= "world" and text == form:sub(1, at - 1) .. tostring(run.name) .. form:sub(stop + 1) then run.over = true end
         end
     end
 end
@@ -771,7 +961,8 @@ function G.Start()
     local events = _G.CreateFrame("Frame")
     G.events = events
     events:SetScript("OnEvent", G.OnEvent)
-    for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM" }) do pcall(events.RegisterEvent, events, ev) end
+    for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "PLAYER_ENTERING_WORLD", "CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "PLAYER_MONEY" }) do pcall(events.RegisterEvent, events, ev) end
+    for ev in pairs(BUSY) do pcall(events.RegisterEvent, events, ev) end
     BuildTab()
     local MB = FS.MicroBars
     if MB and MB.AddOwn then

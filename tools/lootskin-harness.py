@@ -1770,6 +1770,54 @@ case2("run log: the window is built on the first open, toggles, shows a player's
     assert(#G.Runs() == 1 and #G.Runs()[1].rolls == 1, 'a practice roll was logged')
 """)
 
+case2("loot log: what the player picks up alone is counted per item, others' loot is not, and world loot does not end a dungeon run", BOOT + RUN_WORLD + r"""
+    LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = 'You receive loot: %s.', 'You receive loot: %sx%d.'
+    local function Say(t) Fire('CHAT_MSG_LOOT', t) end
+    Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 3, 60, { isWinner = true }) })
+    INST = { 'Kalimdor', 'none', 0, '', 0, 0, false, 1 }
+    G.fresh = false
+    Say('You receive loot: |Hitem:1|h[Wool-Cloth (a)]|h.')
+    Say('You receive loot: |Hitem:1|h[Wool-Cloth (a)]|hx3.')
+    Say('You receive loot: |Hitem:2|h[Tusk]|h.')
+    Say('Kordak receives loot: |Hitem:2|h[Tusk]|h.')
+    local run = G.Runs()[1]
+    assert(run.name == 'Open world' and #run.items == 2 and G.ItemCount(run) == 5, 'items ' .. #run.items .. ' count ' .. G.ItemCount(run))
+    assert(not G.fresh, 'own loot lit the dot')
+    SlashCmdList.FSLOOT('')
+    assert(G.win.lines[2].btn:IsShown() and not G.win.players[1].btn:IsShown() and not G.win.all:IsShown(), 'the solo view')
+    INST = { 'Razorfen Kraul', 'party', 1, '', 5, 0, false, 47 }
+    Say('You receive loot: |Hitem:2|h[Tusk]|h.')
+    run = G.Runs()[1]
+    assert(#G.Runs() == 2 and run.name == 'Razorfen Kraul' and #run.rolls == 1 and #run.items == 1, 'world loot split the run')
+    G.Refresh()
+    assert(G.win.label:GetText() == 'ALL ROLLS  1' and G.win.all:IsShown(), 'the rolls come first')
+    G.win.all:RunScript('OnClick')
+    assert(G.win.label:GetText() == 'PICKED UP  1', 'the switch ' .. G.win.label:GetText())
+    FS.Config.Set('loot.logItems', false)
+    Say('You receive loot: |Hitem:2|h[Tusk]|h.')
+    assert(G.ItemCount(run) == 1, 'counted with the setting off')
+""")
+
+case2("loot log: money gained counts, a vendor's or the mail's does not, and spending takes nothing off", BOOT + RUN_WORLD + r"""
+    local gold = 1000
+    function GetMoney() return gold end
+    local function Purse(v) gold = v; Fire('PLAYER_MONEY') end
+    INST = { 'Kalimdor', 'none', 0, '', 0, 0, false, 1 }
+    Fire('PLAYER_ENTERING_WORLD')
+    Purse(1250)
+    Purse(1100)
+    Purse(1130)
+    assert(G.Runs()[1].money == 280, 'gained ' .. tostring(G.Runs()[1].money))
+    Fire('MERCHANT_SHOW'); Purse(5000); Fire('MERCHANT_CLOSED'); Purse(5500)
+    assert(G.Runs()[1].money == 280, 'vendor money counted')
+    NOW = NOW + 5
+    Purse(5510)
+    assert(G.Runs()[1].money == 290, 'never started again')
+    SlashCmdList.FSLOOT('')
+    assert(G.win.foot:IsShown() and not G.win.empty:IsShown(), 'no money line')
+    assert(G.win.coins[1].value:GetText():find('2s') and G.win.coins[1].value:GetText():find('90c'), G.win.coins[1].value:GetText())
+""")
+
 case2("run log: it opens by itself on leaving only with its setting on", BOOT + RUN_WORLD + r"""
     Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 3, 60) })
     INST = { 'Kalimdor', 'none', 0, '', 0, 0, false, 1 }

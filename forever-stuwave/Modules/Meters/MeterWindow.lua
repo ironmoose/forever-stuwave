@@ -650,9 +650,9 @@ function Win:VisibleRows()
     return Clamp(math.floor((avail + l.rowGap) / (l.rowHeight + l.rowGap)), 1, LAY.MAX_ROWS)
 end
 
--- How many of those hold the list: one is kept for the pinned own row when the list scrolls and the player is in it.
+-- How many of those hold the list: one goes to the pinned own row while the list has scrolled off it.
 function Win:ListSlots() return self.slots or self:VisibleRows() end
-function Win:MaxOffset() return math.max(0, (self.n or 0) - self:ListSlots()) end
+function Win:MaxOffset() return self.maxOffset or 0 end
 
 -- ---- moving ------------------------------------------------------------------------------------------------------------
 
@@ -1088,11 +1088,14 @@ function Win:Paint()
             if r.mine then own = i break end
         end
     end
-    local reserve = PinWanted() and own ~= nil and n > V
+    -- the last slot goes to the pinned own row only while that row is scrolled out of view, else the list fills every slot
+    local pinned = PinWanted() and own ~= nil and n > V and V > 1
+    self.maxOffset = math.max(0, n - V + ((pinned and own <= n - V) and 1 or 0))
+    self.offset = Clamp(self.offset or 0, 0, self.maxOffset)
+    local offset = self.offset
+    local reserve = pinned and (own <= offset or own > offset + V)
     local slots = V - (reserve and 1 or 0)
     self.n, self.slots, self.own, self.reserve = n, slots, own, reserve
-    self.offset = Clamp(self.offset or 0, 0, self:MaxOffset())
-    local offset = self.offset
     local w = cfg.w
 
     local shown = 0
@@ -1128,7 +1131,7 @@ function Win:Paint()
 
     -- the own row, pinned in the last slot while the list has scrolled off it
     local pin = self.pinned
-    if reserve and (own <= offset or own > offset + slots) then
+    if reserve then
         if pin.laid ~= w .. ":" .. V then self:SeatRow(pin, V, w) end
         self:SetRow(pin, list[own], res)
     elseif pin.shown then

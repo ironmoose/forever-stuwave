@@ -911,6 +911,31 @@ case("window_scroll_range_pin_and_foot", """
     no(win.pinned:IsShown())
 """)
 
+case("window_a_short_window_fills_every_slot_while_the_own_row_is_in_view_and_scrolls_to_everyone", """
+    World({})
+    local win = W.Get(1)
+    win:SetSize(278, 112)
+    for own = 1, 5 do
+        SetSession(CURRENT("DamageDone"), ManySources(5, own), 99999, 4000)
+        win:Refresh()
+        local V, seen = win:VisibleRows(), {}
+        eq(V, 3)
+        win:ScrollTo(0)
+        for off = 0, win:MaxOffset() do
+            win:ScrollTo(off)
+            eq(win.offset, off)
+            local rows = win:RowCount() + (win.pinned:IsShown() and 1 or 0)
+            eq(rows, 3, "own " .. own .. " offset " .. off .. ": an empty slot")
+            for i = 1, win:RowCount() do
+                seen[win.rows[i].name.text] = true
+                if win.pinned:IsShown() then yes(win.rows[i].name.text ~= "P" .. own, "the own row twice") end
+            end
+            if win.pinned:IsShown() then seen["P" .. own] = true end
+        end
+        for i = 1, 5 do yes(seen["P" .. i], "own " .. own .. ": P" .. i .. " never shows") end
+    end
+""")
+
 case("window_row_pool_never_passes_forty_rows", """
     World({})
     SetSession(CURRENT("DamageDone"), ManySources(100, 1), 1, 1)

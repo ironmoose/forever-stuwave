@@ -324,8 +324,7 @@ local function BuildOwn(o)
     o.button, ownOf[name] = b, o
     b:SetSize(KEY_W, KEY_H)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
-    b:SetScript("OnClick", function() o.click() end)
-    b:SetScript("OnEnter", function(self)
+    local function Tip(self)
         local tip = _G.GameTooltip
         if not tip then return end
         local title, line = o.tip()
@@ -333,6 +332,13 @@ local function BuildOwn(o)
         tip:SetText(title, 1, 1, 1)
         if line then tip:AddLine(line, nil, nil, nil, true) end
         tip:Show()
+    end
+    b:SetScript("OnEnter", Tip)
+    -- the click can change what the tip says, so one that is up is written again
+    b:SetScript("OnClick", function(self)
+        o.click()
+        local tip = _G.GameTooltip
+        if tip and tip.IsOwned and tip:IsOwned(self) then Tip(self) end
     end)
     b:SetScript("OnLeave", function() if _G.GameTooltip then _G.GameTooltip:Hide() end end)
     b:SetShown(OwnShown(o))

@@ -43,8 +43,8 @@ CW.RegisterCategory({
         end
         local log = FS.LootRunLog
         if log then
-            UI.Section(content, { title = "Run loot log" })
-            for _, def in ipairs({ log.SETTING_KEY, log.SETTING_AUTO }) do UI.Toggle(content, { label = def.label, key = def.key, tip = def.tip }) end
+            UI.Section(content, { title = "Loot log" })
+            for _, def in ipairs({ log.SETTING_KEY, log.SETTING_ITEMS, log.SETTING_AUTO }) do UI.Toggle(content, { label = def.label, key = def.key, tip = def.tip }) end
             UI.ButtonRow(content, {
                 { text = "Open the log", enabled = function() return log.started == true end, reason = "The Loot module is off.", onClick = log.Toggle },
                 { text = "Show a sample", enabled = function() return log.started == true end, reason = "The Loot module is off.",
