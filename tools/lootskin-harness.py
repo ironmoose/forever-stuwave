@@ -1432,6 +1432,63 @@ ROLL_SCENES = {
         return DumpOps({ W.holder })""",
 }
 
+case2("/fsroll runs a whole practice roll on the real card and sends nothing to the game", BOOT + r"""
+    local W = FS.LootRollWindow
+    local LINK = '|cff1eff00|Hitem:3::::::::20:::::|h[Practice Girdle]|h|r'
+    GetInventoryItemLink = function(_, slot) if slot == 5 then return LINK end end
+    local info = GetItemInfo
+    GetItemInfo = function(l) if l == LINK then return 'Practice Girdle', l, 2, 28, 20 end return info(l) end
+    C_Item.GetItemInfo = GetItemInfo
+    local function openCount() local n = 0; for _ in pairs(W.practice) do n = n + 1 end return n end
+    SlashCmdList.FSROLL('')
+    assert(openCount() == 1, 'no practice card')
+    local id = next(W.practice)
+    local card = W.active[id]
+    assert(id < 0 and card.frame.shown, 'the card is not up')
+    assert(#card.shownRows == 5 and card.shownRows[1].self and card.shownRows[2].pick == 'wait', 'the board does not start waiting')
+    card.keys.need.btn:RunScript('OnClick')
+    assert(card.mine == 'need' and #ROLLED == 0, 'a practice click reached the game')
+    NOW = NOW + 12
+    W.holder:RunScript('OnUpdate')
+    assert(card.rollID == id and not card.decided, 'decided before the dice')
+    NOW = NOW + 2
+    W.holder:RunScript('OnUpdate')
+    assert(card.decided and card.ended, 'no winner')
+    local won = 0
+    for _, r in ipairs(card.shownRows) do if r.won then won = won + 1; assert(r.pick == 'need' and r.roll, 'the winner did not need') end end
+    assert(won == 1, 'winners ' .. won)
+    NOW = NOW + 7
+    W.holder:RunScript('OnUpdate')
+    assert(W.active[id] == nil and openCount() == 0, 'the card did not close')
+    assert(#ROLLED == 0, 'something was rolled')
+""")
+
+case2("/fsroll takes a count, a raid, a link and off, passes for you when time runs out, and leaves a real roll alone", BOOT + r"""
+    local W = FS.LootRollWindow
+    local LINK = '|cff1eff00|Hitem:3::::::::20:::::|h[Practice Girdle]|h|r'
+    GetInventoryItemLink = function() return nil end
+    SlashCmdList.FSROLL('')
+    assert(next(W.practice) == nil, 'a card with nothing worn')
+    local real = OpenCard(3)
+    SlashCmdList.FSROLL('raid ' )
+    assert(next(W.practice) == nil)
+    GetInventoryItemLink = function() return LINK end
+    SlashCmdList.FSROLL('raid')
+    local id = next(W.practice)
+    assert(W.active[id].moreText and W.active[id].moreText:find('waiting'), 'no raid count line')
+    NOW = NOW + 31
+    W.holder:RunScript('OnUpdate')
+    assert(W.practice[id] and W.practice[id].pick == 'pass', 'time out did not pass')
+    SlashCmdList.FSROLL('off')
+    assert(next(W.practice) == nil and W.active[3] == real, 'off closed the wrong cards')
+    SlashCmdList.FSROLL('9')
+    assert(#W.order == 4, 'cards ' .. #W.order)
+    SlashCmdList.FSROLL('off')
+    SlashCmdList.FSROLL(LINK)
+    assert(next(W.practice) and W.practice[next(W.practice)].link == LINK, 'the link was not used')
+""")
+
+
 if __name__ == "__main__":
     first = H.main("loot skin", SCENES)
     if "--png" in sys.argv:

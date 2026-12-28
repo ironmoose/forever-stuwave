@@ -17,6 +17,8 @@
 -- The stock toasts keep running (their events, layout and container are untouched) and are only held out of sight: alpha 0 and no
 -- mouse on the toast, its icon and its keys. Off (the "STUwave roll cards" setting, after a reload) the stock toasts come back with
 -- the LootRolls.lua skin.
+--
+-- /fsroll opens practice cards (see "Practice rolls" near the end): made up rollers on a real item, nothing sent to the game.
 
 local _, FS = ...
 
@@ -152,17 +154,28 @@ end
 local cards = {}      -- the card frames, built once (LAY.CARDS)
 local active = {}     -- rollID -> card, in the order they opened
 local order = {}      -- rollIDs, oldest first
-W.active, W.order = active, order
+local practice = {}   -- rollID (negative) -> a practice roll, see "Practice rolls"
+W.active, W.order, W.practice = active, order, practice
 
 local function ItemOf(rollID)
-    local link = Plain(Try(_G.GetLootRollItemLink, rollID))
-    local ok, texture, name, count, quality, bop, canNeed, canGreed, _, reasonNeed, reasonGreed, _, _, canMog = pcall(_G.GetLootRollItemInfo, rollID)
-    if not ok then return nil end
-    local item = {
-        link = type(link) == "string" and link or nil, texture = Plain(texture), name = Plain(name), count = Plain(count),
-        quality = L.QualityOf(quality), bop = Plain(bop) == true, canNeed = Plain(canNeed) == true,
-        canGreed = Plain(canGreed) == true, canMog = Plain(canMog) == true, reasonNeed = Plain(reasonNeed), reasonGreed = Plain(reasonGreed),
-    }
+    local item
+    if practice[rollID] then
+        local link = practice[rollID].link
+        local info = (_G.C_Item and _G.C_Item.GetItemInfo) or _G.GetItemInfo
+        local ok, name, _, quality, _, _, _, _, _, _, texture = pcall(info, link)
+        if not ok or type(Plain(name)) ~= "string" then return nil end
+        item = { link = link, texture = Plain(texture), name = Plain(name), count = 1, quality = L.QualityOf(quality), bop = false,
+            canNeed = true, canGreed = true, canMog = false }
+    else
+        local link = Plain(Try(_G.GetLootRollItemLink, rollID))
+        local ok, texture, name, count, quality, bop, canNeed, canGreed, _, reasonNeed, reasonGreed, _, _, canMog = pcall(_G.GetLootRollItemInfo, rollID)
+        if not ok then return nil end
+        item = {
+            link = type(link) == "string" and link or nil, texture = Plain(texture), name = Plain(name), count = Plain(count),
+            quality = L.QualityOf(quality), bop = Plain(bop) == true, canNeed = Plain(canNeed) == true,
+            canGreed = Plain(canGreed) == true, canMog = Plain(canMog) == true, reasonNeed = Plain(reasonNeed), reasonGreed = Plain(reasonGreed),
+        }
+    end
     if item.link then
         local inst = (_G.C_Item and _G.C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
         local okI, _, _, subType, equipLoc, _, classID, subID = pcall(inst, item.link)
@@ -358,7 +371,9 @@ local function Roll(btn)
     local card = btn.fsCard
     if not (card and card.rollID and not card.mine and not card.ended) then return end
     if not Kit.IsEnabled(btn) then return end
-    local ok = pcall(_G.RollOnLoot, card.rollID, ROLL[btn.fsPick])
+    local try = practice[card.rollID]
+    if try then try.pick = btn.fsPick end
+    local ok = try ~= nil or pcall(_G.RollOnLoot, card.rollID, ROLL[btn.fsPick])
     if ok then
         card.mine = btn.fsPick
         W.PaintKeys(card)
@@ -472,7 +487,7 @@ local function BuildCard(n)
         local tip = _G.GameTooltip
         if type(tip) ~= "table" or not card.rollID then return end
         pcall(tip.SetOwner, tip, self, "ANCHOR_RIGHT")
-        if not pcall(tip.SetLootRollItem, tip, card.rollID) and card.item and card.item.link then pcall(tip.SetHyperlink, tip, card.item.link) end
+        if (practice[card.rollID] or not pcall(tip.SetLootRollItem, tip, card.rollID)) and card.item and card.item.link then pcall(tip.SetHyperlink, tip, card.item.link) end
         pcall(tip.Show, tip)
     end)
     icon:SetScript("OnLeave", HideTip)
@@ -564,7 +579,10 @@ local function KeysLeft() return LAY.W - LAY.KEY_R - 3 * LAY.KEY - 2 * LAY.KEY_G
 
 function W.PaintAdvice(card)
     local A = FS.LootAdvice
-    local adv = A and A.For and card.rollID and A.For(card.rollID) or nil
+    local try = practice[card.rollID]
+    local adv
+    if try then adv = A and A.ForLink and A.ForLink(try.link) or nil
+    else adv = A and A.For and card.rollID and A.For(card.rollID) or nil end
     card.advice = adv
     card.chip.fsAdvice = adv
     if not adv then
@@ -660,7 +678,8 @@ function W.PaintBoard(card)
     local rows, raid
     if card.drop then
         rows = RowsOfDrop(card.drop)
-        raid = Plain(Try(_G.IsInRaid)) == true
+        local try = practice[card.rollID]
+        if try then raid = try.raid else raid = Plain(Try(_G.IsInRaid)) == true end
     else
         rows, raid = Roster()
     end
@@ -703,7 +722,9 @@ end
 function W.Tick(card, now)
     local left = 0
     if not card.ended then
-        local ms = Plain(Try(_G.GetLootRollTimeLeft, card.rollID))
+        local try = practice[card.rollID]
+        local ms
+        if try then ms = (try.ends - now) * 1000 else ms = Plain(Try(_G.GetLootRollTimeLeft, card.rollID)) end
         if type(ms) == "number" then left = math.max(0, ms / 1000) end
     end
     local total = card.total and card.total > 0 and card.total or 60
@@ -783,6 +804,7 @@ function W.Open(rollID, ms)
     card.openedAt = Kit.Now()
     card.item = ItemOf(rollID) or {}
     card.mine, card.ended, card.endedAt, card.drop, card.low = nil, nil, nil, nil, nil
+    card.dropKey, card.decided = nil, nil
     active[rollID] = card
     order[#order + 1] = rollID
     Repaint(card)
@@ -793,7 +815,7 @@ end
 function W.Close(rollID)
     local card = active[rollID]
     if not card then return end
-    active[rollID] = nil
+    active[rollID], practice[rollID] = nil, nil
     for i, id in ipairs(order) do if id == rollID then table.remove(order, i) break end end
     card.rollID, card.drop, card.item = nil, nil, nil
     card.frame:Hide()
@@ -831,7 +853,13 @@ function W.Drop(encounterID, lootListID)
         end
     end
     if not target then return end
-    target.dropKey, target.drop = key, drop
+    target.dropKey = key
+    W.TakeDrop(target, drop)
+end
+
+-- A drop's rows onto its card; a winner (or everyone passing) ends the roll.
+function W.TakeDrop(target, drop)
+    target.drop = drop
     if Plain(drop.winner) ~= nil or Plain(drop.allPassed) == true then
         target.decided = target.decided or Kit.Now()
         if not target.ended then target.ended, target.endedAt = true, Kit.Now() end
@@ -843,6 +871,7 @@ function W.Drop(encounterID, lootListID)
 end
 
 local function Sweep(now)
+    if next(practice) then W.PracticeTick(now) end
     for _, id in ipairs({ unpack(order) }) do
         local card = active[id]
         if card then
@@ -864,6 +893,117 @@ function W.RepaintAll()
         Repaint(card)
     end
     W.Layout()
+end
+
+-------------------------------------------------------------------------------
+-- Practice rolls
+-------------------------------------------------------------------------------
+-- /fsroll: one card; /fsroll 3: that many (up to four); /fsroll raid: a raid's board; /fsroll [item link]: that item instead of
+-- one you wear; /fsroll off: closes them. The cards, keys, board and closing are the real ones. The rollers are made up, the
+-- item is not up for grabs, and a click sends nothing to the game. Their ids are negative, so they never meet a real roll's.
+
+local TIME, WAIT = 30, 1.5
+local CAST = { { "Gruk", "WARRIOR", "need" }, { "Mira", "PRIEST", "greed" }, { "Tolwin", "HUNTER", "need" }, { "Vexa", "MAGE", "pass" } }
+local CLASSES = { "WARRIOR", "PRIEST", "HUNTER", "MAGE", "ROGUE", "DRUID", "WARLOCK", "SHAMAN", "PALADIN" }
+local CODE = { need = STATE.NeedMainSpec or 0, greed = STATE.Greed or 3, wait = STATE.NoRoll or 4, pass = STATE.Pass or 5 }
+local nextID = 0
+
+local function Say(text) if type(_G.print) == "function" then _G.print("|cff22e0ffSTUwave|r: " .. text) end end
+
+-- Links of what the player wears (always known to the client), shirt and tabard left out.
+local function Worn()
+    local out = {}
+    for slot = 1, 18 do
+        if slot ~= 4 then
+            local link = Plain(Try(_G.GetInventoryItemLink, "player", slot))
+            if type(link) == "string" then out[#out + 1] = link end
+        end
+    end
+    return out
+end
+
+local function Cast(raid)
+    local rows = {}
+    for i, c in ipairs(CAST) do rows[i] = { name = c[1], class = c[2], pick = c[3], at = 1.5 + i * 2 } end
+    if raid then
+        for i = 1, 20 do
+            rows[#rows + 1] = { name = "Raider" .. i, class = CLASSES[(i - 1) % #CLASSES + 1], at = 1 + i * 0.5,
+                pick = i % 5 == 0 and "need" or i % 3 == 0 and "greed" or "pass" }
+        end
+    end
+    return rows
+end
+
+-- Moves every practice roll on: each roller picks at their time, and once all have (you too, or time ran out, which passes for
+-- you) the dice land and the best need, else the best greed, wins.
+function W.PracticeTick(now)
+    for id, try in pairs(practice) do
+        local card = active[id]
+        if card and not card.decided then
+            local t = now - try.start
+            if not try.pick and now >= try.ends then try.pick = "pass" end
+            local picked = try.pick and 1 or 0
+            for _, r in ipairs(try.rows) do if t >= r.at then picked = picked + 1 end end
+            local all = picked == #try.rows + 1
+            if all and not try.full then try.full = now end
+            local land = try.full and now - try.full >= WAIT
+            local mark = picked .. ":" .. tostring(try.pick) .. ":" .. tostring(land)
+            if mark ~= try.mark then
+                try.mark = mark
+                local infos = { { playerName = Plain(Try(_G.UnitName, "player")) or "You", playerClass = try.class, isSelf = true,
+                    pick = try.pick or "wait" } }
+                for _, r in ipairs(try.rows) do
+                    infos[#infos + 1] = { playerName = r.name, playerClass = r.class, isSelf = false, pick = t >= r.at and r.pick or "wait" }
+                end
+                local best
+                for _, i in ipairs(infos) do
+                    i.state = CODE[i.pick]
+                    if land and (i.pick == "need" or i.pick == "greed") then
+                        i.roll = math.random(1, 100)
+                        if not best or (i.pick == "need" and best.pick == "greed") or (i.pick == best.pick and i.roll > best.roll) then best = i end
+                    end
+                end
+                if best then best.isWinner = true end
+                W.TakeDrop(card, { rollInfos = infos, winner = best, allPassed = land and not best or false })
+            end
+        end
+    end
+end
+
+function W.Practice(count, raid, link)
+    if not W.started then return false end
+    local links = link and { link } or Worn()
+    if #links == 0 then return false, true end
+    local _, class = Try(_G.UnitClass, "player")
+    local now, opened = Kit.Now(), 0
+    local from = math.random(1, #links)
+    for i = 1, math.max(1, math.min(LAY.CARDS, count or 1)) do
+        nextID = nextID - 1
+        practice[nextID] = { link = links[(from + i - 2) % #links + 1], raid = raid == true, start = now, ends = now + TIME,
+            class = Plain(class), rows = Cast(raid) }
+        W.Open(nextID, TIME * 1000)
+        if active[nextID] then opened = opened + 1 else practice[nextID] = nil end
+    end
+    W.PracticeTick(now)
+    return opened > 0
+end
+
+_G.SLASH_FSROLL1 = "/fsroll"
+if type(_G.SlashCmdList) == "table" then
+    _G.SlashCmdList.FSROLL = function(msg)
+        msg = type(msg) == "string" and msg or ""
+        local link = msg:match("|c.-|h|r") or msg:match("|H.-|h.-|h")
+        local rest = link and "" or msg:lower()
+        if rest:find("off") then
+            for _, id in ipairs({ unpack(order) }) do if practice[id] then W.Close(id) end end
+            return
+        end
+        local ok, bare = W.Practice(tonumber(rest:match("%d+")), rest:find("raid") ~= nil, link)
+        if ok then Say("practice roll. Nothing is sent to the game. /fsroll off closes it.")
+        elseif bare then Say("wear an item first, or link one: /fsroll [item]")
+        elseif not W.started then Say("the roll cards are off. Turn them on in /fsconfig, Loot, then reload.")
+        else Say("no free card. /fsroll off closes the practice ones.") end
+    end
 end
 
 -------------------------------------------------------------------------------

@@ -97,6 +97,10 @@ Registration does not grant screen-sharing consent. Approve any portal prompt yo
 
 The client's taint log (`/console taintLog 2`) names only global reads. Taint that enters a Blizzard window through a field it reads (a frame key, a pool, a mixin table) never shows there. `/fstrace <Global>` (for example `/fstrace WorldMapFrame`) post-hooks every method in that window's tree and keeps, in `ForeverSTUwaveDB.taintTrace.log`, each method that wrote a key while tainted: the call, the keys and their addon, the stack, and the last calls before it. It also keeps two lists of every addon-written key in the tree, one when the trace arms and one at the first tainted write. The trace stays armed on every login until `/fstrace off`; read the log after a `/reload`. `tools/tainttrace-harness.py` covers it.
 
+## Practice loot rolls
+
+`/fsroll` opens a roll card with made up rollers on an item you wear, so the roll cards can be checked without a group. `/fsroll 3` opens three, `/fsroll raid` a raid's board, `/fsroll [item link]` uses that item, `/fsroll off` closes them. A click on a practice card sends nothing to the game. It runs our own card, so it does not check the stock toasts, the client's loot history or `RollOnLoot`: those need a real group roll.
+
 ## Runtime compatibility and client constraints
 
 Keep the installed folder and manifest `forever-stuwave/forever-stuwave.toc`, hardcoded media paths, global frame names, and account-wide `ForeverSTUwaveDB`, `ForeverSTUwaveErrorLog` and `ForeverSTUwaveExport` unchanged ([EXPORT.md](EXPORT.md) documents the export table). Account-wide settings avoid a known Forever beta per-character restore problem.
