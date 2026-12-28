@@ -41,6 +41,49 @@ W.SETTING = {
 }
 if Config and Config.RegisterDefault then Config.RegisterDefault(W.SETTING.key, W.SETTING.default) end
 
+-- The text of the box: one font and size for the names (items and players), one for the small text. The countdown and the roll
+-- numbers keep the seven segment face and grow with the names.
+local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\"
+local DISPLAY = Theme.FONT_ORBITRON or MEDIA .. "FSDisplay-Bold.ttf"
+local MONO = Theme.FONT_MONO or MEDIA .. "MononokiNerdFontMono-Bold.ttf"
+local SEGMENT = MEDIA .. "FSSegment-Regular.ttf"
+W.FONTS = {
+    { value = "display", text = "Arcade", path = DISPLAY },
+    { value = "mono", text = "Mono", path = MONO },
+    { value = "game", text = "Game font", path = _G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF" },
+    { value = "narrow", text = "Game narrow", path = "Fonts\\ARIALN.TTF" },
+}
+W.LOOK = {
+    nameFont = { key = "loot.rollNameFont", default = "display", label = "Name font", tip = "The font of the item and player names." },
+    nameSize = { key = "loot.rollNameSize", default = 13, min = 10, max = 18, step = 1, label = "Name size",
+        tip = "The size of the item and player names. The box grows with it." },
+    textFont = { key = "loot.rollTextFont", default = "mono", label = "Small text font",
+        tip = "The font of the advice, the item's kind and the count." },
+    textSize = { key = "loot.rollTextSize", default = 12, min = 9, max = 16, step = 1, label = "Small text size",
+        tip = "The size of the advice, the item's kind and the count. The box grows with it." },
+}
+for _, def in pairs(W.LOOK) do
+    if Config and Config.RegisterDefault then Config.RegisterDefault(def.key, def.default) end
+end
+
+function W.FontOf(value)
+    for _, f in ipairs(W.FONTS) do if f.value == value then return f end end
+end
+
+-- The saved settings are not there while the files load: the look is the default one until W.Start.
+local function Saved(def)
+    if W.started and Config and Config.Get then return Config.Get(def.key) end
+    return def.default
+end
+
+local function LookFont(def) return W.FontOf(Saved(def)) or W.FontOf(def.default) end
+
+local function LookSize(def)
+    local v = Saved(def)
+    if type(v) ~= "number" then return def.default end
+    return math.max(def.min, math.min(def.max, math.floor(v + 0.5)))
+end
+
 local ENABLED_AT_LOAD
 function W.Enabled()
     if ENABLED_AT_LOAD == nil then
@@ -54,26 +97,50 @@ end
 -- Layout, in physical pixels of the mockup (one mock pixel is one screen pixel)
 -------------------------------------------------------------------------------
 
+-- What never changes. The rest is worked out from the two text sizes by Measure.
 local LAY = {
-    W = 330, CUT = 8, CARDS = 4,
-    HEAD_X = 8, CLOSED_H = 58,
-    ICON_X = 8, ICON_Y = 9, ICON = 36, ICON_IN = 3,
-    NAME_X = 50, NAME_Y = 9, NAME = 11, KIND = 8,
-    CLOCK_W = 28, CLOCK_H = 20, CLOCK_Y = 8, CLOCK = 17,
-    BAR_Y = 53, BAR_H = 2,
-    ADV_Y = 34, ADV_H = 15, ADV = 10, ADV_PAD = 5, CHAR = 6,
-    KEY = 26, KEY_Y = 5, KEY_GAP = 6, KEY_R = 10, KEY_CUT = 5,
-    MORE_W = 44, CARET = 7,
-    KIND_Y = 62, BOARD_Y = 76, RH = 19, ROWS = 8, FOOT = 6, MORE_H = 14,
-    IDX_X = 14, YOU_X = 8, PNAME_X = 32, PNAME = 10, PICK_X = 102, BAR_X = 122, ROLLBAR_W = 90, ROLL_R = 236,
-    CHIP_X = 242, CROWN_R = 6, CELLS = 9,
+    CUT = 8, CARDS = 4, HEAD_X = 8, ICON_X = 8, ICON_Y = 9, ICON_IN = 3, BAR_H = 2, ADV_Y = 34, ADV_PAD = 5,
+    KEY = 26, KEY_Y = 5, KEY_GAP = 6, KEY_R = 10, KEY_CUT = 5, CARET = 7, ROWS = 8, FOOT = 6,
+    IDX_X = 14, PNAME_X = 32, ROLLBAR_W = 90, CROWN_R = 6, CELLS = 9,
     LOW = 12, CRITICAL = 6, LINGER = 6, ORPHAN = 3,
 }
+W.LAY = LAY
 
-local FONT = {
-    DISPLAY = Theme.FONT_ORBITRON or "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\FSDisplay-Bold.ttf",
-    SEGMENT = "Interface\\AddOns\\forever-stuwave\\Media\\Fonts\\FSSegment-Regular.ttf",
-}
+local FACE = { segment = SEGMENT }
+
+local function Measure()
+    local L_, floor, ceil = LAY, math.floor, math.ceil
+    local n, t = LookSize(W.LOOK.nameSize), LookSize(W.LOOK.textSize)
+    FACE.name, FACE.small = LookFont(W.LOOK.nameFont).path, LookFont(W.LOOK.textFont).path
+    local middle = L_.KEY_Y + L_.KEY / 2                       -- the first line's text sits level with the keys
+    L_.NAME, L_.NAME_H = n, n + 4
+    L_.NAME_Y = floor(middle - L_.NAME_H / 2 + 0.5)
+    L_.CLOCK = n + 6
+    L_.CLOCK_W, L_.CLOCK_H = ceil(L_.CLOCK * 28 / 17), L_.CLOCK + 3
+    L_.CLOCK_Y = floor(middle - L_.CLOCK_H / 2)
+    L_.ADV, L_.ADV_H = t, t + 5
+    L_.ICON = L_.ADV_Y + L_.ADV_H - L_.ICON_Y - 4
+    L_.NAME_X = L_.ICON_X + L_.ICON + 6
+    L_.BAR_Y = L_.ADV_Y + L_.ADV_H + 4
+    L_.CLOSED_H = L_.BAR_Y + 5
+    L_.COUNT = t - 1
+    L_.MORE_W = 17 + 3 * L_.COUNT
+    L_.KIND = t - 2
+    L_.KIND_Y = L_.CLOSED_H + 4
+    L_.BOARD_Y = L_.KIND_Y + L_.KIND + 6
+    L_.PNAME = n - 1
+    L_.RH = math.max(n + 8, t + 7)
+    L_.PICK_X = L_.PNAME_X + 7 * L_.PNAME
+    L_.BAR_X = L_.PICK_X + 20
+    L_.ROLL = n + 2
+    L_.ROLL_R = L_.BAR_X + L_.ROLLBAR_W + ceil(L_.ROLL * 24 / 13)
+    L_.CHIP_X = L_.ROLL_R + 6
+    L_.MORE_H = t + 4
+    -- wide enough for an item name of some 22 letters, and for the chip with a short detail beside it
+    local right = 4 + L_.CLOCK_W + 6 + 3 * L_.KEY + 2 * L_.KEY_GAP + L_.KEY_R
+    L_.W = ceil(math.max(L_.NAME_X + 14.5 * n + right, L_.NAME_X + 27 * t))
+end
+Measure()
 
 local CLASS_FALLBACK = { 0.82, 0.82, 0.82 }
 local RED = Theme.COLOR_RED or { 1, 0.231, 0.306 }
@@ -109,19 +176,33 @@ local faces = setmetatable({}, { __mode = "k" })
 local function Face(fs)
     local f = faces[fs]
     if not f then return end
-    pcall(fs.SetFont, fs, f.path, f.px * Kit.LAYOUT_SCALE / Kit.Ppu(f.host), "")
+    Theme.SetFontChecked(fs, FACE[f.face], LAY[f.size] * Kit.LAYOUT_SCALE / Kit.Ppu(f.host), "")
     if fs.SetShadowColor then fs:SetShadowColor(0, 0, 0, 0) end
 end
 
-local function Text(host, path, px, color, justify)
+-- A line of text: `face` is "name", "small" or "segment", `size` names its size in LAY, so a changed look or pixel scale sets
+-- both again (ApplyFaces).
+local function Text(host, face, size, color, justify)
     local fs = host:CreateFontString(nil, "OVERLAY")
-    faces[fs] = { path = path, px = px, host = host }
+    faces[fs] = { face = face, size = size, host = host }
     Face(fs)
     if fs.SetWordWrap then fs:SetWordWrap(false) end
-    if justify and fs.SetJustifyH then fs:SetJustifyH(justify) end
+    if fs.SetJustifyH then fs:SetJustifyH(justify or "LEFT") end
     fs:SetTextColor(color[1], color[2], color[3], color[4] or 1)
     fs:SetText("")
     return fs
+end
+
+local function ApplyFaces() for fs in pairs(faces) do Face(fs) end end
+
+-- How wide `text` is in a label's font, in layout pixels. A label with a width set answers with the cut width, so the width comes
+-- off first; the caller seats the label again.
+local function WidthOf(fs, text)
+    fs:SetText(text)
+    if fs.SetWidth then fs:SetWidth(0) end
+    local w = Plain(Try(fs.GetStringWidth, fs))
+    if type(w) ~= "number" or w <= 0 then return #text * math.ceil(LAY.ADV * 0.6) end
+    return math.ceil(w / Kit.U(faces[fs].host, 1))
 end
 
 local function Paint(fs, color, alpha) fs:SetTextColor(color[1], color[2], color[3], alpha or 1) end
@@ -440,41 +521,56 @@ local function BuildRow(card, i)
     if f.SetClipsChildren then f:SetClipsChildren(true) end
     Mouse(f, false)
     local row = { frame = f, i = i }
-    local w = LAY.W - 2 * LAY.HEAD_X
-    row.tint = Kit.Rect(f, 0, 0, w, LAY.RH - 2, C.gold, 0.08, "BACKGROUND", 2)
-    row.sweep = Kit.Rect(f, 0, 0, 60, LAY.RH - 2, C.gold, 0.22, "BACKGROUND", 3)
+    row.tint = Kit.Rect(f, 0, 0, 1, 1, C.gold, 0.08, "BACKGROUND", 2)
+    row.sweep = Kit.Rect(f, 0, 0, 60, 1, C.gold, 0.22, "BACKGROUND", 3)
     if row.sweep.SetGradient and _G.CreateColor then
         pcall(row.sweep.SetGradient, row.sweep, "HORIZONTAL", _G.CreateColor(C.gold[1], C.gold[2], C.gold[3], 0),
             _G.CreateColor(C.gold[1], C.gold[2], C.gold[3], 0.35))
     end
-    row.you = Kit.Rect(f, 0, 2, 2, LAY.RH - 6, C.pink, 1, "ARTWORK", 2)
-    row.idx = Text(f, FONT.SEGMENT, 9, C.line)
-    Kit.Place(row.idx, f, LAY.IDX_X - LAY.HEAD_X, 0, 16, LAY.RH - 4)
+    row.you = Kit.Rect(f, 0, 2, 2, 1, C.pink, 1, "ARTWORK", 2)
+    row.idx = Text(f, "segment", "COUNT", C.line)
     row.idx:SetText(string.format("%02d", i))
-    row.name = Text(f, FONT.DISPLAY, LAY.PNAME, C.text)
-    Kit.Place(row.name, f, LAY.PNAME_X - LAY.HEAD_X, 0, LAY.PICK_X - LAY.PNAME_X - 4, LAY.RH - 4)
+    row.name = Text(f, "name", "PNAME", C.text)
+    -- the pick glyphs are many small rects: they sit on a frame of their own, so a new size moves one thing
+    row.pick = _G.CreateFrame("Frame", nil, f)
+    Mouse(row.pick, false)
     row.glyphs = {}
     for pick, spec in pairs(PICK) do
         if spec.glyph then
-            row.glyphs[pick] = L.Glyph(f, spec.glyph, LAY.PICK_X - LAY.HEAD_X - 4, 0, spec.color, "OVERLAY", 4)
+            row.glyphs[pick] = L.Glyph(row.pick, spec.glyph, 0, 0, spec.color, "OVERLAY", 4)
             row.glyphs[pick].SetShown(false)
         end
     end
     row.dots = {}
-    for d = 0, 2 do row.dots[d + 1] = Kit.Rect(f, LAY.PICK_X - LAY.HEAD_X - 2 + d * 4, 7, 2, 2, C.steel, 1, "OVERLAY", 4) end
-    local bx = LAY.BAR_X - LAY.HEAD_X
-    row.track = Kit.Rect(f, bx, 5, LAY.ROLLBAR_W, 7, C.off, 1, "ARTWORK", 1)
-    row.fill = Kit.Rect(f, bx, 5, 1, 7, C.cyan, 1, "ARTWORK", 2)
+    for d = 0, 2 do row.dots[d + 1] = Kit.Rect(row.pick, 2 + d * 4, 7, 2, 2, C.steel, 1, "OVERLAY", 4) end
+    row.track = Kit.Rect(f, 0, 0, LAY.ROLLBAR_W, 7, C.off, 1, "ARTWORK", 1)
+    row.fill = Kit.Rect(f, 0, 0, 1, 7, C.cyan, 1, "ARTWORK", 2)
     row.cells = {}
-    for c = 1, LAY.CELLS do row.cells[c] = Kit.Rect(f, bx + (c - 1) * 10, 5, 8, 7, C.cyan, 0.35, "ARTWORK", 3) end
-    row.roll = Text(f, FONT.SEGMENT, 13, C.cyan, "RIGHT")
-    Kit.Place(row.roll, f, LAY.ROLL_R - LAY.HEAD_X - 30, 0, 30, LAY.RH - 3)
-    row.chip = Kit.Rect(f, LAY.CHIP_X - LAY.HEAD_X, 2, 1, 12, R.FILL and R.FILL.red or C.ink, 1, "ARTWORK", 2)
-    row.chipEdge = Edge(f, LAY.CHIP_X - LAY.HEAD_X, 2, 1, 12, RED, 1, "ARTWORK", 3)
-    row.chipText = Kit.Label(f, "", 8, RED)
-    Kit.Place(row.chipText, f, LAY.CHIP_X - LAY.HEAD_X + 5, 3, 70, 11)
+    for c = 1, LAY.CELLS do row.cells[c] = Kit.Rect(f, 0, 0, 8, 7, C.cyan, 0.35, "ARTWORK", 3) end
+    row.roll = Text(f, "segment", "ROLL", C.cyan, "RIGHT")
+    row.chip = Kit.Rect(f, 0, 0, 1, 1, R.FILL and R.FILL.red or C.ink, 1, "ARTWORK", 2)
+    row.chipEdge = Edge(f, 0, 0, 1, 1, RED, 1, "ARTWORK", 3)
+    row.chipText = Text(f, "small", "KIND", RED)
     row.crown = Crown(f)
     return row
+end
+
+-- What a row's pieces that are 7 to 9 pixels tall drop by to stay in the middle of a taller row.
+local function RowDrop() return math.floor((LAY.RH - 19) / 2) end
+
+local function SeatRow(row)
+    local f, drop = row.frame, RowDrop()
+    Kit.Move(row.tint, 0, 0, LAY.W - 2 * LAY.HEAD_X, LAY.RH - 2)
+    Kit.Move(row.sweep, 0, 0, 60, LAY.RH - 2)
+    Kit.Move(row.you, 0, 2, 2, LAY.RH - 6)
+    Kit.Place(row.idx, f, LAY.IDX_X - LAY.HEAD_X, 0, LAY.PNAME_X - LAY.IDX_X - 1, LAY.RH - 4)
+    Kit.Place(row.name, f, LAY.PNAME_X - LAY.HEAD_X, 0, LAY.PICK_X - LAY.PNAME_X - 4, LAY.RH - 4)
+    Kit.Place(row.pick, f, LAY.PICK_X - LAY.HEAD_X - 4, drop, 16, 16)
+    local bx = LAY.BAR_X - LAY.HEAD_X
+    Kit.Move(row.track, bx, 5 + drop, LAY.ROLLBAR_W, 7)
+    for c, cell in ipairs(row.cells) do Kit.Move(cell, bx + (c - 1) * 10, 5 + drop, 8, 7) end
+    local rw = LAY.ROLL_R - LAY.BAR_X - LAY.ROLLBAR_W + 6
+    Kit.Place(row.roll, f, LAY.ROLL_R - LAY.HEAD_X - rw, 0, rw, LAY.RH - 3)
 end
 
 -- Dragging any card moves the whole stack (the cards hang off the holder), and where it is let go is kept. The place is worked
@@ -515,13 +611,11 @@ end
 -- The button that opens the board: how many of the group have picked, and a caret that points the way it goes.
 local function BuildToggle(card)
     local b = _G.CreateFrame("Button", nil, card.frame)
-    Kit.Place(b, card.frame, LAY.W - LAY.KEY_R - LAY.MORE_W, LAY.ADV_Y, LAY.MORE_W, LAY.ADV_H)
     local t = { btn = b, caret = {} }
-    t.fill = Kit.Rect(b, 0, 0, LAY.MORE_W, LAY.ADV_H, C.ink, 1, "ARTWORK", 1)
-    t.edge = Edge(b, 0, 0, LAY.MORE_W, LAY.ADV_H, C.line, 1, "ARTWORK", 2)
-    t.text = Kit.Label(b, "", 9, C.text)
-    Kit.Place(t.text, b, 5, 2, LAY.MORE_W - LAY.CARET - 10, LAY.ADV_H - 4)
-    for i = 0, 3 do t.caret[i + 1] = Kit.Rect(b, LAY.MORE_W - LAY.CARET - 5 + i, 6 + i, LAY.CARET - 2 * i, 1, C.cyan, 1, "OVERLAY", 3) end
+    t.fill = Kit.Rect(b, 0, 0, 1, 1, C.ink, 1, "ARTWORK", 1)
+    t.edge = Edge(b, 0, 0, 1, 1, C.line, 1, "ARTWORK", 2)
+    t.text = Text(b, "small", "COUNT", C.text)
+    for i = 1, 4 do t.caret[i] = Kit.Rect(b, 0, 0, 1, 1, C.cyan, 1, "OVERLAY", 3) end
     b:SetScript("OnClick", function()
         card.open = not card.open
         W.PaintBoard(card)
@@ -539,6 +633,14 @@ local function BuildToggle(card)
     return t
 end
 
+local function SeatToggle(card)
+    local t = card.toggle
+    Kit.Place(t.btn, card.frame, LAY.W - LAY.KEY_R - LAY.MORE_W, LAY.ADV_Y, LAY.MORE_W, LAY.ADV_H)
+    Kit.Move(t.fill, 0, 0, LAY.MORE_W, LAY.ADV_H)
+    SeatEdge(t.edge, 0, 0, LAY.MORE_W, LAY.ADV_H)
+    Kit.Place(t.text, t.btn, 5, 2, LAY.MORE_W - LAY.CARET - 10, LAY.ADV_H - 4)
+end
+
 function W.PaintToggle(card)
     local t = card.toggle
     if not t then return end
@@ -547,9 +649,10 @@ function W.PaintToggle(card)
     t.fill:SetColorTexture(fill[1], fill[2], fill[3], 1)
     PaintEdge(t.edge, hot and C.cyan or C.line, 1)
     t.text:SetText(card.countText or "")
+    local top = math.floor((LAY.ADV_H - 3) / 2)
     for i, r in ipairs(t.caret) do
         local n = i - 1
-        Kit.Move(r, LAY.MORE_W - LAY.CARET - 5 + n, card.open and 9 - n or 6 + n, LAY.CARET - 2 * n, 1)
+        Kit.Move(r, LAY.MORE_W - LAY.CARET - 5 + n, card.open and top + 3 - n or top + n, LAY.CARET - 2 * n, 1)
     end
 end
 
@@ -570,25 +673,36 @@ function W.PaintBox()
 end
 W.PaintBox()
 
+-- Seats every piece of a card that follows the text sizes and is not seated by a paint: on build, and when the look changes.
+local function SeatCard(card)
+    local frame, icon = card.frame, card.iconBtn
+    Kit.Move(card.seam, 6, 0, LAY.W - 12, 1)
+    Kit.Move(card.rail, 2, LAY.ICON_Y, 2, LAY.ICON)
+    Kit.Place(icon, frame, LAY.ICON_X, LAY.ICON_Y, LAY.ICON, LAY.ICON)
+    Kit.Move(card.iconWell, 0, 0, LAY.ICON, LAY.ICON)
+    SeatEdge(card.iconEdge, 0, 0, LAY.ICON, LAY.ICON)
+    Kit.Place(card.icon, icon, LAY.ICON_IN, LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN)
+    Kit.Place(card.count, icon, 2, LAY.ICON - LAY.ADV - 2, LAY.ICON - 4, LAY.ADV)
+    Kit.Move(card.barTrack, LAY.HEAD_X, LAY.BAR_Y, LAY.W - 2 * LAY.HEAD_X, LAY.BAR_H)
+    SeatToggle(card)
+    for _, row in ipairs(card.rows) do SeatRow(row) end
+end
+
 local function BuildCard(n)
     local frame = _G.CreateFrame("Frame", nil, holder)
     frame:SetSize(1, 1)
     Mouse(frame, true)
     DragHandle(frame)
     local card = { frame = frame, n = n, rows = {} }
-    card.seam = Kit.Rect(frame, 6, 0, LAY.W - 12, 1, C.violet, 0.8, "ARTWORK", 3)
-    local hw = LAY.W - 2 * LAY.HEAD_X
-    card.rail = Kit.Rect(frame, 2, LAY.ICON_Y, 2, LAY.ICON, C.gold, 1, "ARTWORK", 2)
+    card.seam = Kit.Rect(frame, 6, 0, 1, 1, C.violet, 0.8, "ARTWORK", 3)
+    card.rail = Kit.Rect(frame, 2, LAY.ICON_Y, 2, 1, C.gold, 1, "ARTWORK", 2)
     -- the icon: a button for the item tooltip and a modified click (link to chat, dress up)
     local icon = _G.CreateFrame("Button", nil, frame)
-    Kit.Place(icon, frame, LAY.ICON_X, LAY.ICON_Y, LAY.ICON, LAY.ICON)
-    card.iconWell = Kit.Rect(icon, 0, 0, LAY.ICON, LAY.ICON, C.well, 1, "BACKGROUND", 3)
-    card.iconEdge = Edge(icon, 0, 0, LAY.ICON, LAY.ICON, C.gold, 1, "BORDER", 3)
+    card.iconWell = Kit.Rect(icon, 0, 0, 1, 1, C.well, 1, "BACKGROUND", 3)
+    card.iconEdge = Edge(icon, 0, 0, 1, 1, C.gold, 1, "BORDER", 3)
     card.icon = icon:CreateTexture(nil, "ARTWORK")
-    Kit.Place(card.icon, icon, LAY.ICON_IN, LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN, LAY.ICON - 2 * LAY.ICON_IN)
     if card.icon.SetTexCoord then card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
-    card.count = Kit.Label(icon, "", 9, C.text)
-    Kit.Place(card.count, icon, LAY.ICON - 16, LAY.ICON - 12, 14, 10)
+    card.count = Text(icon, "small", "COUNT", C.text, "RIGHT")
     icon:SetScript("OnEnter", function(self)
         local tip = _G.GameTooltip
         if type(tip) ~= "table" or not card.rollID then return end
@@ -602,32 +716,33 @@ local function BuildCard(n)
     end)
     card.iconBtn = icon
     DragHandle(icon)
-    card.name = Text(frame, FONT.DISPLAY, LAY.NAME, C.text)
-    card.kind = Kit.Label(frame, "", LAY.KIND, C.muted)
+    card.name = Text(frame, "name", "NAME", C.text)
+    card.kind = Text(frame, "small", "KIND", C.muted)
     -- the countdown
-    card.clock = Text(frame, FONT.SEGMENT, LAY.CLOCK, C.cyan, "RIGHT")
+    card.clock = Text(frame, "segment", "CLOCK", C.cyan, "RIGHT")
     -- the timer bar
-    card.barTrack = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, hw, LAY.BAR_H, C.off, 1, "ARTWORK", 1)
-    card.barFill = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y, 1, LAY.BAR_H, C.cyan, 1, "ARTWORK", 2)
-    card.barHead = Kit.Rect(frame, LAY.HEAD_X, LAY.BAR_Y - 1, 3, LAY.BAR_H + 2, C.white, 1, "ARTWORK", 3)
+    card.barTrack = Kit.Rect(frame, 0, 0, 1, LAY.BAR_H, C.off, 1, "ARTWORK", 1)
+    card.barFill = Kit.Rect(frame, 0, 0, 1, LAY.BAR_H, C.cyan, 1, "ARTWORK", 2)
+    card.barHead = Kit.Rect(frame, 0, 0, 3, LAY.BAR_H + 2, C.white, 1, "ARTWORK", 3)
     -- the advice chip (our own mouse frame: the shared tooltip and the spec menu) and the detail
     local chip = _G.CreateFrame("Frame", nil, frame)
     Mouse(chip, true)
     if R.ShowTip then chip:SetScript("OnEnter", R.ShowTip) end
     if R.HideTip then chip:SetScript("OnLeave", R.HideTip); chip:SetScript("OnHide", R.HideTip) end
     if R.SpecMenu then chip:SetScript("OnMouseUp", R.SpecMenu) end
-    Kit.Place(chip, frame, LAY.NAME_X, LAY.ADV_Y, 1, LAY.ADV_H)
+    Kit.Place(chip, frame, 0, 0, 1, 1)
     card.chip = chip
-    card.chipFill = Kit.Rect(chip, 0, 0, 1, LAY.ADV_H, C.ink, 1, "ARTWORK", 4)
-    card.chipEdge = Edge(chip, 0, 0, 1, LAY.ADV_H, C.steel, 1, "ARTWORK", 5)
-    card.chipText = Kit.Label(chip, "", LAY.ADV, C.text)
-    card.detail = Kit.Label(frame, "", LAY.ADV, C.text)
+    card.chipFill = Kit.Rect(chip, 0, 0, 1, 1, C.ink, 1, "ARTWORK", 4)
+    card.chipEdge = Edge(chip, 0, 0, 1, 1, C.steel, 1, "ARTWORK", 5)
+    card.chipText = Text(chip, "small", "ADV", C.text)
+    card.detail = Text(frame, "small", "ADV", C.text)
     -- the keys
     card.keys = { need = BuildKey(card, "need"), greed = BuildKey(card, "greed"), mog = BuildKey(card, "mog"), pass = BuildKey(card, "pass") }
     -- the board
     card.toggle = BuildToggle(card)
     for i = 1, LAY.ROWS do card.rows[i] = BuildRow(card, i) end
-    card.more = Kit.Label(frame, "", 9, C.muted)
+    card.more = Text(frame, "small", "COUNT", C.muted)
+    SeatCard(card)
     card.frame:Hide()
     return card
 end
@@ -695,20 +810,19 @@ function W.PaintAdvice(card)
     if card.result then
         card.chip:Hide()
         card.detail:SetText(card.result)
-        Kit.Recolor(card.detail, C.gold)
+        Paint(card.detail, C.gold)
         Kit.Place(card.detail, card.frame, LAY.NAME_X, LAY.ADV_Y + 2, LineRight() - LAY.NAME_X, LAY.ADV_H - 2)
         card.detail:Show()
         return
     end
-    Kit.Recolor(card.detail, C.text)
+    Paint(card.detail, C.text)
     if not adv then
         card.chip:Hide(); card.detail:Hide()
         return
     end
     local hue = R.Hue and R.Hue(adv.color) or C.text
-    card.chipText:SetText(adv.text)
-    Kit.Recolor(card.chipText, hue)
-    local tw = #adv.text * LAY.CHAR
+    local tw = WidthOf(card.chipText, adv.text)
+    Paint(card.chipText, hue)
     local cw = tw + 2 * LAY.ADV_PAD
     Kit.Move(card.chip, LAY.NAME_X, LAY.ADV_Y, cw, LAY.ADV_H)
     Kit.Move(card.chipFill, 0, 0, cw, LAY.ADV_H)
@@ -720,11 +834,12 @@ function W.PaintAdvice(card)
     card.chip:Show()
     local dx = LAY.NAME_X + cw + 7
     local room = LineRight() - dx
-    if adv.detail and room >= 3 * LAY.CHAR then
-        local text = adv.detail
-        local chars = math.floor(room / LAY.CHAR)
-        if #text > chars then text = text:sub(1, math.max(1, chars - 2)) .. ".." end
-        card.detail:SetText(text)
+    if adv.detail and room >= 2 * LAY.ADV then
+        local text, cut = adv.detail, #adv.detail
+        while cut > 1 and WidthOf(card.detail, text) > room do
+            cut = cut - 1
+            text = adv.detail:sub(1, cut) .. ".."
+        end
         Kit.Place(card.detail, card.frame, dx, LAY.ADV_Y + 2, room, LAY.ADV_H - 2)
         card.detail:Show()
     else
@@ -750,10 +865,10 @@ local function PaintRow(card, row, r)
     for p, g in pairs(row.glyphs) do g.SetShown(p == pick) end
     for _, d in ipairs(row.dots) do d:SetShown(pick == "wait") end
     local col = PICK[pick].color
-    local roll = r.roll
+    local roll, drop = r.roll, RowDrop()
     row.rolling = (pick == "need" or pick == "greed" or pick == "mog") and roll == nil and not card.ended
     if roll then
-        Kit.Move(row.fill, LAY.BAR_X - LAY.HEAD_X, 5, math.max(1, math.floor(LAY.ROLLBAR_W * math.min(roll, 100) / 100 + 0.5)), 7)
+        Kit.Move(row.fill, LAY.BAR_X - LAY.HEAD_X, 5 + drop, math.max(1, math.floor(LAY.ROLLBAR_W * math.min(roll, 100) / 100 + 0.5)), 7)
         row.fill:SetColorTexture(col[1], col[2], col[3], 1)
         row.fill:Show()
         row.roll:SetText(tostring(roll))
@@ -774,10 +889,11 @@ local function PaintRow(card, row, r)
     for _, e in ipairs(row.chipEdge) do e:SetShown(bad) end
     row.chipText:SetShown(bad)
     if bad then
-        local w = #text * 5 + 10
-        Kit.Move(row.chip, LAY.CHIP_X - LAY.HEAD_X, 2, w, 12)
-        SeatEdge(row.chipEdge, LAY.CHIP_X - LAY.HEAD_X, 2, w, 12)
-        row.chipText:SetText(text)
+        local tw, x, h = WidthOf(row.chipText, text), LAY.CHIP_X - LAY.HEAD_X, LAY.KIND + 4
+        local y = math.floor((LAY.RH - 3 - h) / 2)
+        Kit.Move(row.chip, x, y, tw + 10, h)
+        SeatEdge(row.chipEdge, x, y, tw + 10, h)
+        Kit.Place(row.chipText, row.frame, x + 5, y + 1, tw + 2, h - 1)
     end
     local won = r.won == true
     row.won = won
@@ -786,7 +902,7 @@ local function PaintRow(card, row, r)
     local cx = LAY.W - 2 * LAY.HEAD_X - LAY.CROWN_R
     for _, px in ipairs(row.crown) do
         px.tex:SetShown(won)
-        Kit.Move(px.tex, cx - 11 + px.x, 4 + px.y, px.w, 1)
+        Kit.Move(px.tex, cx - 11 + px.x, 4 + drop + px.y, px.w, 1)
     end
 end
 
@@ -844,8 +960,8 @@ function W.PaintHead(card)
     card.count:SetText(type(item.count) == "number" and item.count > 1 and tostring(item.count) or "")
     local clockX = KeysLeft() - 6 - LAY.CLOCK_W
     Kit.Place(card.clock, card.frame, clockX, LAY.CLOCK_Y, LAY.CLOCK_W, LAY.CLOCK_H)
-    Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y + 2, clockX - LAY.NAME_X - 4, 14)
-    Kit.Place(card.kind, card.frame, LAY.HEAD_X + 2, LAY.KIND_Y, LAY.W - 2 * LAY.HEAD_X, 10)
+    Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y, clockX - LAY.NAME_X - 4, LAY.NAME_H)
+    Kit.Place(card.kind, card.frame, LAY.HEAD_X + 2, LAY.KIND_Y, LAY.W - 2 * LAY.HEAD_X, LAY.KIND + 2)
 end
 
 -- The ticking parts: the countdown, the timer bar, the flicker of the rollers' bars, the winner's sweep. Our own textures only.
@@ -1025,7 +1141,16 @@ local function Sweep(now)
 end
 
 holder:SetScript("OnUpdate", function() Sweep(Kit.Now()) end)
-Kit.OnReseat(function() if #order > 0 then for _, id in ipairs(order) do Repaint(active[id]) end W.Layout() end end)
+
+-- A changed font, size or pixel scale: the sizes are worked out again and every card built so far is seated and painted anew.
+function W.ApplyLook()
+    Measure()
+    ApplyFaces()
+    for _, card in ipairs(cards) do SeatCard(card) end
+    for _, id in ipairs(order) do Repaint(active[id]) end
+    W.Layout()
+end
+Kit.OnReseat(W.ApplyLook)
 
 function W.RepaintAll()
     for _, id in ipairs(order) do
@@ -1221,6 +1346,7 @@ end
 function W.Start()
     if W.started or not W.Enabled() then return end
     W.started = true
+    W.ApplyLook()
     for i = 1, LAY.CARDS do
         local f = _G["GroupLootFrame" .. i]
         if type(f) == "table" then W.HoldStock(f) end
@@ -1235,6 +1361,7 @@ function W.Start()
     if Config and Config.OnChange then
         Config.OnChange(KEY_SX, W.Layout)
         Config.OnChange(KEY_SY, W.Layout)
+        for _, def in pairs(W.LOOK) do Config.OnChange(def.key, W.ApplyLook) end
     end
     local A = FS.LootAdvice
     if Config and Config.OnChange and A then

@@ -1238,9 +1238,10 @@ SCENES = {
 
 CFG_STUB = """
 local _, FS = ...
+CHANGED = {}
 local store = {}
 FS.Config = { Get = function(k) return store[k] end, Set = function(k, v) store[k] = v end,
-    RegisterDefault = function(k, v) if store[k] == nil then store[k] = v end end, OnChange = function() end }
+    RegisterDefault = function(k, v) if store[k] == nil then store[k] = v end end, OnChange = function(k, fn) CHANGED[k] = fn end }
 """
 
 ROLLWIN_MOCKS = r"""
@@ -1311,7 +1312,7 @@ case2("a roll opens a card: the name in its quality colour, the kind line, the c
     assert(card.clock:GetText() == '45', 'clock ' .. tostring(card.clock:GetText()))
     local _, _, fw = Px(card.barFill, card.frame)
     local l = Px(card.barFill, card.frame)
-    assert(math.abs((fw - l) - math.floor(314 * 0.75 + 0.5)) <= 1, 'bar width ' .. (fw - l))
+    assert(math.abs((fw - l) - math.floor((W.LAY.W - 16) * 0.75 + 0.5)) <= 1, 'bar width ' .. (fw - l))
     -- under six seconds: pink clock and a pink card edge
     ROLL_LEFT[3] = 5000
     W.Tick(card, NOW)
@@ -1416,6 +1417,45 @@ case2("a raid shows the player and the rollers (rolls first, at most eight) and 
     for _, r in ipairs(card.shownRows) do if r.self then self = true end end
     assert(self, 'the player fell off the board')
     assert(card.moreText == '+3 rolling  +7 passed  7 waiting', 'more ' .. tostring(card.moreText))
+""")
+
+case2("the font and size settings restyle the open box at once, and nothing runs into anything at any size", BOOT + r"""
+    local W = FS.LootRollWindow
+    local LAY = W.LAY
+    local card = OpenCard(3)
+    local other = OpenCard(2)
+    card.toggle.btn:RunScript('OnClick')
+    local function px(fs) return math.floor(select(2, fs:GetFont()) / FS.ControlKit.U(card.frame, 1) + 0.5) end
+    local function set(name, v) FS.Config.Set(W.LOOK[name].key, v); CHANGED[W.LOOK[name].key]() end
+    assert(px(card.name) == 13, 'the default name size')
+    for _, f in ipairs(W.FONTS) do
+        set('nameFont', f.value); set('textFont', f.value)
+        assert(card.name:GetFont() == f.path and card.rows[1].name:GetFont() == f.path, 'name font ' .. f.value)
+        assert(card.detail:GetFont() == f.path and card.toggle.text:GetFont() == f.path, 'text font ' .. f.value)
+        assert(card.clock:GetFont():find('FSSegment'), 'the countdown lost its face')
+    end
+    for n = 10, 18 do for t = 9, 16 do
+        set('nameSize', n); set('textSize', t)
+        local at = n .. '/' .. t
+        assert(px(card.name) == n and px(card.detail) == t, 'sizes ' .. at)
+        local _, _, nr, nb = Px(card.name, card.frame)
+        local cl, _, cr = Px(card.clock, card.frame)
+        local kl = Px(card.keys.need.btn, card.frame)
+        assert(nr <= cl and cr <= kl, 'name, clock and keys overlap ' .. at)
+        local _, ct, cright, cb = Px(card.chip, card.frame)
+        assert(nb <= ct and cb <= LAY.BAR_Y - 1, 'the advice line overlaps ' .. at)
+        local tl, tt = Px(card.toggle.btn, card.frame)
+        local _, _, _, kb = Px(card.keys.need.btn, card.frame)
+        assert(cright <= tl and tt >= kb, 'chip, count and keys overlap ' .. at)
+        if card.detail.shown then local _, _, dr = Px(card.detail, card.frame); assert(dr <= tl, 'the detail runs under the count ' .. at) end
+        local _, _, rr = Px(card.rows[1].roll, card.frame)
+        assert(rr < LAY.CHIP_X and LAY.CHIP_X + 60 < LAY.W, 'the board runs out ' .. at)
+        local _, ot = Px(other.frame, card.frame)
+        assert(math.abs(ot - card.h) < 0.01, 'the strips part ' .. at)
+    end end
+    FS.Config.Set(W.LOOK.nameSize.key, 'junk'); FS.Config.Set(W.LOOK.nameFont.key, 'gone')
+    W.ApplyLook()
+    assert(px(card.name) == 13 and card.name:GetFont() == W.FONTS[1].path, 'a bad value is not the default')
 """)
 
 ROLL_SCENES = {
