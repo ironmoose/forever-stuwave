@@ -44,7 +44,8 @@ except ImportError:
     sys.exit("lupa is missing; see parse-gate.py for the venv recipe.")
 
 ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
-FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua", "Modules/Meters/MeterMini.lua")
+FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua", "Modules/Meters/MeterMini.lua",
+         "Modules/Meters/MeterTest.lua")
 PAGE = "Modules/Config/ConfigPageMeters.lua"
 
 
@@ -55,6 +56,7 @@ def source(rel: str) -> str:
 
 MOCK = r"""
 jit.off()
+SlashCmdList = {}
 
 -- ---- secret values: any use but passing them on throws ---------------------------------------------------------------
 local SECRET_MT = {}
@@ -934,6 +936,57 @@ case("window_a_short_window_fills_every_slot_while_the_own_row_is_in_view_and_sc
         end
         for i = 1, 5 do yes(seen["P" .. i], "own " .. own .. ": P" .. i .. " never shows") end
     end
+""")
+
+case("test_fight_fills_every_meter_moves_reads_as_test_and_leaves_nothing_behind", """
+    World({})
+    local T, D = FS.MeterTest, FS.MeterData
+    local win = W.Get(1)
+    SlashCmdList.FSMETERS("test")
+    yes(T.Running(), "on")
+    eq(win.ui.segment.text, "TEST")
+    local base = GetTime()
+    local now = base
+    GetTime = function() return now end
+    T.Start(false)
+    for _, info in ipairs(D.TYPES) do
+        local last = {}
+        for sec = 0, 89 do
+            now = base + sec
+            local r = D.Read(info.key, "current")
+            yes(r.ok and (#r.rows > 0 or r.note), info.key .. " at " .. sec)
+            for i, row in ipairs(r.rows) do
+                eq(row.rank, i)
+                yes(row.total >= 0 and row.total == row.total, "a bad figure")
+                if not info.threat and not info.deaths then
+                    yes(row.total >= (last[row.name] or 0), info.key .. ": a total fell for " .. row.name)
+                    last[row.name] = row.total
+                end
+            end
+            win:SetMeter(info.key); win:Refresh()
+        end
+        local late = D.Read(info.key, "overall")
+        yes(#late.rows > 0, info.key .. " is empty overall")
+    end
+    local warned, calm = false, false
+    for sec = 0, 89 do
+        now = base + sec
+        local r = D.Read("threat")
+        if r.warn then warned = true else calm = true end
+        yes(r.mine.scaled < 100, "pulled")
+    end
+    yes(warned and calm, "the warning comes and goes")
+    T.Start(true)
+    now = base + 40
+    eq(#D.Read("damage", "current").rows, 25)
+    -- a window left on one of its saved fights
+    win:SetMeter("damage"); win:SetSegment(D.Sessions()[3].id)
+    yes(#win.data.rows == 25, "a saved test fight")
+    Fire("PLAYER_REGEN_DISABLED")
+    no(T.Running(), "a real fight did not end it")
+    eq(win.cfg.segment, "current")
+    T.Start(false)
+    no(T.Running(), "started in a fight")
 """)
 
 case("window_row_pool_never_passes_forty_rows", """
@@ -2009,8 +2062,15 @@ case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
     eq(toggles["meters.pinMine"].label, W.SETTING_PIN.label); eq(toggles["meters.hideStock"].label, D.SETTING_HIDE.label)
     eq(FS.Config.GetDefault("meters.hideStock"), true)
     local buttons
-    for _, c in ipairs(win) do if c.name == "ButtonRow" then buttons = c.o end end
+    local testRow
+    for _, c in ipairs(win) do
+        if c.name == "ButtonRow" then if c.o[1].text == "New window" then buttons = c.o else testRow = c.o end end
+    end
     eq(#buttons, 2)
+    for _, b in ipairs(testRow) do yes(b.enabled and b.reason, b.text .. " names a reason for being off"); words(b) end
+    eq(testRow[3].enabled(), false, "nothing to stop")
+    testRow[1].onClick(); eq(testRow[3].enabled(), true, "the test runs")
+    testRow[3].onClick(); eq(FS.MeterTest.Running(), false, "and stops")
     eq(buttons[1].text, "New window"); eq(buttons[2].text, "Reset positions")
     for _, b in ipairs(buttons) do yes(b.enabled and b.reason, b.text .. " names a reason for being off"); words(b) end
     yes(buttons[1].enabled() == true and buttons[2].enabled() == true, "both are live while the module runs")

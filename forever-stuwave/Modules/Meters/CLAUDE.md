@@ -38,6 +38,10 @@ Our own damage and healing meter windows, drawn from `C_DamageMeter`. Module swi
 - The title text is measured with its width off (`TextWidth`): a FontString with a width set answers with the cut width, which drew THREAT as "...".
 - Harness: the `move_*`, `snap_*` and `title_*` cases; `--png` also draws `meters-group-stack` and `meters-group-row`.
 
+## Test fight (`MeterTest.lua`)
+- `/fsmeters test` (party of 5, again to stop), `/fsmeters test raid` (25), or the Meters page. `D.fake` is set while it runs and answers `Read`, `Sessions`, `Clock` and the threat rows (ranked by the real `D.RankThreat`), so every window runs its real code. Current reads TEST in the title. A real fight stops it. Its saved fights have ids from `W.TEST_ID` up and are never kept in a window.
+- A new meter type or read goes in `fake` too. Figures here are never secret: the secret rules are the harness's job.
+
 ## Show and hide all
 - Every window and group panel is a child of `W.Stage()` (`ForeverSTUwaveMeters`). `W.Toggle()` / `W.SetShown(on)` write `meters.shown` (default on) and show or hide that one frame; no window's own state changes, nothing is read or painted while hidden, `W.Add` shows them again. Ways in: the crossed swords key in the micro menu (`meters.microKey`, `MB.AddOwn`), `/fsmeters`, the Meters page.
 

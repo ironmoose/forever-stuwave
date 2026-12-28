@@ -103,6 +103,7 @@ local LAY = {
     CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
 }
 W.LAY = LAY
+W.TEST_ID = 900001      -- the test fight's saved fights have ids from here up (MeterTest.lua)
 
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local SCANLINE = MEDIA .. "scanline.tga"
@@ -931,7 +932,7 @@ function Win:PaintTitle()
         ui.segment:SetText(res and res.type == info and res.mob and res.mob:upper() or "TARGET")
         ui.clock:SetText("")
     else
-        ui.segment:SetText(SegmentName(cfg.segment))
+        ui.segment:SetText(D.fake and cfg.segment == "current" and "TEST" or SegmentName(cfg.segment))
         if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
     end
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
@@ -1664,7 +1665,7 @@ local function Sanitize(entry, taken)
     local id = entry.id
     if type(id) ~= "number" or id ~= math.floor(id) or id < 1 or id > 99 or taken[id] then return nil end
     local seg = entry.segment
-    if seg ~= "overall" and type(seg) ~= "number" then seg = "current" end
+    if seg ~= "overall" and (type(seg) ~= "number" or seg >= W.TEST_ID) then seg = "current" end
     local out = {
         id = id, meter = D.TypeInfo(entry.meter).key, segment = seg,
         w = Clamp(type(entry.w) == "number" and Round(entry.w) or LAY.W, LAY.MIN_W, LAY.MAX_W),
@@ -1803,7 +1804,12 @@ end
 
 _G.SLASH_FSMETERS1 = "/fsmeters"
 if type(_G.SlashCmdList) == "table" then
-    _G.SlashCmdList.FSMETERS = function() if started then W.Toggle() end end
+    _G.SlashCmdList.FSMETERS = function(msg)
+        if not started then return end
+        msg = type(msg) == "string" and msg:lower() or ""
+        if msg:find("test") and FS.MeterTest then return FS.MeterTest.Command(msg:find("raid") ~= nil) end
+        W.Toggle()
+    end
 end
 
 if MS and MS.WhenOn then

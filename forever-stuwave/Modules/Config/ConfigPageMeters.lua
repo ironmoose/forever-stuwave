@@ -44,6 +44,16 @@ local function BuildWindows(content)
         { text = "Reset positions", enabled = W.Running, reason = NOT_RUNNING,
           confirm = "Put every meter window back in its default place?", onClick = function() W.ResetPositions() end },
     })
+    local T = FS.MeterTest
+    if T then
+        UI.Section(content, { title = "Test fight" })
+        UI.Note(content, "Made up fighters in your own windows, to set them up without a group. A real fight ends it.")
+        UI.ButtonRow(content, {
+            { text = "Party of 5", enabled = W.Running, reason = NOT_RUNNING, onClick = function() T.Start(false) end },
+            { text = "Raid of 25", enabled = W.Running, reason = NOT_RUNNING, onClick = function() T.Start(true) end },
+            { text = "Stop", enabled = T.Running, reason = "No test fight is on.", onClick = function() T.Stop() end },
+        })
+    end
     if W.SETTING_SNAP then
         UI.Section(content, { title = "Snapping" })
         Toggle(content, W.SETTING_SNAP)

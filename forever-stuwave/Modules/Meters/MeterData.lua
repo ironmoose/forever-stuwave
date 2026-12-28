@@ -182,6 +182,7 @@ end
 
 -- The saved fights the game keeps: { { id, name, duration } } in the game's order (a nameless one is "Combat <id>").
 function D.Sessions()
+    if D.fake then return D.fake.Sessions() end
     local out = {}
     local api = _G.C_DamageMeter
     if type(api) ~= "table" or type(api.GetAvailableCombatSessions) ~= "function" then return out end
@@ -222,6 +223,7 @@ end
 function D.Read(meterKey, segment)
     local info = D.TypeInfo(meterKey)
     if info.threat then return D.ReadThreat(info) end
+    if D.fake then return D.fake.Read(info, segment) end      -- the test fight (MeterTest.lua)
     local out = { type = info, segment = segment, rows = {}, ok = false, secret = false }
     local ok, why = D.Available()
     if not ok then
@@ -374,6 +376,10 @@ end
 function D.ReadThreat(info)
     info = info or D.TypeInfo("threat")
     local out = { type = info, segment = "threat", rows = {}, ok = true, secret = false, max = 100, total = 0 }
+    if D.fake then
+        D.fake.Threat(out)
+        return D.RankThreat(info, out)
+    end
     local mob = D.ThreatMob()
     if not mob then
         warned = false
@@ -383,7 +389,7 @@ function D.ReadThreat(info)
     out.mob = PlainText(Call("UnitName", mob))
     local list = Yes(Call("IsInRaid")) and THREAT_UNITS.raid or THREAT_UNITS.party
     local hidden = false
-    local rows, me, tankRaw, topRaw = out.rows, nil, nil, 0
+    local rows = out.rows
     for i, pair in ipairs(list) do
         local unit, owner = pair[1], pair[2]
         if Yes(Call("UnitExists", unit)) then
@@ -396,9 +402,6 @@ function D.ReadThreat(info)
                     mine = unit == "player" or Yes(Call("UnitIsUnit", unit, "player")), tanking = tanking == true, raw = raw,
                     scaled = type(scaled) == "number" and scaled or 0, pet = owner ~= nil, per = 0 }
                 rows[#rows + 1] = row
-                if row.mine then me = row end
-                if row.tanking then tankRaw = raw end
-                if raw > topRaw then topRaw = raw end
             end
         end
     end
@@ -406,6 +409,17 @@ function D.ReadThreat(info)
         warned = false
         out.note = hidden and HIDDEN or NO_THREAT
         return out
+    end
+    return D.RankThreat(info, out)
+end
+
+-- The gathered rows (plain raw and scaled threat) as percents of the tank's, in order, with your pull line and the warning.
+function D.RankThreat(info, out)
+    local rows, me, tankRaw, topRaw = out.rows, nil, nil, 0
+    for _, row in ipairs(rows) do
+        if row.mine then me = row end
+        if row.tanking then tankRaw = row.raw end
+        if row.raw > topRaw then topRaw = row.raw end
     end
     local ref = tankRaw or topRaw
     for _, row in ipairs(rows) do
@@ -442,6 +456,7 @@ function D.InCombat() return inCombat end
 -- Seconds the segment has run: our own count while a fight is on (the game's is secret then), else the game's.
 function D.Clock(segment)
     if segment == "threat" then return nil end
+    if D.fake then return D.fake.Clock(segment) end
     if segment == "current" and inCombat and combatStart then return math.max(0, Now() - combatStart) end
     if type(segment) == "number" then
         for _, s in ipairs(D.Sessions()) do
@@ -549,6 +564,7 @@ local EVENTS = { "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SE
 local function OnEvent(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
         inCombat, combatStart = true, Now()
+        if D.fake then FS.MeterTest.Stop("meter test off, a real fight started.") end
         StartTick()
     elseif event == "PLAYER_REGEN_ENABLED" then
         inCombat = false
