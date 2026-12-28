@@ -32,6 +32,10 @@ local function BuildWindows(content)
     local numbers = W.SETTING_NUMBERS
     UI.Section(content, { title = "Windows" })
     UI.Info(content, { label = "Open windows", value = function() return ("%d of %d"):format(W.Count(), W.LAY.MAX_WINDOWS) end })
+    if W.SETTING_SHOWN then
+        Toggle(content, W.SETTING_SHOWN)
+        Toggle(content, W.SETTING_KEY)
+    end
     UI.Segmented(content, { label = numbers.label, key = numbers.key, options = numbers.options, tip = numbers.tip })
     Toggle(content, W.SETTING_PIN)
     UI.ButtonRow(content, {

@@ -27,7 +27,7 @@ What it pins:
     DataBar.lua), with no glow texture, no ADD blend, no gradient on either; the old deck_shoulder, deck_grid and
     deck_sun art is gone from media/.
   * Deck width: chassis = 2 * pad + micro slot + divider + bag slot, and Layout.deck.w is the MAX of that sum (the
-    micro slot at the 12 key size). The micro slot FOLLOWS the shown key count (RowWidth of 12, 10 and 9 shown
+    micro slot at the 14 key size: the game's twelve and our own two). The micro slot FOLLOWS the shown key count (RowWidth of 12, 10 and 9 shown
     keys; more than 12 clamp to the max and shrink): the keys fill it flush, no empty run on the left, and the right
     edge (chassis anchor, bag slot seat, micro slot seat) never moves, so the deck grows and shrinks leftward.
     All of it at UI scale 1 and 0.64 and after a live rescale. In combat the keys are not reseated but the deck width
@@ -1664,8 +1664,9 @@ def check_deck(lean: float, gap: float) -> None:
     c = consts()
     check("deck.exports_the_resize_api", c["hasSet"] and c["getMicro"] > 0, f"{c}")
     natural12 = c["keyW"] + 11 * (c["keyW"] * (1 - lean) + gap)
-    check("deck.micro_max_is_the_12_key_row_rounded_up", c["microMax"] == math.ceil(natural12 - 1e-9) and 0 <= c["microMax"] - natural12 < 1,
-          f"max {c['microMax']} natural {natural12:.3f}")
+    natural14 = c["keyW"] + 13 * (c["keyW"] * (1 - lean) + gap)
+    check("deck.micro_max_is_the_14_key_row_rounded_up", c["microMax"] == math.ceil(natural14 - 1e-9) and 0 <= c["microMax"] - natural14 < 1,
+          f"max {c['microMax']} natural {natural14:.3f}")
     max_w = c["padLeft"] + c["pad"] + c["microMax"] + c["divider"] + c["bagW"]
     check("deck.layout_w_is_the_max_of_the_parts_sum", layout_deck_w() == max_w, f"Layout.lua says {layout_deck_w()}, parts sum {max_w}")
 
@@ -2001,6 +2002,47 @@ def check_microstyle() -> None:
     check("microstyle.no_degrade_logs", w.logs() == "" and ws.logs() == "", w.logs())
 
 
+OWN_LUA = r"""
+CLICKS = {}
+function h_addOwn()
+    local mb = FS.MicroBars
+    for i, n in ipairs({ "Meters", "Loot" }) do
+        mb.AddOwn({ name = n, order = 3 - i, setting = "own." .. n, icon = "Interface\\Icons\\INV_Box_01", fam = "house_cyan",
+            window = "OwnWindow" .. n, click = function() CLICKS[#CLICKS + 1] = n end, tip = function() return n, "line" end })
+    end
+end
+function h_ownKey(n)
+    for _, k in ipairs(FS.MicroBars.keys) do if k.own and k.own.name == n then return k end end
+end
+"""
+
+
+def check_own_keys() -> None:
+    """Our own two keys (MB.AddOwn): last in the row in their order, the same size as the rest, off by a setting, lit by their window, dotted."""
+    w = World(12)
+    w.lua.execute(OWN_LUA)
+    w.call("h_addOwn")
+    w.login()
+    ev = w.lua.eval
+    check("own.the_row_is_fourteen_keys", ev("#FS.MicroBars.keys") == 14, f"{ev('#FS.MicroBars.keys')}")
+    check("own.loot_then_meters_at_the_end", ev("FS.MicroBars.keys[13].own ~= nil and FS.MicroBars.keys[13].own.name == 'Loot' and FS.MicroBars.keys[14].own.name == 'Meters'"))
+    check("own.the_keys_are_not_made_narrower", near(ev("FS.MicroBars.keys[1].keyW"), ev("FS.Deck.KEY_W")), f"{ev('FS.MicroBars.keys[1].keyW')}")
+    w.lua.execute("h_ownKey('Loot').own.button.scripts.OnClick(h_ownKey('Loot').own.button)")
+    check("own.a_click_runs_its_action", ev("CLICKS[1] == 'Loot' and #CLICKS == 1"))
+    w.lua.execute("FS.MicroBars.MarkOwn('Loot', true)")
+    check("own.the_dot_shows", ev("h_ownKey('Loot').mark ~= nil and h_ownKey('Loot').mark:IsShown() == true"))
+    w.lua.execute("FS.MicroBars.MarkOwn('Loot', false)")
+    check("own.the_dot_goes", ev("h_ownKey('Loot').mark:IsShown() == false"))
+    w.lua.execute("OwnWindowLoot = CreateFrame('Frame', 'OwnWindowLoot', UIParent); FS.MicroBars.WatchOwn('Loot')")
+    check("own.lit_while_its_window_is_open", ev("h_ownKey('Loot').flags.active == true"))
+    width = ev("FS.Deck.GetMicroWidth()")
+    w.get("FS.Config.Set")("own.Loot", False)
+    w.lua.execute("for _, fn in ipairs(h_ownKey('Loot').own.button.hooks.OnHide) do fn(h_ownKey('Loot').own.button) end")   # the mock's SetShown fires none
+    check("own.the_setting_takes_the_key_out_and_the_row_closes_up", ev("h_ownKey('Loot').own.button:IsShown() == false") and ev("FS.Deck.GetMicroWidth()") < width - 20,
+          f"{width} -> {ev('FS.Deck.GetMicroWidth()')}")
+    check("own.no_degrade_logs", w.logs() == "", w.logs())
+
+
 def main() -> int:
     lean, _ = mockup_numbers()
     # The key gap was the mockup's 3 until the deck was evened out (2026-11-19): now it is the bag keys' gap, so every key in
@@ -2025,6 +2067,7 @@ def main() -> int:
     check_row_ends()
     check_glyph_tint()
     check_microstyle()
+    check_own_keys()
     check_art()
     check_hit_rects(lean, gap)
     check_deck(lean, gap)

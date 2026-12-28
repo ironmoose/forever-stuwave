@@ -2785,6 +2785,24 @@ def render_pngs(outdir: Path) -> int:
     return 0
 
 
+case("shown_one_switch_hides_every_window_and_group_panel_reads_nothing_and_comes_back", """
+    World({})
+    local W = FS.MeterWindow
+    W.Add()
+    local a, b = W.List()[1], W.List()[2]
+    assert(a.frame:GetParent() == W.Stage() and b.frame:GetParent() == W.Stage(), 'a window outside the stage')
+    assert(W.Shown() and W.Stage():IsShown(), 'not shown by default')
+    W.Toggle()
+    assert(not W.Shown() and not W.Stage():IsShown() and FS.Config.Get('meters.shown') == false, 'not hidden, or not kept')
+    assert(#W.List() == 2 and a.frame:IsShown(), 'a window lost its own state')
+    W.Toggle()
+    assert(W.Shown() and W.Stage():IsShown(), 'did not come back')
+    W.SetShown(false)
+    W.Add()
+    assert(W.Shown(), 'a new window stayed hidden')
+""")
+
+
 def run_case(body: str) -> str | None:
     rt = LuaRuntime(unpack_returned_tuples=False)
     try:

@@ -1282,11 +1282,12 @@ end
 
 H2 = Harness({"Loot": "Modules/Skins/Loot.lua", "LootWeights": "Modules/Skins/LootWeights.lua", "LootAdvice": "Modules/Skins/LootAdvice.lua",
               "LootRolls": "Modules/Skins/LootRolls.lua", "LootRollWindow": "Modules/Skins/LootRollWindow.lua",
+              "LootRunLog": "Modules/Skins/LootRunLog.lua",
               "ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
               "GroupKit": "Modules/Skins/GroupKit.lua"}, BLIZZARD + "\n" + ROLLWIN_MOCKS)
 H2.sources["CfgStub"] = CFG_STUB
 H2.extra_names = ["CfgStub", "ButtonSkins", "FieldSkins", "Character", "GroupKit", "Loot", "LootWeights", "LootAdvice", "LootRolls",
-                  "LootRollWindow"]
+                  "LootRollWindow", "LootRunLog"]
 case2 = H2.case
 BOOT = "Fire('PLAYER_ENTERING_WORLD'); FlushTimers(); for i = 1, 4 do OpenRoll(i) end; FlushTimers()\n"
 
@@ -1691,6 +1692,95 @@ case2("a roll is a slim strip: the board stays shut until its button is clicked,
     W.Close(2)
     local again = OpenCard(2)
     assert(not again.open and again.result == nil and again.chip:IsShown(), 'the last roll was left on the card')
+""")
+
+RUN_WORLD = r"""
+    local Obj = getmetatable(UIParent)
+    for _, m in ipairs({ 'SetMovable', 'SetClampedToScreen', 'EnableMouseWheel', 'SetFrameStrata' }) do
+        if not Obj[m] and not Obj.__index[m] then (type(Obj.__index) == 'table' and Obj.__index or Obj)[m] = function() end end
+    end
+    ForeverSTUwaveDB = {}
+    CLOCK = 1000
+    function time() return CLOCK end
+    function date() return 'Dec 28 20:00' end
+    INST = { 'Razorfen Kraul', 'party', 1, '', 5, 0, false, 47 }
+    function GetInstanceInfo() return unpack(INST) end
+    INSTANCE_RESET_SUCCESS = '%s has been reset.'
+    local G = FS.LootRunLog
+    if not G.started then G.Start() end
+    Fire('PLAYER_ENTERING_WORLD')
+    local function Drop(n, item, rolls)
+        DROPS['7:' .. n] = { itemHyperlink = item, winner = {}, rollInfos = rolls }
+        Fire('LOOT_HISTORY_UPDATE_DROP', 7, n)
+    end
+"""
+
+case2("run log: a drop sent again is one roll, the counts are per player, a need on gear the class cannot use is counted", BOOT + RUN_WORLD + r"""
+    CLOCK = 1060
+    Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 4), Info('Velyra', 'MAGE', 0, 20) })
+    Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 3, 60), Info('Velyra', 'MAGE', 0, 20, { isWinner = true }) })
+    Drop(2, 'drop2', { Info('Urgal', 'SHAMAN', 0, 90, { isWinner = true }), Info('Velyra', 'MAGE', 0, 12), Info('Pip', 'ROGUE', 5) })
+    local runs = G.Runs()
+    assert(#runs == 1 and #runs[1].rolls == 2, 'runs ' .. #runs .. ' rolls ' .. #runs[1].rolls)
+    assert(runs[1].name == 'Razorfen Kraul' and runs[1].start == 1000, 'the run ' .. tostring(runs[1].start))
+    local p = G.Players(runs[1])
+    assert(p[1].name == 'Velyra' and p[1].need == 2 and p[1].won == 1 and p[1].bad >= 1, 'most needs first')
+    assert(p[2].name == 'Urgal' and p[2].need == 1 and p[2].greed == 1 and p[2].won == 1 and p[2].me, 'the player')
+    assert(p[3].name == 'Pip' and p[3].pass == 1, 'the pass')
+    assert(#G.Lines(runs[1], 'Urgal') == 1 and #G.Lines(runs[1], nil, 2) == 5, 'the lines')
+""")
+
+case2("run log: a reload goes on with the run; a reset, another instance or an hour starts a new one; the oldest go", BOOT + RUN_WORLD + r"""
+    local one = { Info('Urgal', 'SHAMAN', 3, 60) }
+    Drop(1, 'drop1', one)
+    CLOCK = CLOCK + 1800
+    Drop(2, 'drop2', one)
+    assert(#G.Runs() == 1, 'half an hour split the run')
+    Fire('CHAT_MSG_SYSTEM', 'Razorfen Kraul has been reset.')
+    Drop(3, 'drop3', one)
+    assert(#G.Runs() == 2, 'a reset did not start a run')
+    CLOCK = CLOCK + 3601
+    Drop(1, 'drop1', one)
+    assert(#G.Runs() == 3, 'an hour did not')
+    INST = { 'Wailing Caverns', 'party', 1, '', 5, 0, false, 43 }
+    Drop(2, 'drop2', one)
+    assert(#G.Runs() == 4 and G.Runs()[1].name == 'Wailing Caverns', 'another instance did not')
+    for _ = 1, 30 do CLOCK = CLOCK + 3601; Drop(1, 'drop1', one) end
+    assert(#G.Runs() == 20, 'kept ' .. #G.Runs())
+""")
+
+case2("run log: the window is built on the first open, toggles, shows a player's needs, and a sample or practice roll is never saved", BOOT + RUN_WORLD + r"""
+    assert(G.win == nil, 'built before it was asked for')
+    Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 3, 60), Info('Velyra', 'MAGE', 0, 20, { isWinner = true }) })
+    assert(G.fresh == true, 'no dot for a new roll')
+    SlashCmdList.FSLOOT('')
+    assert(G.win:IsShown() and G.fresh == false, 'not open, or still marked new')
+    assert(G.win.players[1].who == 'Velyra' and G.win.players[2].btn:IsShown() and not G.win.players[3].btn:IsShown(), 'the players')
+    assert(G.win.lines[1].btn:IsShown() and not G.win.lines[2].btn:IsShown(), 'the items')
+    G.win.lines[1].btn:RunScript('OnClick')
+    assert(G.win.lines[3].btn:IsShown(), 'an item did not open')
+    G.win.players[2].btn:RunScript('OnClick')
+    assert(G.view.who == 'Urgal' and not G.win.lines[1].btn:IsShown() and G.win.empty:IsShown(), 'only the needs of a player')
+    SlashCmdList.FSLOOT('')
+    assert(not G.win:IsShown(), 'did not close')
+    SlashCmdList.FSLOOT('sample')
+    assert(G.win:IsShown() and G.Shown().name == 'Sample run' and #G.Runs() == 1, 'the sample')
+    SlashCmdList.FSROLL('')
+    FlushTimers()
+    assert(#G.Runs() == 1 and #G.Runs()[1].rolls == 1, 'a practice roll was logged')
+""")
+
+case2("run log: it opens by itself on leaving only with its setting on", BOOT + RUN_WORLD + r"""
+    Drop(3, 'drop3', { Info('Urgal', 'SHAMAN', 3, 60) })
+    INST = { 'Kalimdor', 'none', 0, '', 0, 0, false, 1 }
+    Fire('PLAYER_ENTERING_WORLD')
+    assert(G.win == nil or not G.win:IsShown(), 'opened with the setting off')
+    INST = { 'Razorfen Kraul', 'party', 1, '', 5, 0, false, 47 }
+    Fire('PLAYER_ENTERING_WORLD')
+    FS.Config.Set('loot.logAuto', true)
+    INST = { 'Kalimdor', 'none', 0, '', 0, 0, false, 1 }
+    Fire('PLAYER_ENTERING_WORLD')
+    assert(G.win:IsShown(), 'did not open')
 """)
 
 if __name__ == "__main__":

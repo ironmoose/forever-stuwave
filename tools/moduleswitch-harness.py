@@ -2012,7 +2012,8 @@ function T.window_skins_off_builds_none_hooks_nothing_and_touches_no_blizzard_wi
     eq(FS.ModuleSwitch.Built("m.skins"), false)
     for _, f in ipairs(__skinFiles) do
         loaded(f)
-        eq(BuiltBy(f), 0, f .. " built nothing")
+        -- the run loot log is the Loot module's (m.loot, on here), not a window skin: its own case is below
+        if f ~= "Modules/Skins/LootRunLog.lua" then eq(BuiltBy(f), 0, f .. " built nothing") end
         eq(TouchesOn("hooksecurefunc", f), "", f .. " hooked nothing")
         for _, name in ipairs(SKINS_BLIZZARD) do eq(TouchesOn(name, f), "", name .. " untouched by " .. f) end
     end
@@ -2020,6 +2021,12 @@ function T.window_skins_off_builds_none_hooks_nothing_and_touches_no_blizzard_wi
     no(MadeNamed("ForeverSTUwaveProfessions"), "no professions panel")
     no(MadeNamed("ForeverSTUwaveDurability"), "no durability knight")
     eq(SlashCmdList["FSPROF"], nil, "no /fsprof while the panel is off")
+end
+
+function T.loot_off_builds_no_run_log()
+    skinsWorld({ "m.loot" })
+    loaded("Modules/Skins/LootRunLog.lua")
+    eq(BuiltBy("Modules/Skins/LootRunLog.lua"), 0, "the run log built nothing")
 end
 
 function T.window_skins_off_keeps_the_shared_helpers_defined()

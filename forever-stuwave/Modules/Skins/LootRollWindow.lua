@@ -289,6 +289,8 @@ local function ClassOf(token)
     return CLASS_FALLBACK
 end
 
+W.ClassOf = ClassOf
+
 local function UnitRow(unit, self)
     local name = Plain(Try(_G.UnitName, unit))
     if type(name) ~= "string" or name == "" then return nil end
@@ -337,6 +339,8 @@ local function RowsOfDrop(drop)
     table.sort(rows, function(a, b) if a.self ~= b.self then return a.self end return a.at < b.at end)
     return rows
 end
+
+W.RowsOfDrop = RowsOfDrop
 
 local RANK = { need = 1, mog = 2, greed = 3, wait = 4, pass = 5 }
 

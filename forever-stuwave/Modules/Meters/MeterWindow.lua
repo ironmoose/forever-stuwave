@@ -340,6 +340,40 @@ function W.Save()
     saving = false
 end
 
+-- Every meter window and group panel is a child of one frame over the whole screen, so showing or hiding all of them is one call
+-- and no window's own state changes. Hidden, nothing is read or painted; coming back reads everything again.
+W.SETTING_SHOWN = { key = "meters.shown", default = true, label = "Show the meter windows",
+    tip = "Hides or shows every meter window at once. The crossed swords key in the micro menu and /fsmeters do the same." }
+W.SETTING_KEY = { key = "meters.microKey", default = true, label = "Key in the micro menu",
+    tip = "A crossed swords key at the end of the micro menu hides and shows the meter windows." }
+for _, def in ipairs({ W.SETTING_SHOWN, W.SETTING_KEY }) do
+    if Config and Config.RegisterDefault then Config.RegisterDefault(def.key, def.default) end
+end
+
+local stage
+function W.Shown() return not (Config and Config.Get and Config.Get(W.SETTING_SHOWN.key) == false) end
+
+function W.Stage()
+    if stage then return stage end
+    stage = _G.CreateFrame("Frame", "ForeverSTUwaveMeters", _G.UIParent)
+    stage:SetAllPoints(_G.UIParent)
+    if stage.EnableMouse then stage:EnableMouse(false) end
+    return stage
+end
+
+function W.ApplyShown()
+    local on = W.Shown()
+    W.Stage():SetShown(on)
+    if on then W.RefreshAll() elseif FS.MeterMenu and FS.MeterMenu.IsOpen() then FS.MeterMenu.Close() end
+end
+
+function W.SetShown(on)
+    if Config and Config.Set then Config.Set(W.SETTING_SHOWN.key, on == true) end
+    W.ApplyShown()
+end
+
+function W.Toggle() W.SetShown(not W.Shown()) end
+
 function W.RefreshAll()
     for _, win in ipairs(W.List()) do win:Refresh() end
 end
@@ -374,7 +408,7 @@ local CHAIN_ART = { { 1, 4, 5, 1 }, { 1, 8, 5, 1 }, { 0, 5, 1, 3 }, { 7, 4, 5, 1
 function Win:Build()
     local id, ui = self.id, {}
     self.ui, self.rows = ui, {}
-    local f = _G.CreateFrame("Frame", "ForeverSTUwaveMeter" .. id, _G.UIParent)
+    local f = _G.CreateFrame("Frame", "ForeverSTUwaveMeter" .. id, W.Stage())
     self.frame = f
     f:SetFrameStrata("MEDIUM")
     f:SetFrameLevel(5)   -- over the panel of a group (level 1)
@@ -1329,7 +1363,7 @@ end
 local function Panel(group)
     local p = panels[group]
     if p then return p end
-    p = _G.CreateFrame("Frame", nil, _G.UIParent)
+    p = _G.CreateFrame("Frame", nil, W.Stage())
     p:SetFrameStrata("MEDIUM")
     p:SetFrameLevel(1)
     p:EnableMouse(false)
@@ -1599,7 +1633,7 @@ function W.RegisterPiece(id)
     registered[id] = true
     LE.RegisterPiece({
         id = "meters." .. id, label = "Meter window " .. id, provider = Provider(id),
-        hiddenWhen = function() return windows[id] == nil end,
+        hiddenWhen = function() return windows[id] == nil or not W.Shown() end,
     })
 end
 
@@ -1693,6 +1727,7 @@ function W.Add(opts)
     if type(opts.h) == "number" then entry.h = Clamp(Round(opts.h), LAY.MIN_H, LAY.MAX_H) end
     local win = W.Make(entry)
     W.Save()
+    if not W.Shown() then W.SetShown(true) end
     return win
 end
 
@@ -1735,9 +1770,10 @@ function W.Start()
     if started then return end
     started = true
     ReadLook()
-    D.Subscribe(W.RefreshAll)
+    D.Subscribe(function() if W.Shown() then W.RefreshAll() end end)
     if Config and Config.OnChange then
         Config.OnChange(W.SETTING_PIN.key, W.RefreshAll)
+        Config.OnChange(W.SETTING_SHOWN.key, W.ApplyShown)
         Config.OnChange(W.SETTING_NUMBERS.key, function()
             ReadLook()
             W.RefreshAll()
@@ -1753,6 +1789,18 @@ function W.Start()
         for _, win in ipairs(W.List()) do win:Layout() end
     end)
     W.Load()
+    W.ApplyShown()
+    local MB = FS.MicroBars
+    if MB and MB.AddOwn then
+        MB.AddOwn({ name = "Meters", order = 2, setting = W.SETTING_KEY.key, icon = "Interface\\Icons\\Ability_DualWield", fam = "house_pink",
+            window = "ForeverSTUwaveMeters", click = W.Toggle,
+            tip = function() return "Damage meters", W.Shown() and "Click to hide them." or "Click to show them." end })
+    end
+end
+
+_G.SLASH_FSMETERS1 = "/fsmeters"
+if type(_G.SlashCmdList) == "table" then
+    _G.SlashCmdList.FSMETERS = function() if started then W.Toggle() end end
 end
 
 if MS and MS.WhenOn then

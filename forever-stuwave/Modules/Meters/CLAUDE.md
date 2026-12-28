@@ -38,6 +38,9 @@ Our own damage and healing meter windows, drawn from `C_DamageMeter`. Module swi
 - The title text is measured with its width off (`TextWidth`): a FontString with a width set answers with the cut width, which drew THREAT as "...".
 - Harness: the `move_*`, `snap_*` and `title_*` cases; `--png` also draws `meters-group-stack` and `meters-group-row`.
 
+## Show and hide all
+- Every window and group panel is a child of `W.Stage()` (`ForeverSTUwaveMeters`). `W.Toggle()` / `W.SetShown(on)` write `meters.shown` (default on) and show or hide that one frame; no window's own state changes, nothing is read or painted while hidden, `W.Add` shows them again. Ways in: the crossed swords key in the micro menu (`meters.microKey`, `MB.AddOwn`), `/fsmeters`, the Meters page.
+
 ## Threat
 - Type `threat` (group THREAT, last in the meter menu) is our own read, not `C_DamageMeter`: `D.ReadThreat` answers the same shape as `D.Read` plus `mob` (the mob's name, the window's segment text), `pull`, `warn` and `mine`. The mob is the target when `UnitCanAttack`, else `targettarget` (a healer on the tank); none gives the note "No enemy targeted.". One `UnitDetailedThreatSituation(unit, mob)` per token: player and pet, party1-4 and partypet1-4, or raid1-40 and raidpet1-40 in a raid; a pet takes its owner's class. Forever hands threat back plain (EllesmereUI's shipped finding); a unit whose answer is secret is dropped, and a list of only secret answers says "Threat is hidden on this client.".
 - A row's figure (`total`) is threat as a percent of the tank's (the unit holding aggro is 100; nobody of the group on it, of the highest), sorted by raw threat. `pull` is your pull line in the same units (`raw * 100 / scaled`, as a percent of the tank), only while you are not tanking; `max` is at least 100 and runs 15% past the pull line, so bars and the tick share one scale and the tick sits inside the bar.

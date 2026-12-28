@@ -309,6 +309,39 @@ end
 -- Derived list
 -------------------------------------------------------------------------------
 
+-- Keys of our own at the end of the row (MB.AddOwn): plain buttons named like the game's, so the seating, the overlay and the
+-- hooks treat them as any other key. The buttons are made when the row is (never with the Action bars module off).
+local own, ownOf = {}, {}     -- the declared keys, and button name -> its declaration
+
+local function OwnShown(o)
+    return not (o.setting and FS.Config and FS.Config.Get and FS.Config.Get(o.setting) == false)
+end
+
+local function BuildOwn(o)
+    if o.button then return end
+    local name = "ForeverSTUwave" .. o.name .. "MicroButton"
+    local b = CreateFrame("Button", name, UIParent)
+    o.button, ownOf[name] = b, o
+    b:SetSize(KEY_W, KEY_H)
+    if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
+    b:SetScript("OnClick", function() o.click() end)
+    b:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if not tip then return end
+        local title, line = o.tip()
+        tip:SetOwner(self, "ANCHOR_TOP", 0, 8)
+        tip:SetText(title, 1, 1, 1)
+        if line then tip:AddLine(line, nil, nil, nil, true) end
+        tip:Show()
+    end)
+    b:SetScript("OnLeave", function() if _G.GameTooltip then _G.GameTooltip:Hide() end end)
+    b:SetShown(OwnShown(o))
+    MICRO_ORDER[#MICRO_ORDER + 1] = name
+    if o.setting and FS.Config and FS.Config.OnChange then
+        FS.Config.OnChange(o.setting, function() b:SetShown(OwnShown(o)) end)
+    end
+end
+
 local microInspect = {}
 
 local function SyncInspect(names)
@@ -367,6 +400,7 @@ local function DeriveMicroOrder()
     end
 
     SyncInspect(MICRO_ORDER)
+    for _, o in ipairs(own) do BuildOwn(o) end
 end
 
 -------------------------------------------------------------------------------
@@ -385,6 +419,7 @@ local function ComputeVisual(f, accent, ledTint)
         pip = false, flash = false,
     }
 
+    v.mark = f.mark == true
     if f.disabled then
         v.glyph, v.glyphA, v.glyphDesat = GLYPH_TINT.off, GLYPH_TINT.off[4], GLYPH_TINT.off.desaturate == true
         v.edgeA = 0.15
@@ -644,6 +679,17 @@ local function Paint(key, v)
     Tint(key.led, v.ledColor, v.ledA)
     key.led:SetShown(v.ledA > 0)
     key.pip:SetShown(v.pip)
+    if v.mark and not key.mark then
+        -- a still dot in the corner: something new behind this key (only our own keys ask for it)
+        local s = key.scale or 1
+        key.mark = key.fx:CreateTexture(nil, "OVERLAY", nil, 3)
+        key.mark:SetTexture(TEX_DOT)
+        key.mark:SetBlendMode("ADD")
+        Tint(key.mark, PINK, 1)
+        key.mark:SetSize(FLASH_PIP_SIZE * s, FLASH_PIP_SIZE * s)
+        key.mark:SetPoint("CENTER", key.ov, "TOPRIGHT", FLASH_PIP_X * s, FLASH_PIP_Y * s)
+    end
+    if key.mark then key.mark:SetShown(v.mark) end
 
     if v.flash then
         key.flashHost:Show()
@@ -1199,7 +1245,8 @@ local function EnsureKey(button, index)
     local name = button:GetName() or ""
     local base = BaseName(name)
     local glyphName = GLYPHS[base] or GLYPH_GENERIC
-    local spec = GlyphSpec(glyphName, PlayerFaction(), PlayerClass())
+    local o = ownOf[name]
+    local spec = o and o.spec or GlyphSpec(glyphName, PlayerFaction(), PlayerClass())
 
     local ov = CreateFrame("Frame", nil, button)
     ov:EnableMouse(false)
@@ -1213,8 +1260,8 @@ local function EnsureKey(button, index)
     local key = {
         button = button, ov = ov, baseName = base, glyphName = glyphName,
         accent = ACCENTS[(index - 1) % #ACCENTS + 1],
-        windows = WINDOW_FRAMES[base] or {}, windowHooked = {},
-        flags = { flash = pulseState[button] == true },
+        windows = o and { o.window } or WINDOW_FRAMES[base] or {}, windowHooked = {}, own = o,
+        flags = { flash = pulseState[button] == true, mark = o and o.mark == true or false },
     }
 
     local ok, err = pcall(PopulateKey, key, button, spec)
@@ -1252,7 +1299,7 @@ end
 local function RefreshSpecs()
     local faction, class = PlayerFaction(), PlayerClass()
     for _, key in ipairs(keyList) do
-        local spec = GlyphSpec(key.glyphName, faction, class)
+        local spec = key.own and key.spec or GlyphSpec(key.glyphName, faction, class)
         if key.glyph and (spec.kind ~= key.spec.kind or spec.file ~= key.spec.file) then
             local ok, err = pcall(ApplySpec, key, spec)
             if ok then
@@ -1901,10 +1948,43 @@ if FS.Config and FS.Config.OnChange then
     end)
 end
 
+-- Declares a key of ours: { name, order, icon (a texture path), fam (a colour family of IconStyleData), window (the frame whose
+-- being open lights the key), setting (a config key, false hides it), tip() -> title, line, click() }.
+local function AddOwn(o)
+    o.spec = { kind = "runtime", file = o.icon, coords = { 0.07, 0.93, 0.15, 0.85 }, size = { 64, 64 }, limit = { 0.07, 0.93, 0.07, 0.93 },
+        fam = o.fam, boost = 0.2, zoom = 0.5 }
+    own[#own + 1] = o
+    table.sort(own, function(a, b) return a.order < b.order end)
+    if microDerived then
+        BuildOwn(o)
+        ScheduleReseat()
+    end
+end
+
+-- The still dot on a key of ours, on or off.
+local function MarkOwn(name, on)
+    for _, o in ipairs(own) do
+        if o.name == name then
+            o.mark = on == true
+            local key = o.button and keys[o.button]
+            if key then SetFlag(key, "mark", on) end
+        end
+    end
+end
+
+-- The window of a key of ours was built after the key: follow it from here on.
+local function WatchOwn(name)
+    for _, o in ipairs(own) do
+        local key = o.name == name and o.button and keys[o.button]
+        if key and HookWindows(key) then RefreshActive(key) end
+    end
+end
+
 -- Exported for the headless smoke test, the settings page and /dump.
 FS.MicroBars = {
     SETTING = STYLE_SETTING, STYLES = STYLES, Style = Style, FitWindow = FitWindow, GlyphView = GlyphView,
     keys = keyList, ComputeVisual = ComputeVisual, Apply = Apply,
+    AddOwn = AddOwn, MarkOwn = MarkOwn, WatchOwn = WatchOwn,
     KeyLayout = KeyLayout, Pitch = Pitch, RowWidth = RowWidth,
     Glyphs = GLYPHS, GlyphGeneric = GLYPH_GENERIC, GlyphSpec = GlyphSpec,
 }

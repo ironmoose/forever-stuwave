@@ -24,6 +24,14 @@ Restyles of Blizzard windows, one file per window family. Each file's header say
 - UNVERIFIED in game: the history's `rollInfos` on this client (states, rolls, `isWinner`), the stacking direction, the display and segment fonts at this size, `RollOnLoot` with the transmog id, the BoP confirm popup (left to the stock `CONFIRM_LOOT_ROLL` path).
 - `tools/lootskin-harness.py` second harness (`H2`, a settings stub that turns the cards on): the held toasts, the card, the keys and the click, the board, the winner and the close, a raid.
 
+## Run loot log (`LootRunLog.lua`)
+- `FS.LootRunLog` (gated by `m.loot`): records every `LOOT_HISTORY_UPDATE_DROP` (through `W.RowsOfDrop`, `W.CantUse`) whether or not the window or the roll cards are on. One roll per drop id and link however often it is sent. Practice rolls and `/fsloot sample` are never saved.
+- Runs: `ForeverSTUwaveDB.lootRuns`, account wide, newest first, the last 20. A run ends on another instance's roll, a reset (`INSTANCE_RESET_SUCCESS` by name) or an hour with no roll; a reload goes on with it.
+- The window (`mockups/loot-run-log-2026-12-28.html`) is built on the first open: players by needs, items with winner and roll; click an item for everyone's roll, a player for only their needs; the title menu (`FS.MeterMenu`) picks older runs. Place in `loot.logX` / `loot.logY`.
+- Ways in: the chest key in the micro menu (`loot.logKey`, `MB.AddOwn`), the LOG tab on the roll box, `/fsloot`. `loot.logAuto` (off) opens it on leaving an instance that had rolls. It never opens on its own otherwise.
+- UNVERIFIED in game: the history data itself (see Roll cards), the reset message.
+- `tools/lootskin-harness.py`, the `run log` cases.
+
 ## Loot advice (`LootAdvice.lua`, drawn by `LootRolls.lua`)
 - The Loot module: `m.loot` (`Core/ModuleSwitch.lua`, after the prototype's sixteen) gates `Loot.lua` and `LootRolls.lua` (`PanelSkins.DeferCombat(Build, "m.loot")`, `MarkBuilt` in `LootRolls.lua`); its page is `Modules/Config/ConfigPageLoot.lua` (Panels, after Window skins): the advice switch and the "Advice for" dropdown.
 - `FS.LootAdvice`: `Read(rollID)` gathers the drop (link, equip location, class and subclass, item level, the stock need lock) and the player's own gear (worn items by slot, the best bag item for the same slot the player can wear now, the armor type from the proficiency spells, professions); `Judge(facts)` is pure and answers `{ text, color, detail, pick, tip }` or nil. `For(rollID)` is the two together, pcall'd, and nil while the `loot.advice` setting (Window skins > Windows, default on) is off. The rules and their order are in the file header.

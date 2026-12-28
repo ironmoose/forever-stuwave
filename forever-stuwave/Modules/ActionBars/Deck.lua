@@ -17,7 +17,7 @@
 --              width out (RowWidth of the shown count: nested leaning keys of
 --              KEY_W x KEY_H at pitch KEY_W * (1 - LEAN_FRAC) + KEY_GAP = 26.44)
 --              and calls FS.Deck.SetMicroWidth(w) from its reseat path, so the
---              keys fill the slot with no empty run. MICRO_W_MAX (325, the 12 key
+--              keys fill the slot with no empty run. MICRO_W_MAX (378, the 14 key
 --              row rounded up) is the ceiling; more keys than that shrink inside it.
 --   bagSlot    206 x 26   (7 slots of BAG_SIZE with BAG_GAP between)
 -- plus the constants KEY_*, BAG_*, PAD, PAD_LEFT, SPACE, DIVIDER_W, DIVIDER_AT, MICRO_W_MAX and
@@ -59,15 +59,15 @@ Deck.LEAN_FRAC = 0.34 -- cell_slant.tga's lean as a fraction of the width (gener
 Deck.BAG_SIZE = 26
 Deck.BAG_GAP = 4
 
-local MICRO_COUNT = 12
+local MICRO_COUNT = 14     -- the game's twelve and our own two (the run loot log, the meters)
 local BAG_COUNT = 7
 -- The micro keys NEST: each one overlaps its neighbour's box by the lean, so the
 -- pitch is the key width minus the lean, plus the gap (control-deck mockup:
 -- PITCH = (KW - LEAN) + KEY_GAP). MicroBars.lua lays the keys out with the same
 -- formula (its Pitch/RowWidth) from the same KEY_W, KEY_GAP and LEAN_FRAC.
--- 34 + 11 * 26.44 = 324.84, rounded UP to a whole design px for the MAX slot.
+-- 34 + 13 * 26.44 = 377.72, rounded UP to a whole design px for the MAX slot.
 local MICRO_PITCH = Deck.KEY_W * (1 - Deck.LEAN_FRAC) + Deck.KEY_GAP
-local MICRO_W_MAX = math.ceil(Deck.KEY_W + (MICRO_COUNT - 1) * MICRO_PITCH - 1e-9) -- 325
+local MICRO_W_MAX = math.ceil(Deck.KEY_W + (MICRO_COUNT - 1) * MICRO_PITCH - 1e-9) -- 378
 local BAG_W = BAG_COUNT * Deck.BAG_SIZE + (BAG_COUNT - 1) * Deck.BAG_GAP           -- 206
 local SLOT_H = 26
 
