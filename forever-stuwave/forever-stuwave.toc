@@ -125,6 +125,7 @@ Modules/Skins/LootRolls.lua
 Modules/Skins/LootRollWindow.lua
 Modules/Skins/LootRunLog.lua
 Modules/Skins/GroupPopups.lua
+Modules/Skins/WindowMove.lua
 Modules/DataBars/LevelEta.lua
 Modules/DataBars/DataBar.lua
 Modules/DataBars/XPBar.lua

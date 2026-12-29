@@ -16,6 +16,15 @@ end
 
 local tabs = {
     { key = "win", label = "Windows", build = function(content)
+        local wm = FS.WindowMove
+        if wm then
+            UI.Section(content, { title = "Moving windows" })
+            UI.Toggle(content, { label = wm.SETTING.label, key = wm.SETTING.key, tip = wm.SETTING.tip })
+            UI.ButtonRow(content, {
+                { text = "Put all windows back", enabled = function() return wm.Count() > 0 end, reason = "No window was moved.",
+                  confirm = "Give every moved window back its usual place?", onClick = wm.ResetAll },
+            })
+        end
         UI.Section(content, { title = "Panels" })
         UI.Toggle(content, { label = "Professions panel", key = "professions.shown" })
         local pb = FS.ProfessionBar and FS.ProfessionBar.SETTING
