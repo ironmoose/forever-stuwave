@@ -2905,6 +2905,28 @@ case("menu_is_as_wide_as_its_longest_line_and_goes_back_to_its_own_width", """
     assert(open('Overall') == base, 'the width stuck')
 """)
 
+case("test_fight_plays_in_a_window_left_on_a_saved_fight_and_the_fight_comes_back", """
+    World()
+    __dm.list = { { sessionID = 83, name = "Boss", durationSeconds = 95 } }
+    local win = W.List()[1]
+    win:SetSegment(83)
+    FS.MeterTest.Start()
+    local function total()
+        local res = D.Read(win.cfg.meter, win.cfg.segment)
+        return res.rows[1].total, D.Clock(win.cfg.segment)
+    end
+    __now = __now + 10
+    W.RefreshAll()
+    eq(win.ui.segment:GetText(), "TEST")
+    local a, clock = total()
+    eq(clock, 10)
+    __now = __now + 20
+    local b = total()
+    yes(b > a, "the window stands still")
+    FS.MeterTest.Stop()
+    eq(win.cfg.segment, 83, "the saved fight was dropped")
+""")
+
 
 def run_case(body: str) -> str | None:
     rt = LuaRuntime(unpack_returned_tuples=False)

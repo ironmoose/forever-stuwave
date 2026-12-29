@@ -73,9 +73,11 @@ end
 
 local function Elapsed() return (Now() - startedAt) % LENGTH end
 
--- The length of a segment's fights: one, or for Overall every saved one and this.
+-- The length of a segment's fights: one, or for Overall every saved one and this. A window left on one of the player's own saved
+-- fights plays the running test like Current, and shows that fight again once the test stops.
 local function Spans(segment)
-    if type(segment) == "number" then return { (SAVED[segment - FIRST + 1] or SAVED[1])[2] } end
+    local saved = type(segment) == "number" and SAVED[segment - FIRST + 1]
+    if saved then return { saved[2] } end
     local out = { Elapsed() }
     if segment == "overall" then for _, s in ipairs(SAVED) do out[#out + 1] = s[2] end end
     return out

@@ -956,7 +956,7 @@ function Win:PaintTitle()
         ui.segment:SetText(res and res.type == info and res.mob and res.mob:upper() or "TARGET")
         ui.clock:SetText("")
     else
-        ui.segment:SetText(D.fake and cfg.segment == "current" and "TEST" or SegmentName(cfg.segment))
+        ui.segment:SetText(D.fake and cfg.segment ~= "overall" and (cfg.segment == "current" or cfg.segment < W.TEST_ID) and "TEST" or SegmentName(cfg.segment))
         if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
     end
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
