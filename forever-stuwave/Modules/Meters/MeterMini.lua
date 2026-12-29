@@ -171,7 +171,7 @@ Paint.plate = function(win, L, res, list, _, own)
         win:SetRow(row, list[own], res, PLATE_O)
     else
         win:SetNote(row, Why(res, list))
-        row.rank:SetText("-")
+        row.rank:SetText(list and "-" or "")
         row.rank:SetShown(true)
     end
 end
@@ -358,7 +358,7 @@ Paint.chase = function(win, L, res, list, n, own)
     local upper, lower = L.rows[1], L.rows[2]
     if not own then
         win:SetNote(upper, Why(res, list))
-        upper.rank:SetText("-")
+        upper.rank:SetText(list and "-" or "")
         upper.rank:SetShown(true)
         upper.bar:GetStatusBarTexture():SetAlpha(1)
         upper.gap:SetText("")

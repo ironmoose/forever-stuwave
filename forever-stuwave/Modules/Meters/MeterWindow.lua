@@ -404,6 +404,9 @@ end
 -- rect is the leg of the shackle that is up while it is open.
 local LOCK_ART = { { 4, 1, 5, 1 }, { 3, 2, 1, 4 }, { 9, 2, 1, 4 }, { 2, 6, 9, 5 } }
 local LOCK_LEG = 3
+-- The empty window's mark, a small bar chart: the height of each bar, and the room under it.
+local MARK = { 7, 13, 10, 16 }
+local MARK_W, MARK_GAP, MARK_H, MARK_ROOM = 4, 2, 16, 7
 local CHAIN_ART = { { 1, 4, 5, 1 }, { 1, 8, 5, 1 }, { 0, 5, 1, 3 }, { 7, 4, 5, 1 }, { 7, 8, 5, 1 }, { 12, 5, 1, 3 }, { 4, 6, 5, 1 } }
 local GEAR_ART = {
     { 5, 1, 3, 1 }, { 2, 2, 2, 1 }, { 5, 2, 3, 1 }, { 9, 2, 2, 1 }, { 2, 3, 9, 1 }, { 3, 4, 3, 1 },
@@ -511,6 +514,11 @@ function Win:Build()
     ui.scan = body:CreateTexture(nil, "BORDER", nil, -8)
     ui.scan:SetTexture(SCANLINE, "REPEAT", "REPEAT")
     ui.scan:SetAlpha(Theme.FxA and Theme.FxA("scan", 0.4) or 0.4)
+    -- nothing to list: a small mark over a short line saying why
+    ui.mark = {}
+    for i in ipairs(MARK) do ui.mark[i] = Tex(body, "ARTWORK", 0, VIOLET, 1) end
+    ui.empty = Text(body, Look().nameSize, MUTED, "CENTER")
+    if ui.empty.SetWordWrap then ui.empty:SetWordWrap(true) end      -- the game's own reasons can be long
     ui.footRule = Tex(body, "ARTWORK", 0, LINE, 1)
     ui.footL = Kit.Label(body, "", LAY.FOOT_TEXT, MUTED)
     ui.footL:SetJustifyH("LEFT")
@@ -1000,6 +1008,9 @@ function Win:SetRow(row, data, res, o)
     end
     local rim = data.mine and (res.warn and AMBER or PINK) or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
     row.rimColor = rim
+    row.bg:SetAlpha(1)
+    row.gloss:Show()
+    row.bloom:Show()
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
     row.rank:SetText((o and o.mark or "") .. tostring(data.rank))
     row.rank:SetShown(showRank)
@@ -1066,16 +1077,45 @@ function Win:SetNote(row, text)
     row:Show()
     row.shown = true
     row.mine = false
-    row.rimColor = LINE
-    for _, r in ipairs(row.rim) do r:SetColorTexture(LINE[1], LINE[2], LINE[3], 1) end
+    -- no box round it: SetRow puts the rim and the ground back
+    row.rimColor = nil
+    for _, r in ipairs(row.rim) do r:SetColorTexture(LINE[1], LINE[2], LINE[3], 0) end
+    row.bg:SetAlpha(0)
+    row.gloss:Hide()
+    row.bloom:Hide()
     row.rank:SetText("")
     row.icon:Hide()
     row.iconKey, row.nameMine = nil, nil
     row.name:SetTextColor(MUTED[1], MUTED[2], MUTED[3], 1)
-    row.name:SetText(text)
+    row.name:SetText(text:upper())
     row.value:SetText("")
     row.bar:SetMinMaxValues(0, 1)
     row.bar:SetValue(0)
+end
+
+-- The empty window: `text` in the middle under the mark (no mark where it has no room), or neither (nil).
+function Win:PaintEmpty(text)
+    local ui, size = self.ui, Look().nameSize
+    if not text and not self.emptyText then return end
+    self.emptyText = text
+    ui.empty:SetShown(text ~= nil)
+    local room, w = self:BodyHeight() - LAY.FOOT_H, self.cfg.w - 2 * LAY.PAD_X
+    local marked = text ~= nil and room >= MARK_H + MARK_ROOM + size + 12
+    for _, bar in ipairs(ui.mark) do bar:SetShown(marked) end
+    if not text then return end
+    Resize(ui.empty, size)
+    ui.empty:SetText(text:upper())
+    if not marked then
+        if ui.empty.SetJustifyV then ui.empty:SetJustifyV("MIDDLE") end
+        Kit.Place(ui.empty, ui.body, LAY.PAD_X, 0, w, room)
+        return
+    end
+    local top = math.floor((room - MARK_H - MARK_ROOM - size - 2) / 2)
+    local x = LAY.PAD_X + math.floor((w - #MARK * (MARK_W + MARK_GAP) + MARK_GAP) / 2)
+    for i, h in ipairs(MARK) do Kit.Place(ui.mark[i], ui.body, x + (i - 1) * (MARK_W + MARK_GAP), top + MARK_H - h, MARK_W, h) end
+    local y = top + MARK_H + MARK_ROOM
+    if ui.empty.SetJustifyV then ui.empty:SetJustifyV("TOP") end
+    Kit.Place(ui.empty, ui.body, LAY.PAD_X, y, w, room - y)
 end
 
 function Win:RowCount() return self.shownRows or 0 end
@@ -1119,15 +1159,9 @@ function Win:Paint()
             self:SetRow(row, list[offset + i], res)
         end
     else
-        shown = 1
-        local row = self.rows[1]
-        if not row then
-            row = self:NewRow()
-            self.rows[1] = row
-        end
-        if row.laid ~= w .. ":1" then self:SeatRow(row, 1, w) end
-        self:SetNote(row, res.reason or res.note or "")
+        shown = 0
     end
+    self:PaintEmpty(not list and (res.reason or res.note or "") or nil)
     for i = shown + 1, #self.rows do
         local row = self.rows[i]
         if row.shown then

@@ -658,29 +658,31 @@ case("data_one_secret_amount_keeps_the_whole_list_in_engine_order", """
     eq(r.rows[1].name, "First"); eq(r.rows[2].name, "Second"); eq(r.rows[3].name, "Third")
 """)
 
-case("data_unavailable_gives_one_honest_row_with_the_reason", """
+case("data_unavailable_says_the_reason_in_the_window", """
     World({})
     __dm.available, __dm.reason = false, "SomethingWentWrong"
     local r = D.Read("damage", "current")
     eq(r.ok, false); yes(r.reason and r.reason:find("SomethingWentWrong", 1, true), tostring(r.reason))
     local win = W.Get(1)
     win:Refresh()
-    eq(win:RowCount(), 1, "one row")
-    yes(win.rows[1].name.text:find("SomethingWentWrong", 1, true), "the row says why: " .. tostring(win.rows[1].name.text))
+    eq(win:RowCount(), 0, "no row")
+    yes(win.ui.empty.text:find("SOMETHINGWENTWRONG", 1, true), "the window says why: " .. tostring(win.ui.empty.text))
     -- the game has no meter at all
     World({ pre = function() C_DamageMeter = nil end })
     local r2 = D.Read("damage", "current")
     eq(r2.ok, false); yes(type(r2.reason) == "string" and #r2.reason > 0, "a reason")
     local win2 = W.Get(1)
     win2:Refresh()
-    eq(win2:RowCount(), 1)
-    yes(win2.rows[1].name.text == r2.reason or win2.rows[1].name.text:find(r2.reason, 1, true), "the same reason on the row")
+    eq(win2.ui.empty.text, r2.reason:upper(), "the same reason in the window")
     -- nothing recorded yet is a note, not an empty window
     World({})
     local r3 = D.Read("damage", "current")
     eq(r3.ok, true); eq(#r3.rows, 0); yes(r3.note, "a note")
     local w3 = W.Get(1); w3:Refresh()
-    eq(w3:RowCount(), 1); yes(w3.rows[1].name.text == r3.note)
+    SetSession(CURRENT("DamageDone"), { { "Gruk", "WARRIOR", 9000, 90 } }, 9000, 9000)
+    w3:Refresh(); eq(w3:RowCount(), 1); no(w3.ui.empty:IsShown() or w3.ui.mark[1]:IsShown(), "a list takes the note away")
+    __dm.sessions = {}; w3:Refresh()
+    eq(w3:RowCount(), 0); eq(w3.ui.empty.text, r3.note:upper()); yes(w3.ui.empty:IsShown() and w3.ui.mark[1]:IsShown())
 """)
 
 case("data_segments_current_overall_and_a_saved_session", """
@@ -1838,18 +1840,18 @@ case("mini_without_your_row_or_data_it_says_so", """
         -- the game's meter unavailable, then nothing recorded
         __dm.available, __dm.reason = false, "Nope"
         win:Refresh()
-        eq(rankText(), "-", look)
+        eq(rankText(), (look == "plate" or look == "chase") and "" or "-", look)
         __dm.available = true
         __dm.sessions = {}
         win:Refresh()
-        eq(rankText(), "-", look)
+        eq(rankText(), (look == "plate" or look == "chase") and "" or "-", look)
     end
     -- the plate and the chase say why in words
     local win = MiniWin("plate", { { "Gruk", "WARRIOR", 9000, 90 } })
-    eq(win.mini.looks.plate.row.name.text, "Not listed")
+    eq(win.mini.looks.plate.row.name.text, "NOT LISTED")
     __dm.available, __dm.reason = false, "Nope"
     win:Refresh()
-    yes(win.mini.looks.plate.row.name.text:find("Nope", 1, true), win.mini.looks.plate.row.name.text)
+    yes(win.mini.looks.plate.row.name.text:find("NOPE", 1, true), win.mini.looks.plate.row.name.text)
 """)
 
 case("mini_a_click_restores_the_window_and_a_drag_moves_it", """
@@ -2437,12 +2439,12 @@ case("threat_reads_the_group_against_the_target_sorted_with_the_tank_at_100", TH
 case("threat_follows_what_a_friendly_target_is_fighting_and_says_when_there_is_nothing", THREAT_WORLD + """
     World({})
     __units.target = { name = "Graxx", enemy = false }
-    eq(D.Read("threat", "current").note, "No enemy targeted.")
+    eq(D.Read("threat", "current").note, "No target")
     __units.targettarget = { name = "Ogre", enemy = true }
     local r = D.Read("threat", "current")
     eq(r.mob, "Ogre"); eq(#r.rows, 4)
     __threat = {}
-    eq(D.Read("threat", "current").note, "No threat on it yet.")
+    eq(D.Read("threat", "current").note, "No threat yet")
 """)
 
 case("threat_a_secret_answer_drops_that_unit_and_is_never_computed_on", THREAT_WORLD + """
@@ -2452,7 +2454,7 @@ case("threat_a_secret_answer_drops_that_unit_and_is_never_computed_on", THREAT_W
     eq(#r.rows, 3, "Vexa dropped")
     for _, row in ipairs(r.rows) do no(row.name == "Vexa") end
     __threat = { player = { Secret(), Secret(), Secret(), Secret(), Secret() } }
-    eq(D.Read("threat", "current").note, "Threat is hidden on this client.")
+    eq(D.Read("threat", "current").note, "Threat is hidden here")
 """)
 
 case("threat_warns_past_the_warn_point_once_with_the_sound_and_never_while_tanking", THREAT_WORLD + """

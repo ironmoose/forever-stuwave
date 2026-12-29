@@ -41,6 +41,9 @@ Our own damage and healing meter windows, drawn from `C_DamageMeter`. Module swi
 ## Title buttons and menus
 - The meter name opens only the list of meters. The gear (`ui.gear`, `Win:OpenOptions`, `Win:Options`) holds the rest: Numbers, Minimized and Test fight step to the next value on each click with the menu open (`again` in `MeterMenu.lua`), New window, Join into one panel / Split the panel (`W.JoinAll`, `W.Split`), Hide the meters, All settings. Anything new for a window goes behind the gear, and every slash command has a button.
 
+## Empty window
+- With nothing to list no row is shown: `Win:PaintEmpty` puts the reason in capitals in the middle, under a small bar chart mark. A minimized row drops its box, gloss and bloom for the note (`SetNote`) and `SetRow` puts them back.
+
 ## Test fight (`MeterTest.lua`)
 - `/fsmeters test` (party of 5, again to stop), `/fsmeters test raid` (25), or the Meters page. `D.fake` is set while it runs and answers `Read`, `Sessions`, `Clock` and the threat rows (ranked by the real `D.RankThreat`), so every window runs its real code. Current reads TEST in the title. A real fight stops it. Its saved fights have ids from `W.TEST_ID` up and are never kept in a window.
 - A new meter type or read goes in `fake` too. Figures here are never secret: the secret rules are the harness's job.

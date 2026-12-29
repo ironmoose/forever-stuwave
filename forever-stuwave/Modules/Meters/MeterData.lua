@@ -53,7 +53,7 @@ if Config and Config.RegisterDefault then Config.RegisterDefault(D.SETTING_HIDE.
 
 local NO_METER = "This client has no damage meter."
 local NO_ANSWER = "The damage meter did not answer."
-local NOTHING = "Nothing recorded yet."
+local NOTHING, WAITING = "Nothing recorded", "Waiting for a fight"
 
 -------------------------------------------------------------------------------
 -- The meter types
@@ -249,7 +249,7 @@ function D.Read(meterKey, segment)
     out.ok = true
     local sources = type(session) == "table" and session.combatSources or nil
     if type(sources) ~= "table" or #sources == 0 then
-        out.note = NOTHING
+        out.note = segment == "current" and WAITING or NOTHING
         return out
     end
     local sortable = true
@@ -307,9 +307,9 @@ if Config and Config.RegisterDefault then
     for _, def in pairs(D.THREAT) do Config.RegisterDefault(def.key, def.default) end
 end
 
-local NO_TARGET = "No enemy targeted."
-local NO_THREAT = "No threat on it yet."
-local HIDDEN = "Threat is hidden on this client."
+local NO_TARGET = "No target"
+local NO_THREAT = "No threat yet"
+local HIDDEN = "Threat is hidden here"
 
 local THREAT_UNITS = { solo = { { "player" }, { "pet", "player" } }, party = { { "player" }, { "pet", "player" } }, raid = {} }
 for i = 1, 4 do

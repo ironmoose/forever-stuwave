@@ -122,7 +122,7 @@ function fake.Read(info, segment)
         end
     end
     if #out.rows == 0 then
-        out.note = "Nothing recorded yet."
+        out.note = "Nothing recorded"
         return out
     end
     table.sort(out.rows, function(a, b)
