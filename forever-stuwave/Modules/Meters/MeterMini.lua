@@ -1,7 +1,7 @@
 -- Forever STUwave: Meters, the minimized looks
 -- What a meter window shows once it is minimized (the title bar's - glyph): only the player's own data for its meter, in one
 -- of four looks. The window keeps its place and width and takes the look's height; a click on it restores the full window, a
--- drag moves it. The default look is the profile's (meters.minLook), a window's own pick (cfg.minLook, from its meter menu)
+-- drag moves it. The default look is the profile's (meters.minLook), a window's own pick (cfg.minLook, from its gear)
 -- overrides it; both are read in MeterWindow.lua, this file only draws.
 --
 --   * plate: a tab with the meter's short name and the player's own row, the one the full window draws (class ramp, gloss,

@@ -4,6 +4,8 @@
 -- items in 11 px mono, the picked item inverted (dark text on cyan), rules between groups. Plain frames only.
 --
 --   FS.MeterMenu.Open(anchor, items)   items = { { text, header = true }, { rule = true }, { text, selected, onClick } ... }
+--   An item with a `value` shows it at the right in cyan. With `again` (a function that answers the items anew) a pick keeps the
+--   menu open and draws it again, so a setting can be stepped through with clicks.
 --   FS.MeterMenu.Close(), .IsOpen(), .Items(), .Choose(i)
 --
 -- It is built the first time it opens, so a session that never opens a menu has no frame of it. A click anywhere else, Escape
@@ -41,6 +43,11 @@ end
 function Menu.Choose(i)
     local it = items[i]
     if not it or it.header or it.rule or it.disabled then return end
+    if it.again then
+        it.onClick()
+        if Menu.IsOpen() then Menu.Fill(it.again()) end
+        return
+    end
     Menu.Close()
     if type(it.onClick) == "function" then it.onClick() end
 end
@@ -82,6 +89,8 @@ local function Row(i)
     row.hl:Hide()
     row.label = Kit.Label(row, "", LAY.TEXT, TEXT)
     row.label:SetJustifyH("LEFT")
+    row.value = Kit.Label(row, "", LAY.TEXT, Kit.HOT)
+    row.value:SetJustifyH("RIGHT")
     row.rule = row:CreateTexture(nil, "ARTWORK")
     row.rule:SetColorTexture(Theme.COLOR_BAR_BORDER[1], Theme.COLOR_BAR_BORDER[2], Theme.COLOR_BAR_BORDER[3], 1)
     row.index = i
@@ -97,6 +106,8 @@ local function Seat(row, it, y)
     row.item = it
     row:Show()
     row.label:Hide()
+    row.value:SetText(it.value or "")
+    row.value:SetShown(it.value ~= nil)
     row.rule:Hide()
     row.hl:Hide()
     local h = LAY.ITEM_H
@@ -121,20 +132,17 @@ local function Seat(row, it, y)
             Kit.Recolor(row.label, it.disabled and Theme.COLOR_CTRL_DIS or TEXT)
         end
         Kit.Place(row.label, row, LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), LAY.W - 2 * LAY.TEXT_X, LAY.TEXT + 2)
+        if it.value then
+            Kit.Place(row.value, row, -LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), LAY.W - 2 * LAY.TEXT_X, LAY.TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+        end
     end
     Kit.Place(row, frame, LAY.EDGE, y, LAY.W - 2 * LAY.EDGE, h)
     return h
 end
 
--- Opens the menu under `anchor` (a frame) with `items`; the same anchor again closes it.
-function Menu.Open(from, list)
-    if type(list) ~= "table" or #list == 0 then return end
-    if Menu.IsOpen() and anchor == from then
-        Menu.Close()
-        return
-    end
-    Build()
-    items, anchor = list, from
+-- Draws `list` and sizes the menu to it.
+function Menu.Fill(list)
+    items = list
     local y = LAY.PAD + LAY.EDGE
     for i, it in ipairs(list) do y = y + Seat(Row(i), it, y) end
     for i = #list + 1, #rows do rows[i].item = nil; rows[i]:Hide() end
@@ -145,6 +153,18 @@ function Menu.Open(from, list)
     Kit.Move(frame.edge[2], 0, total - 1, LAY.W, 1)
     Kit.Move(frame.edge[3], 0, 0, 1, total)
     Kit.Move(frame.edge[4], LAY.W - 1, 0, 1, total)
+end
+
+-- Opens the menu under `anchor` (a frame) with `items`; the same anchor again closes it.
+function Menu.Open(from, list)
+    if type(list) ~= "table" or #list == 0 then return end
+    if Menu.IsOpen() and anchor == from then
+        Menu.Close()
+        return
+    end
+    Build()
+    anchor = from
+    Menu.Fill(list)
     frame:ClearAllPoints()
     local left, bottom = from.GetLeft and from:GetLeft(), from.GetBottom and from:GetBottom()
     if left and bottom then

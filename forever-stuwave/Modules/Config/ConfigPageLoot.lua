@@ -48,7 +48,7 @@ CW.RegisterCategory({
             UI.ButtonRow(content, {
                 { text = "Open the log", enabled = function() return log.started == true end, reason = "The Loot module is off.", onClick = log.Toggle },
                 { text = "Show a sample", enabled = function() return log.started == true end, reason = "The Loot module is off.",
-                  onClick = function() _G.SlashCmdList.FSLOOT("sample") end },
+                  onClick = log.ShowSample },
             })
         end
         UI.Section(content, { title = "Roll advice" })

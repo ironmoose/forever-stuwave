@@ -1,6 +1,7 @@
 -- Forever STUwave: Meters, the test fight
 -- FS.MeterTest: made up fighters in the player's own meter windows, to set the windows up and try every meter without a group.
 --
+--   The gear of a meter window or the Meters page; or
 --   /fsmeters test         a party of five; again to stop
 --   /fsmeters test raid    twenty five
 --
@@ -153,6 +154,12 @@ end
 
 function T.Running() return D.fake ~= nil end
 
+-- "off", "party" or "raid", and the same as a pick.
+function T.Size() return not D.fake and "off" or #cast > PARTY and "raid" or "party" end
+function T.Set(size)
+    if size == "off" then T.Stop() else T.Start(size == "raid") end
+end
+
 function T.Stop(why)
     if not D.fake then return end
     D.fake = nil
@@ -175,7 +182,7 @@ function T.Start(raid)
     ticker = _G.C_Timer and _G.C_Timer.NewTicker and _G.C_Timer.NewTicker(0.5, D.Dirty) or nil
     if not W.Shown() then W.SetShown(true) end
     W.RefreshAll()
-    Say("meter test on, " .. #cast .. " made up fighters. /fsmeters test stops it; so does a real fight.")
+    Say("meter test on, " .. #cast .. " made up fighters. The gear on a meter window stops it; so does a real fight.")
 end
 
 function T.Command(raid)

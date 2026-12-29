@@ -57,6 +57,23 @@ def source(rel: str) -> str:
 MOCK = r"""
 jit.off()
 SlashCmdList = {}
+-- the gear's line `text`: its value, or clicked until it shows `want`
+function Gear(win, text, want)
+    local Menu = FS.MeterMenu
+    Click(win.ui.gear)
+    local value
+    for _ = 1, 6 do
+        local at
+        for i, it in ipairs(Menu.Items()) do if it.text == text then at, value = i, it.value or true end end
+        if want == nil or value == want then break end
+        if not at then error("no line " .. text) end
+        Menu.Choose(at)
+        if not Menu.IsOpen() then return value end
+    end
+    Menu.Close()
+    if want and value ~= want then error(text .. " never shows " .. want) end
+    return value
+end
 
 -- ---- secret values: any use but passing them on throws ---------------------------------------------------------------
 local SECRET_MT = {}
@@ -989,6 +1006,23 @@ case("test_fight_fills_every_meter_moves_reads_as_test_and_leaves_nothing_behind
     no(T.Running(), "started in a fight")
 """)
 
+case("gear_joins_splits_tests_hides_and_a_joined_window_has_one_too", """
+    World({})
+    local a = W.Get(1)
+    eq(Gear(a, "Join into one panel"), nil, "one window has nothing to join")
+    local b, c = W.Add({ meter = "threat" }), W.Add({ meter = "healing" })
+    Gear(a, "Join into one panel", "")
+    eq(#W.Members(a), 3); eq(a.cfg.axis, "v")
+    yes(b.ui.gear:IsShown() and b.ui.chain:IsShown() and not b.ui.lock:IsShown(), "the gear beside the chain")
+    eq(Gear(b, "Join into one panel"), nil)
+    Gear(b, "Split the panel", "")
+    eq(#W.Members(a), 1); eq(a.cfg.group, nil); eq(b.cfg.group, nil); eq(c.cfg.group, nil)
+    eq(Gear(a, "Test fight"), "Off")
+    Gear(a, "Test fight", "Raid of 25"); eq(#D.Read("threat").rows, 25)
+    Gear(a, "Test fight", "Off"); no(FS.MeterTest.Running())
+    Gear(a, "Hide the meters", ""); no(W.Shown())
+""")
+
 case("window_row_pool_never_passes_forty_rows", """
     World({})
     SetSession(CURRENT("DamageDone"), ManySources(100, 1), 1, 1)
@@ -1017,7 +1051,7 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     yes(picked, "Healing Done is listed")
     local n = 0
     for _, it in ipairs(items) do if it.onClick then n = n + 1 end end
-    eq(n, 19, "all eleven meter types, threat, the three number choices and the four minimized looks")
+    eq(n, 12, "all eleven meter types and threat, nothing else")
     Menu.Choose(picked)
     no(Menu.IsOpen(), "closed on a pick")
     eq(win.cfg.meter, "healing")
@@ -1028,18 +1062,14 @@ case("window_menus_pick_the_meter_and_the_segment_and_save_them", """
     -- the numbers on the right: both by default, then only the total, then only the per second figure, saved per window
     local v = win.rows[1].value
     eq(v.fmt, "%s (%s)", "both figures by default")
-    local function pickNumbers(label)
-        Click(win.ui.typeBtn)
-        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
-        error("no menu entry " .. label)
-    end
+    local function pickNumbers(label) Gear(win, "Numbers", label) end
     pickNumbers("Total")
     eq(win.cfg.numbers, "total")
     eq(FS.Config.Get("meters.windows")[1].numbers, "total")
     eq(v.fmt, "%s", "one figure"); eq(v.args[1], "70", "only the total")
     pickNumbers("Per second")
     eq(v.fmt, "%s", "one figure"); eq(v.args[1], "7", "only the per second figure")
-    pickNumbers("Total (per second)")
+    pickNumbers("Both")
     eq(win.cfg.numbers, "both", "a pick is kept, both included, so a later change of the default does not move the window")
     eq(FS.Config.Get("meters.windows")[1].numbers, "both")
     -- the segment menu: overall, current, the saved sessions
@@ -1069,8 +1099,8 @@ case("window_buttons_close_plus_and_minimise", """
     World({})
     local win = W.Get(1)
     local h = win.cfg.h
-    Click(win.ui.plus)
-    eq(W.Count(), 2, "plus opens a new window")
+    Gear(win, "New window", "")
+    eq(W.Count(), 2, "New window opens a new window")
     Click(win.ui.min)
     eq(win.cfg.min, true)
     eq(win.frame:GetHeight(), Mini.Height("plate"), "shrunk to the minimized look, the plate by default")
@@ -1293,7 +1323,7 @@ case("look_text_sizes_restyle_every_font_live_and_new_rows_start_at_the_new_size
     eq(win.rows[1].value.font[2], 9); eq(win.rows[1].name.font[2], 14)
     FS.Config.Set("meters.titleSize", 15)
     eq(win.ui.title.font[2], 15); eq(win.ui.segment.font[2], 15); eq(win.ui.clock.font[2], 15)
-    eq(win.ui.plus.glyph.font[2], 15); eq(win.ui.min.glyph.font[2], 15); eq(win.ui.close.glyph.font[2], 15)
+    eq(win.ui.min.glyph.font[2], 15); eq(win.ui.close.glyph.font[2], 15)
     eq(win:TitleHeight(), 25, "the title bar grows with its text")
     eq(win.ui.titleBar.h, 25)
     eq(win.ui.body.h, 208 - 25, "the body is what is left")
@@ -1461,25 +1491,11 @@ case("numbers_the_menu_marks_what_the_window_shows_and_picks_are_kept", """
     SetSession(CURRENT("DamageDone"), { { "Heal", "SHAMAN", 70, 7, true } }, 70, 70)
     local win = W.Get(1)
     win:Refresh()
-    local function marked()
-        Click(win.ui.typeBtn)
-        local text
-        local inNumbers = false
-        for _, it in ipairs(Menu.Items()) do
-            if it.header then inNumbers = it.text == "NUMBERS"
-            elseif inNumbers and it.selected then text = it.text end
-        end
-        Menu.Close()
-        return text
-    end
-    eq(marked(), "Total (per second)", "the default shows as picked")
+    local function marked() return Gear(win, "Numbers") end
+    eq(marked(), "Both", "the default shows as picked")
     FS.Config.Set("meters.numbers", "per")
     eq(marked(), "Per second", "a window with no pick shows the default's entry")
-    local function pick(label)
-        Click(win.ui.typeBtn)
-        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
-        error("no menu entry " .. label)
-    end
+    local function pick(label) Gear(win, "Numbers", label) end
     pick("Total")
     eq(win.cfg.numbers, "total"); eq(marked(), "Total")
     pick("Per second")
@@ -1557,43 +1573,23 @@ case("mini_the_default_and_a_windows_own_pick_are_saved_and_followed", """
     eq(W.Get(1):MinLook(), "chase")
 """)
 
-case("mini_the_menu_has_a_minimized_section_that_marks_what_the_window_shows", """
+case("mini_the_gear_steps_through_the_minimized_looks_and_shows_the_windows_own", """
     World({})
     local win = W.Get(1)
-    local function section()
-        Click(win.ui.typeBtn)
-        local out, inside = {}, false
-        for _, it in ipairs(Menu.Items()) do
-            if it.header then inside = it.text == "MINIMIZED"
-            elseif inside and not it.rule then out[#out + 1] = it end
-        end
-        Menu.Close()
-        return out
-    end
-    local function marked()
-        local texts, mark = {}, nil
-        for _, it in ipairs(section()) do texts[#texts + 1] = it.text; if it.selected then mark = (mark and mark .. "+" or "") .. it.text end end
-        return table.concat(texts, "|"), mark
-    end
-    local texts, mark = marked()
-    eq(texts, "Plate|Scoreboard|Chase|HUD line"); eq(mark, "Plate", "the default shows as the pick")
+    eq(Gear(win, "Minimized"), "Plate", "the default shows as the pick")
     FS.Config.Set("meters.minLook", "chase")
-    eq(select(2, marked()), "Chase", "a window with no pick shows the default's entry")
-    local function pick(label)
-        Click(win.ui.typeBtn)
-        for i, it in ipairs(Menu.Items()) do if it.text == label then Menu.Choose(i) return end end
-        error("no menu entry " .. label)
-    end
-    pick("HUD line")
-    eq(win.cfg.minLook, "hud"); eq(select(2, marked()), "HUD line")
+    eq(Gear(win, "Minimized"), "Chase", "a window with no pick shows the default's entry")
+    for _, look in ipairs({ "HUD line", "Scoreboard", "Plate", "Chase" }) do eq(Gear(win, "Minimized", look), look) end
+    Gear(win, "Minimized", "HUD line")
+    eq(win.cfg.minLook, "hud")
     eq(FS.Config.Get("meters.windows")[1].minLook, "hud", "saved")
-    pick("Chase")
+    Gear(win, "Minimized", "Chase")
     eq(win.cfg.minLook, "chase", "even the pick that equals the default is the window's own")
     FS.Config.Set("meters.minLook", "scoreboard")
-    eq(select(2, marked()), "Chase", "the window keeps its pick")
-    -- a meter with one figure has no NUMBERS section and still has this one
+    eq(Gear(win, "Minimized"), "Chase", "the window keeps its pick")
+    -- a meter with one figure has no Numbers line and still has this one
     win:SetMeter("interrupts")
-    eq(#section(), 4)
+    eq(Gear(win, "Numbers"), nil); eq(Gear(win, "Minimized"), "Chase")
 """)
 
 case("mini_nothing_is_built_until_a_window_is_minimised_and_each_look_when_it_is_first_used", """

@@ -596,6 +596,10 @@ local function OpenMenu(anchor)
             onClick = function() PickRun(run ~= Runs()[1] and run or nil) end }
     end
     if #items == 1 then items[2] = { text = "No runs yet", disabled = true } end
+    items[#items + 1] = { rule = true }
+    items[#items + 1] = { text = "Show a sample run", onClick = function() G.ShowSample() end }
+    local CW = FS.ConfigWindow
+    if CW and CW.Open then items[#items + 1] = { text = "All settings", onClick = function() CW.Open("loot") end } end
     M.Open(anchor, items)
 end
 
@@ -884,6 +888,15 @@ function G.Sample()
     return run
 end
 
+function G.ShowSample()
+    if not G.started then return end
+    Build()
+    sample = G.Sample()
+    view.who, view.open, view.items, view.top, view.ptop = nil, nil, false, 0, 0
+    win:Show()
+    G.Refresh()
+end
+
 _G.SLASH_FSLOOT1 = "/fsloot"
 if type(_G.SlashCmdList) == "table" then
     _G.SlashCmdList.FSLOOT = function(msg)
@@ -892,12 +905,7 @@ if type(_G.SlashCmdList) == "table" then
             return
         end
         if type(msg) == "string" and msg:lower():find("sample") then
-            Build()
-            sample = G.Sample()
-            view.who, view.open, view.items, view.top, view.ptop = nil, nil, false, 0, 0
-            win:Show()
-            G.Refresh()
-            return
+            return G.ShowSample()
         end
         G.Toggle()
     end

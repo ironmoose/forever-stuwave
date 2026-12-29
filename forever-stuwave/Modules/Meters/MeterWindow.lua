@@ -13,7 +13,7 @@
 --     too (each window is a layout editor piece). Dropped against another window it joins it into one panel ("Snapping" below).
 --   * Minimized (cfg.min): the window shrinks to one of four looks that show only the player's own rank and figure for its
 --     meter: a plate, a scoreboard, a chase of the player just ahead, or a HUD line (MeterMini.lua). The default look is the
---     profile's (meters.minLook); a window's own pick (cfg.minLook, from its meter menu) overrides it. A click on a minimized
+--     profile's (meters.minLook); a window's own pick (cfg.minLook, from its gear) overrides it. A click on a minimized
 --     window restores it; it can be dragged and keeps its place.
 --   * The rows are a window onto the list: a pool of at most MAX_ROWS row frames shows the part the height has room for, the
 --     wheel scrolls it, a thin thumb on the right shows where it is, and the foot reads "12-22 OF 40" and the total. With
@@ -26,7 +26,7 @@
 --     the row height and gap, rank, class icon and fight clock on or off, the opacity of the ground. Each default is the look
 --     the windows always had. A change applies at once (Config.OnChange re-seats every window); the values are read at run
 --     time, never at file scope, and held to their range. What the right of a row shows (meters.numbers) is a default a
---     window's own pick from its menu overrides; a window with no pick follows the default.
+--     window's own pick from its gear overrides; a window with no pick follows the default.
 --
 -- Module power: m.meters off, nothing starts (the gate is at the foot of this file).
 
@@ -53,19 +53,19 @@ W.SETTING_LIST = {
     key = "meters.windows", label = "Meter windows",
     default = { { id = 1, meter = "damage", segment = "current", w = 262, h = 208 } },
 }
--- What the right of a row shows, for every window that has not picked its own from its menu.
+-- What the right of a row shows, for every window that has not picked its own from its gear.
 W.SETTING_NUMBERS = {
     key = "meters.numbers", default = "both", label = "Show on the right",
     tip = "What the right of each row shows: both figures, only the total, or only the per second figure. A window's own pick "
-        .. "from its meter menu overrides this for that window.",
+        .. "from its gear overrides this for that window.",
     options = { { value = "both", text = "Both" }, { value = "total", text = "Total" }, { value = "per", text = "Per second" } },
 }
--- How a minimized window looks, for every window that has not picked its own from its menu (the looks are in MeterMini.lua).
+-- How a minimized window looks, for every window that has not picked its own from its gear (the looks are in MeterMini.lua).
 W.SETTING_MINLOOK = {
     key = "meters.minLook", default = "plate", label = "Minimized look",
     tip = "How a window looks once you minimize it, showing only your own rank and figure: Plate (a tab with your own row), "
         .. "Scoreboard (a rank badge, a pip for each player and a big figure), Chase (you and the player just ahead) or HUD line "
-        .. "(one thin line). Click a minimized window to bring it back. A window's own pick from its meter menu overrides this "
+        .. "(one thin line). Click a minimized window to bring it back. A window's own pick from its gear overrides this "
         .. "for that window.",
     options = { { value = "plate", text = "Plate" }, { value = "scoreboard", text = "Scoreboard" }, { value = "chase", text = "Chase" },
         { value = "hud", text = "HUD line" } },
@@ -400,11 +400,17 @@ end
 
 -- ---- the frame ---------------------------------------------------------------------------------------------------------
 
--- The padlock and the chain, in rects { x, y, w, h } on a 13 pixel box (drawn: the mono face has neither). The padlock's third
+-- The padlock, the chain and the gear, in rects { x, y, w, h } on a 13 pixel box (drawn: the mono face has none of them). The padlock's third
 -- rect is the leg of the shackle that is up while it is open.
 local LOCK_ART = { { 4, 1, 5, 1 }, { 3, 2, 1, 4 }, { 9, 2, 1, 4 }, { 2, 6, 9, 5 } }
 local LOCK_LEG = 3
 local CHAIN_ART = { { 1, 4, 5, 1 }, { 1, 8, 5, 1 }, { 0, 5, 1, 3 }, { 7, 4, 5, 1 }, { 7, 8, 5, 1 }, { 12, 5, 1, 3 }, { 4, 6, 5, 1 } }
+local GEAR_ART = {
+    { 5, 1, 3, 1 }, { 2, 2, 2, 1 }, { 5, 2, 3, 1 }, { 9, 2, 2, 1 }, { 2, 3, 9, 1 }, { 3, 4, 3, 1 },
+    { 7, 4, 3, 1 }, { 1, 5, 4, 1 }, { 8, 5, 4, 1 }, { 1, 6, 3, 1 }, { 9, 6, 3, 1 }, { 1, 7, 4, 1 },
+    { 8, 7, 4, 1 }, { 3, 8, 3, 1 }, { 7, 8, 3, 1 }, { 2, 9, 9, 1 }, { 2, 10, 2, 1 }, { 5, 10, 3, 1 },
+    { 9, 10, 2, 1 }, { 5, 11, 3, 1 },
+}
 
 function Win:Build()
     local id, ui = self.id, {}
@@ -487,14 +493,15 @@ function Win:Build()
         Tip(b, tip)
         ui[key] = b
     end
-    Glyph("plus", "+", "New window", function() self:AddSibling() end)
+    Glyph("gear", "", "Window options", function() self:OpenOptions() end)
     Glyph("min", "-", "Minimize", function() self:SetMinimized(not self.cfg.min) end)
     Glyph("close", "x", "Close", function() W.Close(self.id) end)
     Glyph("lock", "", function()
         return self.cfg.locked and "Locked. Click to unlock." or "Unlocked: drag the window to move it. Click to lock."
     end, function() self:SetLocked(not self.cfg.locked) end)
     Glyph("chain", "", "Unsnap this window (or drag it with Shift held)", function() W.Unlink(self) end)
-    ui.lockArt, ui.chainArt = {}, {}
+    ui.lockArt, ui.chainArt, ui.gearArt = {}, {}, {}
+    for i, r in ipairs(GEAR_ART) do ui.gearArt[i] = Kit.Rect(ui.gear, r[1], r[2], r[3], r[4], MUTED, 1, "OVERLAY", 1) end
     for i, r in ipairs(LOCK_ART) do ui.lockArt[i] = Kit.Rect(ui.lock, r[1], r[2], r[3], r[4], MUTED, 1, "OVERLAY", 1) end
     for i, r in ipairs(CHAIN_ART) do ui.chainArt[i] = Kit.Rect(ui.chain, r[1], r[2], r[3], r[4], Kit.HOT, 1, "OVERLAY", 1) end
 
@@ -851,7 +858,7 @@ function Win:SizeTitle()
     Kit.RestyleLabel(ui.title, ui.typeBtn, size, Kit.HOT)
     Kit.RestyleLabel(ui.segment, ui.segBtn, size, MUTED)
     Kit.RestyleLabel(ui.clock, ui.titleBar, size, AMBER)
-    for _, key in ipairs({ "plus", "min", "close" }) do Kit.RestyleLabel(ui[key].glyph, ui[key], size, MUTED) end
+    for _, key in ipairs({ "min", "close" }) do Kit.RestyleLabel(ui[key].glyph, ui[key], size, MUTED) end
 end
 
 -- The ground's opacity: the alpha of its fill (the colour stays the theme's).
@@ -873,19 +880,19 @@ function Win:LayoutTitle()
     local gy = math.floor((tbh - 1 - g) / 2)
     Kit.Place(ui.close, tb, -LAY.TITLE_R, gy, g, g, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(ui.min, tb, -(LAY.TITLE_R + step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
-    Kit.Place(ui.plus, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
-    -- the first window of a group (or one on its own) has + and the padlock, the ones joined to it the chain in their place
+    Kit.Place(ui.gear, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
+    -- the first window of a group (or one on its own) has the padlock, the ones joined to it the chain in its place
     local inner = self.prev ~= nil
     Kit.Place(ui.lock, tb, -(LAY.TITLE_R + 3 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
-    Kit.Place(ui.chain, tb, -(LAY.TITLE_R + 2 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
-    ui.plus:SetShown(not inner)
+    Kit.Place(ui.chain, tb, -(LAY.TITLE_R + 3 * step), gy, g, g, "TOPRIGHT", "TOPRIGHT")
     ui.lock:SetShown(not inner)
     ui.chain:SetShown(inner)
     local off = math.floor((g - LAY.GLYPH) / 2)
     for i, r in ipairs(ui.lockArt) do Kit.Move(r, LOCK_ART[i][1] + off, LOCK_ART[i][2] + off) end
+    for i, r in ipairs(ui.gearArt) do Kit.Move(r, GEAR_ART[i][1] + off, GEAR_ART[i][2] + off, GEAR_ART[i][3], GEAR_ART[i][4]) end
     for i, r in ipairs(ui.chainArt) do Kit.Move(r, CHAIN_ART[i][1] + off, CHAIN_ART[i][2] + off) end
     local ty = math.floor((tbh - 1 - size) / 2)
-    local clockRight = LAY.TITLE_R + (inner and 3 or 4) * step + 2
+    local clockRight = LAY.TITLE_R + 4 * step + 2
     local clockW = ClockW(size)
     Kit.Place(ui.clock, tb, -clockRight, ty, clockW, size + 2, "TOPRIGHT", "TOPRIGHT")
     local titleW = TextWidth(ui.title, tb)
@@ -1271,12 +1278,13 @@ function Win:AddSibling()
     W.Add({ w = self.cfg.w, h = self.cfg.h })
 end
 
+-- The meters, and nothing else: what a window does is behind the gear.
 function Win:OpenTypeMenu()
     if not Menu then return end
     local items = {}
     for gi, group in ipairs(D.GROUPS) do
         if gi > 1 then items[#items + 1] = { rule = true } end
-        items[#items + 1] = { text = group, header = true }
+        if group ~= "THREAT" then items[#items + 1] = { text = group, header = true } end      -- one entry of the same name
         for _, info in ipairs(D.TYPES) do
             if info.group == group then
                 items[#items + 1] = { text = D.TypeLabel(info), selected = info.key == self.cfg.meter,
@@ -1284,23 +1292,49 @@ function Win:OpenTypeMenu()
             end
         end
     end
-    local info = D.TypeInfo(self.cfg.meter)
-    if not info.noSub then
-        local n = self:Numbers()
-        local both = info.per and "Per second (total)" or "Total (per second)"
-        items[#items + 1] = { rule = true }
-        items[#items + 1] = { text = "NUMBERS", header = true }
-        items[#items + 1] = { text = both, selected = n == "both", onClick = function() self:SetNumbers("both") end }
-        items[#items + 1] = { text = "Total", selected = n == "total", onClick = function() self:SetNumbers("total") end }
-        items[#items + 1] = { text = "Per second", selected = n == "per", onClick = function() self:SetNumbers("per") end }
-    end
-    local picked = self:MinLook()
-    items[#items + 1] = { rule = true }
-    items[#items + 1] = { text = "MINIMIZED", header = true }
-    for _, opt in ipairs(W.SETTING_MINLOOK.options) do
-        items[#items + 1] = { text = opt.text, selected = opt.value == picked, onClick = function() self:SetMinLook(opt.value) end }
-    end
     Menu.Open(self.ui.typeBtn, items)
+end
+
+-- One line that steps through its options (value and text) with each click, the menu staying open.
+local function Step(text, options, now, pick, again)
+    local at = 1
+    for i, o in ipairs(options) do if o.value == now then at = i end end
+    return { text = text, value = options[at].text, again = again, onClick = function() pick(options[at % #options + 1].value) end }
+end
+
+local TESTS = { { value = "off", text = "Off" }, { value = "party", text = "Party of 5" }, { value = "raid", text = "Raid of 25" } }
+
+function Win:Options()
+    local items = {}
+    local function again() return self:Options() end
+    local function add(it) items[#items + 1] = it end
+    if not D.TypeInfo(self.cfg.meter).noSub then
+        add(Step("Numbers", W.SETTING_NUMBERS.options, self:Numbers(), function(v) self:SetNumbers(v) end, again))
+    end
+    add(Step("Minimized", W.SETTING_MINLOOK.options, self:MinLook(), function(v) self:SetMinLook(v) end, again))
+    add({ rule = true })
+    add({ text = "New window", disabled = #order >= LAY.MAX_WINDOWS, onClick = function() self:AddSibling() end })
+    if #W.Members(self) < #order then
+        add({ text = "Join into one panel", onClick = function() W.JoinAll(self) end })
+    elseif #order > 1 then
+        add({ text = "Split the panel", onClick = function() W.Split(self) end })
+    end
+    local T = FS.MeterTest
+    if T then add(Step("Test fight", TESTS, T.Size(), T.Set, again)) end
+    add({ rule = true })
+    add({ text = "Hide the meters", onClick = function()
+        W.SetShown(false)
+        if type(_G.print) == "function" then
+            _G.print("|cff22e0ffSTUwave|r: meters hidden. The crossed swords key by your bags brings them back, or the Meters page in /fsconfig.")
+        end
+    end })
+    local CW = FS.ConfigWindow
+    if CW and CW.Open then add({ text = "All settings", onClick = function() CW.Open("meters") end }) end
+    return items
+end
+
+function Win:OpenOptions()
+    if Menu then Menu.Open(self.ui.gear, self:Options()) end
 end
 
 function Win:OpenSegmentMenu()
@@ -1462,6 +1496,22 @@ function W.Unlink(win, stay)
     end
     W.Regroup()
     W.Save()
+end
+
+-- Every window into this one's panel: under the last of it, or beside it when it is a row.
+function W.JoinAll(win)
+    for _, other in ipairs(W.List()) do
+        if other ~= win and not (win.cfg.group and other.cfg.group == win.cfg.group) then
+            local list = W.Members(win)
+            W.Link(other, win, list[1].cfg.group and list[1].cfg.axis == "h" and "right" or "below")
+        end
+    end
+end
+
+-- Takes a panel apart; every window stays where it stands.
+function W.Split(win)
+    local list = W.Members(win)
+    for i = #list, 2, -1 do W.Unlink(list[i], true) end
 end
 
 -- Joins the group of `win` to the group of `target` on that side of it ("above", "below", "left", "right").
