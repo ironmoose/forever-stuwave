@@ -123,12 +123,18 @@ function G.Take(id, drop)
     if type(link) ~= "string" then return end
     local rows = RW.RowsOfDrop(drop)
     if #rows == 0 then return end
-    local run = G.Run(true)
-    local roll
-    for i = #run.rolls, 1, -1 do
-        local r = run.rolls[i]
-        if r.id == id and r.link == link then roll = r break end
+    -- the winner can come after the player left: a drop already in a recent run stays in that one
+    local run, roll
+    for _, old in ipairs(Runs()) do
+        if Now() - (old.last or 0) < GAP then
+            for i = #(old.rolls or {}), 1, -1 do
+                local r = old.rolls[i]
+                if r.id == id and r.link == link then run, roll = old, r break end
+            end
+        end
+        if roll then break end
     end
+    run = run or G.Run(true)
     if not roll then
         if #run.rolls >= MOST then return end
         roll = { id = id, link = link }

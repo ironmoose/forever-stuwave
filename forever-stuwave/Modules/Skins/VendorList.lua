@@ -313,7 +313,18 @@ local function PaintRow(row)
     Char.PaintBox(row.box, row.odd and C.band or C.ink, row.odd and 0.5 or 0, row.hover and C.cyan or C.ink, row.hover and 1 or 0, 1)
 end
 
+-- A row is about to show another item: a stack count being picked for it, or its item held on the cursor, would buy the new one.
+local function LetGo(row)
+    local split, frame = _G.StackSplitFrame, _G.MerchantFrame
+    if split and split.owner == row and split:IsShown() then split:Hide() end
+    if frame and (frame.extendedCost == row or frame.highPrice == row) then
+        if type(_G.ClearCursor) == "function" then _G.ClearCursor() end
+        frame.extendedCost, frame.highPrice = nil, nil
+    end
+end
+
 local function FillRow(row, entry, odd)
+    if row.entry and row.entry.item and not (entry and entry.item and entry.item.index == row.entry.item.index) then LetGo(row) end
     row.entry = entry
     if not entry then row:Hide(); return end
     row:Show()
@@ -364,6 +375,13 @@ local function FillRow(row, entry, odd)
     Tint(row.small, short and C.red or C.muted)
     row.odd = odd
     PaintRow(row)
+end
+
+-- An item dragged from the bags and let go over the list sells, as over the game's own window.
+local function SellHeld()
+    if VL.panel and type(_G.CursorHasItem) == "function" and _G.CursorHasItem() and type(MerchantItemButton_OnClick) == "function" then
+        MerchantItemButton_OnClick(VL.panel, "LeftButton")
+    end
 end
 
 local function MakeRow()
@@ -417,10 +435,14 @@ local function MakeRow()
         PaintRow(self)
         if type(MerchantItemButton_OnEnter) == "function" then MerchantItemButton_OnEnter(self) end
     end)
+    row:SetScript("OnReceiveDrag", SellHeld)
+    row:SetScript("OnHide", LetGo)
     row:SetScript("OnLeave", function(self)
         self.hover = false
         if self.entry and self.entry.item then PaintRow(self) end
         if GameTooltip then GameTooltip:Hide() end
+        -- the vendor window sets the buy cursor every frame while this is set
+        if _G.MerchantFrame then _G.MerchantFrame.itemHover = nil end
         if type(ResetCursor) == "function" then ResetCursor() end
     end)
     -- the stock split frame hands the chosen count back to its owner (MerchantItemButton_OnLoad's SplitStack)
@@ -473,7 +495,11 @@ function VL.Draw()
     if VL.offset < 0 then VL.offset = 0 end
     for i = 1, #VL.rows do
         local row = VL.rows[i]
+        local under = row.hover and row.entry and row.entry.item and row.entry.item.index
         if i <= n then FillRow(row, VL.entries[VL.offset + i], i % 2 == 0) else row:Hide() end
+        -- another item came under a mouse that did not move: its tooltip, or none
+        local now = i <= n and row.entry and row.entry.item and row.entry.item.index
+        if under and now ~= under then row:GetScript(now and "OnEnter" or "OnLeave")(row) end
     end
     -- the thumb: the shown share of the list, at the offset
     local h = VL.list:GetHeight() or 0
@@ -614,6 +640,8 @@ function VL.Make()
     panel:SetFrameLevel(level)
     panel:EnableMouse(true)
     panel:EnableMouseWheel(true)
+    panel:SetScript("OnReceiveDrag", SellHeld)
+    panel:SetScript("OnMouseUp", SellHeld)
     panel:SetScript("OnMouseWheel", function(_, delta) VL.Scroll(delta) end)
     local fill = panel:CreateTexture(nil, "BACKGROUND", nil, -8)
     fill:SetAllPoints(panel)
@@ -714,6 +742,10 @@ events:SetScript("OnEvent", function(_, event)
         end
     elseif VL.panel and VL.panel:IsShown() then
         if event ~= "PLAYER_MONEY" then VL.cache = {} end
-        VL.Refresh()
+        -- a big vendor's items arrive one event each: one rebuild for the lot
+        if not (_G.C_Timer and type(_G.C_Timer.After) == "function") then VL.Refresh() return end
+        if VL.pending then return end
+        VL.pending = true
+        _G.C_Timer.After(0.05, function() VL.pending = nil; if VL.panel:IsShown() then VL.Refresh() end end)
     end
 end)

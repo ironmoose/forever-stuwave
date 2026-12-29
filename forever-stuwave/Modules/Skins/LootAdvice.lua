@@ -115,17 +115,22 @@ local function Instant(link)
     return Plain(loc), Plain(class), Plain(sub), Plain(subName)
 end
 
+local function Info(link)
+    local api = _G.C_Item
+    return Try(type(api) == "table" and api.GetItemInfo or _G.GetItemInfo, link)
+end
+
 local function ItemLevel(link)
     local api = _G.C_Item
     local fn = type(api) == "table" and api.GetDetailedItemLevelInfo or _G.GetDetailedItemLevelInfo
     local lvl = Plain(Try(fn, link))
     if type(lvl) == "number" and lvl > 0 then return lvl end
-    lvl = Plain(select(4, Try(_G.GetItemInfo, link)))
+    lvl = Plain(select(4, Info(link)))
     return type(lvl) == "number" and lvl > 0 and lvl or nil
 end
 
 local function MinLevel(link)
-    local lvl = Plain(select(5, Try(_G.GetItemInfo, link)))
+    local lvl = Plain(select(5, Info(link)))
     return type(lvl) == "number" and lvl or 0
 end
 
@@ -356,6 +361,14 @@ function A.ReadLink(link, canNeed, canGreed)
             end
         end
     end
+    -- a two hander fills both hands: an off hand item has nothing to be measured against while one is worn, and a two hander
+    -- is measured against both hands together
+    local TWO = "INVTYPE_2HWEAPON"
+    local main = Plain(Try(_G.GetInventoryItemLink, "player", 16))
+    local off = Plain(Try(_G.GetInventoryItemLink, "player", 17))
+    if slots[1] == 17 and main and not off and Instant(main) == TWO then facts.hands = "both full" end
+    if loc ~= TWO then off = nil end
+    if off then facts.hands = "two worn" end
     local scored = facts.stats ~= nil
     facts.worn = {}
     if scored then facts.wornStats = {} end
@@ -364,6 +377,13 @@ function A.ReadLink(link, canNeed, canGreed)
         facts.worn[i] = w and (ItemLevel(w) or 0) or false
         if scored then
             local st = w and A.Stats(w, loc)
+            local ost = off and A.Stats(off, SLOTS[Instant(off)] == SLOTS.INVTYPE_WEAPON and "INVTYPE_WEAPONOFFHAND" or Instant(off))
+            if ost then
+                local both = {}
+                for code, v in pairs(st or {}) do both[code] = v end
+                for code, v in pairs(ost) do both[code] = (both[code] or 0) + v end
+                w, st = w or off, both
+            end
             facts.wornStats[i] = (not w) and false or st
             if w and not st then scored = false; facts.wornStats = nil end
         end
@@ -373,7 +393,7 @@ function A.ReadLink(link, canNeed, canGreed)
     local key = SlotKey(loc)
     for _, b in ipairs(Bags()) do
         local bloc, bclass, bsub = Instant(b)
-        if SlotKey(bloc) == key and MinLevel(b) <= level
+        if SlotKey(bloc) == key and (bloc == TWO) == (loc == TWO) and MinLevel(b) <= level
             and not (bclass == ARMOR_CLASS and ARMOR_SLOTS[bloc] and facts.armorMax and bsub and bsub >= 1 and bsub <= 4
                 and bsub ~= facts.armorMax) then
             local lvl = ItemLevel(b)
@@ -597,10 +617,11 @@ function A.Judge(f)
         return { text = "CAN'T USE", color = "red", detail = "need is locked", pick = GREED,
             tip = "The game won't let you need this, your class can't use it. Greed it for the vendor gold." }
     end
+    if f.hands == "both full" then return nil end
     local scored = JudgeStats(f, slots)
     if scored then return OffSpecHint(f, slots, scored) end
     local drop = f.ilvl
-    if not drop then return nil end
+    if not drop or f.hands then return nil end
     local two = #slots == 2
     local worn
     for _, w in ipairs(f.worn or {}) do

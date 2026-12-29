@@ -671,6 +671,28 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     -- clicks go to the stock handler with the vendor index
     bread:GetScript('OnClick')(bread, 'RightButton')
     assert(clicked and clicked.id == 2 and clicked.button == 'RightButton', 'click')
+    -- a row that comes to show another item lets go of the count being picked and of the item held for it
+    local split, cleared = StackSplitFrame, 0
+    local up = true
+    StackSplitFrame = {{ owner = bread, IsShown = function() return up end, Hide = function() up = false end }}
+    ClearCursor = function() cleared = cleared + 1 end
+    MerchantFrame.highPrice = bread
+    VL.Refresh(); assert(up and cleared == 0, 'let go with the same item')
+    bread:GetScript('OnEnter')(bread)
+    local entered = 0
+    local enter = MerchantItemButton_OnEnter
+    MerchantItemButton_OnEnter = function(b) entered = b:GetID() end
+    VL.Scroll(-1)
+    assert(not up and cleared == 1 and MerchantFrame.highPrice == nil, 'the split box or the held item stayed on a reused row')
+    assert(entered == bread:GetID() and entered ~= 2, 'the tooltip kept the old item')
+    MerchantFrame.itemHover = 5
+    bread:GetScript('OnLeave')(bread); assert(MerchantFrame.itemHover == nil, 'the buy cursor stays')
+    MerchantItemButton_OnEnter, StackSplitFrame, ClearCursor = enter, split, nil
+    VL.Scroll(100)
+    CursorHasItem = function() return true end
+    clicked = nil; bread:GetScript('OnReceiveDrag')(bread)
+    assert(clicked and (clicked.id or 0) == 0 and clicked.button == 'LeftButton', 'a dragged item is not sold')
+    CursorHasItem = nil
     -- a level lock reads LVL n from the tooltip's red line
     ITEM_MIN_LEVEL = 'Requires Level %d'
     local tip = C_TooltipInfo.GetMerchantItem

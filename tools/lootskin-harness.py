@@ -1338,6 +1338,86 @@ case2("the advice line shows the whole detail, the keys follow the roll's rules 
     assert(mog.keys.mog.btn.shown and not mog.keys.greed.btn.shown, 'no star on a transmog roll')
 """)
 
+case2("a fifth roll waits for a card, takes the one already rolled on, and one that ran out is dropped", BOOT + r"""
+    local W = FS.LootRollWindow
+    local item, link = GetLootRollItemInfo, GetLootRollItemLink
+    GetLootRollItemInfo = function(id) return item(id > 4 and 3 or id) end
+    GetLootRollItemLink = function(id) return link(id > 4 and 3 or id) end
+    for i = 1, 4 do OpenCard(i) end
+    assert(not OpenCard(5) and not OpenCard(6), 'there is no fifth card')
+    assert(#W.waiting == 2 and #W.order == 4, 'waiting ' .. #W.waiting)
+    W.active[1].keys.pass.btn:RunScript('OnClick')
+    assert(W.active[5] and not W.active[1] and #W.waiting == 1, 'the fifth did not take the rolled one')
+    ROLL_LEFT[6] = 0
+    Fire('CANCEL_LOOT_ROLL', 2)
+    assert(not W.active[6] and #W.waiting == 0 and W.active[2], 'a roll that ran out opened')
+    -- loading in again does not bring back the one already rolled on
+    GetActiveLootRollIDs = function() return { 1 } end
+    Fire('PLAYER_ENTERING_WORLD'); FlushTimers()
+    assert(not W.active[1], 'the rolled one came back')
+    GetActiveLootRollIDs, GetLootRollItemInfo, GetLootRollItemLink = nil, item, link
+""")
+
+case2("a bind on pickup item: cancel leaves the keys live, accepting shuts them", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3)
+    local send = RollOnLoot
+    RollOnLoot = function(id, kind) Fire('CONFIRM_LOOT_ROLL', id, kind) end
+    card.keys.greed.btn:RunScript('OnClick')
+    assert(not card.mine and card.keys.greed.btn:IsEnabled() and card.keys.pass.btn:IsEnabled(), 'the keys are shut before the answer')
+    W.Confirmed(3, 2)
+    assert(card.mine == 'greed' and not card.keys.pass.btn:IsEnabled(), 'accepted and still live')
+    RollOnLoot = send
+""")
+
+case2("two of the same item: the history of one does not shut the other's keys, and each ends with its own roll", BOOT + r"""
+    local W = FS.LootRollWindow
+    local item, link = GetLootRollItemInfo, GetLootRollItemLink
+    GetLootRollItemInfo = function(id) return item(3) end
+    GetLootRollItemLink = function(id) return link(3) end
+    local a, b = OpenCard(3), OpenCard(7)
+    DROPS['1:2'] = { itemHyperlink = link(3), rollInfos = { Info('Kordak', 'SHAMAN', 3, 80, { isWinner = true }) }, winner = {} }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 1, 2)
+    assert(not a.ended and not a.decided and a.keys.pass.btn:IsEnabled(), 'an open roll was shut')
+    Fire('CANCEL_LOOT_ROLL', 3)
+    assert(a.ended and a.decided, 'its own end does not decide it')
+    GetLootRollItemInfo, GetLootRollItemLink = item, link
+""")
+
+case("advice: a two hander fills both hands", WEIGHTS_FIXTURE + r"""
+    local A = FS.LootAdvice
+    local inst, worn, bags = C_Item.GetItemInfoInstant, GetInventoryItemLink, C_Container
+    local LOC = { two = 'INVTYPE_2HWEAPON', one = 'INVTYPE_WEAPON', shield = 'INVTYPE_SHIELD' }
+    C_Item.GetItemInfoInstant = function(l) return 1, 'x', 'x', LOC[l], 1, 2, 1 end
+    local on = {}
+    GetInventoryItemLink = function(_, s) return on[s] end
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and 1 or 0 end, GetContainerItemLink = function() return 'two' end }
+    on[16] = 'two'
+    local f = A.ReadLink('shield')
+    assert(f.hands == 'both full', 'the off hand reads as empty'); f.ilvl = 30; assert(A.Judge(f) == nil, 'a verdict on a shield')
+    on[16], on[17] = 'one', 'shield'
+    f = A.ReadLink('two'); assert(f.hands == 'two worn', 'the shield is not counted')
+    f = A.ReadLink('one'); assert(not f.hands and not f.bag and #(f.bagStats or {}) == 0, 'a two hander in the bags counted against a one hander')
+    C_Item.GetItemInfoInstant, GetInventoryItemLink, C_Container = inst, worn, bags
+""")
+
+case2("a winner that comes after leaving stays in the run the drop fell in", BOOT + r"""
+    local G = FS.LootRunLog
+    ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+    ForeverSTUwaveDB.lootRuns = nil
+    local place = GetInstanceInfo
+    GetInstanceInfo = function() return 'Deadmines', 'party', 1, '', 5, 0, false, 36 end
+    local _, link = pcall(GetLootRollItemLink, 3)
+    local drop = { itemHyperlink = link, rollInfos = { Info('Kordak', 'SHAMAN', 3) } }
+    G.Take('9:1', drop)
+    local n = #G.Runs()
+    GetInstanceInfo = function() return 'Kalimdor', 'none', 0, '', 0, 0, false, 1 end
+    drop.rollInfos[1] = Info('Kordak', 'SHAMAN', 3, 77, { isWinner = true }); drop.winner = {}
+    G.Take('9:1', drop)
+    assert(#G.Runs() == n and G.Runs()[1].key == 'party:36' and G.Runs()[1].rolls[1].players[1].won, 'a second run was made')
+    GetInstanceInfo = place
+""")
+
 case2("the board: the roster waits, the history fills the picks, a need on plate by a shaman or a mage reads CAN'T USE", BOOT + r"""
     local W = FS.LootRollWindow
     local card = OpenCard(3)

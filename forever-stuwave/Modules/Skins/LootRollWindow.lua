@@ -480,17 +480,37 @@ local function HideTip(owner)
     if type(tip) == "table" and Plain(Try(tip.IsOwned, tip, owner)) then pcall(tip.Hide, tip) end
 end
 
+local rolled = {}      -- roll id -> true: the player's pick is in, so a card given away for a newer roll is not opened again
+
 local function Roll(btn)
     local card = btn.fsCard
     if not (card and card.rollID and not card.mine and not card.ended) then return end
     if not Kit.IsEnabled(btn) then return end
     local try = practice[card.rollID]
     if try then try.pick = btn.fsPick end
-    local ok = try ~= nil or pcall(_G.RollOnLoot, card.rollID, ROLL[btn.fsPick])
-    if ok then
-        card.mine = btn.fsPick
-        W.PaintKeys(card)
-    end
+    -- set before the call: a bind on pickup item answers with CONFIRM_LOOT_ROLL from inside it, which opens the keys again
+    local id = card.rollID
+    card.mine, rolled[id] = btn.fsPick, true
+    if not try and not pcall(_G.RollOnLoot, id, ROLL[btn.fsPick]) then card.mine, rolled[id] = nil, nil end
+    W.PaintKeys(card)
+    W.Admit()
+end
+
+-- The game asks "this will bind to you" first: nothing is rolled until that is accepted (ConfirmLootRoll), and Cancel rolls nothing.
+function W.Unpick(rollID)
+    rollID = Plain(rollID)
+    local card = rollID and active[rollID]
+    if rollID then rolled[rollID] = nil end
+    if card then card.mine = nil W.PaintKeys(card) end
+end
+
+function W.Confirmed(rollID, kind)
+    rollID, kind = Plain(rollID), Plain(kind)
+    local card = rollID and active[rollID]
+    if not card or card.ended then return end
+    for pick, code in pairs(ROLL) do if code == kind then card.mine, rolled[rollID] = pick, true end end
+    W.PaintKeys(card)
+    W.Admit()
 end
 
 local function BuildKey(card, pick)
@@ -527,6 +547,8 @@ local function BuildKey(card, pick)
     b:SetScript("OnClick", Roll)
     b:SetScript("OnEnter", KeyTip)
     b:SetScript("OnLeave", HideTip)
+    -- a key that cannot be pressed still says why
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp") end
     k.state = Kit.Track(b, function() W.PaintKey(card, k) end)
     return k
@@ -611,7 +633,7 @@ end
 
 local function StartDrag(self)
     if dragging or not (Config and Config.Set) then return end
-    dragging = true
+    dragging, W.dragBy = true, self
     HideTip(self)
     holder:SetMovable(true)
     holder:StartMoving()
@@ -794,7 +816,7 @@ end
 -- The three keys the roll shows (greed, or the transmog star in its place), where they sit and whether they can be pressed.
 function W.PaintKeys(card)
     local item = card.item or {}
-    local mog = item.canMog and not item.canGreed
+    local mog = item.canMog
     local shown = { "need", mog and "mog" or "greed", "pass" }
     card.lit = card.advice and (card.advice.pick == "need" and "need" or (mog and "mog" or "greed")) or nil
     for _, k in pairs(card.keys) do k.btn:Hide() end
@@ -1077,17 +1099,57 @@ local function Repaint(card)
     W.Tick(card, Kit.Now())
 end
 
-function W.Open(rollID, ms)
+-- With every card in use a new roll takes the one that needs the player least: a practice one, a decided one, one that is over,
+-- one already rolled on. None of those, and it waits for a card.
+local function Spare()
+    local best, rank
+    for i, id in ipairs(order) do
+        local c = active[id]
+        local r = practice[id] and 1 or c.decided and 2 or c.ended and 3 or c.mine and 4 or nil
+        if r and (not rank or r < rank) then best, rank = id, r end
+    end
+    return best
+end
+
+local waiting = {}     -- { id, ms, at }: rolls with no card yet, oldest first
+W.waiting = waiting
+
+local function Forget(rollID)
+    for i = #waiting, 1, -1 do if waiting[i].id == rollID then table.remove(waiting, i) end end
+end
+
+function W.Admit()
+    while waiting[1] do
+        local w = waiting[1]
+        local left = Plain(Try(_G.GetLootRollTimeLeft, w.id))
+        if type(left) == "number" and left <= 0 then
+            table.remove(waiting, 1)
+        elseif #order < LAY.CARDS or Spare() then
+            table.remove(waiting, 1)
+            W.Open(w.id, w.ms, w.at)
+        else
+            return
+        end
+    end
+end
+
+function W.Open(rollID, ms, since)
     rollID = Plain(rollID)
     if type(rollID) ~= "number" or active[rollID] then return end
+    Forget(rollID)
     local card = FreeCard()
+    if not card and rollID > 0 then
+        local id = Spare()
+        if id then W.Drain(id) card = FreeCard() end
+        if not card then waiting[#waiting + 1] = { id = rollID, ms = Plain(ms), at = Kit.Now() } end
+    end
     if not card then return end
     card.rollID = rollID
     card.total = type(Plain(ms)) == "number" and Plain(ms) / 1000 or nil
-    card.openedAt = Kit.Now()
+    card.openedAt = since or Kit.Now()
     card.item = ItemOf(rollID) or {}
     card.mine, card.ended, card.endedAt, card.drop, card.low = nil, nil, nil, nil, nil
-    card.dropKey, card.decided, card.open, card.result = nil, nil, nil, nil
+    card.dropKey, card.decided, card.open, card.result, card.twin = nil, nil, nil, nil, nil
     active[rollID] = card
     order[#order + 1] = rollID
     Repaint(card)
@@ -1095,25 +1157,37 @@ function W.Open(rollID, ms)
     W.Layout()
 end
 
-function W.Close(rollID)
+-- Takes a card off its roll.
+function W.Drain(rollID)
     local card = active[rollID]
     if not card then return end
     active[rollID], practice[rollID] = nil, nil
     for i, id in ipairs(order) do if id == rollID then table.remove(order, i) break end end
     card.rollID, card.drop, card.item = nil, nil, nil
     card.frame:Hide()
+    -- the card being dragged went: no drag stop will come
+    if dragging and #order > 0 and W.dragBy and Plain(Try(W.dragBy.IsVisible, W.dragBy)) == false then StopDrag() end
     W.Layout()
+end
+
+function W.Close(rollID)
+    W.Drain(rollID)
+    W.Admit()
 end
 
 -- The roll is over for this client (all picked, or time ran out): the keys go dark, the card waits for the winner.
 function W.End(rollID)
-    local card = active[Plain(rollID)]
+    rollID = Plain(rollID)
+    if rollID == nil then return end
+    Forget(rollID)
+    rolled[rollID] = nil
+    local card = active[rollID]
     if not card or card.ended then return end
     card.ended = true
     card.endedAt = Kit.Now()
     W.PaintKeys(card)
-    W.PaintBoard(card)
-    W.Layout()
+    if card.drop then W.TakeDrop(card, card.drop) else W.PaintBoard(card) W.Layout() end
+    W.Admit()
 end
 
 -- A history update: the drop is matched to an open card by its item link (the first open card for that link not yet matched).
@@ -1136,6 +1210,15 @@ function W.Drop(encounterID, lootListID)
         end
     end
     if not target then return end
+    if not target.dropKey then
+        -- two of the same item: which roll this drop is cannot be told, so it must not shut the keys of one still open
+        local same = 0
+        for _, id in ipairs(order) do
+            local card = active[id]
+            if card.item and card.item.link == link and not card.ended then same = same + 1 end
+        end
+        target.twin = same > 1
+    end
     target.dropKey = key
     W.TakeDrop(target, drop)
 end
@@ -1143,7 +1226,7 @@ end
 -- A drop's rows onto its card; a winner (or everyone passing) ends the roll.
 function W.TakeDrop(target, drop)
     target.drop = drop
-    if Plain(drop.winner) ~= nil or Plain(drop.allPassed) == true then
+    if (Plain(drop.winner) ~= nil or Plain(drop.allPassed) == true) and (target.ended or not target.twin) then
         target.decided = target.decided or Kit.Now()
         if not target.ended then target.ended, target.endedAt = true, Kit.Now() end
         W.PaintKeys(target)
@@ -1161,6 +1244,7 @@ local function Sweep(now)
             -- up until the winner is known (then LINGER more); with no winner from the history, until the roll's time is over
             local over = (card.openedAt or now) + ((card.total and card.total > 0) and card.total or 60) + LAY.ORPHAN
             local done = (card.decided and now - card.decided >= LAY.LINGER) or (card.ended and not card.decided and now >= over)
+            if card.twin and not card.ended and now >= over then W.End(id) end
             if done then W.Close(id) else W.Tick(card, now) end
         end
     end
@@ -1357,14 +1441,19 @@ W.events = events
 function W.OnEvent(_, event, a, b)
     if event == "START_LOOT_ROLL" then W.Open(a, b)
     elseif event == "CANCEL_LOOT_ROLL" then W.End(a)
-    elseif event == "CANCEL_ALL_LOOT_ROLLS" then for _, id in ipairs({ unpack(order) }) do W.End(id) end
+    elseif event == "CONFIRM_LOOT_ROLL" then W.Unpick(a)
+    elseif event == "CANCEL_ALL_LOOT_ROLLS" then
+        for i = #waiting, 1, -1 do waiting[i] = nil end
+        for _, id in ipairs({ unpack(order) }) do W.End(id) end
     elseif event == "LOOT_HISTORY_UPDATE_DROP" then W.Drop(a, b)
     elseif event == "PLAYER_ENTERING_WORLD" then
         W.RegisterPiece()
         -- rolls already open (a reload mid roll): their full time is not known, the time left stands in
         local ids = Plain(Try(_G.GetActiveLootRollIDs))
         if type(ids) == "table" then
-            for _, id in ipairs(ids) do W.Open(id, Plain(Try(_G.GetLootRollTimeLeft, id))) end
+            for _, id in ipairs(ids) do
+                if not rolled[Plain(id) or 0] then W.Open(id, Plain(Try(_G.GetLootRollTimeLeft, id))) end
+            end
         end
     else
         Kit.Later(W.RepaintAll)
@@ -1380,10 +1469,13 @@ function W.Start()
         if type(f) == "table" then W.HoldStock(f) end
     end
     events:SetScript("OnEvent", W.OnEvent)
-    for _, ev in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "LOOT_HISTORY_UPDATE_DROP",
+    for _, ev in ipairs({ "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "LOOT_HISTORY_UPDATE_DROP",
         "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
         "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
         pcall(events.RegisterEvent, events, ev)
+    end
+    if type(_G.hooksecurefunc) == "function" and type(_G.ConfirmLootRoll) == "function" then
+        _G.hooksecurefunc("ConfirmLootRoll", W.Confirmed)
     end
     W.RegisterPiece()
     if Config and Config.OnChange then
