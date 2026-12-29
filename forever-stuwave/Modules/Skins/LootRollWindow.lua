@@ -101,7 +101,7 @@ end
 local LAY = {
     CUT = 8, CARDS = 4, HEAD_X = 8, ICON_X = 8, ICON_Y = 9, ICON_IN = 3, BAR_H = 2, ADV_Y = 34, ADV_PAD = 5,
     KEY = 26, KEY_Y = 5, KEY_GAP = 6, KEY_R = 10, KEY_CUT = 5, CARET = 7, ROWS = 8, FOOT = 6,
-    IDX_X = 14, PNAME_X = 32, ROLLBAR_W = 90, CROWN_R = 6, CELLS = 9,
+    IDX_X = 14, PNAME_X = 32, ROLLBAR_W = 70, CROWN_R = 6, CELLS = 7,
     LOW = 12, CRITICAL = 6, LINGER = 6, ORPHAN = 3,
 }
 W.LAY = LAY
@@ -117,6 +117,7 @@ local function Measure()
     L_.NAME_Y = floor(middle - L_.NAME_H / 2 + 0.5)
     L_.CLOCK = n + 6
     L_.CLOCK_W, L_.CLOCK_H = ceil(L_.CLOCK * 28 / 17), L_.CLOCK + 3
+    L_.CLOCK_WIDE = ceil(L_.CLOCK * 2.4) + 2                    -- "4:59": four cells of the segment face, 0.6 em each
     L_.CLOCK_Y = floor(middle - L_.CLOCK_H / 2)
     L_.ADV, L_.ADV_H = t, t + 5
     L_.ICON = L_.ADV_Y + L_.ADV_H - L_.ICON_Y - 4
@@ -130,10 +131,11 @@ local function Measure()
     L_.BOARD_Y = L_.KIND_Y + L_.KIND + 6
     L_.PNAME = n - 1
     L_.RH = math.max(n + 8, t + 7)
-    L_.PICK_X = L_.PNAME_X + 7 * L_.PNAME
+    L_.PICK_X = L_.PNAME_X + 7 * L_.PNAME + 20
     L_.BAR_X = L_.PICK_X + 20
     L_.ROLL = n + 2
-    L_.ROLL_R = L_.BAR_X + L_.ROLLBAR_W + ceil(L_.ROLL * 24 / 13)
+    L_.ROLL_W = ceil(L_.ROLL * 1.8) + 2                         -- "100"; a gap keeps its 1 off the bar's end
+    L_.ROLL_R = L_.BAR_X + L_.ROLLBAR_W + 6 + L_.ROLL_W
     L_.CHIP_X = L_.ROLL_R + 6
     L_.MORE_H = t + 4
     -- wide enough for an item name of some 22 letters, and for the chip with a short detail beside it
@@ -341,6 +343,16 @@ local function RowsOfDrop(drop)
 end
 
 W.RowsOfDrop = RowsOfDrop
+
+-- The name a row shows: the first name alone while no one else on the board shares it (the winner line has the full one).
+function W.ShortNames(rows)
+    local count = {}
+    for _, r in ipairs(rows) do
+        r.short = r.name:match("^%S+") or r.name
+        count[r.short] = (count[r.short] or 0) + 1
+    end
+    for _, r in ipairs(rows) do if count[r.short] > 1 then r.short = r.name end end
+end
 
 local RANK = { need = 1, mog = 2, greed = 3, wait = 4, pass = 5 }
 
@@ -573,8 +585,7 @@ local function SeatRow(row)
     local bx = LAY.BAR_X - LAY.HEAD_X
     Kit.Move(row.track, bx, 5 + drop, LAY.ROLLBAR_W, 7)
     for c, cell in ipairs(row.cells) do Kit.Move(cell, bx + (c - 1) * 10, 5 + drop, 8, 7) end
-    local rw = LAY.ROLL_R - LAY.BAR_X - LAY.ROLLBAR_W + 6
-    Kit.Place(row.roll, f, LAY.ROLL_R - LAY.HEAD_X - rw, 0, rw, LAY.RH - 3)
+    Kit.Place(row.roll, f, LAY.ROLL_R - LAY.HEAD_X - LAY.ROLL_W, 0, LAY.ROLL_W, LAY.RH - 3)
 end
 
 -- Dragging any card moves the whole stack (the cards hang off the holder), and where it is let go is kept. The place is worked
@@ -862,7 +873,7 @@ local function PaintRow(card, row, r)
     if not r then f:Hide() return end
     f:Show()
     local cc = ClassOf(r.class)
-    row.name:SetText(string.upper(r.name or "?"))
+    row.name:SetText(string.upper(r.short or r.name or "?"))
     Paint(row.name, cc)
     row.you:SetShown(r.self == true)
     local pick = r.pick or "wait"
@@ -919,6 +930,7 @@ function W.PaintBoard(card)
     else
         rows, raid = Roster()
     end
+    W.ShortNames(rows)
     local picked, result = 0, nil
     for _, r in ipairs(rows) do
         if r.pick ~= "wait" then picked = picked + 1 end
@@ -952,6 +964,15 @@ function W.PaintBoard(card)
     card.h = not card.open and LAY.CLOSED_H or LAY.BOARD_Y + n * LAY.RH + (more and LAY.MORE_H or 0) + LAY.FOOT
 end
 
+-- A boss drop's roll runs for minutes: its countdown reads 4:59 and has the room for it.
+local function LongRoll(card) return (card.total or 0) >= 100 end
+
+local function ClockText(card, left)
+    local s = math.ceil(left)
+    if LongRoll(card) and s >= 60 then return string.format("%d:%02d", math.floor(s / 60), s % 60) end
+    return string.format("%02d", s)
+end
+
 function W.PaintHead(card)
     local item = card.item or {}
     if card.icon.SetTexture then card.icon:SetTexture(item.texture) end
@@ -962,8 +983,9 @@ function W.PaintHead(card)
     card.rail:SetColorTexture(qc[1], qc[2], qc[3], 1)
     card.kind:SetText(KindOf(item))
     card.count:SetText(type(item.count) == "number" and item.count > 1 and tostring(item.count) or "")
-    local clockX = KeysLeft() - 6 - LAY.CLOCK_W
-    Kit.Place(card.clock, card.frame, clockX, LAY.CLOCK_Y, LAY.CLOCK_W, LAY.CLOCK_H)
+    local clockW = LongRoll(card) and LAY.CLOCK_WIDE or LAY.CLOCK_W
+    local clockX = KeysLeft() - 6 - clockW
+    Kit.Place(card.clock, card.frame, clockX, LAY.CLOCK_Y, clockW, LAY.CLOCK_H)
     Kit.Place(card.name, card.frame, LAY.NAME_X, LAY.NAME_Y, clockX - LAY.NAME_X - 4, LAY.NAME_H)
     Kit.Place(card.kind, card.frame, LAY.HEAD_X + 2, LAY.KIND_Y, LAY.W - 2 * LAY.HEAD_X, LAY.KIND + 2)
 end
@@ -980,7 +1002,7 @@ function W.Tick(card, now)
     local total = card.total and card.total > 0 and card.total or 60
     local frac = card.ended and 0 or math.min(1, left / total)
     local col = TimeColor(left)
-    card.clock:SetText(card.ended and "--" or string.format("%02d", math.ceil(left)))
+    card.clock:SetText(card.ended and "--" or ClockText(card, left))
     Paint(card.clock, card.ended and C.muted or col)
     local hw = LAY.W - 2 * LAY.HEAD_X
     local w = math.floor(hw * frac + 0.5)
@@ -1159,7 +1181,9 @@ Kit.OnReseat(W.ApplyLook)
 function W.RepaintAll()
     for _, id in ipairs(order) do
         local card = active[id]
-        card.item = ItemOf(id) or card.item
+        -- the client forgets a roll once it is decided and answers with no name: the card keeps what it knew until it closes
+        local item = ItemOf(id)
+        if item and item.name then card.item = item end
         Repaint(card)
     end
     W.Layout()

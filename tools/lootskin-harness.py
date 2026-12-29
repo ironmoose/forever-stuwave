@@ -1366,7 +1366,7 @@ case2("the board: rolls land as bars and numbers, the winner row is gold with a 
     assert(k.won and k.tint.shown and k.crown[1].tex.shown, 'no winner row')
     assert(k.roll:GetText() == '88' and k.fill.shown, 'no roll bar')
     local l, _, r = Px(k.fill, k.frame)
-    assert(math.abs((r - l) - math.floor(90 * 0.88 + 0.5)) <= 1, 'bar ' .. (r - l))
+    assert(math.abs((r - l) - math.floor(W.LAY.ROLLBAR_W * 0.88 + 0.5)) <= 1, 'bar ' .. (r - l))
     assert(card.rows[3].bad and not card.rows[2].bad, 'mail bracers: the mage needing them is flagged, the shaman is not')
     assert(card.ended and card.clock:GetText() == '--', 'not ended')
     NOW = NOW + 5
@@ -1459,6 +1459,56 @@ case2("the font and size settings restyle the open box at once, and nothing runs
     assert(px(card.name) == 13 and card.name:GetFont() == W.FONTS[1].path, 'a bad value is not the default')
 """)
 
+case2("a decided roll keeps its name, icon and kind when the client has forgotten it", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3)
+    local name, kind, icon = card.name:GetText(), card.kind:GetText(), card.item.texture
+    assert(name ~= '' and icon, 'no item to start with')
+    W.End(3)
+    local info = GetLootRollItemInfo
+    GetLootRollItemInfo = function() end
+    W.RepaintAll()
+    GetLootRollItemInfo = info
+    assert(card.name:GetText() == name and card.kind:GetText() == kind and card.item.texture == icon, 'the card went blank')
+""")
+
+case2("a boss roll of minutes counts in m:ss with the room for it, a short one in seconds", BOOT + r"""
+    local W = FS.LootRollWindow
+    local short = OpenCard(2)
+    ROLL_LEFT[3] = 299000
+    Fire('START_LOOT_ROLL', 3, 300000)
+    FlushTimers()
+    local card = W.active[3]
+    assert(card.clock:GetText() == '4:59', 'clock ' .. tostring(card.clock:GetText()))
+    local l, _, r = Px(card.clock, card.frame)
+    assert(r - l >= 4 * 0.6 * W.LAY.CLOCK, 'no room for 4:59')
+    local _, _, nr = Px(card.name, card.frame)
+    assert(nr <= l, 'the name runs under the clock')
+    ROLL_LEFT[3] = 59000
+    W.Tick(card, NOW)
+    assert(card.clock:GetText() == '59', 'under a minute ' .. card.clock:GetText())
+    local sl, _, sr = Px(short.clock, short.frame)
+    assert(sr - sl == W.LAY.CLOCK_W, 'a short roll got the wide clock')
+""")
+
+case2("board rows show first names (full ones when two share it), and a roll of 100 stands clear of its bar", BOOT + r"""
+    local W = FS.LootRollWindow
+    local card = OpenCard(3)
+    card.toggle.btn:RunScript('OnClick')
+    DROPS['7:9'] = { itemHyperlink = card.item.link, winner = {}, rollInfos = {
+        Info('Urgal', 'SHAMAN', 3, 5), Info('Hollyhills Sample', 'PRIEST', 3, 100, { isWinner = true }),
+        Info('Pip One', 'ROGUE', 3, 50), Info('Pip Two', 'MAGE', 3, 15) } }
+    Fire('LOOT_HISTORY_UPDATE_DROP', 7, 9)
+    local names = {}
+    for i = 1, 4 do names[i] = card.rows[i].name:GetText() end
+    assert(table.concat(names, '|') == 'URGAL|HOLLYHILLS|PIP ONE|PIP TWO', table.concat(names, '|'))
+    assert(card.result == 'WON BY HOLLYHILLS SAMPLE  100', tostring(card.result))
+    local row = card.rows[2]
+    local _, _, right = Px(row.roll, row.frame)
+    local _, _, bar = Px(row.track, row.frame)
+    assert(right - 3 * 0.6 * W.LAY.ROLL >= bar + 5, 'the 100 touches the bar')
+""")
+
 ROLL_SCENES = {
     "cards": BOOT + r"""
         local W = FS.LootRollWindow
@@ -1475,6 +1525,17 @@ ROLL_SCENES = {
         if OPENED then W.active[OPENED].toggle.btn:RunScript('OnClick') end
         return DumpOps({ W.holder })""",
 }
+ROLL_SCENES["boss"] = BOOT + r"""
+        local W = FS.LootRollWindow
+        ROLL_LEFT[3] = 292000; Fire('START_LOOT_ROLL', 3, 300000); FlushTimers()
+        OpenCard(1, 30000)
+        DROPS['7:3'] = { itemHyperlink = 'drop1', winner = {}, rollInfos = {
+            Info('Urgal', 'WARRIOR', 3, 5), Info('Hollyhills Sample', 'PRIEST', 0, 100, { isWinner = true }), Info('Velyra Sample', 'ROGUE', 0, 15),
+            Info('Pip Sample', 'ROGUE', 5), Info('Mendle Sample', 'MAGE', 3, 50) } }
+        Fire('LOOT_HISTORY_UPDATE_DROP', 7, 3)
+        for _, id in ipairs(W.order) do W.Tick(W.active[id], NOW) end
+        W.active[1].toggle.btn:RunScript('OnClick')
+        return DumpOps({ W.holder })"""
 ROLL_SCENES["open"] = "OPENED = 2; " + ROLL_SCENES["cards"]
 ROLL_SCENES["cards"] = "OPENED = nil; " + ROLL_SCENES["cards"]
 

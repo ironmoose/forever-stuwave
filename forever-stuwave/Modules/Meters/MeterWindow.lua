@@ -729,6 +729,15 @@ function Win:PaintLock()
         r:SetShown(locked or i ~= LOCK_LEG)
     end
     ui.grip:SetShown(not locked and not self:IsMini())
+    self:SeatTotal()
+end
+
+-- The total at the foot's right end, clear of the grip's dots while the grip shows.
+function Win:SeatTotal()
+    local ui = self.ui
+    local inset = ui.grip:IsShown() and LAY.GRIP + 2 or LAY.FOOT_X
+    Kit.Place(ui.footR, ui.body, -inset, self:BodyHeight() - LAY.FOOT_H + 4, math.floor(self.cfg.w / 2) - inset, LAY.FOOT_TEXT + 2,
+        "TOPRIGHT", "TOPRIGHT")
 end
 
 function Win:Seat()
@@ -846,7 +855,7 @@ function Win:Layout(skipSize)
     ui.scan:SetTexCoord(0, (w - 2) / LAY.SCAN_TILE, 0, math.max(1, bodyH - c) / LAY.SCAN_TILE)
     Span(ui.footRule, ui.body, 0, bodyH - LAY.FOOT_H, 0, 1)
     Kit.Place(ui.footL, ui.body, LAY.FOOT_X, bodyH - LAY.FOOT_H + 4, math.floor(w / 2) - LAY.FOOT_X, LAY.FOOT_TEXT + 2)
-    Kit.Place(ui.footR, ui.body, -LAY.FOOT_X, bodyH - LAY.FOOT_H + 4, math.floor(w / 2) - LAY.FOOT_X, LAY.FOOT_TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+    self:SeatTotal()
     Kit.Place(ui.grip, f, 0, 0, LAY.GRIP, LAY.GRIP, "BOTTOMRIGHT", "BOTTOMRIGHT")
     for _, row in ipairs(self.rows) do row.laid = nil end
     self.pinned.laid = nil
