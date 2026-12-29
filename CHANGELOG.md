@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.0.0-beta.8 (2026-12-29)
+
+Our own damage, healing and threat meters, loot roll cards that say if a drop is an upgrade, a Loot Log for the whole run, a vendor list with search and filters, and game windows you can move. This release adds new files: fully restart WoW after updating.
+
+### New
+- Meters: our own damage, healing and threat windows, in place of the game's meter. Open up to ten, drag them from anywhere, lock them with the padlock, and drop one against another to join them into one panel. Hold Shift while dragging, or click the chain, to pull one out.
+  - Point at a player for their top spells, or click for all of them (out of combat).
+  - Finished fights are saved, boss fights always. Pick one from the segment menu, and post any of them to say, party, guild, a whisper or a channel from the gear.
+  - Threat: everyone's threat on your target as a percent of the tank's, a line on each bar at the point where you would pull, and a warning when you get close. The warning sound is off until you turn it on.
+  - Four minimized looks, text sizes, row height and opacity (/fsconfig, Meters). The gear on each window has its options and a test fight, so you can set them up without a group.
+- Loot roll cards: every open roll sits in one small box at the side of the screen. Each card says whether the drop is an upgrade for your spec and why, and a button opens who needed, greeded or passed. Drag the box to move it. Font and size are yours to pick (/fsconfig, Loot), and Show practice rolls lets you try it alone.
+- Loot Log: who needed on what for the whole run, what each person won, needs on items their class can't use, plus the items and money you picked up. It keeps your last 20 instance runs and works solo. Open it from the chest key in the micro menu or the LOG tab on the roll box.
+- Vendor list: a vendor's stock is one scrolling list with search, filters (Usable, Recipes, Gear, Food, Reagents), Hide known, My class and sorting. It marks what you already know or can't use yet, and shows the price of one when a stack is sold.
+- Move windows: drag the game's windows by the title bar and they open there from then on. Right click the title bar to put one back, or put them all back at once (/fsconfig, Window skins, Windows tab). The world map, talents, character and guild windows stay put during a fight.
+- Loot and Meters each have a module switch of their own on the Modules page.
+- Target marker on nameplates: gold chevrons beside your target's plate. Pick chevrons, arrows or none, and the colour (/fsconfig, Plates, Parts). Other plates dim while you have a target.
+- Data bar: a LVL segment with the kills and time left to your next level, in two looks. It starts off (/fsconfig, Data bar).
+- The micro menu has a key for the Loot Log and one that shows or hides the meters. Each has a switch.
+- The loot window and the game's toasts can be moved in the layout editor (/fsedit).
+
+### Changes
+- XP bar: under a theme you picked, the filled part uses that theme's own colour, so it reads apart from the empty part.
+- Need and greed keys have a pixel art die and coin.
+- Questie's icon on a nameplate sits beside the name.
+- Settings buttons that are greyed out say why.
+
+### Fixes
+- World map: opening the map in combat no longer blocks its quest pins.
+- Addon list: clicking the checkbox now switches the addon on or off. Before, only the row did.
+- Layout editor: the outlines for the chat window and the action bars match what is on screen.
+- Friends window: the invite key greys out when the game won't allow an invite.
+- Auctionator: the money boxes on its sell tab keep their outline.
+
 ## 1.0.0-beta.7.3 (2026-12-18)
 
 Flight point names and the world map on the flight map, a neon friends list, layouts that keep your own settings, and fixes for talents in combat, the mail corners, the book window, the chat friends count and enemy class icons in battlegrounds.

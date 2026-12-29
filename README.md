@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.7.3/ForeverSTUwave-1.0.0-beta.7.3.zip">
+  <a href="https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8/ForeverSTUwave-1.0.0-beta.8.zip">
     <img src="docs/images/download-beta.svg" alt="Download beta ZIP" width="232" height="48">
   </a>
 </p>
@@ -39,7 +39,7 @@
 ## Install
 
 1. **Close WoW.**
-2. [Download the addon ZIP](https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.7.3/ForeverSTUwave-1.0.0-beta.7.3.zip) and extract it.
+2. [Download the addon ZIP](https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8/ForeverSTUwave-1.0.0-beta.8.zip) and extract it.
 3. Put its `forever-stuwave/` folder into `_forever_/Interface/AddOns/`. Keep its name unchanged.
 4. Start WoW and enable **Forever STUwave** in the AddOns menu.
 
@@ -64,6 +64,11 @@ Copy the inner `forever-stuwave/` folder into `Interface/AddOns/`, or use the [d
 
 - **The Gunsight:** your combat HUD wrapped around your character. Your health and power, your target's, cast bars, DoTs, procs and your class module, right where your eyes already are.
 - **A moving pixel art module for every class:** shout helms for Warriors, a seal and a slamming hammer for Paladins, totem poles for Shamans, a scope for Hunters, a demon's spellbook for Warlocks, and more. The Help page shows what every part means.
+- **Meters:** damage, healing and threat windows you drag anywhere and snap together into one panel. Click a player for every spell, look back at saved boss fights, and post a fight to chat.
+- **Threat you can read:** a line on every bar shows where you pull, so you ease off before it happens instead of after.
+- **Loot rolls that tell you:** every open roll in one small box, each one saying if it's an upgrade for your spec. Click to see who needed, greeded or passed.
+- **Loot Log:** who needed on what for the whole run, what you picked up and the gold you made. Works solo too.
+- **Vendor list:** search, filters and sorting in one scrolling list. No more pages, dude.
 - **Quick keys over your action bars:** one click shows or hides your cast bar, your target's cast bar, procs, buff reminders, party frames, the quest tracker and chat.
 - **Mana regen timer:** an LED panel that counts down five seconds after you spend mana, then flips to REGEN.
 - **Class tabs:** Shaman weapon imbue and shield tiles you click to cast, a Warrior Thunder Clap tab, and an ammo counter for bows, crossbows and guns. Want something special for your class? Drop us a comment, dude.
@@ -77,9 +82,18 @@ Copy the inner `forever-stuwave/` folder into `Interface/AddOns/`, or use the [d
   <img src="docs/images/screenshots/05-action-bars.jpg" alt="Action bars with the quick keys, mana regen timer, Shaman buff tab and totem presets" width="49%">
 </p>
 
+<p align="center">
+  <img src="docs/curseforge/loot.png" alt="The loot roll box with an upgrade tag on each roll, beside the Loot Log with who needed on what" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/curseforge/meters.png" alt="Damage, threat and healing meters joined into one panel, beside a 25 player raid" width="59%">
+  <img src="docs/curseforge/vendor.png" alt="The vendor list with search, filters and Hide known" width="38%">
+</p>
+
 ### Everything else
 
-Unit frames, party and raid frames, nameplates, action bars, bags and bank, chat, the minimap, the character window, talents with a moving scene behind every tree, and the STUwave look on mail, vendors, the auction house, quests, trainers, professions, the world map and more. Mail even fills in the subject for you. Sweet!
+Unit frames, party and raid frames, nameplates, action bars, bags and bank, chat, the minimap, the character window, talents with a moving scene behind every tree, and the STUwave look on mail, vendors, the auction house, quests, trainers, professions, the world map and more. Drag any of those windows by its title bar and it opens there from then on. Mail even fills in the subject for you. Sweet!
 
 ### Supported addons
 

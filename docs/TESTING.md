@@ -27,6 +27,19 @@ Other commands:
 - `/fsbug all` shows every stored report (the last 20 are kept).
 - `/fsbug clear` deletes the stored reports.
 
+## Beta 8: meters, loot, vendors and moving windows
+
+Fully restart WoW first; this build adds new files.
+
+1. **Move windows:** drag the vendor, character, talents, mail and world map windows by the title bar. Close and reopen each: it opens where you left it. Right click the title bar: it goes back. In a fight the world map, talents, character and guild windows stay put, with no error.
+2. **Meters:** the gear on a meter window, Test fight. Drag one window against another: they join, and Shift while dragging pulls one out. Click a player for the spells. After a real boss fight the segment menu lists it.
+3. **Post to chat:** the gear, Post to chat, Party. The lines match the window.
+4. **Loot rolls:** /fsconfig, Loot, Show practice rolls. In a group, each roll says if it is an upgrade, the button opens the rolls, and the winner shows at the end.
+5. **Loot Log:** the chest key in the micro menu. After a run it lists the rolls, your items and your money.
+6. **Vendor list:** search, each filter, Hide known, and buying one item and a stack.
+7. **Addon list:** click a checkbox itself, not the row. The addon switches.
+8. **World map in combat:** open it in a fight and click a quest pin. No "action blocked" message.
+
 ## Stutters and hitches
 
 If the game stutters, a short sample shows when it happens and whether an addon is behind it.
