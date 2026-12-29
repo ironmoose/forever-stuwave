@@ -3729,7 +3729,8 @@ local LOGIN_MAY_REWRITE = { degradeLog = true, boot = true, bugreports = true, r
     minimapSeatLogFirst = true, chatSeatLog = true, chatSeatLogPrev = true, combinedBagsTrace = true, fontProbe = true,
     taintScan = true, hitch = true, inspectSkins = true, labelsAtApply = true, promptIdle = true, buffTabEngine = true,
     totemPresetState = true, questTimerState = true, unknownEvents = true, tt = true, p2 = true, profileLabels = true, taintLogCVar = true,
-    gold = true }   -- the gold ledger is today's purse by design
+    gold = true,   -- the gold ledger is today's purse by design
+    meterFights = true }   -- counts the logins: a fight's id is only good for the login it was made in
 local function diffTables(a, b, path, out)
     for k, v in pairs(a) do
         local here = path .. "." .. tostring(k)

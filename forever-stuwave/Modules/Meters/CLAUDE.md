@@ -7,6 +7,8 @@ Our own damage and healing meter windows, drawn from `C_DamageMeter`. Module swi
 - `MeterMenu.lua` (`FS.MeterMenu`) -- the one pick list (meter types, segments): `Open(anchor, items)`, `Close()`, `Choose(i)`. Plain frames.
 - `MeterWindow.lua` (`FS.MeterWindow`) -- the windows. List in the profile setting `meters.windows` (`{ id, meter, segment, w, h, x, y, min, numbers, minLook, locked, group, at, axis }`, up to ten; the last one cannot be closed; `numbers` and `minLook` are the window's own picks, see Look and Minimized). Each window is a layout editor piece `meters.<id>`; the editor cannot drop a piece, so a closed window's provider goes inert and `UnregisterPiece` is called where it exists. Rows: pool of at most 40, wheel scroll, a thumb, foot "A-B OF N"; `meters.pinMine` (default on) pins the player's own row in the last slot while it is scrolled out of view (only then: the list fills every slot otherwise).
 - `MeterMini.lua` (`FS.MeterMini`) -- the four minimized looks, loaded after `MeterWindow.lua` (it returns early without `W.Shared`). `M.Height(look)`, `M.Layout(win)`, `M.Paint(win, res)`, `M.Leave(win)`; see Minimized.
+- `MeterFights.lua` (`FS.MeterFights`) -- our own copies of fights that are over, and starting Overall over; see Saved fights.
+- `MeterPost.lua` (`FS.MeterPost`) -- posting a window to chat; see Posting.
 - `ConfigPageMeters.lua` (`Modules/Config/`) -- the Meters page in `/fsconfig` (PANELS, Windows, Look and Threat tabs). It only reads `W.SETTING_PIN`, `W.SETTING_NUMBERS`, `W.SETTING_MINLOOK`, `W.LOOK`, `W.Count`, `W.Running`, `W.Add`, `W.ResetPositions`, `W.LAY.MAX_WINDOWS`, `D.SETTING_HIDE` and `D.THREAT`; see Modules/Config/CLAUDE.md.
 
 ## Look (profile settings, the same for every window)
@@ -43,6 +45,23 @@ Our own damage and healing meter windows, drawn from `C_DamageMeter`. Module swi
 
 ## Empty window
 - With nothing to list no row is shown: `Win:PaintEmpty` puts the reason in capitals in the middle, under a small bar chart mark. A minimized row drops its box, gloss and bloom for the note (`SetNote`) and `SetRow` puts them back.
+
+## Saved fights (`MeterFights.lua`)
+- `ForeverSTUwaveDB.meterFights` = `{ list (newest first), next, login, place, skipped }`, account wide. A fight: `n`, `name`, `dur`, `at`, `boss`, `wipe`, `run`, `pvp`, `gid` + `login`, `who` ("name|CLASS|mine"), `rows[meter]` ("who:total:per,..."), `sum[meter]`. No spells. dps and hps read damage and healing.
+- A window shows one with the segment `"fight:<n>"` (`F.Is`); `D.Read` and `D.Clock` route it. While the game still has the fight (`F.Live`: same login mark, out of combat) `D.Read` answers from the game, so its rows have a guid and can be clicked into.
+- `F.Sweep` runs `D.REREAD + 0.25` s after combat and session events, never in a fight; one secret figure and the fight is left for the next try (six in a row). `skipped` holds the game's ids that were dropped or left out, so they are not copied again; `skipped.hide` the cleared ones, which the menu leaves out too.
+- Bosses: the game's "(!)" before the name, or an ENCOUNTER_END of that name (which also marks a wipe). Always kept; Clear asks before them (`W.ClearFights`). Others: the newest `meters.keepFights` (30), none with `meters.keepTrash` off.
+- `meters.newInstance` (reset / ask / hand) starts Overall over at the door of another instance (`F.Enter`; the same one within 30 minutes is the same run). `ResetAllCombatSessions` wipes all the game's fights, so `F.Reset` sweeps first. While Overall covers just the instance (`place.clean`), the run is one entry too; a battleground is kept only that way.
+
+## Spells and tooltips
+- `D.ReadSpells(meter, segment, row)` answers the shape of `D.Read` plus `icon`, `spell` and `share` per row; Enemy Damage Taken lists the players instead. Out of combat only (the game takes no secret guid). A row's `guid` and `npc` are kept only when plain.
+- A click on a row sets `win.detail` (that row); the segment text reads "< NAME" and it or any row goes back. A fight, minimizing, another meter or segment goes back too. Threat and Deaths have none. `Win:Data()` is what the window shows now.
+- Tooltip `meters.rowTips` (on), nothing in combat.
+
+## Posting (`MeterPost.lua`)
+- Gear, "Post to chat...". All lines go out inside the one click (Say and channels need it). Refused in a fight, with a secret, or while `InChatMessagingLockdown`. The test fight prints to your own chat only. Lines: `meters.postLines` 3 / 5 / 10.
+- `Menu.Ask` (MeterMenu.lua) is the one question box, with or without a text field. Menus over 28 lines scroll with the wheel.
+- `--png` also draws `meters-fights-*`. Harness: the `fights_*`, `spells_*`, `post_*` and `menu_*` cases.
 
 ## Test fight (`MeterTest.lua`)
 - `/fsmeters test` (party of 5, again to stop), `/fsmeters test raid` (25), or the Meters page. `D.fake` is set while it runs and answers `Read`, `Sessions`, `Clock` and the threat rows (ranked by the real `D.RankThreat`), so every window runs its real code. Current reads TEST in the title. A real fight stops it. Its saved fights have ids from `W.TEST_ID` up and are never kept in a window.

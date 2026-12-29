@@ -38,6 +38,7 @@ local function BuildWindows(content)
     end
     UI.Segmented(content, { label = numbers.label, key = numbers.key, options = numbers.options, tip = numbers.tip })
     Toggle(content, W.SETTING_PIN)
+    if W.SETTING_TIPS then Toggle(content, W.SETTING_TIPS) end
     UI.ButtonRow(content, {
         { text = "New window", enabled = function() return W.Running() and W.Count() < W.LAY.MAX_WINDOWS end,
           reason = MOST .. " " .. NOT_RUNNING, onClick = function() W.Add() end },
@@ -58,6 +59,23 @@ local function BuildWindows(content)
         UI.Section(content, { title = "Snapping" })
         Toggle(content, W.SETTING_SNAP)
         Slider(content, W.SETTING_SNAPDIST)
+    end
+    local F = FS.MeterFights
+    if F then
+        UI.Section(content, { title = "Fights" })
+        UI.Segmented(content, { label = F.SETTING_RESET.label, key = F.SETTING_RESET.key, options = F.SETTING_RESET.options, tip = F.SETTING_RESET.tip })
+        Toggle(content, F.SETTING_TRASH)
+        Slider(content, F.SETTING_KEEP, "%d")
+        UI.Info(content, { label = "Saved now", value = function()
+            local bosses, others = F.Count()
+            return ("%d bosses, %d others"):format(bosses, others)
+        end })
+        UI.ButtonRow(content, {
+            { text = "Reset overall", enabled = W.Running, reason = NOT_RUNNING, confirm = "Start the Overall meter over? Your saved fights stay.",
+              onClick = function() F.ResetNow() end },
+            { text = "Clear saved fights", enabled = W.Running, reason = NOT_RUNNING, confirm = "Clear every saved fight that is not a boss?",
+              onClick = function() W.ClearFights() end },
+        })
     end
     if D and D.SETTING_HIDE then
         UI.Section(content, { title = "Game meter" })

@@ -5,7 +5,7 @@
 --   /fsmeters test         a party of five; again to stop
 --   /fsmeters test raid    twenty five
 --
--- While it runs, FS.MeterData answers Read, Sessions, Clock and the threat list from here (D.fake), in the shape of the real ones, so
+-- While it runs, FS.MeterData answers Read, Spells, Sessions, Clock and the threat list from here (D.fake), in the shape of the real ones, so
 -- the windows, the pinned row, scrolling, the minimized looks and the threat warning are the real code. The segment text says TEST.
 -- The fight is a function of the time alone: it runs LENGTH seconds, then starts again. A real fight ends the test at once, and
 -- nothing of it is saved: its saved fights have ids from FIRST up, and a window left on one goes back to Current.
@@ -134,6 +134,29 @@ function fake.Read(info, segment)
     end)
     for i, row in ipairs(out.rows) do row.rank = i end
     return out
+end
+
+-- What a fighter used, by what it does: name, icon, share of its total.
+local SPELLS = {
+    hit = { { "Heavy Strike", "Ability_Warrior_SavageBlow", 0.38 }, { "Auto Attack", "INV_Sword_04", 0.27 }, { "Deep Cut", "Ability_Gouge", 0.18 },
+        { "Shock Wave", "Spell_Nature_EarthShock", 0.12 }, { "Thrown Dynamite", "INV_Misc_Bomb_06", 0.05 } },
+    heal = { { "Long Heal", "Spell_Holy_Heal", 0.52 }, { "Quick Heal", "Spell_Holy_FlashHeal", 0.24 }, { "Lasting Heal", "Spell_Holy_Renew", 0.2 },
+        { "Healing Potion", "INV_Potion_51", 0.04 } },
+}
+
+function fake.Spells(info, segment, src, out)
+    if info.key == "enemy" then
+        for i, c in ipairs(cast) do out.rows[i] = { engine = i, name = c[1], class = c[2], total = math.floor(src.total * c[3] / 1000), per = 0 } end
+        return
+    end
+    if info.noSub then
+        out.rows[1] = { engine = 1, name = info.key == "dispels" and "Cleansing Touch" or "Sharp Kick", class = src.class, total = src.total, per = 0 }
+        return
+    end
+    for i, s in ipairs(info.group == "HEALING" and SPELLS.heal or SPELLS.hit) do
+        local total = math.floor((src.total or 0) * s[3])
+        if total > 0 then out.rows[#out.rows + 1] = { engine = i, name = s[1], icon = "Interface\\Icons\\" .. s[2], class = src.class, total = total, per = 0 } end
+    end
 end
 
 -- The tank holds it; the player climbs to just under the pull and backs off again, twice a fight.

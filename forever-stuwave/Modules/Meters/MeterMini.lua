@@ -419,7 +419,7 @@ Lay.hud = function(win, L)
     end
     Kit.Place(L.edge, root, 0, 0, K.HUD_EDGE, h)
     L.label:SetText(D.TypeInfo(L.meter).short)
-    local labelW = math.max(K.HUD_LABEL_W, S.Round(L.label:GetStringWidth() * Kit.Ppu(root)) + 4)
+    local labelW = math.max(K.HUD_LABEL_W, S.Round(S.TextWidth(L.label, root)) + 4)
     local x = K.HUD_EDGE + K.HUD_PAD
     Kit.Place(L.label, root, x, math.floor((h - K.LABEL) / 2), labelW, K.LABEL + 2)
     x = x + labelW + K.HUD_GAP

@@ -14,6 +14,9 @@
 -- rows are sorted here (by the amount the type shows), so a saved fight reads in the right order even when the engine's is
 -- not. One secret amount anywhere in a read keeps the engine's order for the whole list.
 --
+-- The spells behind a row are D.ReadSpells (out of combat). Fights that are over are kept by MeterFights.lua and read through
+-- D.Read and D.Clock like the others, with the segment "fight:<n>".
+--
 -- Threat is our own read, not the game's meter: see "Threat" below. It has no segments and follows your target.
 --
 -- When the game's meter is not there (no C_DamageMeter, or IsDamageMeterAvailable says no) a read answers ok = false and a
@@ -114,6 +117,8 @@ local function PlainNumber(v)
     return nil
 end
 
+local inCombat, combatStart = false, nil
+
 local function Now()
     if type(_G.GetTime) == "function" then return _G.GetTime() end
     return 0
@@ -213,6 +218,12 @@ local function Label(v)
     return "?"
 end
 
+-- Who a row is, to ask for its spells with: a plain value of that kind, or nil (secret in a fight).
+local function PlainId(v, kind)
+    if IsSecret(v) or type(v) ~= kind then return nil end
+    return v
+end
+
 -- The amount a type's rows are ranked by.
 local function KeyOf(info, row)
     if info.per then return row.per end
@@ -224,6 +235,16 @@ function D.Read(meterKey, segment)
     local info = D.TypeInfo(meterKey)
     if info.threat then return D.ReadThreat(info) end
     if D.fake then return D.fake.Read(info, segment) end      -- the test fight (MeterTest.lua)
+    -- a saved fight: the game's own while it still has it (its rows can be asked for their spells), else our copy
+    local F = FS.MeterFights
+    if F and F.Is(segment) then
+        local live = F.Live(F.Get(segment))
+        if live then
+            local out = D.Read(meterKey, live)
+            if out.ok and not out.secret and not out.note then return out end
+        end
+        return F.Read(info, segment)
+    end
     local out = { type = info, segment = segment, rows = {}, ok = false, secret = false }
     local ok, why = D.Available()
     if not ok then
@@ -259,7 +280,7 @@ function D.Read(meterKey, segment)
             if IsSecret(class) or type(class) ~= "string" then class = nil end
             if IsSecret(mine) then mine = false end
             local row = { engine = i, name = Label(src.name), class = class, mine = mine == true, total = Figure(src.totalAmount),
-                per = Figure(src.amountPerSecond) }
+                per = Figure(src.amountPerSecond), guid = PlainId(src.sourceGUID, "string"), npc = PlainId(src.sourceCreatureID, "number") }
             if IsSecret(row.name) or IsSecret(row.total) or IsSecret(row.per) then out.secret = true end
             local key = KeyOf(info, row)
             if IsSecret(key) or type(key) ~= "number" then
@@ -281,6 +302,86 @@ function D.Read(meterKey, segment)
     end
     for i, row in ipairs(out.rows) do row.rank = i end
     return out
+end
+
+-- The spells behind one row (`src`, a row of D.Read), largest first, in the shape of D.Read: each row has icon, spell (its id) and
+-- share (whole percent of the row's total). Enemy damage taken lists the players who did it instead. Out of combat only: the game
+-- takes no secret for who is asked about, and the shares are sums.
+D.NO_SPELLS = "The game keeps spells until you log out"
+function D.ReadSpells(meterKey, segment, src)
+    local info = D.TypeInfo(meterKey)
+    local out = { type = info, segment = segment, rows = {}, ok = true, secret = false, max = 0, total = 0, source = src.name, spells = true }
+    if D.fake then
+        D.fake.Spells(info, segment, src, out)
+    else
+        local F = FS.MeterFights
+        if F and F.Is(segment) then segment = F.Live(F.Get(segment)) end
+        local api, enum = _G.C_DamageMeter, _G.Enum and _G.Enum.DamageMeterType
+        local ok, session
+        if segment and type(api) == "table" and type(enum) == "table" and (src.guid or src.npc) and not inCombat then
+            local typeId = enum[info.enum]
+            if type(segment) == "number" then
+                ok, session = pcall(api.GetCombatSessionSourceFromID, segment, typeId, src.guid, src.npc)
+            else
+                ok, session = pcall(api.GetCombatSessionSourceFromType, SessionTypeId(segment), typeId, src.guid, src.npc)
+            end
+        end
+        if ok and type(session) == "table" and type(session.combatSpells) == "table" then D.AddSpells(info, out, session.combatSpells, src) end
+    end
+    if #out.rows == 0 then
+        out.note = D.NO_SPELLS
+        return out
+    end
+    for _, row in ipairs(out.rows) do
+        row.key = row.total
+        out.total, out.max = out.total + row.total, math.max(out.max, row.total)
+    end
+    table.sort(out.rows, function(a, b)
+        if a.key ~= b.key then return a.key > b.key end
+        return a.engine < b.engine
+    end)
+    for i, row in ipairs(out.rows) do
+        row.rank, row.mine = i, false
+        row.share = out.total > 0 and math.floor(row.total * 100 / out.total + 0.5) or 0
+    end
+    return out
+end
+
+local function SpellInfo(id)
+    local api = _G.C_Spell
+    if type(api) ~= "table" or not id then return nil end
+    local _, name = pcall(api.GetSpellName, id)
+    local _, icon = pcall(api.GetSpellTexture, id)
+    if IsSecret(name) or type(name) ~= "string" then name = nil end
+    if IsSecret(icon) or (type(icon) ~= "number" and type(icon) ~= "string") then icon = nil end
+    return name, icon
+end
+
+-- Rows from the game's list of spells; the same name twice (ranks of a spell, one player's many spells on a mob) is one row.
+function D.AddSpells(info, out, spells, src)
+    local seen = {}
+    for _, s in ipairs(spells) do
+        local total, id = PlainNumber(s.totalAmount), PlainNumber(s.spellID)
+        if total and total > 0 then
+            local by = type(s.combatSpellDetails) == "table" and s.combatSpellDetails or nil
+            local name, icon = SpellInfo(id)
+            local class = src.class
+            local creature = PlainId(s.creatureName, "string")
+            if info.key == "enemy" and by and PlainId(by.unitName, "string") then
+                name, icon, id, class = by.unitName, nil, nil, PlainId(by.unitClassFilename, "string")
+            else
+                name = name or creature or "?"
+                if creature and creature ~= "" and creature ~= name then name = name .. " (" .. creature .. ")" end
+            end
+            local row = seen[name]
+            if not row then
+                row = { engine = #out.rows + 1, name = name, icon = icon, spell = id, class = class, total = 0, per = 0 }
+                seen[name] = row
+                out.rows[row.engine] = row
+            end
+            row.total, row.per = row.total + total, row.per + (PlainNumber(s.amountPerSecond) or 0)
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -449,8 +550,6 @@ end
 -- The fight clock
 -------------------------------------------------------------------------------
 
-local inCombat, combatStart = false, nil
-
 function D.InCombat() return inCombat end
 
 -- Seconds the segment has run: our own count while a fight is on (the game's is secret then), else the game's.
@@ -458,6 +557,11 @@ function D.Clock(segment)
     if segment == "threat" then return nil end
     if D.fake then return D.fake.Clock(segment) end
     if segment == "current" and inCombat and combatStart then return math.max(0, Now() - combatStart) end
+    local F = FS.MeterFights
+    if F and F.Is(segment) then
+        local fight = F.Get(segment)
+        return fight and fight.dur
+    end
     if type(segment) == "number" then
         for _, s in ipairs(D.Sessions()) do
             if s.id == segment then return s.duration end

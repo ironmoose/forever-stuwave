@@ -141,9 +141,11 @@ Modules/Skins/LookingForGroup.lua
 Modules/Skins/DamageMeter.lua
 Modules/Meters/MeterData.lua
 Modules/Meters/MeterMenu.lua
+Modules/Meters/MeterFights.lua
 Modules/Meters/MeterWindow.lua
 Modules/Meters/MeterMini.lua
 Modules/Meters/MeterTest.lua
+Modules/Meters/MeterPost.lua
 Modules/Diagnostics/Diagnostics.lua
 Modules/CombatHud/HudSpells.lua
 Modules/CombatHud/HudProfiles.lua

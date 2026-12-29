@@ -44,8 +44,8 @@ except ImportError:
     sys.exit("lupa is missing; see parse-gate.py for the venv recipe.")
 
 ADDON = Path(__file__).resolve().parent.parent / "forever-stuwave"
-FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterWindow.lua", "Modules/Meters/MeterMini.lua",
-         "Modules/Meters/MeterTest.lua")
+FILES = ("Modules/Meters/MeterData.lua", "Modules/Meters/MeterMenu.lua", "Modules/Meters/MeterFights.lua", "Modules/Meters/MeterWindow.lua", "Modules/Meters/MeterMini.lua",
+         "Modules/Meters/MeterTest.lua", "Modules/Meters/MeterPost.lua")
 PAGE = "Modules/Config/ConfigPageMeters.lua"
 
 
@@ -2060,11 +2060,16 @@ case("page_reads_what_the_module_exposes_and_leaves_none_of_it_out", """
     eq(toggles["meters.pinMine"].label, W.SETTING_PIN.label); eq(toggles["meters.hideStock"].label, D.SETTING_HIDE.label)
     eq(FS.Config.GetDefault("meters.hideStock"), true)
     local buttons
-    local testRow
+    local testRow, fightRow
+    local F = FS.MeterFights
+    eq(keyed(win, "Segmented")[F.SETTING_RESET.key].label, F.SETTING_RESET.label); eq(keyed(win, "Slider")[F.SETTING_KEEP.key].max, 100)
+    yes(keyed(win, "Toggle")[F.SETTING_TRASH.key] and keyed(win, "Toggle")[W.SETTING_TIPS.key], "the fights and the tooltip")
+    for _, def in ipairs({ F.SETTING_RESET, F.SETTING_KEEP, F.SETTING_TRASH, W.SETTING_TIPS }) do words(def) end
     for _, c in ipairs(win) do
-        if c.name == "ButtonRow" then if c.o[1].text == "New window" then buttons = c.o else testRow = c.o end end
+        if c.name == "ButtonRow" then if c.o[1].text == "New window" then buttons = c.o elseif c.o[1].text == "Party of 5" then testRow = c.o else fightRow = c.o end end
     end
-    eq(#buttons, 2)
+    eq(#buttons, 2); eq(#fightRow, 2)
+    for _, b in ipairs(fightRow) do yes(b.enabled and b.reason and b.confirm, b.text); words(b) end
     for _, b in ipairs(testRow) do yes(b.enabled and b.reason, b.text .. " names a reason for being off"); words(b) end
     eq(testRow[3].enabled(), false, "nothing to stop")
     testRow[1].onClick(); eq(testRow[3].enabled(), true, "the test runs")
@@ -2167,6 +2172,7 @@ local function Str(v)
 end
 
 local function Display(fs)
+    if fs.fmt and fs.fmt:find("%%d") then return fs.fmt:format(unpack(fs.args)) end
     if fs.fmt then
         local i = 0
         return (fs.fmt:gsub("%%s", function() i = i + 1; return Str(fs.args[i]) end))
@@ -2380,6 +2386,39 @@ function GroupScene(axis)
 end
 """
 
+
+FIGHTS_LUA = """
+-- one window clicked into a player ("spells"), or one of the frames it opens ("menu", "post", "ask")
+function FightScene(what)
+    World({})
+    function time() return 1000000 end
+    function print() end
+    ForeverSTUwaveDB.meterFights = { login = 1, next = 20, list = {} }
+    local list = ForeverSTUwaveDB.meterFights.list
+    for i, f in ipairs({ { "Commander Mograine", 261, true }, { "Commander Mograine", 98, true, true }, { "Scarlet Monastery", 2290, nil, nil, true }, { "Scarlet Chaplain", 41 }, { "Scarlet Centurion", 22 } }) do
+        list[i] = { n = i, name = f[1], dur = f[2], boss = f[3], wipe = f[4], run = f[5], at = 1000000 - (i == 2 and 172800 or 0), who = {}, rows = {} }
+    end
+    function GetChannelName(i) if i == 2 then return 2, "Trade - City" elseif i == 5 then return 5, "stuwavers" end return 0 end
+    function IsInGuild() return true end
+    function IsInGroup(c) return c == 1 end
+    local win = W.Get(1)
+    if what ~= "menu" then FS.MeterTest.Start(); __now = __now + 40 end
+    win:SetSize(300, 190)
+    win:Refresh()
+    local f = win.frame
+    if what == "spells" then
+        win.rows[3].scripts.OnMouseUp(win.rows[3])
+    elseif what == "menu" then
+        win:OpenSegmentMenu(); f = ForeverSTUwaveMeterMenu
+    elseif what == "post" then
+        FS.MeterPost.Open(win); f = ForeverSTUwaveMeterMenu
+    else
+        Menu.Ask({ text = "Post to the channel", initial = "stuwavers", accept = "Post" }); f = Menu.ask
+    end
+    if f == win.frame then return Json(DumpScene and DumpScene(win) or { w = win.cfg.w, h = win:Height(), ops = Dump(win) }) end
+    return Json({ w = f.w, h = f.h, ops = Dump({ frame = f, ui = { chrome = {} } }) })
+end
+"""
 
 LOOK_NAMES = ("plate", "scoreboard", "chase", "hud")
 STATES = (
@@ -2837,6 +2876,7 @@ def render_pngs(outdir: Path) -> int:
     rt.execute("World({})")
     rt.execute(RENDER_LUA)
     rt.execute(GROUP_LUA)
+    rt.execute(FIGHTS_LUA)
     scene = rt.eval("Scene")
     stamp = datetime.date.today().isoformat()
     outdir.mkdir(parents=True, exist_ok=True)
@@ -2846,6 +2886,12 @@ def render_pngs(outdir: Path) -> int:
         data = json.loads(rt.eval("GroupScene")(axis))
         canvas = Image.new("RGBA", (int(data["w"] * SCALE) + 2 * pad, int(data["h"] * SCALE) + 2 * pad), BACKDROP)
         path = outdir / f"meters-group-{name}-{stamp}.png"
+        _draw_ops(canvas, pad, pad, data, font_path).convert("RGB").save(path)
+        print(path)
+    for what in ("spells", "menu", "post", "ask"):
+        data = json.loads(rt.eval("FightScene")(what))
+        canvas = Image.new("RGBA", (int(data["w"] * SCALE) + 2 * pad, int(data["h"] * SCALE) + 2 * pad), BACKDROP)
+        path = outdir / f"meters-fights-{what}-{stamp}.png"
         _draw_ops(canvas, pad, pad, data, font_path).convert("RGB").save(path)
         print(path)
     for look in LOOK_NAMES:
@@ -2896,7 +2942,7 @@ case("menu_is_as_wide_as_its_longest_line_and_goes_back_to_its_own_width", """
     end
     open('Overall')
     -- cut to a set width like the client, 7 a letter without one
-    M.rows[2].label.GetStringWidth = function(self) local w = #(self.text or '') * 7; return (self.w or 0) > 0 and math.min(w, self.w) or w end
+    M.rows[1].label.GetStringWidth = function(self) local w = #(self.text or '') * 7; return (self.w or 0) > 0 and math.min(w, self.w) or w end
     local base = open('Overall')
     local long = '(!) High Inquisitor Longname [12:48]'
     local w = open(long)
@@ -2942,6 +2988,334 @@ case("test_fight_bars_are_as_long_as_each_fighters_share_of_the_top_one", """
         eq(win.rows[1].bar.value, win.rows[1].bar.maxv, key .. ": the top bar is full")
         yes(win.rows[2].bar.value < win.rows[2].bar.maxv, key .. ": the second bar is full too")
     end
+""")
+
+
+FIGHT_WORLD = """
+    __time = 1000000
+    function time() return __time end
+    __place = { "Kalimdor", "none", 0, "", 0, 0, false, 1 }
+    function GetInstanceInfo() return unpack(__place) end
+    __printed = {}
+    function print(s) __printed[#__printed + 1] = s end
+    -- the game's fight `id`: its name, its length, the damage done by each of FiveSources times `k`
+    function GameFight(id, name, dur, k)
+        for i = #__dm.list, 1, -1 do if __dm.list[i].sessionID == id then table.remove(__dm.list, i) end end
+        table.insert(__dm.list, { sessionID = id, name = name, durationSeconds = dur })
+        local src = {}
+        for i, s in ipairs(FiveSources()) do src[i] = { s[1], s[2], s[3] * k, s[4] * k, s[5] } end
+        SetSession(BYID(id, "DamageDone"), src, 25000 * k, 9000 * k)
+        SetSession(BYID(id, "Dps"), src, 25000 * k, 9000 * k)
+    end
+    -- a fight begins, happens and ends, and the timers after it run
+    function Fight(id, name, dur, k, ended)
+        __combat = true; Fire("PLAYER_REGEN_DISABLED")
+        if ended then Fire("ENCOUNTER_END", 1, name, 1, 5, ended == "kill" and 1 or 0) end
+        __combat = false; Fire("PLAYER_REGEN_ENABLED")
+        GameFight(id, name, dur, k or 1)
+        for _ = 1, 3 do RunTimers() end
+    end
+    function Enter(login, place)
+        if place then __place = place end
+        Fire("PLAYER_ENTERING_WORLD", login == true, false)
+        for _ = 1, 3 do RunTimers() end
+    end
+    function BootFights(opts)
+        World(opts)
+        C_DamageMeter.ResetAllCombatSessions = function()
+            __resets = (__resets or 0) + 1
+            __dm.list, __dm.sessions = {}, {}
+            Fire("DAMAGE_METER_RESET")
+        end
+        F, P = FS.MeterFights, FS.MeterPost
+        __resets = 0
+        Enter(true)
+    end
+    function Names(list)
+        local out = {}
+        for i, s in ipairs(list) do out[i] = s.name end
+        return table.concat(out, "|")
+    end
+    function Item(text)
+        for i, it in ipairs(Menu.Items()) do if it.text == text then return i, it end end
+        error("no line " .. text, 2)
+    end
+"""
+
+case("fights_are_copied_after_combat_and_outlive_the_games_own", FIGHT_WORLD + """
+    BootFights()
+    Fight(3, "Scarlet Monk", 41)
+    local _, others = F.List()
+    eq(#others, 1); eq(others[1].name, "Scarlet Monk"); eq(others[1].duration, 41); yes(F.Is(others[1].id))
+    -- a new login: the game has nothing, its ids start over
+    __dm.list, __dm.sessions = {}, {}
+    __time = __time + 86400 * 2
+    Enter(true)
+    local seg = others[1].id
+    local r = D.Read("damage", seg)
+    eq(#r.rows, 5); eq(r.rows[1].name, "Gruk"); eq(r.rows[1].total, 9000); eq(r.rows[1].per, 90); eq(r.rows[1].class, "WARRIOR")
+    eq(r.rows[3].mine, true); eq(r.max, 9000); eq(r.total, 25000); eq(r.rows[5].rank, 5)
+    eq(D.Read("dps", seg).rows[1].key, 90); eq(D.Clock(seg), 41)
+    eq(D.Read("healing", seg).note, "Nothing recorded")
+    Fight(3, "Other mob", 12)
+    _, others = F.List()
+    eq(Names(others), "Other mob|Scarlet Monk, 2 days ago", "the same id in another login is another fight")
+    eq(D.Read("damage", "fight:99").note, "This fight is no longer saved")
+""")
+
+case("fights_with_a_secret_wait_and_nothing_secret_is_saved", FIGHT_WORLD + """
+    BootFights()
+    GameFight(3, "Boss", 60, 1)
+    __dm.sessions[BYID(3, "DamageDone")].combatSources[2].totalAmount = Secret()
+    Fire("PLAYER_REGEN_ENABLED")
+    for _ = 1, 20 do RunTimers() end
+    eq(#ForeverSTUwaveDB.meterFights.list, 0, "nothing half read")
+    eq(RunTimers(), 0, "it does not try for ever")
+    GameFight(3, "Boss", 60, 1)
+    Fire("DAMAGE_METER_COMBAT_SESSION_UPDATED")
+    for _ = 1, 3 do RunTimers() end
+    eq(#ForeverSTUwaveDB.meterFights.list, 1)
+    local function walk(t) for k, v in pairs(t) do no(issecretvalue(v), "a secret was saved"); if type(v) == "table" then walk(v) end end end
+    walk(ForeverSTUwaveDB.meterFights)
+""")
+
+case("fights_a_boss_is_known_marked_as_a_wipe_and_never_dropped", FIGHT_WORLD + """
+    BootFights({ settings = { ["meters.keepFights"] = 5 } })
+    Fight(1, "Gravelmaw", 60, 1, "wipe")
+    Fight(2, "Gravelmaw", 90, 1, "kill")
+    Fight(3, "(!) The Hollow King", 120)
+    for i = 4, 15 do Fight(i, "Mob " .. i, 10 + i) end
+    local bosses, others = F.List()
+    eq(Names(bosses), "The Hollow King|Gravelmaw|Gravelmaw (wipe)")
+    eq(ForeverSTUwaveDB.meterFights.list[1].name, "Mob 15")
+    eq(select(2, F.Count()), 5); eq(F.Count(), 3)
+    -- what was dropped stays dropped at the next sweep (the game still has it)
+    Fire("PLAYER_REGEN_ENABLED"); for _ = 1, 3 do RunTimers() end
+    eq(select(2, F.Count()), 5); eq(ForeverSTUwaveDB.meterFights.list[1].name, "Mob 15")
+    -- the encounter's end can come after its fight was copied
+    Fight(16, "Late One", 33)
+    Fire("ENCOUNTER_END", 1, "Late One", 1, 5, 0); for _ = 1, 3 do RunTimers() end
+    eq(Names((F.List())):sub(1, 15), "Late One (wipe)")
+""")
+
+case("fights_a_creature_named_like_the_boss_is_not_it_and_a_late_read_keeps_the_wipe", FIGHT_WORLD + """
+    BootFights()
+    Fight(1, "Gravelmaw Whelp", 20)
+    __combat = true; Fire("PLAYER_REGEN_DISABLED"); Fire("ENCOUNTER_END", 1, "Gravelmaw", 1, 5, 0)
+    __combat = false
+    GameFight(2, "(!) Gravelmaw", 50, 1)
+    __dm.sessions[BYID(2, "DamageDone")].combatSources[1].totalAmount = Secret()
+    Fire("PLAYER_REGEN_ENABLED"); RunTimers()
+    eq(F.Count(), 0)
+    -- starting over now would lose it
+    eq(F.ResetNow(), false); eq(__resets, 0); yes(__printed[#__printed]:find("after the fight", 1, true))
+    GameFight(2, "(!) Gravelmaw", 50, 1)
+    for _ = 1, 3 do RunTimers() end
+    local bosses, others = F.List()
+    eq(Names(bosses), "Gravelmaw (wipe)"); eq(Names(others), "Gravelmaw Whelp")
+""")
+
+case("fights_a_reload_inside_after_installing_keeps_the_run_and_a_dropped_number_goes_back_to_current", FIGHT_WORLD + """
+    BootFights({ settings = { ["meters.keepTrash"] = false } })
+    ForeverSTUwaveDB.meterFights.place = nil
+    __place = { "Scarlet Monastery", "party", 1, "", 5, 0, false, 189 }
+    Fire("PLAYER_ENTERING_WORLD", false, true); eq(__resets, 0)
+    Fight(3, "Mob", 20)
+    local win = W.Get(1)
+    win:SetSegment(3); eq(win.cfg.segment, 3)
+    yes(F.Reset()); eq(win.cfg.segment, "current")
+    FS.Config.Get("meters.windows")[1].segment = 3
+    W.Load(); eq(W.Get(1).cfg.segment, "current", "a number the game does not have")
+""")
+
+case("fights_other_fights_can_be_left_out", FIGHT_WORLD + """
+    BootFights({ settings = { ["meters.keepTrash"] = false } })
+    Fight(1, "Mob", 20)
+    Fight(2, "(!) Boss", 40)
+    local b, o = F.Count()
+    eq(b, 1); eq(o, 0)
+    local _, others = F.List()
+    eq(#others, 1, "the game's own is still in the list"); eq(others[1].id, 1)
+""")
+
+case("fights_a_new_instance_starts_overall_over_and_the_run_is_one_entry", FIGHT_WORLD + """
+    BootFights()
+    Fight(1, "Boar", 9)
+    local SM = { "Scarlet Monastery", "party", 1, "", 5, 0, false, 189 }
+    Enter(false, SM)
+    eq(__resets, 1); eq(select(2, F.Count()), 1, "the boar was kept")
+    Fight(1, "Monk", 20)
+    SetSession(OVERALL("DamageDone"), FiveSources(), 25000, 9000); __dm.duration[SESSION_ID.Overall] = 55
+    Fight(2, "(!) Mograine", 35)
+    local _, others = F.List()
+    eq(others[1].name, "Scarlet Monastery (whole run)"); eq(others[1].duration, 55)
+    -- out to repair and back: the same run; a reload inside: the same run
+    Enter(false, { "Kalimdor", "none", 0, "", 0, 0, false, 1 }); __time = __time + 600; Enter(false, SM); Enter(false, SM)
+    eq(__resets, 1)
+    Fight(3, "Chaplain", 14)
+    _, others = F.List()
+    local runs = 0
+    for _, s in ipairs(others) do if s.name:find("whole run") then runs = runs + 1 end end
+    eq(runs, 1, "one entry for one run")
+    -- a battleground is kept as one
+    Enter(false, { "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 })
+    eq(__resets, 2)
+    SetSession(OVERALL("DamageDone"), FiveSources(), 25000, 9000)
+    Fight(1, "Skirmish", 8); Fight(2, "Skirmish", 9)
+    _, others = F.List()
+    local wsg, sk = 0, 0
+    for _, s in ipairs(others) do
+        if s.name == "Warsong Gulch (whole battle)" then wsg = wsg + 1 end
+        if s.name == "Skirmish" and F.Is(s.id) then sk = sk + 1 end
+    end
+    eq(wsg, 1); eq(sk, 0)
+    -- by hand: nothing happens at the door
+    FS.Config.Set("meters.newInstance", "hand"); Enter(false, SM); eq(__resets, 2)
+    -- ask: only on the answer
+    FS.Config.Set("meters.newInstance", "ask"); Enter(false, { "Gnomeregan", "party", 1, "", 5, 0, false, 90 }); eq(__resets, 2)
+    yes(Menu.ask:IsShown()); Click(Menu.ask.yes); eq(__resets, 3); no(Menu.ask:IsShown())
+""")
+
+case("fights_menu_lists_bosses_and_others_and_clear_asks_before_the_bosses", FIGHT_WORLD + """
+    BootFights()
+    local win = W.Get(1)
+    Fight(1, "(!) Boss", 90)
+    for i = 2, 15 do Fight(i, "Mob " .. i, 10 + i) end
+    Click(win.ui.segBtn)
+    Item("BOSSES"); Item("OTHER FIGHTS"); Item("Mob 15")
+    local at, more = Item("more..."); eq(more.value, "6")
+    Menu.Choose(at); yes(Menu.IsOpen()); Item("Mob 2")
+    local _, boss = Item("Boss"); eq(boss.value, "1:30")
+    Menu.Choose((Item("Boss")))
+    eq(win.ui.segment:GetText(), "BOSS"); eq(win.ui.clock:GetText(), "1:30"); eq(win.rows[1].name.text, "Gruk")
+    eq(FS.Config.Get("meters.windows")[1].segment, win.cfg.segment, "the pick is saved")
+    W.Load(); eq(W.Get(1).ui.segment:GetText(), "BOSS", "and comes back")
+    win = W.Get(1)
+    Click(win.ui.segBtn); Menu.Choose((Item("Clear saved fights")))
+    local b, o = F.Count(); eq(b, 1); eq(o, 0)
+    local _, others = F.List(); eq(#others, 0, "cleared ones do not come back from the game's list")
+    yes(Menu.ask:IsShown(), "it asks"); Click(Menu.ask.no); eq(F.Count(), 1)
+    Click(win.ui.segBtn); Menu.Choose((Item("Clear saved fights"))); Click(Menu.ask.yes)
+    eq(F.Count(), 0); eq(win.cfg.segment, "current")
+    Click(win.ui.segBtn); Menu.Choose((Item("Reset overall"))); Click(Menu.ask.yes); eq(__resets, 1)
+""")
+
+case("menu_a_long_list_scrolls_with_the_wheel", """
+    World()
+    local items, picked = {}, nil
+    for i = 1, 60 do items[i] = { text = "L" .. i, onClick = function() picked = i end } end
+    Menu.Open(CreateFrame("Frame", nil, UIParent), items)
+    local shown = 0
+    for _, r in ipairs(Menu.rows) do if r:IsShown() then shown = shown + 1 end end
+    eq(shown, 28)
+    local wheel = ForeverSTUwaveMeterMenu.scripts.OnMouseWheel
+    wheel(nil, 1); eq(Menu.rows[1].label.text, "L1")
+    for _ = 1, 40 do wheel(nil, -1) end
+    eq(Menu.rows[28].label.text, "L60"); yes(ForeverSTUwaveMeterMenu.thumb:IsShown())
+    Click(Menu.rows[28]); eq(picked, 60)
+""")
+
+SPELL_WORLD = FIGHT_WORLD + """
+    C_Spell = { GetSpellName = function(id) return ({ [1] = "Bolt", [2] = "Shock", [3] = "Bite" })[id] end, GetSpellTexture = function(id) return 1000 + id end }
+    __asked = nil
+    function SpellApi()
+        local function answer(guid)
+            if issecretvalue(guid) then error("a secret was asked about") end
+            return { combatSpells = { { spellID = 2, totalAmount = 1000, amountPerSecond = 10 }, { spellID = 1, totalAmount = 5000, amountPerSecond = 50 },
+                { spellID = 3, totalAmount = 1000, amountPerSecond = 10, creatureName = "Wolf" } }, totalAmount = 7000, maxAmount = 5000 }
+        end
+        C_DamageMeter.GetCombatSessionSourceFromID = function(id, ty, guid) __asked = { id, ty, guid }; return answer(guid) end
+        C_DamageMeter.GetCombatSessionSourceFromType = function(st, ty, guid) __asked = { st, ty, guid }; return answer(guid) end
+    end
+    function Up(row) row.scripts.OnMouseDown(row); row.scripts.OnMouseUp(row) end
+"""
+
+case("spells_a_click_on_a_player_lists_them_and_a_click_goes_back", SPELL_WORLD + """
+    BootFights(); SpellApi()
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1); win:Refresh()
+    Up(win.rows[2])
+    eq(win.ui.segment:GetText(), "< MIRA"); eq(__asked[3], "Player-2"); eq(win:RowCount(), 3)
+    eq(win.rows[1].name.text, "Bolt"); eq(win.rows[1].icon.tex, 1001); eq(win.rows[3].name.text, "Bite (Wolf)")
+    eq(win.rows[1].value.args[2], 71); eq(win.rows[1].bar.value, 5000); eq(win.rows[1].bar.maxv, 5000)
+    Up(win.rows[1]); eq(win.rows[2].name.text, "Mira"); eq(win.rows[2].icon.tc[1], 0, "the class icon is whole again")
+    Up(win.rows[2]); Click(win.ui.segBtn); eq(win.rows[2].name.text, "Mira"); no(Menu.IsOpen())
+    -- a drag that ends on a row is no click
+    local row = win.rows[2]
+    row.scripts.OnMouseDown(row); row.scripts.OnDragStart(row); row.scripts.OnDragStop(row); row.scripts.OnMouseUp(row)
+    eq(win.detail, nil)
+    -- a fight takes it back to the list, and nothing can be clicked into while the figures are secret
+    Up(win.rows[2]); yes(win.detail)
+    SecretFight(5, 3); win:Refresh(); eq(win.detail, nil)
+    Up(win.rows[2]); eq(win.detail, nil)
+""")
+
+case("spells_of_a_saved_fight_last_until_the_game_drops_it", SPELL_WORLD + """
+    BootFights(); SpellApi()
+    Fight(7, "(!) Boss", 60)
+    local win = W.Get(1)
+    win:SetSegment((F.List())[1].id)
+    Up(win.rows[1]); eq(__asked[1], 7); eq(win.rows[1].name.text, "Bolt")
+    __dm.list, __dm.sessions = {}, {}; Enter(true); win:Leave(); win:Refresh()
+    eq(win.rows[1].name.text, "Gruk")
+    Up(win.rows[1]); eq(win.ui.empty.text, D.NO_SPELLS:upper()); Click(win.ui.segBtn); eq(win.rows[1].name.text, "Gruk")
+""")
+
+case("spells_the_tooltip_has_the_share_and_the_top_ones_and_can_be_off", SPELL_WORLD + """
+    BootFights(); SpellApi()
+    local said = {}
+    GameTooltip = { SetOwner = function() said = {} end, SetText = function(_, t) said[1] = t end, AddLine = function(_, t) said[#said + 1] = t end,
+        AddDoubleLine = function(_, a, b) said[#said + 1] = a .. "=" .. b end, Show = function() end, Hide = function() said = {} end }
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000)
+    local win = W.Get(1); win:Refresh()
+    local row = win.rows[1]
+    row.scripts.OnEnter(row)
+    local all = table.concat(said, "|")
+    yes(all:find("Gruk|Damage Done=9.0K|Per second=90|Share=36.0%", 1, true) and all:find("Bolt=5.0K (71%)", 1, true), all); yes(row.hover:IsShown())
+    row.scripts.OnLeave(row); eq(#said, 0); no(row.hover:IsShown())
+    FS.Config.Set("meters.rowTips", false); row.scripts.OnEnter(row); eq(#said, 0)
+""")
+
+case("spells_the_test_fight_has_some_on_every_meter_that_can_be_clicked", SPELL_WORLD + """
+    BootFights()
+    local win = W.Get(1)
+    FS.MeterTest.Start(); __now = __now + 40
+    for _, key in ipairs({ "damage", "dps", "healing", "taken", "enemy", "interrupts" }) do
+        win:SetMeter(key); Up(win.rows[1]); yes(win:RowCount() > 0, key .. " has none"); win:Leave()
+    end
+    eq(#ForeverSTUwaveDB.meterFights.list, 0, "nothing of it is saved")
+""")
+
+case("post_writes_the_window_as_plain_lines_where_it_is_told", SPELL_WORLD + """
+    __sent = {}
+    __locked = false
+    C_ChatInfo = { InChatMessagingLockdown = function() return __locked end, SendChatMessage = function(m, k, _, t) __sent[#__sent + 1] = k .. (t and ":" .. t or "") .. " " .. m end }
+    function IsInGroup(c) return c == 1 end
+    function IsInRaid() return false end
+    function IsInGuild() return true end
+    function GetChannelName(i) if i == 2 or i == "Trade" then return 2, "Trade" elseif i == 5 or i == "stuwavers" then return 5, "stuwavers" end return 0 end
+    BootFights()
+    SetSession(CURRENT("DamageDone"), FiveSources(), 25000, 9000); __dm.duration[SESSION_ID.Current] = 74
+    local win = W.Get(1); win:Refresh()
+    local function open() Click(win.ui.gear); Menu.Choose((Item("Post to chat..."))) end
+    open()
+    Item("Party"); Item("Guild"); Item("2. Trade")
+    for _, it in ipairs(Menu.Items()) do no(it.text == "Raid" or it.text == "Officer" or it.text == "Instance", "not in one") end
+    Menu.Choose((Item("Lines"))); Menu.Choose((Item("Lines"))); eq(select(2, Item("Lines")).value, "Top 3")
+    Menu.Choose((Item("Party")))
+    eq(table.concat(__sent, "|"), "PARTY Damage Done, Current (1:14)|PARTY 1. Gruk 9.0K (90)|PARTY 2. Mira 7.0K (70)|PARTY 3. Stu 5.0K (50)")
+    __sent = {}; open(); Menu.Choose((Item("5. stuwavers"))); eq(__sent[1], "CHANNEL:5 Damage Done, Current (1:14)")
+    -- typed: a channel, a name
+    __sent = {}; open(); Menu.Choose((Item("Other channel..."))); Menu.ask.box:SetText(" Trade "); Menu.ask.box.scripts.OnEnterPressed(); eq(#__sent, 4)
+    yes(__sent[1]:find("^CHANNEL:2 "))
+    __sent = {}; open(); Menu.Choose((Item("Other channel..."))); Menu.ask.box:SetText("nowhere"); Click(Menu.ask.yes); eq(#__sent, 0)
+    open(); Menu.Choose((Item("Whisper..."))); Menu.ask.box:SetText("Mira"); Click(Menu.ask.yes); yes(__sent[1]:find("^WHISPER:Mira "))
+    -- refused: chat locked, a fight on
+    __sent = {}; __locked = true; no(P.Send(win, "SAY")); __locked = false
+    SecretFight(5, 3); no(P.Send(win, "SAY")); eq(#__sent, 0)
+    __combat = false; Fire("PLAYER_REGEN_ENABLED")
+    -- the test fight is never sent
+    FS.MeterTest.Start(); __now = __now + 30; yes(P.Send(win, "GUILD")); eq(#__sent, 0)
 """)
 
 

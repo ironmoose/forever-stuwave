@@ -79,9 +79,14 @@ W.SETTING_SNAPDIST = {
     key = "meters.snapDistance", default = 12, min = 4, max = 40, step = 1, label = "Snap distance",
     tip = "How close two edges have to be before they join.",
 }
-W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_NUMBERS, W.SETTING_MINLOOK, W.SETTING_SNAP, W.SETTING_SNAPDIST }
+W.SETTING_TIPS = {
+    key = "meters.rowTips", default = true, label = "Tooltip on each row",
+    tip = "Point at a player out of combat to see their total, share and top spells. Clicking a player lists every spell either way.",
+}
+W.SETTINGS = { D.SETTING_HIDE, W.SETTING_PIN, W.SETTING_TIPS, W.SETTING_NUMBERS, W.SETTING_MINLOOK, W.SETTING_SNAP, W.SETTING_SNAPDIST }
 if Config and Config.RegisterDefault then
     Config.RegisterDefault(W.SETTING_PIN.key, W.SETTING_PIN.default)
+    Config.RegisterDefault(W.SETTING_TIPS.key, W.SETTING_TIPS.default)
     Config.RegisterDefault(W.SETTING_LIST.key, W.SETTING_LIST.default)
     Config.RegisterDefault(W.SETTING_NUMBERS.key, W.SETTING_NUMBERS.default)
     Config.RegisterDefault(W.SETTING_MINLOOK.key, W.SETTING_MINLOOK.default)
@@ -547,7 +552,22 @@ function Win:Build()
         self:AfterSize()
     end)
 
-    self.pinned = self:NewRow()
+    self.pinned = self:ListRow()
+end
+
+-- A row of the list: it drags the window like the rest of it, and a click goes into the player's spells (or back out).
+function Win:ListRow()
+    local row = self:NewRow()
+    row:EnableMouse(true)
+    self:Draggable(row)
+    row.hover = Tex(row.bar, "OVERLAY", 5, WHITE, 0.12)
+    row.hover:SetAllPoints(row)
+    row.hover:Hide()
+    row:SetScript("OnMouseUp", function() if not self:WasDrag() then self:RowClick(row) end end)
+    row:SetScript("OnEnter", function() self:RowEnter(row) end)
+    row:SetScript("OnLeave", function() self:RowLeave(row) end)
+    row:SetScript("OnHide", function() self:RowLeave(row) end)
+    return row
 end
 
 -- One row frame (in the window's body unless a parent is given): the ink well and rim, the bar (the class ramp, a gloss and a
@@ -933,15 +953,21 @@ end
 
 -- ---- painting ----------------------------------------------------------------------------------------------------------
 
-local function SegmentName(seg)
-    if seg == "overall" then return "OVERALL" end
+-- A segment in words: "Overall", "Current" or the fight's name.
+function W.SegmentName(seg)
+    local F = FS.MeterFights
+    if seg == "overall" then return "Overall" end
+    if F and F.Is(seg) then
+        local fight = F.Get(seg)
+        return fight and F.Name(fight) or "Not saved"
+    end
     if type(seg) == "number" then
         for _, s in ipairs(D.Sessions()) do
-            if s.id == seg then return s.name:upper() end
+            if s.id == seg then return s.name end
         end
-        return "COMBAT " .. seg
+        return "Combat " .. seg
     end
-    return "CURRENT"
+    return "Current"
 end
 
 function Win:PaintTitle()
@@ -956,7 +982,13 @@ function Win:PaintTitle()
         ui.segment:SetText(res and res.type == info and res.mob and res.mob:upper() or "TARGET")
         ui.clock:SetText("")
     else
-        ui.segment:SetText(D.fake and cfg.segment ~= "overall" and (cfg.segment == "current" or cfg.segment < W.TEST_ID) and "TEST" or SegmentName(cfg.segment))
+        local text = W.SegmentName(cfg.segment)
+        if self.detail then
+            text = "< " .. self.detail.name
+        elseif D.fake and cfg.segment ~= "overall" and not (type(cfg.segment) == "number" and cfg.segment >= W.TEST_ID) then
+            text = "TEST"
+        end
+        ui.segment:SetText(text:upper())
         if Look().clock then ui.clock:SetText(D.ClockText(D.Clock(cfg.segment))) end
     end
     ui.close.glyph:SetAlpha(#order > 1 and 1 or 0.35)
@@ -1030,11 +1062,21 @@ function Win:SetRow(row, data, res, o)
     end
     row.name:SetText(data.name)
     local atlas = data.class and ("classicon-" .. data.class:lower())
-    local iconKey = (info.noIcon or not showIcon) and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
+    local iconKey = not showIcon and "none" or data.icon or info.noIcon and not data.class and "none" or (atlas and AtlasKnown(atlas)) and atlas or ramp
     if row.iconKey ~= iconKey then
         row.iconKey = iconKey
+        if row.cropped then
+            row.icon:SetTexCoord(0, 1, 0, 1)
+            row.cropped = nil
+        end
         if iconKey == "none" then
             row.icon:Hide()
+        elseif iconKey == data.icon then
+            row.icon:SetTexture(data.icon)
+            row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            row.icon:SetVertexColor(1, 1, 1, 1)
+            row.icon:Show()
+            row.cropped = true
         elseif iconKey == atlas then
             row.icon:SetAtlas(atlas)
             row.icon:SetVertexColor(1, 1, 1, 1)
@@ -1048,7 +1090,9 @@ function Win:SetRow(row, data, res, o)
     row.bar:SetMinMaxValues(0, max)
     row.bar:SetValue(value)
     self:PaintTick(row, res)
-    if info.deaths then
+    if data.share then
+        row.value:SetFormattedText("%s (%d%%)", D.Abbrev(data.total), data.share)
+    elseif info.deaths then
         row.value:SetText("")
     elseif info.threat then
         row.value:SetFormattedText("%s%s", ThreatTag(data, res), D.FigureText(info, data.total))
@@ -1161,11 +1205,12 @@ function Win:Paint()
         for i = 1, shown do
             local row = self.rows[i]
             if not row then
-                row = self:NewRow()
+                row = self:ListRow()
                 self.rows[i] = row
             end
             if row.laid ~= w .. ":" .. i then self:SeatRow(row, i, w) end
             self:SetRow(row, list[offset + i], res)
+            row.data = list[offset + i]
         end
     else
         shown = 0
@@ -1185,6 +1230,7 @@ function Win:Paint()
     if reserve then
         if pin.laid ~= w .. ":" .. V then self:SeatRow(pin, V, w) end
         self:SetRow(pin, list[own], res)
+        pin.data = list[own]
     elseif pin.shown then
         pin:Hide()
         pin.shown = false
@@ -1219,10 +1265,91 @@ function Win:Paint()
     end
 end
 
+-- What the window shows now: its meter's list, or the spells of the player it was clicked into. A fight, a minimized window and a
+-- meter with no spells go back to the list.
+function Win:Data()
+    if self.detail and (D.InCombat() or self:IsMini() or not self:HasSpells()) then self:Leave() end
+    if self.detail then return D.ReadSpells(self.cfg.meter, self.cfg.segment, self.detail) end
+    return D.Read(self.cfg.meter, self.cfg.segment)
+end
+
+function Win:HasSpells()
+    local info = D.TypeInfo(self.cfg.meter)
+    return not info.threat and not info.deaths
+end
+
+function Win:Leave()
+    if not self.detail then return end
+    self.detail, self.offset = nil, self.listOffset or 0
+end
+
+-- ---- pointing at and clicking a row ----------------------------------------------------------------------------------------
+
+-- The row of the list the mouse is on, when it can be asked about (its figures are plain).
+function Win:RowData(row)
+    local data, res = row.data, self.data
+    if not (row.shown and data and res and not res.secret) or D.InCombat() then return nil end
+    return data, res
+end
+
+function Win:RowClick(row)
+    if self.detail then
+        self:Leave()
+    else
+        local data = self:RowData(row)
+        if not data or not self:HasSpells() then return end
+        self.detail, self.listOffset, self.offset = data, self.offset, 0
+    end
+    self:RowLeave(row)
+    self:Refresh()
+end
+
+function Win:RowLeave(row)
+    if not row.hovered then return end
+    row.hovered = nil
+    row.hover:Hide()
+    local tip = _G.GameTooltip
+    if tip and tip.Hide then tip:Hide() end
+end
+
+local TIP_SPELLS = 5
+
+function Win:RowEnter(row)
+    row.hovered = true
+    local data, res = self:RowData(row)
+    if not data then return end
+    row.hover:SetShown(self.detail ~= nil or self:HasSpells())
+    local tip = _G.GameTooltip
+    if not (tip and tip.SetOwner) or res.type.threat or Config and Config.Get(W.SETTING_TIPS.key) == false then return end
+    local m, w = MUTED, WHITE
+    local function Pair(a, b) tip:AddDoubleLine(a, b, m[1], m[2], m[3], w[1], w[2], w[3]) end
+    tip:SetOwner(row, "ANCHOR_RIGHT")
+    if self.detail and data.spell and tip.SetSpellByID then tip:SetSpellByID(data.spell) else tip:SetText(data.name) end
+    if not res.type.deaths then
+        Pair(D.TypeLabel(res.type), D.Abbrev(data.total))
+        if not res.type.noSub and data.per > 0 then Pair("Per second", D.Abbrev(data.per)) end
+        if res.total > 0 then Pair(self.detail and "Share of " .. self.detail.name or "Share", ("%.1f%%"):format(data.total * 100 / res.total)) end
+    end
+    if not self.detail and self:HasSpells() then
+        local spells = D.ReadSpells(self.cfg.meter, self.cfg.segment, data)
+        if not spells.note then
+            tip:AddLine(" ")
+            for i = 1, math.min(TIP_SPELLS, #spells.rows) do
+                local s = spells.rows[i]
+                tip:AddDoubleLine(s.name, ("%s (%d%%)"):format(D.Abbrev(s.total), s.share), w[1], w[2], w[3], w[1], w[2], w[3])
+            end
+            tip:AddLine("Click for all of it", Kit.HOT[1], Kit.HOT[2], Kit.HOT[3])
+        end
+    elseif self.detail then
+        tip:AddLine("Click to go back", Kit.HOT[1], Kit.HOT[2], Kit.HOT[3])
+    end
+    tip:Show()
+end
+
 -- Reads the data again and draws it.
 function Win:Refresh()
     if not self.cfg then return end
-    self.data = D.Read(self.cfg.meter, self.cfg.segment)
+    self.data = self:Data()
     self:PaintTitle()
     self:Paint()
 end
@@ -1255,6 +1382,7 @@ end
 function Win:SetMeter(key)
     if D.TypeInfo(key).key ~= self.cfg.meter then
         self.cfg.meter = D.TypeInfo(key).key
+        self:Leave()
         self.offset = 0
         W.Save()
     end
@@ -1278,6 +1406,7 @@ function Win:SetNumbers(mode)
 end
 
 function Win:SetSegment(seg)
+    self:Leave()
     if seg ~= self.cfg.segment then
         self.cfg.segment = seg
         self.offset = 0
@@ -1345,6 +1474,8 @@ local function Step(text, options, now, pick, again)
     return { text = text, value = options[at].text, again = again, onClick = function() pick(options[at % #options + 1].value) end }
 end
 
+W.Step = Step      -- MeterPost.lua
+
 local TESTS = { { value = "off", text = "Off" }, { value = "party", text = "Party of 5" }, { value = "raid", text = "Raid of 25" } }
 
 function Win:Options()
@@ -1356,6 +1487,9 @@ function Win:Options()
     end
     add(Step("Minimized", W.SETTING_MINLOOK.options, self:MinLook(), function(v) self:SetMinLook(v) end, again))
     add({ rule = true })
+    if FS.MeterPost and not D.TypeInfo(self.cfg.meter).threat then
+        add({ text = "Post to chat...", onClick = function() FS.MeterPost.Open(self) end })
+    end
     add({ text = "New window", disabled = #order >= LAY.MAX_WINDOWS, onClick = function() self:AddSibling() end })
     if #W.Members(self) < #order then
         add({ text = "Join into one panel", onClick = function() W.JoinAll(self) end })
@@ -1382,28 +1516,79 @@ end
 
 function Win:OpenSegmentMenu()
     if not Menu then return end
+    self.allFights = nil
     if D.TypeInfo(self.cfg.meter).threat then
         Menu.Open(self.ui.segBtn, { { text = "Threat follows your target", header = true } })
         return
     end
+    if self.detail then      -- "< NAME": back to everyone
+        self:Leave()
+        return self:Refresh()
+    end
+    Menu.Open(self.ui.segBtn, self:Fights())
+end
+
+-- The longest a list of fights is before its "more" is clicked.
+local FEW = 8
+
+function Win:Fights()
     local seg = self.cfg.segment
+    local F = FS.MeterFights
     local items = {
         { text = "Current", selected = seg == "current", onClick = function() self:SetSegment("current") end },
         { text = "Overall", selected = seg == "overall", onClick = function() self:SetSegment("overall") end },
-        { rule = true }, { text = "SAVED FIGHTS", header = true },
     }
-    local sessions = D.Sessions()
-    if #sessions == 0 then
-        items[#items + 1] = { text = "None saved yet", header = true }
-    else
-        for i = #sessions, 1, -1 do
-            local s = sessions[i]
-            local label = s.name
-            if s.duration then label = label .. " [" .. D.ClockText(s.duration) .. "]" end
-            items[#items + 1] = { text = label, selected = seg == s.id, onClick = function() self:SetSegment(s.id) end }
+    local function add(it) items[#items + 1] = it end
+    local function Section(key, title, list)
+        if #list == 0 then return end
+        add({ rule = true })
+        add({ text = title, header = true })
+        local all = self.allFights == key or #list <= FEW + 1
+        for i = 1, all and #list or FEW do
+            local s = list[i]
+            add({ text = s.name, value = s.duration and D.ClockText(s.duration) or nil, selected = seg == s.id,
+                onClick = function() self:SetSegment(s.id) end })
+        end
+        if not all then
+            add({ text = "more...", value = tostring(#list - FEW), again = function() return self:Fights() end,
+                onClick = function() self.allFights = key end })
         end
     end
-    Menu.Open(self.ui.segBtn, items)
+    local bosses, others = F.List()
+    if #bosses + #others == 0 then
+        add({ rule = true })
+        add({ text = "NO SAVED FIGHTS YET", header = true })
+    end
+    Section("bosses", "BOSSES", bosses)
+    Section("others", "OTHER FIGHTS", others)
+    if D.fake then return items end
+    add({ rule = true })
+    add({ text = "Reset overall", disabled = D.InCombat(), onClick = function()
+        Menu.Ask({ text = "Start the Overall meter over? Your saved fights stay.", accept = "Start over", onAccept = function() F.ResetNow() end })
+    end })
+    if #bosses + #others > 0 then add({ text = "Clear saved fights", onClick = W.ClearFights }) end
+    return items
+end
+
+-- Clears the fights that are not bosses, and asks before it touches those.
+function W.ClearFights()
+    local F = FS.MeterFights
+    F.Clear(false)
+    for _, win in ipairs(W.List()) do
+        if F.Is(win.cfg.segment) and not F.Get(win.cfg.segment) then win:SetSegment("current") end
+    end
+    local bosses = F.Count()
+    if bosses == 0 then return end
+    Menu.Ask({ text = ("The other fights are cleared. Clear your %d boss fight%s too?"):format(bosses, bosses == 1 and "" or "s"),
+        accept = "Clear them", cancel = "Keep them", onAccept = function() W.ClearBosses() end })
+end
+
+function W.ClearBosses()
+    local F = FS.MeterFights
+    F.Clear(true)
+    for _, win in ipairs(W.List()) do
+        if F.Is(win.cfg.segment) and not F.Get(win.cfg.segment) then win:SetSegment("current") end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -1752,13 +1937,23 @@ local function Fresh(id)
     return { id = id, meter = "damage", segment = "current", w = LAY.W, h = LAY.H }
 end
 
+-- A segment a window can be on besides Current: Overall, one of the game's fights, one of ours.
+local function GameHas(id)
+    for _, s in ipairs(D.Sessions()) do if s.id == id then return true end end
+    return false
+end
+
+local function KnownSegment(seg)
+    return seg == "overall" or (type(seg) == "number" and GameHas(seg)) or (FS.MeterFights ~= nil and FS.MeterFights.Is(seg))
+end
+
 -- One saved entry made safe (a number where a number is meant, a known meter), or nil.
 local function Sanitize(entry, taken)
     if type(entry) ~= "table" then return nil end
     local id = entry.id
     if type(id) ~= "number" or id ~= math.floor(id) or id < 1 or id > 99 or taken[id] then return nil end
     local seg = entry.segment
-    if seg ~= "overall" and (type(seg) ~= "number" or seg >= W.TEST_ID) then seg = "current" end
+    if not KnownSegment(seg) or type(seg) == "number" and seg >= W.TEST_ID then seg = "current" end
     local out = {
         id = id, meter = D.TypeInfo(entry.meter).key, segment = seg,
         w = Clamp(type(entry.w) == "number" and Round(entry.w) or LAY.W, LAY.MIN_W, LAY.MAX_W),
@@ -1792,7 +1987,7 @@ function W.Make(entry)
         win:Build()
         cache[id] = win
     end
-    win.cfg, win.offset, win.data, win.prev = entry, 0, nil, nil
+    win.cfg, win.offset, win.data, win.prev, win.detail = entry, 0, nil, nil, nil
     windows[id] = win
     Insert(id)
     win.frame:Show()
@@ -1819,13 +2014,21 @@ function W.Add(opts)
     local entry = Fresh(id)
     opts = opts or {}
     if opts.meter then entry.meter = D.TypeInfo(opts.meter).key end
-    if opts.segment == "overall" or type(opts.segment) == "number" then entry.segment = opts.segment end
+    if KnownSegment(opts.segment) then entry.segment = opts.segment end
     if type(opts.w) == "number" then entry.w = Clamp(Round(opts.w), LAY.MIN_W, LAY.MAX_W) end
     if type(opts.h) == "number" then entry.h = Clamp(Round(opts.h), LAY.MIN_H, LAY.MAX_H) end
     local win = W.Make(entry)
     W.Save()
     if not W.Shown() then W.SetShown(true) end
     return win
+end
+
+-- The game dropped its fights and counts from 1 again: a window on one by number would come to show another fight.
+function W.LeaveGameFights()
+    for _, win in ipairs(W.List()) do
+        local seg = win.cfg.segment
+        if type(seg) == "number" and seg < W.TEST_ID then win:SetSegment("current") end
+    end
 end
 
 -- Closes a window; false when it is the last one.
