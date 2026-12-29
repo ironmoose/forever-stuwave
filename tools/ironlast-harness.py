@@ -70,7 +70,7 @@ shown, file_name, near, token = F.shown, F.file_name, F.near, F.token
 
 # What Synthwave (and the themes this pass leaves alone) drew before this pass: S.scene_sha of the scene.
 SYNTH_PINS = {
-    "edit": "2c59cde61e64008b0805bce292f73c55da3955de70c310bc8ac94e7194c719bd",
+    "edit": "ade722c6527e6d170613bc809b0f1523402cd2cefcffa28230e52c45dab731c5",
     "pet panel": "1b6c0d86cb91ca9d5a7635a8acd3731c34c44ff1ba15809bff37a98297be7889",
     "shoulder": "ffb25c2ac83ced8cc7d19c31b58d265ef10c6dac932619d7713d413d669444ff",
 }

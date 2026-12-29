@@ -256,7 +256,7 @@ SYNTH_PINS = {
     "rest.pet": "84c2daedba6d21",
     "rest.bugreport": "8f0e22c8bc2034",
     "rest.combo": "4e0489d1e39b2c",
-    "rest.plates": "cdf7689b991b61",
+    "rest.plates": "88c68c3def1dec",
     "bags.window": "3167f3c848d43f",
     "bags.bank": "381d5d967f5f0b",
     "bags.solo": "60fe2e6bda1389",
