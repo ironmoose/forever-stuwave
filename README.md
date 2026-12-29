@@ -60,6 +60,10 @@ Copy the inner `forever-stuwave/` folder into `Interface/AddOns/`, or use the [d
 
 ## What's in it
 
+<p align="center">
+  <a href="https://youtu.be/B5_2GdO8lqo"><img src="docs/curseforge/video-beta8.png" alt="Watch the beta 8 video: has this ever happened to you?" width="760"></a>
+</p>
+
 ### Only in STUwave
 
 - **The Gunsight:** your combat HUD wrapped around your character. Your health and power, your target's, cast bars, DoTs, procs and your class module, right where your eyes already are.
