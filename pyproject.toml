@@ -20,3 +20,5 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tools"]
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed"

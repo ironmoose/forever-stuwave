@@ -24,6 +24,9 @@ else
   "$PYTHON" "$SCRIPT_DIR/lua-lint.py" --fail-on high
 fi
 
+# scratch files go to the disk: /tmp is memory on many systems
+export TMPDIR="${TMPDIR:-${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/forever-stuwave}"
+mkdir -p "$TMPDIR"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 while IFS= read -r -d '' runtime; do

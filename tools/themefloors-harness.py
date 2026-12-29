@@ -22,11 +22,13 @@ Exit 0 = every check passed.
 
 from __future__ import annotations
 
+import atexit
 import hashlib
 import importlib.util
 import os
 import re
 import struct
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,6 +103,7 @@ def planes(path: Path):
 
 def run_generator(*args: str) -> Path:
     out = Path(tempfile.mkdtemp(prefix="fs-grid-"))
+    atexit.register(shutil.rmtree, out, ignore_errors=True)
     result = subprocess.run(
         [sys.executable, str(GENERATOR), *args], cwd=out, capture_output=True, text=True, timeout=600,
         env={**os.environ, "FS_ASSET_OUTPUT_DIR": str(out)},

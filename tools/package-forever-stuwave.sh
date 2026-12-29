@@ -20,6 +20,9 @@ done
 
 SHA="$(git -C "$REPO" rev-parse --short HEAD)"
 
+# scratch files go to the disk: /tmp is memory on many systems
+export TMPDIR="${TMPDIR:-${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/forever-stuwave}"
+mkdir -p "$TMPDIR"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
