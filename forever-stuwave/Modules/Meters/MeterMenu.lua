@@ -20,13 +20,14 @@ local Menu = {}
 FS.MeterMenu = Menu
 
 -- Physical pixels of the mockup.
-local LAY = { W = 176, PAD = 3, ITEM_H = 18, HEAD_H = 16, RULE_H = 7, TEXT = 11, HEAD = 9, TEXT_X = 8, EDGE = 1, GAP = 2 }
+local LAY = { W = 176, MAX_W = 380, CHAR = 7, PAD = 3, ITEM_H = 18, HEAD_H = 16, RULE_H = 7, TEXT = 11, HEAD = 9, TEXT_X = 8, EDGE = 1, GAP = 2 }
 
 local INK = { 0.027, 0.012, 0.102, 1 }
 local DARK = { 0.027, 0.012, 0.102 }
 local TEXT = { 0.914, 0.886, 1 }
 
 local frame, catcher
+local wide = LAY.W      -- the open menu's width: LAY.W, or what its longest line needs
 local rows = {}
 local items, anchor = {}, nil
 Menu.rows = rows
@@ -113,14 +114,14 @@ local function Seat(row, it, y)
     local h = LAY.ITEM_H
     if it.rule then
         h = LAY.RULE_H
-        Kit.Place(row.rule, row, LAY.EDGE + 2, math.floor(h / 2), LAY.W - 2 * (LAY.EDGE + 2), 1)
+        Kit.Place(row.rule, row, LAY.EDGE + 2, math.floor(h / 2), wide - 2 * (LAY.EDGE + 2), 1)
         row.rule:Show()
     elseif it.header then
         h = LAY.HEAD_H
         row.label:SetText(it.text or "")
         row.label:Show()
         Kit.Recolor(row.label, Theme.COLOR_MUTED)
-        Kit.Place(row.label, row, LAY.TEXT_X, math.floor((h - LAY.HEAD) / 2), LAY.W - 2 * LAY.TEXT_X, LAY.HEAD + 2)
+        Kit.Place(row.label, row, LAY.TEXT_X, math.floor((h - LAY.HEAD) / 2), wide - 2 * LAY.TEXT_X, LAY.HEAD + 2)
     else
         row.label:SetText(it.text or "")
         row.label:Show()
@@ -131,28 +132,53 @@ local function Seat(row, it, y)
         else
             Kit.Recolor(row.label, it.disabled and Theme.COLOR_CTRL_DIS or TEXT)
         end
-        Kit.Place(row.label, row, LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), LAY.W - 2 * LAY.TEXT_X, LAY.TEXT + 2)
+        Kit.Place(row.label, row, LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), wide - 2 * LAY.TEXT_X, LAY.TEXT + 2)
         if it.value then
-            Kit.Place(row.value, row, -LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), LAY.W - 2 * LAY.TEXT_X, LAY.TEXT + 2, "TOPRIGHT", "TOPRIGHT")
+            Kit.Place(row.value, row, -LAY.TEXT_X, math.floor((h - LAY.TEXT) / 2), wide - 2 * LAY.TEXT_X, LAY.TEXT + 2, "TOPRIGHT", "TOPRIGHT")
         end
     end
-    Kit.Place(row, frame, LAY.EDGE, y, LAY.W - 2 * LAY.EDGE, h)
+    Kit.Place(row, frame, LAY.EDGE, y, wide - 2 * LAY.EDGE, h)
     return h
+end
+
+-- How wide a label's text is, in layout pixels (a label with a width set answers with the cut one, so the width comes off first).
+local function TextWidth(label, text)
+    label:SetText(text)
+    if label.SetWidth and label.GetStringWidth then
+        label:SetWidth(0)
+        local w = label:GetStringWidth()
+        if type(w) == "number" and not (FS.IsSecret and FS.IsSecret(w)) and w > 0 then return math.ceil(w / Kit.U(frame, 1)) + 1 end
+    end
+    return #text * LAY.CHAR
+end
+
+local function WidthFor(list)
+    local w = LAY.W
+    for i, it in ipairs(list) do
+        if it.text and not it.header then
+            local row = Row(i)
+            local need = TextWidth(row.label, it.text) + 2 * LAY.TEXT_X + 2 * LAY.EDGE
+            if it.value then need = need + TextWidth(row.value, it.value) + 2 * LAY.TEXT_X end
+            w = math.max(w, need)
+        end
+    end
+    return math.min(w, LAY.MAX_W)
 end
 
 -- Draws `list` and sizes the menu to it.
 function Menu.Fill(list)
     items = list
+    wide = WidthFor(list)
     local y = LAY.PAD + LAY.EDGE
     for i, it in ipairs(list) do y = y + Seat(Row(i), it, y) end
     for i = #list + 1, #rows do rows[i].item = nil; rows[i]:Hide() end
     local total = y + LAY.PAD + LAY.EDGE
-    frame:SetSize(Kit.U(frame, LAY.W), Kit.U(frame, total))
-    Kit.Place(frame.ground, frame, 0, 0, LAY.W, total)
-    Kit.Move(frame.edge[1], 0, 0, LAY.W, 1)
-    Kit.Move(frame.edge[2], 0, total - 1, LAY.W, 1)
+    frame:SetSize(Kit.U(frame, wide), Kit.U(frame, total))
+    Kit.Place(frame.ground, frame, 0, 0, wide, total)
+    Kit.Move(frame.edge[1], 0, 0, wide, 1)
+    Kit.Move(frame.edge[2], 0, total - 1, wide, 1)
     Kit.Move(frame.edge[3], 0, 0, 1, total)
-    Kit.Move(frame.edge[4], LAY.W - 1, 0, 1, total)
+    Kit.Move(frame.edge[4], wide - 1, 0, 1, total)
 end
 
 -- Opens the menu under `anchor` (a frame) with `items`; the same anchor again closes it.

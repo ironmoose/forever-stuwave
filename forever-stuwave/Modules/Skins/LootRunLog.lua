@@ -356,6 +356,7 @@ local function Fit(fs, text)
     return math.ceil(w / Kit.U(faces[fs].host, 1)) + 1
 end
 
+local NUM_W = 32       -- a roll of 100 in the segment face
 local win, view = nil, { who = nil, open = nil, items = false, top = 0, ptop = 0 }
 G.view = view
 
@@ -517,8 +518,8 @@ local function PaintLine(line, data)
         line.iconEdge:SetColorTexture(q[1], q[2], q[3], 1)
         local won, mine = WinnerOf(roll), data.mine
         if mine then num, bad = mine.roll, mine.bad else num = won and won.roll end
-        Kit.Place(line.num, line.btn, right - 26, mid, 26, 16)
-        local at = right - 34
+        Kit.Place(line.num, line.btn, right - NUM_W, mid, NUM_W, 16)
+        local at = right - NUM_W - 6
         if mine and mine.won then
             Kit.Place(line.who, line.btn, at - Fit(line.who, "WON"), mid, Fit(line.who, "WON"), 16)
             Paint(line.who, C.gold)
@@ -556,7 +557,7 @@ local function PaintLine(line, data)
         Kit.Place(line.pick, line.btn, 172, mid, 50, 16)
         Paint(line.pick, pick[2])
         SeatTag(line.tag, line.btn, bad and "CAN'T USE" or nil, 226, mid, 16)
-        Kit.Place(line.num, line.btn, right - 26, mid, 26, 16)
+        Kit.Place(line.num, line.btn, right - NUM_W, mid, NUM_W, 16)
         Paint(line.num, p.won and C.gold or C.muted)
     end
     line.num:SetText(num and tostring(num) or "")

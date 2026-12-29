@@ -2885,6 +2885,26 @@ case("shown_one_switch_hides_every_window_and_group_panel_reads_nothing_and_come
     assert(W.Shown(), 'a new window stayed hidden')
 """)
 
+case("menu_is_as_wide_as_its_longest_line_and_goes_back_to_its_own_width", """
+    World()
+    local M = Menu
+    local from = CreateFrame('Frame', nil, UIParent)
+    local function open(text, value)
+        M.Close()
+        M.Open(from, { { text = 'Current', onClick = function() end }, { text = text, value = value, onClick = function() end } })
+        return M.rows[2].placed.w
+    end
+    open('Overall')
+    -- cut to a set width like the client, 7 a letter without one
+    M.rows[2].label.GetStringWidth = function(self) local w = #(self.text or '') * 7; return (self.w or 0) > 0 and math.min(w, self.w) or w end
+    local base = open('Overall')
+    local long = '(!) High Inquisitor Longname [12:48]'
+    local w = open(long)
+    assert(w > base and w >= #long * 6.5, 'cut: ' .. w)
+    assert(open(string.rep('x', 200)) <= 380, 'no limit')
+    assert(open('Overall') == base, 'the width stuck')
+""")
+
 
 def run_case(body: str) -> str | None:
     rt = LuaRuntime(unpack_returned_tuples=False)
