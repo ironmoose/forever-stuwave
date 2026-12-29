@@ -617,7 +617,9 @@ VLSETUP = """    local O = getmetatable(CreateFrame('Frame')).__index
     C_TooltipInfo = { GetMerchantItem = function(i) return items[i][6] and { lines = { { leftText = ITEM_SPELL_KNOWN or 'Already known' } } } or { lines = {} } end }
     ITEM_SPELL_KNOWN = ITEM_SPELL_KNOWN or 'Already known'
     GetMoney = function() return 10000 end
-    GetCoinTextureString = function(c) return tostring(c) .. 'c' end
+    GetCoinTextureString = nil
+    C_CurrencyInfo = C_CurrencyInfo or {}
+    C_CurrencyInfo.GetCoinTextureString = function(c) return tostring(c) .. 'c' end
 """
 
 case("vendor list: one scrolling list with chips, sort, markers and prices; clicks go to the stock handlers; buyback shows the stock grid", f"""
@@ -655,6 +657,27 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     local row
     for _, r in ipairs(VL.rows) do if r.entry and r.entry.item and r.entry.item.name == 'Robe' then row = r end end
     assert(row and row.small:GetText() == "can't afford", 'robe price line ' .. tostring(row and row.small:GetText()))
+    assert(row.cost:GetText() == '40000c', 'the price itself is missing: ' .. tostring(row.cost:GetText()))
+    -- the chips stay inside the list, whatever its width; a wide list keeps their counts
+    local barWidth = VL.chipBar.GetWidth
+    for _, room in ipairs({{ 2000, 600, 480, 420 }}) do
+        VL.chipBar.GetWidth = function() return room end
+        VL.Draw()
+        local total, n = 0, 0
+        for _, c in ipairs(VL.chipFrames) do if not c.toggle then total, n = total + c:GetWidth(), n + 1 end end
+        assert(n == 6 and total <= room, 'chips are ' .. total .. ' wide in ' .. room)
+        if room == 2000 then assert(VL.chipFrames[1].text:GetText():find('40', 1, true), 'no count on a wide list') end
+    end
+    VL.chipBar.GetWidth = barWidth; VL.Draw()
+    -- a long name stops short of the price
+    local rowWidth, set = row.GetWidth, nil
+    local setWidth = row.label.SetWidth
+    row.label.SetWidth = function(self, w) set = w; return setWidth(self, w) end
+    row.GetWidth = function() return 120 end
+    VL.Draw(); assert(set and set > 0 and set < 120, 'a long name runs into the price')
+    row.GetWidth = function() return 900 end
+    VL.Draw(); assert(set == 0, 'a short name is cut')
+    row.GetWidth, row.label.SetWidth = rowWidth, setWidth; VL.Draw()
     VL.sort = 'name'; VL.desc = false; VL.Refresh()
     assert(VL.entries[1].item.name == 'Bread', 'name sort')
     -- TYPE cycles sections up, down, then off (vendor order, no sections)

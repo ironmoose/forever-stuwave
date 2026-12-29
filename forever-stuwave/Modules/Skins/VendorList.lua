@@ -286,9 +286,18 @@ end
 -- Drawing
 -------------------------------------------------------------------------------
 
+-- An amount with the coin art. The client keeps the function in C_CurrencyInfo; the bare global is only there with the
+-- old fallbacks loaded.
+local function Coins(amount)
+    local api = _G.C_CurrencyInfo
+    local fn = api and api.GetCoinTextureString or _G.GetCoinTextureString
+    if type(fn) == "function" then return fn(amount, 10) end
+    return math.floor(amount / 10000) .. "g " .. math.floor(amount / 100) % 100 .. "s " .. amount % 100 .. "c"
+end
+
 local function PriceLines(it)
     local main, parts = "", {}
-    if it.price > 0 and type(GetCoinTextureString) == "function" then parts[#parts + 1] = GetCoinTextureString(it.price) end
+    if it.price > 0 then parts[#parts + 1] = Coins(it.price) end
     if it.info.hasExtendedCost and type(GetMerchantItemCostInfo) == "function" and type(GetMerchantItemCostItem) == "function" then
         for i = 1, (GetMerchantItemCostInfo(it.index) or 0) do
             local texture, value = GetMerchantItemCostItem(it.index, i)
@@ -298,8 +307,8 @@ local function PriceLines(it)
     main = table.concat(parts, " ")
     local small, short = {}, false
     if it.price > 0 then
-        if it.stack > 1 and type(GetCoinTextureString) == "function" then
-            small[#small + 1] = GetCoinTextureString(math.floor(it.price / it.stack + 0.5)) .. " ea"
+        if it.stack > 1 then
+            small[#small + 1] = Coins(math.floor(it.price / it.stack + 0.5)) .. " ea"
         end
         local money = type(GetMoney) == "function" and GetMoney() or 0
         local n = math.floor(money / it.price)
@@ -307,6 +316,17 @@ local function PriceLines(it)
         small[#small + 1] = short and "can't afford" or ("afford " .. (n > 99 and "99+" or n))
     end
     return main, table.concat(small, " · "), short
+end
+
+-- A long name is cut before it runs into the price; the tooltip has it whole.
+local function FitName(row)
+    row.label:SetWidth(0)
+    local width = row:GetWidth() or 0
+    if width <= 0 then return end
+    local taken = VL.ROW_H + 13 + math.max(row.cost:GetStringWidth(), row.small:GetStringWidth())
+    if row.pill:IsShown() then taken = taken + row.pill:GetStringWidth() + 10 end
+    local room = math.max(20, width - taken)
+    if row.label:GetStringWidth() > room then row.label:SetWidth(room) end
 end
 
 local function PaintRow(row)
@@ -373,6 +393,7 @@ local function FillRow(row, entry, odd)
     row.cost:SetText(main); row.cost:Show()
     row.small:SetText(small); row.small:Show()
     Tint(row.small, short and C.red or C.muted)
+    FitName(row)
     row.odd = odd
     PaintRow(row)
 end
@@ -405,6 +426,7 @@ local function MakeRow()
     row.label = Label(row, 10, C.text)
     row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     row.label:SetJustifyH("LEFT")
+    row.label:SetWordWrap(false)
     row.pill = Label(row, 8, C.muted)
     row.pill:SetPoint("LEFT", row.label, "RIGHT", 7, 0)
     local pref = row:CreateTexture(nil, "BACKGROUND", nil, -7)
@@ -488,6 +510,27 @@ local function PaintHeader()
     end
 end
 
+-- The chips keep to the width of the list: closer together when they run over, and without their counts if that is not enough.
+local FITS = { { pad = 10, gap = 4, count = true }, { pad = 5, gap = 2, count = true }, { pad = 10, gap = 4 }, { pad = 4, gap = 2 } }
+local function LayChips()
+    local room = VL.chipBar:GetWidth() or 0
+    for i, fit in ipairs(FITS) do
+        local total, prev = 0, nil
+        for _, chip in ipairs(VL.chipFrames) do
+            if chip.toggle then chip.text:SetText(chip.label)
+            else chip.text:SetText(chip.label .. (fit.count and (" |cff4b2a86" .. (VL.counts and VL.counts[chip.key] or 0) .. "|r") or "")) end
+            local w = chip.text:GetStringWidth() + (chip.toggle and 10 or fit.pad)
+            chip:SetWidth(w)
+            if not chip.toggle then
+                if prev then chip:SetPoint("LEFT", prev, "RIGHT", fit.gap, 0) end
+                total, prev = total + w + (prev and fit.gap or 0), chip
+            end
+            PaintChip(chip)
+        end
+        if room <= 0 or total <= room or i == #FITS then return end
+    end
+end
+
 function VL.Draw()
     local n = Fit()
     local max = math.max(0, #VL.entries - n)
@@ -512,12 +555,7 @@ function VL.Draw()
     else
         VL.thumb:Hide(); VL.rail:Hide()
     end
-    for _, chip in ipairs(VL.chipFrames) do
-        if chip.toggle then chip.text:SetText(chip.label)
-        else chip.text:SetText(chip.label .. " |cff4b2a86" .. (VL.counts and VL.counts[chip.key] or 0) .. "|r") end
-        chip:SetWidth(chip.text:GetStringWidth() + 10)
-        PaintChip(chip)
-    end
+    LayChips()
     PaintHeader()
     VL.status:SetText(#VL.items .. " / " .. (VL.total or 0))
     VL.hint:SetShown((VL.box:GetText() or "") == "" and not VL.box:HasFocus())
