@@ -104,7 +104,8 @@ function fake.Read(info, segment)
         local row = { engine = #out.rows + 1, name = name, class = class, mine = mine == true, total = total, per = total / seconds }
         row.key = info.per and row.per or row.total
         out.rows[#out.rows + 1] = row
-        out.total = out.total + row.key
+        out.total = out.total + row.total
+        out.max = math.max(out.max, row.total)      -- like the game's: the amounts, on a per second meter too
     end
     if info.deaths then
         for i, c in ipairs(cast) do
@@ -132,7 +133,6 @@ function fake.Read(info, segment)
         return a.engine < b.engine
     end)
     for i, row in ipairs(out.rows) do row.rank = i end
-    out.max = out.rows[1].key
     return out
 end
 

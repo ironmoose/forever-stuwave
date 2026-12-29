@@ -277,7 +277,7 @@ function D.Read(meterKey, segment)
             if a.key ~= b.key then return a.key > b.key end
             return a.engine < b.engine
         end)
-        if out.max == 0 and out.rows[1] then out.max = out.rows[1].key end
+        if out.max == 0 and out.rows[1] then out.max = out.rows[1].total end
     end
     for i, row in ipairs(out.rows) do row.rank = i end
     return out

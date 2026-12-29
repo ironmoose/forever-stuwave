@@ -2927,6 +2927,23 @@ case("test_fight_plays_in_a_window_left_on_a_saved_fight_and_the_fight_comes_bac
     eq(win.cfg.segment, 83, "the saved fight was dropped")
 """)
 
+case("test_fight_bars_are_as_long_as_each_fighters_share_of_the_top_one", """
+    World()
+    local win = W.List()[1]
+    FS.MeterTest.Start()
+    __now = __now + 40
+    for _, key in ipairs({ "damage", "dps", "healing", "hps", "taken" }) do
+        win:SetMeter(key)
+        W.RefreshAll()
+        local res = D.Read(key, win.cfg.segment)
+        local top, sum = res.rows[1].total, 0
+        for _, r in ipairs(res.rows) do sum = sum + r.total end
+        eq(res.max, top, key); eq(res.total, sum, key)
+        eq(win.rows[1].bar.value, win.rows[1].bar.maxv, key .. ": the top bar is full")
+        yes(win.rows[2].bar.value < win.rows[2].bar.maxv, key .. ": the second bar is full too")
+    end
+""")
+
 
 def run_case(body: str) -> str | None:
     rt = LuaRuntime(unpack_returned_tuples=False)
