@@ -157,6 +157,10 @@ local function SkinAddonEntry(row)
     PanelSkins.SweepControls(row)
     PanelSkins.SweepTextButtons(row)
     if S.rows[row] then SyncAddonRow(row) return end
+    -- The row toggles its addon on the mouse press (it calls Enabled:Click()), but in the client a press on the box itself does
+    -- nothing. The box lets the mouse through, so a click on it is a click on the row; the row takes the box's height and the gap.
+    Try(row.Enabled.EnableMouse, row.Enabled, false)
+    Try(row.SetHitRectInsets, row, 0, 0, -4, -4)
     HeldArt.HoldButton(row)
     local rec = { box = Char.Box(row, "BORDER") }
     S.rows[row] = rec

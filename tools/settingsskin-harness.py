@@ -747,6 +747,18 @@ case("addon list: an entry row maps the stock title colours (gold, red, gray), p
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+case("addon list: the box lets the mouse through to its row, whose click toggles the addon", f"""
+    {OPEN_ADDONS}
+    local late = ADDON_ENTRY('Late Addon', {{}})
+    local mouse, insets
+    late.Enabled.EnableMouse = function(_, on) mouse = on end
+    late.SetHitRectInsets = function(_, l, r, t, b) insets = {{ l, r, t, b }} end
+    AddonList.ScrollBox:Update()
+    assert(mouse == false, 'the box still takes the mouse')
+    assert(insets and insets[3] == -4 and insets[4] == -4, 'the row does not cover the box')
+    assert(late.scripts.OnClick and late.Enabled.scripts.OnClick, 'click lost')
+""")
+
 case("addon list: rows the pool makes later are skinned after an Update", f"""
     {OPEN_ADDONS}
     local S = FS.SystemSkin.state
