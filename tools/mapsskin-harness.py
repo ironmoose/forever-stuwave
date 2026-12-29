@@ -924,6 +924,39 @@ case("nothing hooks a show, hide or size script inside the map (panel skin, swee
     assert(n == 1 and not FS.ControlKit.InMapTree(f), 'a plain frame lost its OnShow hook')
 """)
 
+case("nothing of ours sits on the map's own Show or Hide: one listener per game signal drives every part", """
+    -- a fresh world, so the skin builds with the game's signal in place
+    Reset()
+    local signals, onWindow = {}, 0
+    EventRegistry = { RegisterCallback = function(_, name, fn, owner)
+        assert(type(owner) == 'table', 'no owner')
+        signals[name] = signals[name] or {}
+        table.insert(signals[name], function() fn(owner) end)
+    end }
+    local orig = hooksecurefunc
+    hooksecurefunc = function(t, m, fn)
+        if t == WorldMapFrame and (m == 'Show' or m == 'Hide' or m == 'SetShown') then onWindow = onWindow + 1 end
+        return orig(t, m, fn)
+    end
+    local FS = Load({ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'Character', 'Maps' })
+    Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(WorldMapFrame, { title = 'map' }); FS.Theme.SkinPanel(QuestMapFrame, {})
+    FS.PanelSkins.SweepOnShow(WorldMapFrame); FS.PanelSkins.SweepOnShow(QuestMapFrame)
+    local shown, hidden, child = 0, 0, 0
+    FS.ControlKit.HookScript(WorldMapFrame, 'OnShow', function(f) assert(f == WorldMapFrame); shown = shown + 1 end)
+    FS.ControlKit.HookScript(WorldMapFrame, 'OnHide', function() hidden = hidden + 1 end)
+    local part = CreateFrame('Frame', nil, WorldMapFrame)
+    part.IsVisible = function() return true end
+    FS.ControlKit.HookScript(part, 'OnShow', function() child = child + 1 end)
+    hooksecurefunc = orig
+    assert(onWindow == 0, onWindow .. ' hooks on the map window')
+    assert(#signals.WorldMapOnShow == 1 and #signals.WorldMapOnHide == 1, 'more than one listener')
+    WorldMapFrame:Show(); signals.WorldMapOnShow[1]()
+    assert(shown == 1 and child == 1, 'the map open did not reach its parts: ' .. shown .. ' ' .. child)
+    WorldMapFrame:Hide(); signals.WorldMapOnHide[1]()
+    assert(hidden == 1, 'the map close was missed')
+    EventRegistry = nil
+""")
+
 _ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent / "forever-stuwave"
 H.sources["ButtonSkins"] = (_ROOT / "Core" / "ButtonSkins.lua").read_text()
 H.sources["ThemeMaterials"] = (_ROOT / "Core" / "ThemeMaterials.lua").read_text()

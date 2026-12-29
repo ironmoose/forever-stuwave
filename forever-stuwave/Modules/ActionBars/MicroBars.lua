@@ -989,9 +989,12 @@ local function HookWindows(key)
     for _, name in ipairs(key.windows) do
         local frame = _G[name]
         if frame and not key.windowHooked[name] and not IsForbidden(frame) and frame.HookScript then
+            -- the kit keeps a script hook off the world map, where one taints the quest pins it makes in combat
+            local kit = FS.ControlKit
+            local hook = kit and kit.HookScript or function(f, script, fn) f:HookScript(script, fn) end
             local ok = pcall(function()
-                frame:HookScript("OnShow", function() SyncWindow(key) end)
-                frame:HookScript("OnHide", function() SyncWindow(key) end)
+                hook(frame, "OnShow", function() SyncWindow(key) end)
+                hook(frame, "OnHide", function() SyncWindow(key) end)
             end)
             if ok then
                 key.windowHooked[name] = true

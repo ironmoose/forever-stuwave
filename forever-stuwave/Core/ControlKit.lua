@@ -568,14 +568,55 @@ local MAP_METHODS = { OnShow = { "Show", "SetShown" }, OnHide = { "Hide", "SetSh
     OnDisable = { "Disable", "SetEnabled" }, OnValueChanged = { "SetValue" }, OnTextChanged = { "SetText" },
     OnMinMaxChanged = { "SetMinMaxValues" } }
 
+-- The world map opened ("WorldMapOnShow") or closed ("WorldMapOnHide"), from the game's own signal: it is sent last in the
+-- map's show and runs each listener apart (secureexecuterange), so nothing of ours sits on the map's Show, whose steps
+-- write the canvas scale and make the pins. One listener per signal, however many parts wait for it. A client without
+-- the signal gets a post-hook on the method instead.
+local mapWaits = {}
+function Kit.OnMapSignal(signal, fn)
+    local list = mapWaits[signal]
+    if list then
+        list[#list + 1] = fn
+        return
+    end
+    list = { fn }
+    mapWaits[signal] = list
+    local function run()
+        for _, f in ipairs(list) do pcall(f) end
+    end
+    local registry = _G.EventRegistry
+    if type(registry) == "table" and type(registry.RegisterCallback) == "function"
+        and pcall(registry.RegisterCallback, registry, signal, run, list) then return end
+    local show = signal == "WorldMapOnShow"
+    Kit.HookFunc(_G.WorldMapFrame, show and "Show" or "Hide", run)
+    Kit.HookFunc(_G.WorldMapFrame, "SetShown", run)
+end
+
+local MAP_SIGNALS = { OnShow = "WorldMapOnShow", OnHide = "WorldMapOnHide" }
+
 function Kit.HookScript(obj, script, fn)
     if type(obj) ~= "table" or type(obj.HookScript) ~= "function" then return end
     local methods = MAP_METHODS[script]
     local guarded, root = false, nil
     if methods then guarded, root = InTree(obj, Kit.GUARDED_ROOTS) end
+    if guarded and root == _G.WorldMapFrame and MAP_SIGNALS[script] then
+        if obj == root then
+            Kit.OnMapSignal(MAP_SIGNALS[script], function() fn(obj) end)
+            return
+        end
+        for _, m in ipairs(methods) do Kit.HookFunc(obj, m, function(self) fn(self) end) end
+        -- a child shown with its window (the map's close key) gets no Show call of its own
+        if script == "OnShow" then
+            Kit.OnMapSignal("WorldMapOnShow", function()
+                local ok, visible = pcall(obj.IsVisible, obj)
+                if ok and visible then fn(obj) end
+            end)
+        end
+        return
+    end
     if guarded then
         for _, m in ipairs(methods) do Kit.HookFunc(obj, m, function(self) fn(self) end) end
-        -- a child shown with its window (the map's close key) gets no Show call of its own: the window's Show stands in
+        -- a child shown with its window gets no Show call of its own: the window's Show stands in
         if script == "OnShow" and root ~= obj then
             local function viaRoot()
                 local ok, visible = pcall(obj.IsVisible, obj)

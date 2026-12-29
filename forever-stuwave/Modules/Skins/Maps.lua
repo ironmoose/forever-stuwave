@@ -898,7 +898,7 @@ local function BuildMap()
     if type(win) ~= "table" or S.done.map then return end
     S.done.map = true
     win.fsMapsSkin = true
-    WatchShown(win, function() Kit.Later(M.Refresh) end)
+    Kit.OnMapSignal("WorldMapOnShow", function() Kit.Later(M.Refresh) end)
     for _, name in ipairs({ "HandleUserActionMaximizeSelf", "HandleUserActionMinimizeSelf", "Maximize", "Minimize" }) do
         Kit.HookFunc(win, name, function() Kit.Later(M.Refresh) end)
     end
