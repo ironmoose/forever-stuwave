@@ -9,6 +9,9 @@
 --     pink, the gold and purple of an arena match are amber and violet), the stock wash held, every cell label in mono (the stock cell
 --     colours, your own row white and the class icons stay as they are, so sorting and the tooltips stay stock), the column headings in
 --     small muted mono;
+--   * the flag carrier frames of a battleground: an ink plate edged in the carrier's faction colour, flat bars and a mono name;
+--   * WoW Forever's own build of both windows (Blizzard_PVPMatch/Camelot): the metal frame is a `NineSlice` child, the map name (or the
+--     winner) a label in a `HeaderContainer` child and the headings sit on a stone strip; the frame and the strip are held, the label is mono;
 --   * the end of match window: the result line in large mono, the faction decoration and the earnings art held, the reward headings and
 --     the honor, conquest and rating lines in mono, Requeue a cyan key and Leave a pink one, the tabs, scroll bar and text buttons by the
 --     shared sweep.
@@ -93,12 +96,19 @@ local function SkinRow(row)
 end
 
 -- The column headings are made by the table builder when a match starts, as buttons that carry a `text` label (or an icon).
+local HEAD_SPILL = 8
 local function SkinHeadings(container)
     for _, head in ipairs(List(container, "GetChildren")) do
         local text = Region(head, "text")
         if text and not S.labels[text] then
             S.labels[text] = true
             Mono(text, head, 10, C.muted)
+            -- The column is as wide as the heading in the stock font; mono is wider and "Kills" came out as "Ki...".
+            if Try(text.GetJustifyH, text) == "CENTER" then
+                text:ClearAllPoints()
+                text:SetPoint("TOPLEFT", head, "TOPLEFT", -HEAD_SPILL, 0)
+                text:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", HEAD_SPILL, 0)
+            end
         end
     end
 end
@@ -111,8 +121,19 @@ end
 local function Refresh(frame, spec)
     local keep = S.keep[frame]
     if keep then G.HoldRegions(frame, keep) end
+    local shell = Region(frame, "NineSlice")
+    if shell then G.HoldRegions(shell) end
+    local head = Region(frame, "HeaderContainer")
+    if head and head.Text and not S.labels[head.Text] then
+        S.labels[head.Text] = true
+        Mono(head.Text, head, 12, C.text)
+    end
     local content = Region(frame, spec.content)
-    if content then SkinHeadings(Region(content, spec.heads)) end
+    local heads = content and Region(content, spec.heads)
+    if heads then
+        G.HoldRegions(heads)
+        SkinHeadings(heads)
+    end
 end
 
 local function SkinContent(frame, spec)
@@ -135,7 +156,7 @@ end
 
 -- The end of match window: the result line, the faction decoration, the earnings art and text, the two keys.
 local function SkinResults(frame)
-    Mono(frame.header, frame, 34, C.text)
+    if not Region(frame, "HeaderContainer") then Mono(frame.header, frame, 34, C.text) end
     local overlay = Region(frame, "overlay")
     if overlay then HeldArt.Hold(overlay.decorator) end
     local content = Region(frame, "content")
@@ -184,8 +205,60 @@ local function SkinWindow(spec)
     Refresh(frame, spec)
 end
 
+-------------------------------------------------------------------------------
+-- Flag carriers: the old arena frames (Blizzard_Deprecated_ArenaUI), which only battlegrounds use
+-------------------------------------------------------------------------------
+
+-- ArenaEnemyMatchFrame1-5 are secure unit buttons: nothing here moves, sizes, shows or hides one. The metal, the faction emblem and
+-- the dark backing are held; an ink plate goes behind the stock name, bars and class portrait, its edge in the carrier's faction
+-- colour. The bar colours stay stock: they turn grey while the carrier is out of sight.
+local CARRIERS = 5
+local CARRIER_ART = { "Texture", "Background", "SpecBorder", "PVPIcon" }
+local CARRIER_NAME_W = 100
+S.carriers = Weak()
+
+local function CarrierTint(frame)
+    local faction = type(UnitFactionGroup) == "function" and Kit.Plain((Try(UnitFactionGroup, frame.unit))) or nil
+    if faction == "Horde" then return C.pink end
+    if faction == "Alliance" then return C.cyan end
+    return C.violet
+end
+
+local function PaintCarrier(frame)
+    local plate = S.carriers[frame]
+    if plate then Char.PaintBox(plate, C.ink, 0.85, S.hover == frame and C.text or CarrierTint(frame), 1, 1) end
+end
+
+local function SkinCarrier(name)
+    local frame = Named(name)
+    if not frame or S.carriers[frame] then return end
+    for _, key in ipairs(CARRIER_ART) do HeldArt.Hold(Named(name .. key)) end
+    -- What the plate follows: the button plus the name above it and the portrait that hangs below. Two stacked carriers stay apart.
+    local area = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    area:SetColorTexture(0, 0, 0, 0)
+    area:SetPoint("TOPLEFT", frame, "TOPLEFT", -4, 4)
+    area:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, -4)
+    S.carriers[frame] = Char.Box(frame, "OVERLAY", area)
+    local label = Named(name .. "Name")
+    if label then
+        Mono(label, frame, 10, C.text)
+        label:SetWidth(CARRIER_NAME_W)   -- a long name stays on the plate
+        label:SetWordWrap(false)
+    end
+    for _, key in ipairs({ "HealthBar", "ManaBar" }) do
+        local bar = Named(name .. key)
+        if bar then bar:SetStatusBarTexture(Theme.FLAT_TEXTURE) end
+        for _, part in ipairs({ "Text", "TextLeft", "TextRight" }) do Mono(Named(name .. key .. part), frame, 9, C.text) end
+    end
+    Kit.HookFunc(frame, "UpdatePlayer", function() PaintCarrier(frame) end)
+    Kit.HookScript(frame, "OnEnter", function() S.hover = frame; PaintCarrier(frame) end)
+    Kit.HookScript(frame, "OnLeave", function() S.hover = nil; PaintCarrier(frame) end)
+    PaintCarrier(frame)
+end
+
 local function Build()
     for _, spec in ipairs(WINDOWS) do Step(spec.name, SkinWindow, spec) end
+    for i = 1, CARRIERS do Step("carrier" .. i, SkinCarrier, "ArenaEnemyMatchFrame" .. i) end
 end
 Pvp.Build = Build
 

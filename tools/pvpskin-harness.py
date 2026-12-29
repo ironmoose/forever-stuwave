@@ -176,6 +176,45 @@ function BuildBlizzard()
         self:SetupArtwork()
     end
 end
+
+-- the flag carrier frames (Blizzard_Deprecated_ArenaUI)
+function BuildCarriers()
+    for i, who in ipairs({ { "Goosey Fc", "Horde", 39 }, { "Vaelthir Sombravelada", "Alliance", 100 } }) do
+        local n = "ArenaEnemyMatchFrame" .. i
+        for k in pairs(_G) do if type(k) == "string" and k:find("^" .. n) then _G[k] = nil end end
+        local f = blz("Button", n, UIParent, 112, 32, "TOPLEFT", 80, -40 - (i - 1) * 42)
+        f.unit, f.faction = "arena" .. i, who[2]
+        f.UpdatePlayer = function() end
+        f.classPortrait = tex(f, n .. "ClassPortrait", "BACKGROUND")
+        f.classPortrait.w, f.classPortrait.h, f.classPortrait.stock = 30, 30, { 0.8, 0.5, 0.2 }
+        f.classPortrait.points[1] = { point = "TOPRIGHT", rel = f, relPoint = "TOPRIGHT", x = -11, y = -4 }
+        for _, k in ipairs({ "Background", "Texture", "SpecBorder", "PVPIcon" }) do tex(f, n .. k, "BORDER") end
+        fstring(f, n .. "Name", who[1], 10).points[1] = { point = "BOTTOMLEFT", rel = f, relPoint = "BOTTOMLEFT", x = 3, y = 24 }
+        for j, k in ipairs({ "HealthBar", "ManaBar" }) do
+            local bar = blz("StatusBar", n .. k, f, 70, 8, "TOPLEFT", 2, -12 - (j - 1) * 8)
+            bar.SetStatusBarTexture = function(self, path) self.barPath = path end
+            local fill = tex(bar, nil, "ARTWORK")
+            fill.w, fill.h, fill.stock = 70 * who[3] / 100, 8, j == 1 and { 0, 1, 0 } or { 0.2, 0.4, 1 }
+            fill.points[1] = { point = "TOPLEFT", rel = bar, relPoint = "TOPLEFT", x = 0, y = 0 }
+        end
+    end
+    UnitFactionGroup = function(unit) return _G["ArenaEnemyMatchFrame" .. unit:sub(-1)].faction end
+end
+
+-- turns both windows into the build WoW Forever ships
+function ForeverShape()
+    for _, spec in ipairs({ { PVPMatchScoreboard, 'Content', 'ScrollCategories' }, { PVPMatchResults, 'content', 'scrollCategories' } }) do
+        local w = spec[1]
+        w.SetupArtwork = nil
+        w.Init = function(self) heading(self[spec[2]][spec[3]], 600, 'Kills').text.GetJustifyH = function() return 'CENTER' end end
+        w.NineSlice = blz('Frame', nil, w, 1024, 420)
+        w.NineSlice.TopEdge = tex(w.NineSlice, nil, 'BORDER')
+        w.HeaderContainer = blz('Frame', nil, w, 400, 20)
+        w.HeaderContainer.Text = fstring(w.HeaderContainer, nil, 'Warsong Gulch', 12, { 1, 0.82, 0, 1 })
+        w.header = w.HeaderContainer.Text
+        w[spec[2]][spec[3]].stone = tex(w[spec[2]][spec[3]], nil, 'ARTWORK')
+    end
+end
 """
 
 H = Harness({
@@ -342,7 +381,54 @@ case("a client without one of the windows degrades quietly, and a second build a
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+# WoW Forever builds both windows its own way (Blizzard_PVPMatch/Camelot): the frame art is a NineSlice child, the title a label
+# in a HeaderContainer child, the headings sit on a stone strip, and there is no SetupArtwork, matchmaking text or reward art.
+case("the Forever build: the frame child, the stone strip and the title are ours, the heading labels get room", """
+    ForeverShape()
+    """ + SHOW + """
+    for _, spec in ipairs({ { PVPMatchScoreboard, 'Content', 'ScrollCategories' }, { PVPMatchResults, 'content', 'scrollCategories' } }) do
+        local w = spec[1]
+        assert(w.NineSlice.TopEdge.alpha == 0, 'metal frame kept')
+        assert(w[spec[2]][spec[3]].stone.alpha == 0, 'stone strip kept')
+        assert(w.HeaderContainer.Text.alpha ~= 0 and w.HeaderContainer.Text.fontPath ~= 'stock.ttf', 'title not mono')
+        w:Init()
+        FS.PvPSkin.Build()   -- this Init replaced the hooked one
+        local h = w[spec[2]][spec[3]]:GetChildren()
+        assert(#h.text.points == 2 and h.text.points[1].x == -8 and h.text.points[2].x == 8, 'heading has no room')
+    end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("flag carriers: the stock art is held, the plate is edged in the faction colour and follows a new carrier and the mouse", """
+    BuildCarriers()
+    """ + SHOW + """
+    local P, C = FS.PvPSkin.state, FS.GroupSkin.C
+    local f = ArenaEnemyMatchFrame1
+    local function edge(want, msg)
+        local c = P.carriers[f].edges[1].color or P.carriers[f].edges[1].colorTexture
+        assert(c and math.abs(c[1] - want[1]) < 0.01 and math.abs(c[2] - want[2]) < 0.01, msg)
+    end
+    for _, k in ipairs({ 'Texture', 'Background', 'SpecBorder', 'PVPIcon' }) do
+        assert(_G['ArenaEnemyMatchFrame1' .. k].alpha == 0, k .. ' kept')
+    end
+    assert(f.classPortrait.alpha ~= 0, 'the class portrait was held')
+    assert(ArenaEnemyMatchFrame1Name.fontPath ~= 'stock.ttf', 'name not mono')
+    assert(ArenaEnemyMatchFrame1HealthBar.barPath == FS.Theme.FLAT_TEXTURE, 'bar not flat')
+    edge(C.pink, 'horde is not pink')
+    f.faction = 'Alliance'; f:UpdatePlayer()
+    edge(C.cyan, 'alliance is not cyan')
+    f.faction = Secret(); f:UpdatePlayer()
+    edge(C.violet, 'a hidden faction is not violet')
+    assert(f.w == 112 and #f.points == 1 and f.points[1].x == 80, 'a secure frame was moved')
+    local n = #f.regions
+    FS.PvPSkin.Build()
+    assert(#f.regions == n, 'regions grew')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 SCENES = {
+    "carriers": "BuildCarriers(); Fire('PLAYER_ENTERING_WORLD'); FS.PvPSkin.Build(); FlushTimers(); return DumpOps({ ArenaEnemyMatchFrame1, ArenaEnemyMatchFrame2 })",
+    "forever": "ForeverShape(); Fire('PLAYER_ENTERING_WORLD'); PVPMatchScoreboard:Show(); PVPMatchScoreboard:Init(); FS.PvPSkin.Build(); FlushTimers(); return DumpOps({ PVPMatchScoreboard })",
     "scoreboard": "Fire('PLAYER_ENTERING_WORLD'); PVPMatchScoreboard:Init(); PVPMatchScoreboard:Show(); FlushTimers(); return DumpOps({ PVPMatchScoreboard })",
     "results": "Fire('PLAYER_ENTERING_WORLD'); PVPMatchResults:Init(); PVPMatchResults:Show(); FlushTimers(); return DumpOps({ PVPMatchResults })",
 }
