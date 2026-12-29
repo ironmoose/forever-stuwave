@@ -331,15 +331,16 @@ end
 -------------------------------------------------------------------------------
 
 -- The classFile token of a PLAYER target, nil for anything else: an NPC, a pet, no target, an API this client lacks, or an answer
--- that is secret (combat) or not a known token. Every answer goes to IsSecret before anything else touches it, so a secret
--- UnitIsPlayer or UnitClass reads as "no badge" and is never compared, indexed or stored.
+-- that is not a known token. Every answer goes to IsSecret before anything else touches it. A secret UnitIsPlayer reads as "no
+-- badge"; a secret class (a battleground) is handed back as it is, and WriteBadge gives it to the engine unread.
 local function ReadPlayerClassFile()
     if type(CLASS_ICON_TCOORDS) ~= "table" or type(UnitIsPlayer) ~= "function" or type(UnitClass) ~= "function" then return nil end
     if not FS.HasTarget() then return nil end
     local isPlayer = UnitIsPlayer("target")
     if IsSecret(isPlayer) or (isPlayer ~= true and isPlayer ~= 1) then return nil end -- the legacy form answers 1
     local _, file = UnitClass("target")
-    if IsSecret(file) or type(file) ~= "string" then return nil end
+    if IsSecret(file) then return file end
+    if type(file) ~= "string" then return nil end
     if type(CLASS_ICON_TCOORDS[file]) ~= "table" then return nil end
     return file
 end
@@ -348,9 +349,16 @@ end
 local function WriteBadge()
     local badge = Tags.classBadge
     if not badge then return end
+    local Helpers = FS.FrameHelpers
     local file = Setting(SETTINGS.classIcon) and ReadPlayerClassFile() or nil
-    if file then
+    local on = false
+    if IsSecret(file) then
+        Tags.classFile = nil
+        on = Helpers.SetSecretClassIcon(badge.icon, file)
+    elseif file then
+        on = true
         if Tags.classFile ~= file then
+            if badge.icon.fsClassAtlas == true then Helpers.RestoreClassSheet(badge.icon, C.CLASS.texture) end
             local cut = CLASS_ICON_TCOORDS[file]
             badge.icon:SetTexCoord(cut[1], cut[2], cut[3], cut[4])
             Tags.classFile = file
@@ -358,7 +366,6 @@ local function WriteBadge()
     else
         Tags.classFile = nil
     end
-    local on = file ~= nil
     badge:SetShown(on)
     if Tags.badgeOn ~= on then
         Tags.badgeOn = on

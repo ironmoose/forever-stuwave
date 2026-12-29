@@ -2147,9 +2147,10 @@ function T.an_unreadable_player_flag_or_class_draws_no_badge_and_puts_the_level_
     __units.target.isPlayer, __units.target.classFile = true, "ROGUE"
     target("Veil")
     eq(badge():IsShown(), true)
+    FS.FrameHelpers.SetSecretClassIcon = function() return false end
     __units.target.classFile = __SECRET_NAME
     target("Veil")
-    noBadge("a secret class")
+    noBadge("a secret class the engine cannot draw")
     __units.target.isPlayer, __units.target.classFile = __SECRET_BOOL, __SECRET_NAME
     target("Veil")
     noBadge("both secret")
@@ -2162,6 +2163,24 @@ function T.an_unreadable_player_flag_or_class_draws_no_badge_and_puts_the_level_
     __units.target.classFile = 7
     target("Veil")
     noBadge("a class that is not a string")
+    W.clean(); noFails("a secret was compared, indexed or concatenated inside a pcall")
+end
+
+function T.a_secret_class_goes_to_the_engine_and_the_next_plain_one_is_cut_from_the_sheet_again()
+    local W = world()
+    local drawn, restored
+    FS.FrameHelpers.SetSecretClassIcon = function(icon, file) drawn = file; icon.fsClassAtlas = true; return true end
+    FS.FrameHelpers.RestoreClassSheet = function(icon, sheet) restored = sheet; icon.fsClassAtlas = nil end
+    asPlayer("ROGUE")
+    __units.target.classFile = __SECRET_NAME
+    target("Veil")
+    ok(rawequal(drawn, __SECRET_NAME), "the secret class is handed over untouched")
+    eq(badge():IsShown(), true, "the badge shows in a battleground")
+    near(levelDxPx(), BADGE.levelDx, 1e-6)
+    eq(restored, nil)
+    asPlayer("ROGUE")
+    eq(restored, BADGE.tex, "the sheet is back before the cut")
+    sameTc(badgeIcon()._tc, tcOf("ROGUE"), "rogue")
     W.clean(); noFails("a secret was compared, indexed or concatenated inside a pcall")
 end
 

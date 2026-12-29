@@ -2617,6 +2617,14 @@ local function UpdateName(unit)
             if cc then
                 r, g, b = cc.r, cc.g, cc.b
             end
+        elseif FS.FrameHelpers then
+            -- A battleground hides the class: its colour is secret too, so it skips the cache below, which compares.
+            local sr, sg, sb = FS.FrameHelpers.SecretClassRGB(classFile)
+            if sr then
+                root.nameR, root.nameG, root.nameB = nil, nil, nil
+                nameText:SetTextColor(sr, sg, sb)
+                return
+            end
         end
     end
 

@@ -1081,6 +1081,11 @@ local function ResolveWatchedNameColor(unit)
         if classColor then
             return { classColor.r, classColor.g, classColor.b }
         end
+        local _, hidden = UnitClass(unit)
+        if IsSecret(hidden) then
+            local r, g, b = FS.FrameHelpers.SecretClassRGB(hidden)
+            if r then return { r, g, b }, true end
+        end
     end
     return GetReactionColor(unit)
 end
@@ -1097,6 +1102,7 @@ local function UpdateWatchedUnitName(frame, retryCount)
         pcall(function()
             local color = ResolveWatchedNameColor(unit)
             frame.name:SetTextColor(color[1], color[2], color[3])
+            frame.nameTinted = true
         end)
         return
     end
@@ -1137,7 +1143,17 @@ local function UpdateWatchedUnitName(frame, retryCount)
         name = ""
     end
 
-    local color = ResolveWatchedNameColor(unit)
+    local color, secretColor = ResolveWatchedNameColor(unit)
+    if secretColor then   -- no escape string can be built from a secret colour
+        frame.name:SetText(name)
+        frame.name:SetTextColor(color[1], color[2], color[3])
+        frame.nameTinted = true
+        return
+    end
+    if frame.nameTinted then
+        frame.nameTinted = nil
+        frame.name:SetTextColor(1, 1, 1)
+    end
     frame.name:SetText(Colorize(name, color[1], color[2], color[3]))
 end
 
@@ -1163,11 +1179,25 @@ local function UpdateClassIcon(frame)
     local unit = frame.unit
     -- Player: always its own class. Target/focus: only for player units,
     -- hidden for creatures.
-    -- A secret answer (a battleground) hides the badge: with no plain class there is no cut to pick, and the whole sheet
-    -- is every class at once.
+    -- A secret class (a battleground) has no cut to pick, so the engine draws its atlas; where it cannot, the badge hides
+    -- rather than showing the whole sheet.
     local isPlayer = UnitIsPlayer(unit)
     local show = frame.isPlayer or IsSecret(isPlayer) or isPlayer
     if not Style.Get(frame.styleKey, "classIcon") then show = false end
+    if show and not IsSecret(isPlayer) then
+        local _, hidden = UnitClass(unit)
+        if IsSecret(hidden) and FS.FrameHelpers.SetSecretClassIcon(frame.classIcon, hidden) then
+            local r, g, b = FS.FrameHelpers.SecretClassRGB(hidden)
+            if r then
+                frame.classGlow:SetVertexColor(r, g, b, GlowA(0.45))
+            else
+                frame.classGlow:SetVertexColor(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], GlowA(0.45))
+            end
+            frame.classIcon:Show()
+            frame.classGlow:Show()
+            return
+        end
+    end
     local classFile = show and PlainClassFile(unit)
     local coords = HAS_CLASS_ICON_TCOORDS and classFile and CLASS_ICON_TCOORDS[classFile]
     if not coords then
@@ -1175,6 +1205,7 @@ local function UpdateClassIcon(frame)
         frame.classGlow:Hide()
         return
     end
+    if frame.classIcon.fsClassAtlas == true then FS.FrameHelpers.RestoreClassSheet(frame.classIcon, CLASS_ICON_ATLAS) end
     frame.classIcon:SetTexCoord(unpack(coords))
 
     local classColor = HAS_RAID_CLASS_COLORS and classFile and RAID_CLASS_COLORS[classFile]

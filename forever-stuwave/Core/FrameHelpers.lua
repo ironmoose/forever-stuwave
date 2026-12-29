@@ -2744,3 +2744,40 @@ function Helpers.AnchorTooltip(owner)
         tip:SetOwner(owner, "ANCHOR_TOP")
     end
 end
+
+-------------------------------------------------------------------------------
+-- The class of a player the client keeps secret (a battleground)
+-------------------------------------------------------------------------------
+
+-- UnitClass answers a secret there, which may not index CLASS_ICON_TCOORDS or RAID_CLASS_COLORS. The engine still takes
+-- it: string.format hands back a secret atlas name SetAtlas accepts, and C_ClassColor.GetClassColor answers a colour whose
+-- parts SetTextColor and SetVertexColor accept. Nothing here compares, indexes with or stores the class.
+
+-- Draws the class icon of a secret `classFile` on `texture`; false when this client cannot. The atlas replaces the
+-- texture's own sheet, so RestoreClassSheet runs before the next plain cut.
+function Helpers.SetSecretClassIcon(texture, classFile)
+    if not IsSecret(classFile) or type(texture.SetAtlas) ~= "function" then return false end
+    local ok = pcall(function()
+        texture:SetAtlas(string.format("classicon-%s", classFile), false, nil, true)
+    end)
+    texture.fsClassAtlas = true
+    return ok
+end
+
+function Helpers.RestoreClassSheet(texture, sheet)
+    if not texture.fsClassAtlas then return end
+    texture.fsClassAtlas = nil
+    texture:SetTexture(sheet)
+end
+
+-- The r, g, b of a secret `classFile`, secret themselves (setters only), or nothing.
+function Helpers.SecretClassRGB(classFile)
+    local api = _G.C_ClassColor
+    if not IsSecret(classFile) or type(api) ~= "table" or type(api.GetClassColor) ~= "function" then return nil end
+    local ok, r, g, b = pcall(function()
+        local color = api.GetClassColor(classFile)
+        return color.r, color.g, color.b
+    end)
+    if ok then return r, g, b end
+    return nil
+end

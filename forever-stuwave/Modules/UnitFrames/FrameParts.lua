@@ -360,7 +360,13 @@ local function UpdatePortrait(f)
     if Get(f, "ptStyle") == "glyph" then
         local token = ClassToken(f.unit)
         local coords = token and _G.CLASS_ICON_TCOORDS and _G.CLASS_ICON_TCOORDS[token]
-        if coords then pt.glyph:SetTexCoord(unpack(coords)) end
+        if coords then
+            if pt.glyph.fsClassAtlas == true then FS.FrameHelpers.RestoreClassSheet(pt.glyph, CLASS_ICONS) end
+            pt.glyph:SetTexCoord(unpack(coords))
+        elseif type(UnitClass) == "function" then
+            local _, hidden = UnitClass(f.unit)
+            if FS.IsSecret(hidden) then FS.FrameHelpers.SetSecretClassIcon(pt.glyph, hidden) end
+        end
     elseif type(_G.SetPortraitTexture) == "function" then
         pcall(_G.SetPortraitTexture, pt.face, f.unit)
     else

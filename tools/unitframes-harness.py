@@ -524,6 +524,41 @@ function T.a_target_with_a_secret_class_hides_the_class_badge()
     UnitIsPlayer, UnitClass, CLASS_ICON_TCOORDS = nil, nil, nil
 end
 
+-- The class alone is secret there: UnitIsPlayer stays plain, and the engine draws the icon and the colours.
+function T.a_secret_class_is_drawn_by_the_engine_and_never_read()
+    CLASS_ICON_TCOORDS = { PRIEST = { 0.5, 0.75, 0.25, 0.5 } }
+    UnitIsPlayer = function() return true end
+    UnitClass = function() return __SECRET, __SECRET end
+    C_ClassColor = { GetClassColor = function(file) assert(rawequal(file, __SECRET)); return { r = 0.1, g = 0.2, b = 0.3 } end }
+    boot({ exists = { target = true } })
+    local real = { IsSecret = FS.IsSecret, AurasReadable = FS.AurasReadable, Theme = {} }
+    assert(load(__helpersSrc, "@FrameHelpers.lua"))("forever-stuwave", real)
+    local H = real.FrameHelpers
+    local r, g, b = H.SecretClassRGB(__SECRET)
+    eq(r, 0.1); eq(g, 0.2); eq(b, 0.3)
+    eq(H.SecretClassRGB("PRIEST"), nil, "a plain class is not this path")
+    eq(H.SetSecretClassIcon({ SetAtlas = function() end }, "PRIEST"), false, "a plain class is not this path")
+    eq(H.SetSecretClassIcon({}, __SECRET), false, "no SetAtlas")
+    local sheet
+    H.RestoreClassSheet({ SetTexture = function(_, t) sheet = t end }, "sheet")
+    eq(sheet, nil, "an untouched texture keeps its sheet")
+    H.RestoreClassSheet({ fsClassAtlas = true, SetTexture = function(_, t) sheet = t end }, "sheet")
+    eq(sheet, "sheet")
+
+    local drawn, shownIcon, tint
+    FS.FrameHelpers.SecretClassRGB = H.SecretClassRGB
+    FS.FrameHelpers.SetSecretClassIcon = function(_, file) drawn = file; return true end
+    local icon = rawget(FS.target, "classIcon")
+    icon.Show = function() shownIcon = true end
+    icon.Hide = function() shownIcon = false end
+    FS.target.name.SetTextColor = function(_, ...) tint = { ... } end
+    Fire("PLAYER_TARGET_CHANGED")
+    eq(rawequal(drawn, __SECRET), true, "the class is handed over untouched")
+    eq(shownIcon, true, "the badge shows")
+    eq(tint and tint[1], 0.1, "the name wears the class colour")
+    UnitIsPlayer, UnitClass, CLASS_ICON_TCOORDS, C_ClassColor = nil, nil, nil, nil
+end
+
 __checks = T
 """
 

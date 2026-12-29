@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Battlegrounds: enemy players show their class again. The Gunsight target box and the target and focus frames draw the class icon, and names on nameplates and those frames wear the class color.
+- Battleground scoreboard and end of match window: the game's metal frame, gold title and stone header strip are gone, and short column headings such as Kills are no longer cut off.
+- Flag carrier frames wear the STUwave plate, edged pink for a Horde carrier and cyan for an Alliance one.
+
 ## 1.0.0-beta.8 (2026-12-29)
 
 Our own damage, healing and threat meters, loot roll cards that say if a drop is an upgrade, a Loot Log for the whole run, a vendor list with search and filters, and game windows you can move. This release adds new files: fully restart WoW after updating.

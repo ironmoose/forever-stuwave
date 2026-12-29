@@ -646,6 +646,20 @@ set("plates.friendly", "same")
 check(next(FS.framesByUnit) == nil, "a friendly change built plates while the module is off")
 """),
 
+    ("a player whose class is secret gets the engine's class colour, never cached, and a plain one is coloured after it", "true", r"""
+enter()
+local oldClass, oldHelper = UnitClass, FS.FrameHelpers.SecretClassRGB
+UnitClass = function() return SECRET, SECRET end
+FS.IsSecret = function(v) return rawequal(v, SECRET) end
+FS.FrameHelpers.SecretClassRGB = function(file) check(rawequal(file, SECRET), "not the class"); return SECRET, SECRET, SECRET end
+local root = plate("nameplate1", { name = "Veil", level = 39, player = true })
+local a = root.nameText._args.SetTextColor
+check(a and rawequal(a[1], SECRET), "the class colour did not reach the name")
+check(root.nameR == nil, "a secret colour was cached")
+fire("UNIT_NAME_UPDATE", "nameplate1")
+UnitClass, FS.FrameHelpers.SecretClassRGB = oldClass, oldHelper
+"""),
+
     ("a friendly plate with a secret answer is treated as an enemy plate", "true", r"""
 enter()
 set("plates.friendly", "off")
