@@ -117,7 +117,9 @@ for i = 1, 16 do ART["rune" .. i] = { 1 + (i - 1) * 7, 146, 5, 5 } end
 X.ART = ART
 local CANVAS = {
     w = 150, h = 96, spx = 2.5, mx = 75, my = 24,
-    ringX = 39, ringY = -12, ringMidX = 75.5, ringMidY = 24.5, runeR = 30.5,
+    ringX = 38, ringY = -12, ringMidX = 74.5, ringMidY = 24.5, runeR = 30.5,
+    -- where each head's face is mirrored, in its own px: that column goes on the circle's middle, not the art's outer box
+    faceRange = 23.5, faceLit = 22.5,
     emblemTop = -3, wordY = 62, execW = 82, fireW = 98, barW = 100, barY = 85,
 }
 X.CANVAS = CANVAS
@@ -570,7 +572,7 @@ local function PaintBit(v, t, rem, motion)
     if lit and motion then runes = math.floor(Clamp((t - 0.12) / 0.3) * 16) end
     PaintRunes(v, runes, motion and math.floor(t / 0.35) % 16 or 0)
 
-    local ex = math.floor(c.mx - v.emblem.w / 2 + 0.5)
+    local ex = math.floor(c.ringMidX - (lit and c.faceLit or c.faceRange))
     local ey = c.emblemTop
     if lit and e < IMPACT then
         local drop = -math.floor(40 * (1 - (e / IMPACT) ^ 2) + 0.5)
