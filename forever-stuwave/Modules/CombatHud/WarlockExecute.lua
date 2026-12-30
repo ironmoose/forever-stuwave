@@ -46,13 +46,13 @@ local SETTINGS = {
             .. "SOUL FIRE with a 10 s bar while Decimation is up. Move it in the layout editor." },
     style = { key = "gunsight.warlock.execute.style", default = "bars", label = "Style", values = { "bars", "8bit" },
         text = { bars = "Bars", ["8bit"] = "8-bit" },
-        tip = "Bars is a small plate with smoke and green fire. 8-bit is a big pixel pop up with a demon head." },
+        tip = "Bars is a small plate with smoke and green fire. 8-bit is a big retro pop up with a demon head." },
     range = { key = "gunsight.warlock.execute.range", default = true, label = "Show the 35 percent warning",
         tip = "The violet EXECUTE stage. It fades in between 40 and 35 percent. Off leaves only SOUL FIRE." },
     sound = { key = "gunsight.warlock.execute.sound", default = true, label = "Play a sound",
         tip = "One sound when SOUL FIRE shows. The violet stage is always silent." },
     motion = { key = "gunsight.warlock.execute.motion", default = true, label = "Motion and particles",
-        tip = "Smoke, green fire, ring pulses and the moving pixel art. Reduced motion turns these off too." },
+        tip = "Smoke, green fire, ring pulses and the moving 8-bit art. Reduced motion turns these off too." },
 }
 X.SETTINGS = SETTINGS
 X.ORDER = { "enabled", "style", "range", "sound", "motion" }
