@@ -68,10 +68,25 @@ local function BuildLineTint(content)
     end
 end
 
+local function BuildTabs(content)
+    local unread, whispers = FS.Chat and FS.Chat.UNREAD, FS.Chat and FS.Chat.WHISPERS
+    if not (unread and whispers) then return end
+    UI.Section(content, { title = "Tabs", tip = "Drag a tab left or right to move it. A right click opens its menu." })
+    UI.Toggle(content, {
+        label = "Unread mark", key = unread.key,
+        tip = "A small square on a tab that got a whisper while you were on another one. It goes when you open the tab.",
+    })
+    UI.Segmented(content, {
+        label = "Whispers", key = whispers.key, options = whispers.options,
+        tip = "In chat keeps every whisper in the windows that show whispers. New tab opens one for each person. This is the game's own New Whispers option.",
+    })
+end
+
 CW.RegisterCategory({
     key = "chat", label = "Chat", group = "PANELS", order = 1,
     tabs = { { key = "g", label = "Chat", build = function(content)
         BuildWindow(content)
+        BuildTabs(content)
         BuildLineTint(content)
     end } },
 })

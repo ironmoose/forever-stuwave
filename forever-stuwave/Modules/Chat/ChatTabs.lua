@@ -166,39 +166,115 @@ function Chat.TabLabel(chatFrame)
     return tostring(label):lower()
 end
 
--- HARDCODED interim ordering: comms always leads the pill strip.
---
--- A real drag-to-reorder feature is deferred -- the Forever beta client
--- discards per-character SavedVariables across a /reload (design notes),
--- so a user-chosen dock order cannot be persisted yet. The player's call: "for
--- now hard code the comms channel as the first one." When that client bug is
--- fixed, replace this with the real reorder feature (design notes) driven
--- by a persisted user order, and this function goes away.
---
--- Matches on Chat.TabLabel's RESOLVED label, not a dock index -- index is
--- per-character and unstable (the same lesson as the channel-colour work).
--- No match is a graceful no-op: the original dock order comes back unchanged.
+-- The pills' order is OURS: the dock's own order is never touched (its functions belong to the client), only which pill is drawn
+-- where. Saved as tab labels, since a window's number means another window on another character. With nothing saved the comms tab
+-- leads; a window the saved order does not know (a new one, a whisper) goes to the end.
+local function SavedOrder()
+    local saved = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.chatTabOrder
+    if type(saved) == "table" and #saved > 0 then return saved end
+end
+
 local function OrderedDockedFrames()
     local frames = Chat.DockedChatFrames()
-
-    local commsIndex
+    local saved, rank = SavedOrder(), {}
     for i, cf in ipairs(frames) do
         local label = Chat.TabLabel(cf)
-        if label and label:lower():find("comms", 1, true) then
-            commsIndex = i
-            break
+        rank[cf] = 1000 + i
+        if saved then
+            for place, name in ipairs(saved) do
+                if name == label then rank[cf] = place break end
+            end
+        elseif label:find("comms", 1, true) then
+            rank[cf] = i
         end
     end
-
-    if not commsIndex or commsIndex == 1 then return frames end
-
-    local ordered = { frames[commsIndex] }
-    for i, cf in ipairs(frames) do
-        if i ~= commsIndex then
-            ordered[#ordered + 1] = cf
-        end
-    end
+    local ordered = {}
+    for i, cf in ipairs(frames) do ordered[i] = cf end
+    table.sort(ordered, function(a, b) return rank[a] < rank[b] end)
     return ordered
+end
+Chat.OrderedDockedFrames = OrderedDockedFrames
+
+local function SaveOrder(frames)
+    local names, seen = {}, {}
+    for _, cf in ipairs(frames) do
+        local label = Chat.TabLabel(cf)
+        if not cf.isTemporary and not seen[label] then
+            seen[label] = true
+            names[#names + 1] = label
+        end
+    end
+    -- a window this character does not have keeps its place behind the ones that were just seated
+    for _, name in ipairs(SavedOrder() or {}) do
+        if not seen[name] then seen[name] = true names[#names + 1] = name end
+    end
+    ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+    ForeverSTUwaveDB.chatTabOrder = names
+end
+
+-- Unread: the client flashes its own (hidden) tab when a whisper or a guild Discord line lands in a window that is not up. The pill
+-- says it instead, a small square after the label until the tab is opened. Setting chat.unread, on.
+Chat.unread = setmetatable({}, { __mode = "k" })
+local PIP = 4
+
+Chat.UNREAD = { key = "chat.unread" }
+local function UnreadWanted()
+    local config = FS.Config
+    return not (config and config.Get) or config.Get(Chat.UNREAD.key) ~= false
+end
+
+local function PaintUnread(pill)
+    local on = not pill.isActive and Chat.unread[pill.chatFrame] == true and UnreadWanted()
+    if on and not pill.pip then
+        local pip = pill:CreateTexture(nil, "OVERLAY")
+        local c = FS.Theme.COLOR_AMBER or COLOR_HEALTH
+        pip:SetColorTexture(c[1], c[2], c[3], 1)
+        pip:SetSize(PIP, PIP)
+        pip:SetPoint("LEFT", pill.label, "RIGHT", 2, 0)
+        pill.pip = pip
+    end
+    if pill.pip then pill.pip:SetShown(on) end
+end
+
+function Chat.PaintUnread()
+    for _, pill in ipairs(Chat.termTabs and Chat.termTabs.pills or {}) do
+        if pill.chatFrame then PaintUnread(pill) end
+    end
+end
+
+function Chat.SetUnread(chatFrame, on)
+    if not chatFrame then return end
+    Chat.unread[chatFrame] = (on and chatFrame ~= Chat.activeChatFrame) or nil
+    Chat.PaintUnread()
+end
+
+-- Where a whisper goes (the client's own New Whispers option): its own tab, the chat, or both. "game" leaves the option alone.
+Chat.WHISPERS = { key = "chat.whispers", cvar = "whisperMode", default = "game", options = {
+    { value = "game", text = "Game setting" }, { value = "inline", text = "In chat" },
+    { value = "popout", text = "New tab" }, { value = "popout_and_inline", text = "Both" },
+} }
+
+if FS.Config and FS.Config.RegisterDefault then
+    FS.Config.RegisterDefault(Chat.UNREAD.key, true)
+    FS.Config.RegisterDefault(Chat.WHISPERS.key, Chat.WHISPERS.default)
+end
+
+function Chat.ApplyWhispers()
+    local config = FS.Config
+    local mode = config and config.Get and config.Get(Chat.WHISPERS.key)
+    if type(mode) ~= "string" or type(GetCVar) ~= "function" or type(SetCVar) ~= "function" then return end
+    ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+    local db, cvar = ForeverSTUwaveDB, Chat.WHISPERS.cvar
+    local ok, now = pcall(GetCVar, cvar)
+    if not ok or type(now) ~= "string" then return end
+    if mode == "game" then
+        -- back to what the player had before, once
+        if type(db.chatWhispersWas) == "string" then pcall(SetCVar, cvar, db.chatWhispersWas) end
+        db.chatWhispersWas = nil
+    elseif now ~= mode then
+        if db.chatWhispersWas == nil then db.chatWhispersWas = now end
+        pcall(SetCVar, cvar, mode)
+    end
 end
 
 -- The iron themes (Viking, Runestone) draw the strip as the plate does: straight cells between 1 px lines in the plate's own
@@ -381,6 +457,85 @@ local function NeonPillShape(pill)
     pill.rail = rail
 end
 
+-- Seats the pills of `frames` from the strip's left on. `lifted` (a pill) is left out and `gap` is the place it would take: the
+-- others slide apart to show it.
+local function SeatPills(count, lifted, gap)
+    local iron = Chat.IsIron()
+    local lap = iron and 1 or TAB_LEAN
+    local x = Chat.termTabs.pillsLeft or 0
+    local place = 0
+    for i = 1, count do
+        local pill = Chat.termTabs.pills[i]
+        if pill ~= lifted then
+            place = place + 1
+            if lifted and place == gap then x = x + lifted:GetWidth() - lap end
+            pill:ClearAllPoints()
+            -- an iron cell sits one row up, onto the title row's rule
+            if pill.iron then pill:SetPoint("TOPLEFT", Chat.termTabs, "TOPLEFT", x, 1)
+            else pill:SetPoint("LEFT", Chat.termTabs, "LEFT", x, 0) end
+            -- Each tab's trailing slant and the next one's leading slant land on the same diagonal (iron cells share one line).
+            x = x + pill:GetWidth() - lap
+        end
+    end
+end
+
+-- Dragging a pill sideways moves its place in the row, and only that: up and down do nothing, so a sloppy drag never tears a
+-- window off (that is in the tab's right click menu).
+local function CursorX()
+    local x = GetCursorPosition()
+    return x / Chat.termTabs:GetEffectiveScale() - (Chat.termTabs:GetLeft() or 0)
+end
+
+local function DragPill(pill)
+    local drag = Chat.pillDrag
+    if not drag or drag.pill ~= pill then return end
+    local left = CursorX() - drag.grab
+    local first = Chat.termTabs.pillsLeft or 0
+    if left < first then left = first end
+    local middle, gap, x = left + pill:GetWidth() / 2, 1, first
+    local lap = pill.iron and 1 or TAB_LEAN
+    for i = 1, drag.count do
+        local other = Chat.termTabs.pills[i]
+        if other ~= pill then
+            if middle > x + other:GetWidth() / 2 then gap = gap + 1 end
+            x = x + other:GetWidth() - lap
+        end
+    end
+    if left > x then left = x end
+    drag.gap = gap
+    SeatPills(drag.count, pill, gap)
+    pill:ClearAllPoints()
+    if pill.iron then pill:SetPoint("TOPLEFT", Chat.termTabs, "TOPLEFT", left, 1)
+    else pill:SetPoint("LEFT", Chat.termTabs, "LEFT", left, 0) end
+end
+
+local function StartPillDrag(pill)
+    local count = 0
+    for _, other in ipairs(Chat.termTabs.pills) do if other:IsShown() then count = count + 1 end end
+    if count < 2 then return end
+    Chat.pillDrag = { pill = pill, count = count, level = pill:GetFrameLevel(), grab = CursorX() - ((pill:GetLeft() or 0) - (Chat.termTabs:GetLeft() or 0)) }
+    pill:SetFrameLevel(pill:GetFrameLevel() + 5)
+    pill:SetScript("OnUpdate", DragPill)
+end
+
+local function StopPillDrag(pill)
+    local drag = Chat.pillDrag
+    if not drag or drag.pill ~= pill then return end
+    Chat.pillDrag = nil
+    pill:SetScript("OnUpdate", nil)
+    pill:SetFrameLevel(drag.level)
+    if drag.gap then
+        local frames = {}
+        for i = 1, drag.count do
+            local other = Chat.termTabs.pills[i]
+            if other ~= pill then frames[#frames + 1] = other.chatFrame end
+        end
+        table.insert(frames, drag.gap, pill.chatFrame)
+        SaveOrder(frames)
+    end
+    Chat.ApplyDockState()
+end
+
 -- One pill. A Button rather than a Frame because these are the click target
 -- that replaces Blizzard's tabs, and Button gives the click handling for free.
 local function CreateTabPill(parent)
@@ -395,6 +550,10 @@ local function CreateTabPill(parent)
     pill.label = label
 
     pill:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    pill:RegisterForDrag("LeftButton")
+    pill:SetScript("OnDragStart", StartPillDrag)
+    pill:SetScript("OnDragStop", StopPillDrag)
+    pill:SetScript("OnHide", StopPillDrag)
     pill:SetScript("OnClick", function(self, button)
         if not self.chatFrame then return end
 
@@ -970,6 +1129,7 @@ function Chat.ApplyDockState()
     if Chat.socialTab then
         x = LayoutSocialTab() - (iron and 1 or TAB_LEAN)
     end
+    Chat.termTabs.pillsLeft = x
     for i, chatFrame in ipairs(frames) do
         local pill = Chat.termTabs.pills[i]
         if not pill then
@@ -985,23 +1145,14 @@ function Chat.ApplyDockState()
         -- Width follows the label, so a renamed window still fits its pill.
         local textWidth = pill.label:GetStringWidth() or 30
         if pill.iron then
-            -- whole units, so every line lands on a pixel; one row up, onto the title row's rule
+            -- whole units, so every line lands on a pixel
             pill:SetWidth(math.ceil(textWidth) + IRON_PAD_X * 2 + 1)
-            pill:ClearAllPoints()
-            pill:SetPoint("TOPLEFT", Chat.termTabs, "TOPLEFT", x, 1)
-            x = x + pill:GetWidth() - 1
         else
             pill:SetWidth(textWidth + TAB_PAD_X * 2)
-            pill:ClearAllPoints()
-            pill:SetPoint("LEFT", Chat.termTabs, "LEFT", x, 0)
-            -- Advance by the width MINUS one lean, so each tab's trailing slant
-            -- and the next one's leading slant land on the same diagonal. They
-            -- are parallel by construction, so they meet as a single seam rather
-            -- than leaving a wedge of dead strip between every pair -- which is
-            -- where most of the gap was coming from, more than the padding.
-            x = x + pill:GetWidth() - TAB_LEAN
         end
 
+        if isActive then Chat.unread[chatFrame] = nil end
+        PaintUnread(pill)
         PaintPill(pill, isActive)
         pill:Show()
 
@@ -1028,6 +1179,8 @@ function Chat.ApplyDockState()
     for i = #frames + 1, #Chat.termTabs.pills do
         Chat.termTabs.pills[i]:Hide()
     end
+    -- a rebuild in the middle of a drag keeps the drag: its next frame seats the row again
+    if not Chat.pillDrag then SeatPills(#frames) end
 end
 
 -- Builds the strip under the term bar.
@@ -1078,6 +1231,17 @@ function Chat.HookTabSelection()
     if type(FCF_Tab_OnClick) == "function" then
         hooksecurefunc("FCF_Tab_OnClick", Chat.ApplyDockState)
     end
+    if type(FCF_StartAlertFlash) == "function" then
+        hooksecurefunc("FCF_StartAlertFlash", function(chatFrame) Chat.SetUnread(chatFrame, true) end)
+    end
+    if type(FCF_StopAlertFlash) == "function" then
+        hooksecurefunc("FCF_StopAlertFlash", function(chatFrame) Chat.SetUnread(chatFrame, false) end)
+    end
+    if FS.Config and FS.Config.OnChange then
+        FS.Config.OnChange(Chat.UNREAD.key, Chat.PaintUnread)
+        FS.Config.OnChange(Chat.WHISPERS.key, Chat.ApplyWhispers)
+    end
+    Chat.ApplyWhispers()
 
     -- The other half of the stale-label fix. Selection hooks only fire when
     -- somebody CHANGES tabs, so nothing repainted the strip between our
