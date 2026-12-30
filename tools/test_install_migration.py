@@ -34,7 +34,7 @@ LOAD_ORDER = (
     "HudAlerts.lua", "LossOfControl.lua", "DurabilityKnight.lua", "IssueReporter.lua", "AuctionHouse.lua", "LookingForGroup.lua", "DamageMeter.lua", "MeterData.lua", "MeterMenu.lua", "MeterFights.lua", "MeterWindow.lua", "MeterMini.lua", "MeterTest.lua", "MeterPost.lua",
     "Diagnostics.lua", "HudSpells.lua", "HudProfiles.lua", "HudLogic.lua", "Gunsight.lua", "GunsightAreas.lua", "TargetDebuffs.lua",
     "ShamanTotems.lua", "GunsightDots.lua", "CooldownData.lua", "GunsightCooldowns.lua", "PaladinArt.lua", "GunsightSeals.lua", "WarlockArt.lua", "WarlockState.lua",
-    "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",
+    "GunsightFrame.lua", "GunsightBoxes.lua", "GunsightTargetCast.lua", "GunsightTape.lua", "GunsightTags.lua", "GunsightMyBuffs.lua", "ConsoleKeys.lua",
     "ClassShoulder.lua", "ClassTabs.lua", "LayoutPresetData.lua", "LayoutPresets.lua", "SealBar.lua", "ShapeshiftTab.lua", "CallPetTab.lua", "PortalsTab.lua", "ConjureTab.lua", "PoisonsTab.lua",
     "DemonTab.lua", "TotemPiece.lua", "TotemBar.lua", "TotemPresets.lua", "TotemDial.lua", "TotemAlert.lua", "ShamanBuffs.lua", "BuffTab.lua",
     "FiveSecondTab.lua", "ThunderClapTab.lua", "AmmoTab.lua", "CombatHud.lua", "GunsightClass.lua", "GunsightShamanShocks.lua",

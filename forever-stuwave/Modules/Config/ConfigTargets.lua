@@ -455,6 +455,16 @@ end
 
 P.warriorpowerup = First(Seat("warriorpowerup"), Named("ForeverSTUwaveWarriorPowerUps"))
 P.druidclearcasting = First(Seat("druidclearcasting"), Named("ForeverSTUwaveDruidClearcasting"))
+-- the execute alert's frame is one unit big and hidden at rest: its rect is the layout editor's
+function P.warlockexecute()
+    local seat = _G.ForeverSTUwaveWarlockExecute and FS.WarlockExecute and FS.WarlockExecute.Seat
+    if not seat then return nil end
+    local ok, left, top, width, height = pcall(seat.Rect)
+    left, top, width, height = Num(left), Num(top), Num(width), Num(height)
+    if not (ok and left and top and width and height) then return nil end
+    return { { seat = { left = left, bottom = top - height, width = width, height = height }, hidden = true,
+        reason = "Shows in a fight" } }
+end
 P.durability = First(Seat("durability"), Named("ForeverSTUwaveDurability"))
 
 -- Class tabs on the Console's shoulder: each is a named host frame
@@ -537,10 +547,12 @@ local KEYS = {
     { "gunsight.pieces.shard", "gs.shards" }, { "gunsight.pieces.buff", "gs.buff" }, { "gunsight.pieces.prc", "gs.procs" },
     { "gunsight.pieces.mybuffs", "gs.mybuffs" }, { "gunsight.pieces.dot", "gs.areas" },
     { "gunsight.area.upper", "gs.upper" }, { "gunsight.area.lower", "gs.lower" },
+    { "gunsight.target.look", "gs.tgt" },
     { "gunsight.tags.", "gs.boxR" }, { "gunsight.targetBars.", "gs.boxR" }, { "gunsight.target.keepfallen", "gs.areas" },
     { "gunsight.classModule.", "gs.class" }, { "gunsight.warlock.", "gs.class" }, { "gunsight.priest.", "gs.class" },
     { "gunsight.hunter.", "gs.class" },
     { "gunsight.warrior.powerup", "warriorpowerup" }, { "gunsight.druid.clearcasting", "druidclearcasting" },
+    { "gunsight.warlock.execute", "warlockexecute" },
     { "hud.durability", "durability" },
     { "chat.", "chat" }, { "minimap.", "minimap" }, { "tracker.", "tracker" },
 }

@@ -581,6 +581,9 @@ local function WriteTotName(name)
     if line.size ~= before or Tags.totShort then RefitTotLater(1) end
 end
 
+-- False in the small target looks, which have no box for the tags to sit on.
+local function BoxOn() return Gunsight.TargetBoxOn == nil or Gunsight.TargetBoxOn() end
+
 -- The name (first + surname: UnitName alone drops the surname on this server) goes to the label from
 -- FS.GetFullUnitName (UnitFrames.lua, loaded earlier, read at call time) else UnitName. Visibility is alpha and text
 -- only; out of combat the button is shown
@@ -588,7 +591,7 @@ end
 function SyncTot()
     local button = Tags.tot
     if not button then return end
-    local on = Setting(SETTINGS.tot) and Gunsight.IsPieceOn("tgt")
+    local on = Setting(SETTINGS.tot) and Gunsight.IsPieceOn("tgt") and BoxOn()
     local has = false
     if on and FS.HasTarget() then
         local exists = UnitExists("targettarget")
@@ -652,7 +655,7 @@ end
 function SyncMenu()
     local button = Tags.menu
     if not button or InCombat() then return end
-    button:EnableMouse(Tags.menuReady == true and Gunsight.IsPieceOn("tgt") == true)
+    button:EnableMouse(Tags.menuReady == true and Gunsight.IsPieceOn("tgt") == true and BoxOn())
 end
 
 -- Left and middle fall through; true only when the client says they now do.
@@ -824,6 +827,12 @@ local function Build()
     end
 end
 
+if Gunsight.OnTargetLook then
+    Gunsight.OnTargetLook(function()
+        Guard(SyncTot)
+        Guard(SyncMenu)
+    end)
+end
 Config.OnChange(SETTINGS.level.key, ApplyLevel)
 Config.OnChange(SETTINGS.health.key, ApplyHealth)
 Config.OnChange(SETTINGS.tot.key, SyncTot)

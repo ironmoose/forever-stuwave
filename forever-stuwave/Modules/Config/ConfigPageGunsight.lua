@@ -79,6 +79,27 @@ local tabs = {
     { key = "target", label = "Target side", build = function(content)
         local Gunsight = FS.Gunsight
         if not (Gunsight and Gunsight.PIECES) then return end
+        if FS.GunsightTargetCast and Gunsight.LOOK_KEY then
+            UI.Section(content, {
+                title = "Target look",
+                tip = "Full: the target box, its cast bar and the two areas. The other three show only what your target is casting, and "
+                    .. "only while it casts, so nothing covers the enemies around you. Warriors start on Cast bar.",
+            })
+            UI.Segmented(content, {
+                label = "Shows", key = Gunsight.LOOK_KEY,
+                options = {
+                    { value = "full", text = "Full" }, { value = "bar", text = "Cast bar" },
+                    { value = "feet", text = "Under you" }, { value = "tag", text = "Small tag" },
+                },
+                tip = "Cast bar: the target cast bar at your side. Under you: a wide bar under your character. Small tag: a small plate "
+                    .. "at your shoulder. Under you and Small tag can be moved in the layout editor (Target cast).",
+            })
+            UI.Toggle(content, {
+                label = "Keep the target areas", key = Gunsight.LOOK_AREAS_KEY,
+                enabled = function() return Gunsight.TargetLook() ~= "full" end, reason = "Full always shows the areas.",
+                tip = "Shows the two areas below (your debuffs, your class module) beside a small look too.",
+            })
+        end
         UI.Section(content, {
             title = "Target side",
             tip = "Target debuffs shows only the debuffs you applied. Class Module shows your class's own resource: soul shards, seals, combo points. "

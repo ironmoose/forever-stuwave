@@ -248,9 +248,10 @@ end
 -- record went up or down, so a listener that depends on "is the module on screen right now" can re-render.
 local function ApplyHosts()
     local flipped = false
+    local sideOn = Gunsight.TargetAreasOn == nil or Gunsight.TargetAreasOn()     -- a small target look has no areas
     for _, area in ipairs(AREA_NAMES) do
         local record = occupant[area]
-        local want = record ~= nil and (not GATED[record.id] or TakesTarget()) and (not NEEDS_TARGET[record.id] or HasTarget())
+        local want = record ~= nil and sideOn and (not GATED[record.id] or TakesTarget()) and (not NEEDS_TARGET[record.id] or HasTarget())
         if hostOn[area] ~= want then
             hostOn[area] = want
             if want then hosts[area]:Show() else hosts[area]:Hide() end
@@ -439,6 +440,7 @@ if FS.Config and FS.Config.OnChange then
 end
 
 Gunsight.OnAreaChanged(function() Refresh(true) end)
+if Gunsight.OnTargetLook then Gunsight.OnTargetLook(function() Refresh(false) end) end
 
 -- A gate edge of a class host tells the listeners; Refresh does the same itself, so it calls ApplyHosts directly.
 local function OnTargetEvent()

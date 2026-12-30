@@ -654,6 +654,54 @@ for which, key in pairs(AREA_KEYS) do
 end
 
 -------------------------------------------------------------------------------
+-- Target look
+-------------------------------------------------------------------------------
+-- How much of the target side shows. "full": the info box, the cast bar and the two areas, all while you have a target. The
+-- other three are the small looks: only what the target casts, only while it casts (GunsightTargetCast.lua draws them; "bar"
+-- keeps the cast bar of GunsightTape.lua, up for the length of the cast), with the box, its tags and the areas gone. A Warrior
+-- starts on "bar", every other class on "full". Without GunsightTargetCast.lua the look is always "full".
+
+local LOOK_KEY = "gunsight.target.look"
+local LOOK_AREAS_KEY = "gunsight.target.lookAreas"
+local LOOKS = { full = true, bar = true, feet = true, tag = true }
+local lookCallbacks = {}
+local LOOK_DEFAULT = "full"
+if type(UnitClass) == "function" then
+    local ok, _, token = pcall(UnitClass, "player")
+    if ok and not (FS.IsSecret and FS.IsSecret(token)) and token == "WARRIOR" then LOOK_DEFAULT = "bar" end
+end
+FS.Config.RegisterDefault(LOOK_KEY, LOOK_DEFAULT)
+FS.Config.RegisterDefault(LOOK_AREAS_KEY, false)
+Gunsight.LOOK_KEY, Gunsight.LOOK_AREAS_KEY = LOOK_KEY, LOOK_AREAS_KEY
+
+function Gunsight.TargetLook()
+    if not FS.GunsightTargetCast then return "full" end
+    local look = FS.Config.Get(LOOK_KEY)
+    return LOOKS[look] and look or LOOK_DEFAULT
+end
+
+-- The info box, its tags and its right click menu.
+function Gunsight.TargetBoxOn() return Gunsight.TargetLook() == "full" end
+
+function Gunsight.TargetAreasOn()
+    return Gunsight.TargetLook() == "full" or FS.Config.Get(LOOK_AREAS_KEY) == true
+end
+
+-- fn() runs after the look, or whether the areas stay with a small look, changes.
+function Gunsight.OnTargetLook(fn)
+    if type(fn) == "function" then lookCallbacks[#lookCallbacks + 1] = fn end
+end
+
+for _, key in ipairs({ LOOK_KEY, LOOK_AREAS_KEY }) do
+    FS.Config.OnChange(key, function()
+        for _, fn in ipairs(lookCallbacks) do
+            local ok, err = pcall(fn)
+            if not ok then LogOnce("look_callback", "an OnTargetLook callback failed: " .. tostring(err)) end
+        end
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- Master switch, live
 -------------------------------------------------------------------------------
 

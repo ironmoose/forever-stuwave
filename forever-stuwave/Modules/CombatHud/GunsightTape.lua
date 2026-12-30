@@ -495,6 +495,9 @@ local function LayoutKick(t, anchor)
     lock:SetPoint("TOPLEFT", kick, "TOPLEFT", C.LOCK_DX * k, C.LOCK_DY * k)
 end
 
+-- What GunsightTargetCast.lua draws its own KICK tag and padlock with.
+GunsightTape.Parts = { BuildKick = BuildKick, BuildPadlock = BuildPadlock, LayoutPadlock = LayoutPadlock, Thick = Thick }
+
 -------------------------------------------------------------------------------
 -- Layout (build and every rescale: re-seats and resizes, creates nothing)
 -------------------------------------------------------------------------------
@@ -631,6 +634,12 @@ end
 local function RefreshGate(t)
     if not (t and t.gate) then return end
     t.gate:SetShown((FS.GateTarget or FS.HasTarget)())
+    -- A small target look: the bar is there for the length of a cast ("bar") or not at all. Alpha only, never Hide: the
+    -- readout ticker lives under the gate and the small looks' timer is written from it.
+    local look = Gunsight.TargetLook and Gunsight.TargetLook() or "full"
+    local small = t.small
+    t.gate:SetAlpha((look == "full" or not small or (look == "bar" and small.IsUp())) and 1 or 0)
+    t.castFrame:SetShown(t.castLive == true and (look == "full" or not small))      -- KICK and padlock: the small looks have their own
     RelayoutIfDirty(t)
 end
 
@@ -803,7 +812,25 @@ local function BuildTape(key, anchor, isTarget)
     castFrame:Hide()
     t.castFrame = castFrame
     local shield, canBool
+    local allStrips = t.strips
     if isTarget then
+        -- The small target looks: their icon, name, timer and strips are written along with the box's and the bar's own.
+        local TargetCast = FS.GunsightTargetCast
+        if TargetCast and #t.strips > 0 then
+            local ok, err = pcall(function() t.small = TargetCast.Build(t, members, GunsightTape.Parts) end)
+            if not ok then
+                t.small = nil
+                LogOnce("small", "the small target looks failed to build: " .. tostring(err))
+            end
+        end
+        if t.small then
+            members = t.small.members
+            for _, side in ipairs({ "pink", "steel" }) do t.fb[side][#t.fb[side] + 1] = t.small.tones[side].frame end
+            allStrips = {}
+            for _, list in ipairs({ t.strips, t.small.strips }) do
+                for _, strip in ipairs(list) do allStrips[#allStrips + 1] = strip end
+            end
+        end
         t.kick = BuildKick(castFrame)
         t.padlock = BuildPadlock(castFrame)
         t.fb.pink[#t.fb.pink + 1] = t.kick
@@ -820,19 +847,25 @@ local function BuildTape(key, anchor, isTarget)
     end
 
     local pulse = t.pulse
+    local small = t.small
     local tab = {}
+    local function CastLive(live)
+        t.castLive = live
+        if small then small.SetLive(live) end
+        if isTarget then RefreshGate(t) else castFrame:SetShown(live) end
+    end
     function tab.Show()
-        castFrame:Show()
+        CastLive(true)
         if pulse then pulse:Play() end
     end
     function tab.Hide()
-        castFrame:Hide()
+        CastLive(false)
         if pulse then pulse:Stop() end
     end
     function tab.SetWidth() end
 
     t.S = {
-        frame = host, run = run, strip = StripProxy(t.strips, t.reveals), icon = members.icon, shield = shield,
+        frame = host, run = run, strip = StripProxy(allStrips, t.reveals), icon = members.icon, shield = shield,
         timer = members.timer, tab = tab, tabName = members.tabName, tabTicks = members.tabTicks,
         alwaysIdle = true, idleDim = C.DIM,
         stripOnly = (isTarget and #t.strips > 0) or nil,
@@ -841,6 +874,7 @@ local function BuildTape(key, anchor, isTarget)
     }
 
     LayoutTape(t)
+    if t.small then t.small.Attach(shield) end
     return t
 end
 
@@ -887,12 +921,24 @@ local function Build()
     gateEvents:RegisterEvent("PLAYER_TARGET_CHANGED")
     gateEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
     gateEvents:SetScript("OnEvent", function() RefreshGate(tgt) end)
-    if FS.OnTargetGate then FS.OnTargetGate(function() RefreshGate(tgt) end) end
+    if FS.OnTargetGate then
+        FS.OnTargetGate(function()
+            if tgt.small then tgt.small.SyncSample() end
+            RefreshGate(tgt)
+        end)
+    end
+    if Gunsight.OnTargetLook then
+        Gunsight.OnTargetLook(function()
+            if tgt.small then tgt.small.Relook() end
+            RefreshGate(tgt)
+        end)
+    end
 
     if FS.Layout and FS.Layout.OnRescale then
         FS.Layout.OnRescale(function()
             LayoutTape(you)
             LayoutTape(tgt)
+            if tgt.small then tgt.small.Layout() end
             -- Not visible: no rect, so the snap above did nothing and a re-layout is owed.
             -- Visible: it just ran, nothing is owed.
             if tgt.gate then tgt.dirty = (not tgt.gate:IsVisible()) or nil end

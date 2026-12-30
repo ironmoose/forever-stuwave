@@ -34,6 +34,8 @@
 - Chat tabs: a quick flick moves a tab too, not only a slow drag.
 - Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
 - Auction house: the picked category loses its gold glow, and the big item icon on the buy and sell pages wears the same slot as your bags.
+- Target side of the Gunsight, new "Shows" choice (Gunsight HUD, Target side): Full as before, or only what your target is casting while it casts, as the cast bar at your side, a wide bar under you or a small tag at your shoulder. The last two can be moved in the layout editor. Warriors start on Cast bar; pick Full for the target box and areas.
+- Shamans get a Next Cast suggestion: a lost totem again (for the elements ticked in "Remind me about"), then Flame Shock, Stormstrike, Lightning Bolt at 5 Maelstrom Weapon, Earth Shock, Fire Nova, and Lightning Shield out of combat.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

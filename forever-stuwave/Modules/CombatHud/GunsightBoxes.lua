@@ -503,9 +503,10 @@ local function SetBoxShown(box, on)
     box.frame:SetShown(on and true or false)
 end
 
--- The target's box follows the target alone.
+-- The target's box follows the target alone, and is gone in the small target looks (Gunsight.TargetLook).
 local function RefreshTargetShown(box)
-    SetBoxShown(box, (FS.GateTarget or FS.HasTarget)())
+    local on = Gunsight.TargetBoxOn == nil or Gunsight.TargetBoxOn()
+    SetBoxShown(box, on and (FS.GateTarget or FS.HasTarget)())
 end
 
 -------------------------------------------------------------------------------
@@ -1724,7 +1725,10 @@ local function BuildBox(spec)
             error(errRescale, 0)
         end
     end
-    if isTarget then liveBoxes[box] = true end
+    if isTarget then
+        liveBoxes[box] = true
+        if Gunsight.OnTargetLook then Gunsight.OnTargetLook(function() RefreshTargetShown(box) end) end
+    end
     return box
 end
 
