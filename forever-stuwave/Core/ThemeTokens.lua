@@ -228,7 +228,7 @@ function Tokens.ApplyMotion()
     ForeverSTUwaveDB = ForeverSTUwaveDB or {}
     ForeverSTUwaveDB.reducedMotion = Config.Get(Tokens.MOTION.key) == true or nil
 end
-Config.OnChange(Tokens.MOTION.key, Tokens.ApplyMotion)
+if Config.OnChange then Config.OnChange(Tokens.MOTION.key, Tokens.ApplyMotion) end
 for _, name in ipairs(EFFECT_KEYS) do Config.RegisterDefault(KEYS[name], true) end
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
 

@@ -143,34 +143,35 @@ FRAME_PINS = {
 }
 # What each other theme's raid cells (the Style tab preview, one with a Wash and an aggro ring), party pet slot (with a pet and its
 # empty placeholder) and the character window's well with four gear slots drew before the second iron frame pass.
+# (the raid pins count the empty incoming heal and shield segments of each cell, zero wide in this scene)
 EXTRA_PINS = {
     "synth": (
-        "6f09cb5d7433f3831698d72bb9a7e2a7eec8e0893ae63602f48150ea0949f18f",
+        "e9ae226d48aa56d6e0a45122007c2a15fb31e759f4c676958694b49e1ba07b30",
         "8241fd9b84766ee14518c98c1e39e814c1d8a4bc4a0e5f6894cbd3addf3a8df8",
         "d4feb224174881a28b464fd7c0e1dc9017fc6f6dafd8de7025b009a1d788f520",
     ),
     "shades": (
-        "8fc23d914105466b6529d7b2f0ae2073644ef3e4d4e54860375bad5567df1831",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third, and the edge glow repainted at rest and lit (RaidFrames ApplyEdge) takes it too (0.35 is 0.1155, 0.5 is 0.165)
+        "d2e818f2aea0d37a6335726ceb892499e8288fb4a938170d59cc44fe55a5a9ab",   # moved on purpose: the cell edge glow and the rail bloom and spark take Shades' third, and the edge glow repainted at rest and lit (RaidFrames ApplyEdge) takes it too (0.35 is 0.1155, 0.5 is 0.165)
         "e3c5b08b5e1d5b7a92de8e39516119bb002821bbde2528c39fba8e268ef238d3",   # moved on purpose: the pet slot edge glow takes Shades' third
         "1b8e272592d13ea6da6bc8e4dfca063a39dffb834449038afc8fc29cd1313b52",
     ),
     "ice": (
-        "ec379d6a75de4cc0e456192430af3819397db2ae42da87a68508a7f57016ee82",
+        "357ca7bfd4f186b92bb51d89c4274ebd510efd211f0407e55a7e49b2d3c66d8e",
         "0e5a7bfb1db884d9778790417f30d79dfae33deeb97d585f16cb1bf247f76e73",
         "04744042ea04c2648369a7707e93dcdfe714f72a06ac323f71a91c53ad576847",
     ),
     "fire": (
-        "c3a7cf442d5d78036c29f20dccc97de08bd61563cada09bb3a874f0debd74f31",
+        "4b0eef0f6e37bc243852cab9e8deb7a7d0046186f160c65d7aeff795c6290fdf",
         "8e7a4b689236f53359c776599e5e9ef1f43b9970ff58e96d703000746e6295f6",
         "7874df5bbf54b60c472fdcc252025a25b44ad9249ac684e302b9ecddee4f67e7",
     ),
     "mini": (
-        "b0339fda57982f8e6fc1c0ce2e8b69ddf3c64ada1e9ab82adcc7b29a08d37359",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
+        "a29949f30f81c4db3c5b3b7dc7695ea3ffb5a8a334a520a7b120ff0527726b52",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
         "a465926e98df9d4de672a51d5cfa684559c7bf792f29485d5c40541d142ff5f6",
         "a10d3b61ae65b4c804298a0a820d1b88b64c2e070cfb274a9fe8a4eade875031",
     ),
     "minisq": (
-        "148a112b378c17c49ab690a0110ae971f6b2b94339a9c612d37e9e1b2887a878",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
+        "5844f861aeaff765a756b3749e098a2395733758b6bff04b52e3739d385f6868",   # moved on purpose: the cell tick has no halo and the rail no lit tip under Minimalist (shades review)
         "2bb53f7a883761188aa9f76ebec64ca047c494cfe9a2539d5ad53303869f6804",
         "9659c57e2a14918ea7bc59373c1bfeaeba36d41f0dcd9806f0d0f1b2a21464dd",
     ),

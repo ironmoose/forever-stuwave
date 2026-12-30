@@ -138,6 +138,18 @@ function MakePossess()
     return bar
 end
 
+-- two battleground score rows: a plain text, and one the client colours by its state
+function MakeScore()
+    local bar = blz('Frame', 'UIWidgetTopCenterContainerFrame', UIParent, 10, 10, 'TOP', 0, -15)
+    local row = blz('Frame', nil, bar, 45, 24, 'TOP', 0, 0)
+    row.Text = fstring(row, nil, 'Bases: 3  Resources: 820/2000', 10, GOLD)
+    local stated = blz('Frame', nil, bar, 45, 24, 'TOP', 0, -24)
+    stated.Text = fstring(stated, nil, '1:20', 10, GOLD)
+    stated.Text.SetEnabledState = function() end
+    bar.widgetFrames = { [1] = row, [2] = stated }
+    return row, stated
+end
+
 -- the achievement toast, which the skin leaves alone
 function MakeAchievement(x, y)
     local f = blz("Frame", nil, UIParent, 300, 101, "TOPLEFT", x, y)
@@ -502,6 +514,16 @@ case("vehicle exit: a key that appears in combat is built when combat ends", """
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
     assert(FS.HudAlerts.state.vehicle[b], 'not built after combat')
+""")
+
+case("battleground score: the row texts take our font after a widget event, a text with a state keeps its colour", """
+    local row, stated = MakeScore()
+    Fire('PLAYER_LOGIN'); Fire('UPDATE_UI_WIDGET', {}); FlushTimers()
+    if row.Text:GetFont() ~= FS.Theme.FONT_MONO then error('score font: ' .. tostring(row.Text:GetFont())) end
+    local r, _, b = row.Text:GetTextColor()
+    assert(r < 0.5 and b > 0.8, 'the score is not in the accent')
+    r, _, b = stated.Text:GetTextColor()
+    assert(stated.Text:GetFont() == FS.Theme.FONT_MONO and r > 0.9 and b < 0.3, 'the state colour was lost')
 """)
 
 case("zone text: every SetZoneText takes the territory colour", """

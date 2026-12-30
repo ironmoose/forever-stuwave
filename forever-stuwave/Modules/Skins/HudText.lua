@@ -1,6 +1,6 @@
 -- Forever STUwave: HudText
 -- FIRST PASS synthwave restyle of on-screen HUD text: zone/subzone/PvP status
--- text, error/raid-warning/boss-banner text, and floating combat text.
+-- text, the battleground score rows, error/raid-warning/boss-banner text, and floating combat text.
 -- Font/color only, no repositioning or resizing (the zone text takes its
 -- territory colour again after every SetZoneText); every name and Font object
 -- is feature-detected, so a missing one silently no-ops. BossBanner's
@@ -97,6 +97,59 @@ local function HookZoneText()
 end
 
 -------------------------------------------------------------------------------
+-- Battleground score at the top of the screen (UI widgets)
+-------------------------------------------------------------------------------
+
+-- The score rows (flags, bases, resources, timers) are pooled widget frames in UIWidgetTopCenterContainerFrame, set up again on
+-- every widget event, so their texts are styled a frame after one. Icons, bars, places and the client's code are left alone, and
+-- nothing is hooked. The rows whose text the client never colours take the accent; the others keep the colour it gave them.
+local WIDGET_ACCENT = { { "Text" }, { "Left", "Text" }, { "Right", "Text" }, { "LeftBar", "Label" }, { "RightBar", "Label" } }
+local WIDGET_FONT = { { "Label" }, { "Bar", "Label" } }
+
+local function StyleWidgetText(widget, paths, style)
+    for _, path in ipairs(paths) do
+        local region = widget
+        for _, key in ipairs(path) do region = type(region) == "table" and region[key] or nil end
+        if type(region) == "table" and region.GetFont and region:GetFont() ~= FONT_MONO then style(region) end
+    end
+end
+
+local function StyleScoreText(region)
+    if type(region.SetEnabledState) == "function" then StyleFontOnly(region) else StyleAccentText(region) end
+end
+
+local function StyleTopWidgets()
+    local container = _G.UIWidgetTopCenterContainerFrame
+    local frames = type(container) == "table" and container.widgetFrames
+    if type(frames) ~= "table" then return end
+    for _, widget in pairs(frames) do
+        if type(widget) == "table" and not (widget.IsForbidden and widget:IsForbidden()) then
+            StyleWidgetText(widget, WIDGET_ACCENT, StyleScoreText)
+            StyleWidgetText(widget, WIDGET_FONT, StyleFontOnly)
+        end
+    end
+end
+
+local widgetWatch
+local function WatchTopWidgets()
+    if widgetWatch then return end
+    widgetWatch = CreateFrame("Frame")
+    for _, event in ipairs({ "UPDATE_UI_WIDGET", "UPDATE_ALL_UI_WIDGETS", "PLAYER_ENTERING_WORLD" }) do
+        pcall(widgetWatch.RegisterEvent, widgetWatch, event)
+    end
+    local queued = false
+    widgetWatch:SetScript("OnEvent", function()
+        if queued then return end
+        queued = true
+        C_Timer.After(0, function()
+            queued = false
+            StyleTopWidgets()
+        end)
+    end)
+    StyleTopWidgets()
+end
+
+-------------------------------------------------------------------------------
 -- Errors / raid warning / boss banner (design notes)
 -------------------------------------------------------------------------------
 
@@ -164,6 +217,7 @@ end
 local function Apply()
     StyleZoneText()
     HookZoneText()
+    WatchTopWidgets()
     StyleErrorsAndRaidWarning()
     StyleBossBanner()
     StyleCombatText()

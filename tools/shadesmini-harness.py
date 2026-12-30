@@ -268,7 +268,7 @@ SYNTH_PINS = {
     "plate": "e5205f2bb51756",
     "tiframes": "00c4338e372b31",
     "tipanel": "e381b5dca9550c",
-    "tiraid": "5c3705e2539fcd",
+    "tiraid": "3bb00bedccbbbf",
     "tipet": "50fe7d50921713",
     "tiwell": "3156a39a5692bd",
 }
