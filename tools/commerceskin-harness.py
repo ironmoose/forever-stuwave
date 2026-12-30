@@ -285,6 +285,14 @@ function BuildExtras()
     pop1.EditBox.NineSlice = blz("Frame", nil, pop1.EditBox, 200, 22, "TOPLEFT", 0, 0); tex(pop1.EditBox.NineSlice, nil, "BORDER")
     local mif = blz("Frame", nil, pop1, 200, 22, "TOPLEFT", 20, -100)
     pop1.MoneyInputFrame = mif
+    local pit = blz("Frame", nil, pop1, 150, 40, "TOPLEFT", 20, -20)
+    pop1.ItemFrame = pit
+    pit.NameFrame = tex(pit, nil, "ARTWORK")
+    pit.Item = blz("Button", nil, pit, 37, 37, "LEFT", 0, 0)
+    pit.Item.icon = tex(pit.Item, nil, "BORDER")
+    pit.Item.IconBorder = tex(pit.Item, nil, "OVERLAY")
+    pit.Item.NormalTexture = tex(pit.Item, nil, "ARTWORK")
+    POP_REGIONS = #{ pit:GetRegions() }
     for _, k in ipairs({ "gold", "silver", "copper" }) do
         local e = blz("EditBox", nil, mif, 50, 20, "LEFT", 0, 0)
         e.Left, e.Middle, e.Right = tex(e, nil, "BACKGROUND"), tex(e, nil, "BACKGROUND"), tex(e, nil, "BACKGROUND")
@@ -541,7 +549,18 @@ case("prompts: the edit box backdrop is held, the money input is ringed per coin
     for _, k in ipairs({{ 'gold', 'silver', 'copper' }}) do
         local e = p.MoneyInputFrame[k]
         assert(e.Left.alpha == 0 and e.Right.alpha == 0, k .. ' art kept')
+        local ring = FS.CommerceSkin.state.rings[e]
+        assert(ring and ring.ref ~= e, k .. ' ring does not clear the caret')
     end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("prompts: the item of a prompt loses its stock name plate, wears a slot ring, and its holder gets no region of ours", f"""
+    Fire('PLAYER_ENTERING_WORLD'); StaticPopup1:Show(); FlushTimers()
+    local it = StaticPopup1.ItemFrame
+    assert(it.NameFrame.alpha == 0, 'name plate kept')
+    assert(FS.CommerceSkin.state.slots[it.Item], 'item slot not skinned')
+    assert(#{{ it:GetRegions() }} == POP_REGIONS, 'the holder sizes itself to its regions')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 

@@ -504,6 +504,9 @@ local COIN_KEYS = { { "gold", "gold" }, { "silver", "silver" }, { "copper", "cop
 
 -- Restyles one MoneyInputFrameTemplate in place: the stock box art is held, a ring box goes round each part and the text takes the
 -- coin colour. The coin icon and label stay where the stock code puts them; no script is replaced.
+local MONEY_PAD = 5
+S.rings = Weak()
+
 function Com.SkinMoneyInput(frame)
     if type(frame) ~= "table" or S.money[frame] then return false end
     S.money[frame] = true
@@ -517,7 +520,16 @@ function Com.SkinMoneyInput(frame)
             local name = ok and got or nil
             if name then HeldArt.Hold(_G[name .. "Left"]); HeldArt.Hold(_G[name .. "Middle"]); HeldArt.Hold(_G[name .. "Right"]) end
             local color = C[pair[2]] or C.text
-            Char.PaintBox(Char.Box(box, "BACKGROUND"), C.ink, 1, color, 1, 1)
+            -- The field sits between two whole pixels in a popup the player's text size scales, so its lines are snapped (the
+            -- bottom ones went missing), and the ring opens MONEY_PAD to the left as the stock art did, to clear the caret.
+            local pad = CreateFrame("Frame", nil, box)
+            pad:SetPoint("TOPLEFT", box, "TOPLEFT", -MONEY_PAD, 0)
+            pad:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+            local ring = Char.Box(box, "BACKGROUND", pad)
+            Kit.Snap(ring.fill)
+            for _, t in ipairs(ring.edges) do Kit.Snap(t) end
+            S.rings[box] = ring
+            Char.PaintBox(ring, C.ink, 1, color, 1, 1)
             if type(box.SetFont) == "function" then Kit.RestyleLabel(box, box, 12, color) end
             Char.PinColor(box, color)
         end
@@ -536,8 +548,17 @@ local function SkinPopupEdit(box)
     Kit.RestyleLabel(box, box, 12, C.text)
 end
 
+-- The item of a prompt that asks about one (disenchant, sell back, bind): the stock name plate held, the picture a quality ringed
+-- slot. The holder sizes itself to its own regions, so nothing of ours goes on it.
+local function SkinPopupItem(holder)
+    if type(holder) ~= "table" then return end
+    HeldArt.Hold(holder.NameFrame)
+    if type(holder.Item) == "table" then SkinItemSlot(holder.Item, ReadVendorSlot) end
+end
+
 local function SkinPopup(pop)
     if type(pop) ~= "table" then return end
+    SkinPopupItem(Region(pop, "ItemFrame"))
     SkinPopupEdit(Region(pop, "EditBox") or Region(pop, "editBox"))
     local mif = Region(pop, "MoneyInputFrame") or Region(pop, "moneyInputFrame")
     if mif then Com.SkinMoneyInput(mif) end

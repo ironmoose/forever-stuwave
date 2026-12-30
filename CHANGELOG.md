@@ -17,6 +17,7 @@
 - The hunter pet happiness dot shows again (Pet page, off by default).
 - The dressing room no longer has a black box beside it.
 - The world refresh notice and its arrow sit above the chat window, so their clicks land.
+- Popups: the money boxes keep all four lines and the caret no longer sits on the edge, and a popup that asks about an item shows it in a skinned slot.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
