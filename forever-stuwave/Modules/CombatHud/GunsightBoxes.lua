@@ -500,6 +500,8 @@ end
 -- Show / Hide of the whole box. The box frame is a plain child of the tape piece frame: legal in combat.
 local function SetBoxShown(box, on)
     if box.retired then return end
+    -- Your box is gone in your small looks (Gunsight.PlayerLook).
+    if on and not box.isTarget and Gunsight.PlayerLook and Gunsight.PlayerLook() ~= "full" then on = false end
     box.frame:SetShown(on and true or false)
 end
 
@@ -1728,6 +1730,8 @@ local function BuildBox(spec)
     if isTarget then
         liveBoxes[box] = true
         if Gunsight.OnTargetLook then Gunsight.OnTargetLook(function() RefreshTargetShown(box) end) end
+    elseif Gunsight.OnPlayerLook then
+        Gunsight.OnPlayerLook(function() SetBoxShown(box, box.nameLive or box.verdict) end)
     end
     return box
 end

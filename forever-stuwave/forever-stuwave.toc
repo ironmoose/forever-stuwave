@@ -167,6 +167,7 @@ Modules/CombatHud/WarlockState.lua
 Modules/CombatHud/GunsightFrame.lua
 Modules/CombatHud/GunsightBoxes.lua
 Modules/CombatHud/GunsightTargetCast.lua
+Modules/CombatHud/GunsightPlayerCast.lua
 Modules/CombatHud/GunsightTape.lua
 Modules/CombatHud/GunsightTags.lua
 Modules/CombatHud/GunsightMyBuffs.lua

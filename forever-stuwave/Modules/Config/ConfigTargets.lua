@@ -547,7 +547,7 @@ local KEYS = {
     { "gunsight.pieces.shard", "gs.shards" }, { "gunsight.pieces.buff", "gs.buff" }, { "gunsight.pieces.prc", "gs.procs" },
     { "gunsight.pieces.mybuffs", "gs.mybuffs" }, { "gunsight.pieces.dot", "gs.areas" },
     { "gunsight.area.upper", "gs.upper" }, { "gunsight.area.lower", "gs.lower" },
-    { "gunsight.target.look", "gs.tgt" },
+    { "gunsight.target.look", "gs.tgt" }, { "gunsight.player.look", "gs.you" },
     { "gunsight.tags.", "gs.boxR" }, { "gunsight.targetBars.", "gs.boxR" }, { "gunsight.target.keepfallen", "gs.areas" },
     { "gunsight.classModule.", "gs.class" }, { "gunsight.warlock.", "gs.class" }, { "gunsight.priest.", "gs.class" },
     { "gunsight.hunter.", "gs.class" },

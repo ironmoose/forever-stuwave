@@ -643,6 +643,13 @@ local function RefreshGate(t)
     RelayoutIfDirty(t)
 end
 
+-- Your bar: up all the time in the full look, for the length of a cast in "bar", not at all in the other two.
+local function RefreshVeil(t)
+    if not (t and t.veil) then return end
+    local look = Gunsight.PlayerLook()
+    t.veil:SetAlpha((look == "full" or not t.small or (look == "bar" and t.small.IsUp())) and 1 or 0)
+end
+
 -- The bar table's icon / name / timer / tick members. With GunsightBoxes.lua they come from the info
 -- box built on the tape's box anchor (t.box; its colour frames join the tape's pink / steel lists, so the
 -- one flag that tints the tape tints the box); a failed or missing box leaves the alpha 0 sinks the
@@ -716,6 +723,12 @@ local function BuildTape(key, anchor, isTarget)
         end
         t.gate = gate
         body = gate
+    elseif FS.GunsightPlayerCast then
+        -- Your small looks hide the bar between casts by this frame's alpha (never Hide: the readout ticker lives under it).
+        body = CreateFrame("Frame", nil, piece)
+        FillParent(body, piece)
+        if HasMethod(body, "SetFrameLevel") and HasMethod(piece, "GetFrameLevel") then body:SetFrameLevel(piece:GetFrameLevel()) end
+        t.veil = body
     end
 
     -- Plate and edge layers.
@@ -844,6 +857,20 @@ local function BuildTape(key, anchor, isTarget)
         end
     else
         shield = { SetAlpha = function() end }
+        local PlayerCast = t.veil and FS.GunsightPlayerCast
+        if PlayerCast then
+            local ok, err = pcall(function() t.small = PlayerCast.Build(t, members) end)
+            if ok then
+                members = t.small.members
+                allStrips = {}
+                for _, list in ipairs({ t.strips, t.small.strips }) do
+                    for _, strip in ipairs(list) do allStrips[#allStrips + 1] = strip end
+                end
+            else
+                t.small = nil
+                LogOnce("yoursmall", "your small cast looks failed to build: " .. tostring(err))
+            end
+        end
     end
 
     local pulse = t.pulse
@@ -852,7 +879,7 @@ local function BuildTape(key, anchor, isTarget)
     local function CastLive(live)
         t.castLive = live
         if small then small.SetLive(live) end
-        if isTarget then RefreshGate(t) else castFrame:SetShown(live) end
+        if isTarget then RefreshGate(t) else castFrame:SetShown(live); RefreshVeil(t) end
     end
     function tab.Show()
         CastLive(true)
@@ -874,7 +901,8 @@ local function BuildTape(key, anchor, isTarget)
     }
 
     LayoutTape(t)
-    if t.small then t.small.Attach(shield) end
+    if t.small and t.small.Attach then t.small.Attach(shield) end
+    RefreshVeil(t)
     return t
 end
 
@@ -925,6 +953,8 @@ local function Build()
         FS.OnTargetGate(function()
             if tgt.small then tgt.small.SyncSample() end
             RefreshGate(tgt)
+            if you.small then you.small.SyncSample() end
+            RefreshVeil(you)
         end)
     end
     if Gunsight.OnTargetLook then
@@ -934,8 +964,16 @@ local function Build()
         end)
     end
 
+    if Gunsight.OnPlayerLook then
+        Gunsight.OnPlayerLook(function()
+            if you.small then you.small.Relook() end
+            RefreshVeil(you)
+        end)
+    end
+
     if FS.Layout and FS.Layout.OnRescale then
         FS.Layout.OnRescale(function()
+            if you.small then you.small.Layout() end
             LayoutTape(you)
             LayoutTape(tgt)
             if tgt.small then tgt.small.Layout() end

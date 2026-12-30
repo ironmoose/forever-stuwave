@@ -692,6 +692,30 @@ function Gunsight.OnTargetLook(fn)
     if type(fn) == "function" then lookCallbacks[#lookCallbacks + 1] = fn end
 end
 
+-- Your own side's look. "full": the cast bar always up, the info box with it while you cast. The other three show only your cast,
+-- only while you cast (GunsightPlayerCast.lua). The same default per class as the target's.
+local YOU_LOOK_KEY = "gunsight.player.look"
+local youCallbacks = {}
+FS.Config.RegisterDefault(YOU_LOOK_KEY, LOOK_DEFAULT)
+Gunsight.YOU_LOOK_KEY = YOU_LOOK_KEY
+
+function Gunsight.PlayerLook()
+    if not FS.GunsightPlayerCast then return "full" end
+    local look = FS.Config.Get(YOU_LOOK_KEY)
+    return LOOKS[look] and look or LOOK_DEFAULT
+end
+
+function Gunsight.OnPlayerLook(fn)
+    if type(fn) == "function" then youCallbacks[#youCallbacks + 1] = fn end
+end
+
+FS.Config.OnChange(YOU_LOOK_KEY, function()
+    for _, fn in ipairs(youCallbacks) do
+        local ok, err = pcall(fn)
+        if not ok then LogOnce("youlook_callback", "an OnPlayerLook callback failed: " .. tostring(err)) end
+    end
+end)
+
 for _, key in ipairs({ LOOK_KEY, LOOK_AREAS_KEY }) do
     FS.Config.OnChange(key, function()
         for _, fn in ipairs(lookCallbacks) do

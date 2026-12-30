@@ -178,6 +178,22 @@ local tabs = {
         local Gunsight = FS.Gunsight
         if not (Gunsight and Gunsight.PIECES) then return end
         -- My buffs is deferred to the next release behind FS.Features.myBuffs (set in GunsightMyBuffs.lua); off, it has no row.
+        if FS.GunsightPlayerCast and Gunsight.YOU_LOOK_KEY then
+            UI.Section(content, {
+                title = "Your look",
+                tip = "Full: your cast bar is always up and the box joins it while you cast. The other three show only your own cast, and "
+                    .. "only while you cast. Warriors start on Cast bar.",
+            })
+            UI.Segmented(content, {
+                label = "Shows", key = Gunsight.YOU_LOOK_KEY,
+                options = {
+                    { value = "full", text = "Full" }, { value = "bar", text = "Cast bar" },
+                    { value = "feet", text = "Under you" }, { value = "tag", text = "Small tag" },
+                },
+                tip = "Cast bar: your cast bar in its usual place. Under you: a slim bar under your character, below the target's. Small "
+                    .. "tag: a small plate at your left shoulder. Under you and Small tag can be moved in the layout editor (Your cast).",
+            })
+        end
         local myBuffs = FS.Features and FS.Features.myBuffs == true
         UI.Section(content, {
             title = "Player side",

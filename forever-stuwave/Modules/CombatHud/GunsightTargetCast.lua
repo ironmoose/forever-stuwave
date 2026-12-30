@@ -171,6 +171,18 @@ local function SeatEdges(edges, icon, px)
     edges[4]:SetPoint("TOPRIGHT", icon, "TOPRIGHT", 0, -px); edges[4]:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, px); edges[4]:SetWidth(px)
 end
 
+-- Seats a chevron strip on rect (design units) of host. One tile is two chevrons in 32 texels: the scale makes a chevron a whole
+-- number of pixels.
+local function SeatRun(run, host, rect, k, px)
+    local pitch = math.max(1, math.floor(C.PITCH * k / px + 0.5)) * px
+    local scale = 2 * pitch / FS.Theme.CAST_CHEVRON_STRIP_TILE_W
+    run:SetScale(scale)
+    run:ClearAllPoints()
+    run:SetPoint("TOPLEFT", host, "TOPLEFT", rect[1] * k / scale, -rect[2] * k / scale)
+    run:SetSize(math.floor(rect[3] * k / pitch) * pitch / scale, rect[4] * k / scale)
+    if run.mark then run.mark:SetWidth(C.MARK_W * k / scale) end
+end
+
 local function FontSize(design) return math.max(C.TEXT_MIN, math.floor(design * Unit() + 0.5)) end
 
 -- One physical pixel in the frame's units.
@@ -181,18 +193,19 @@ local function Pixel(frame)
     return 1
 end
 
--- Where the piece sits: its size and its centre from the middle of the screen, UI units. The saved place, else the drawn one.
-local function Seat(look)
-    local def = C.looks[look]
+-- Where a movable look sits: its size and its centre from the middle of the screen, UI units. The saved place, else the drawn one.
+local function SeatAt(def, place)
     local k = Unit()
     local w, h = def.w * k, def.h * k
-    local x, y = Config.Get(PLACE[look].x), Config.Get(PLACE[look].y)
+    local x, y = Config.Get(place.x), Config.Get(place.y)
     if type(x) == "number" and type(y) == "number" and x == x and y == y then return x, y, w, h end
     local rx, ry = Gunsight.root:GetCenter()
     local ux, uy = UIParent:GetCenter()
     if not (rx and ux) then rx, ry, ux, uy = 0, 0, 0, 0 end
     return rx - ux + def.dx * k + w / 2, ry - uy - def.dy * k - h / 2, w, h
 end
+
+local function Seat(look) return SeatAt(C.looks[look], PLACE[look]) end
 
 -- t: the target's bar (GunsightTape). members: the box's, wrapped here. Parts: GunsightTape's KICK tag and padlock builders.
 function TargetCast.Build(t, members, Parts)
@@ -285,14 +298,7 @@ function TargetCast.Build(t, members, Parts)
             tone.runHost:SetShown(def.run ~= nil)
             tone.lineHost:SetShown(def.line ~= nil)
             if def.run then
-                -- One tile of the strip is two chevrons in 32 texels: the scale makes a chevron a whole number of pixels.
-                local pitch = math.max(1, math.floor(C.PITCH * k / px + 0.5)) * px
-                local scale = 2 * pitch / FS.Theme.CAST_CHEVRON_STRIP_TILE_W
-                tone.run:SetScale(scale)
-                tone.run:ClearAllPoints()
-                tone.run:SetPoint("TOPLEFT", tone.runHost, "TOPLEFT", def.run[1] * k / scale, -def.run[2] * k / scale)
-                tone.run:SetSize(math.floor(def.run[3] * k / pitch) * pitch / scale, def.run[4] * k / scale)
-                if tone.run.mark then tone.run.mark:SetWidth(C.MARK_W * k / scale) end
+                SeatRun(tone.run, tone.runHost, def.run, k, px)
             end
             if def.line then
                 Place(tone.line, tone.lineHost, unpack(def.line))
@@ -392,45 +398,54 @@ local function Movable()
     return live ~= nil and PLACE[look] ~= nil and look or nil
 end
 
-local Provider = {}
-TargetCast.Provider = Provider
-function Provider.Ready() return Movable() ~= nil end
-function Provider.Rect()
-    local look = Movable()
-    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-    if not (look and sw and sh) then return nil end
-    local x, y, w, h = Seat(look)
-    return sw / 2 + x - w / 2, sh / 2 + y + h / 2, w, h
-end
-function Provider.Offsets()
-    local left, top, w = Provider.Rect()
-    if not left then return nil end
-    return left + w - UIParent:GetWidth(), top - UIParent:GetHeight()
-end
-function Provider.Move(x, y)
-    local look = Movable()
-    if not look then return false, "not on screen" end
-    local _, _, w, h = Provider.Rect()
-    if not w then return false, "no screen size" end
-    if not Config.Set(PLACE[look].x, x + UIParent:GetWidth() / 2 - w / 2) then return false, "settings are read only" end
-    Config.Set(PLACE[look].y, y + UIParent:GetHeight() / 2 - h / 2)
-    live.Layout()
-    return true
-end
-function Provider.Reset()
-    local look = Movable()
-    if not look then return true end
-    Config.Set(PLACE[look].x, nil)
-    Config.Set(PLACE[look].y, nil)
-    live.Layout()
-    return true
+-- The provider of a piece with a place per look. movable() is the look that can move now, or nil; layout() seats it again.
+local function MakeProvider(looks, places, movable, layout)
+    local Provider = {}
+    function Provider.Ready() return movable() ~= nil end
+    function Provider.Rect()
+        local look = movable()
+        local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+        if not (look and sw and sh) then return nil end
+        local x, y, w, h = SeatAt(looks[look], places[look])
+        return sw / 2 + x - w / 2, sh / 2 + y + h / 2, w, h
+    end
+    function Provider.Offsets()
+        local left, top, w = Provider.Rect()
+        if not left then return nil end
+        return left + w - UIParent:GetWidth(), top - UIParent:GetHeight()
+    end
+    function Provider.Move(x, y)
+        local look = movable()
+        if not look then return false, "not on screen" end
+        local _, _, w, h = Provider.Rect()
+        if not w then return false, "no screen size" end
+        if not Config.Set(places[look].x, x + UIParent:GetWidth() / 2 - w / 2) then return false, "settings are read only" end
+        Config.Set(places[look].y, y + UIParent:GetHeight() / 2 - h / 2)
+        layout()
+        return true
+    end
+    function Provider.Reset()
+        local look = movable()
+        if not look then return true end
+        Config.Set(places[look].x, nil)
+        Config.Set(places[look].y, nil)
+        layout()
+        return true
+    end
+    for _, place in pairs(places) do
+        for _, key in pairs(place) do Config.OnChange(key, layout) end   -- a profile switch
+    end
+    return Provider
 end
 
-for _, place in pairs(PLACE) do
-    for _, key in pairs(place) do
-        Config.OnChange(key, function() if live then live.Layout() end end)   -- a profile switch
-    end
-end
+local Provider = MakeProvider(C.looks, PLACE, Movable, function() if live then live.Layout() end end)
+TargetCast.Provider = Provider
+
+-- What GunsightPlayerCast.lua draws your own cast's small looks with.
+TargetCast.Kit = {
+    Unit = Unit, Place = Place, Solid = Solid, Fill = Fill, PlateFill = PlateFill, PlateStroke = PlateStroke, BuildStrip = BuildStrip,
+    SeatEdges = SeatEdges, FontSize = FontSize, Pixel = Pixel, SeatAt = SeatAt, MakeProvider = MakeProvider, SeatRun = SeatRun,
+}
 
 -- Core/LayoutEdit.lua loads after this file.
 Gunsight.OnReady(function()
