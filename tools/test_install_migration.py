@@ -43,7 +43,7 @@ LOAD_ORDER = (
     "GunsightPriest.lua", "GunsightPriestClick.lua", "MageState.lua", "GunsightMage.lua", "GunsightMageClick.lua", "HunterState.lua",
     "GunsightHunter.lua", "RogueArt.lua", "RogueState.lua", "GunsightRogue.lua", "DruidArt.lua", "DruidState.lua", "GunsightDruid.lua",
     "DruidBearArt.lua", "GunsightDruidBear.lua", "DruidCatArt.lua", "GunsightDruidCat.lua", "DruidFlowerArt.lua", "GunsightDruidFlower.lua",
-    "DruidClearcastingArt.lua", "DruidClearcasting.lua", "PlaceholderAlertArt.lua", "PlaceholderAlert.lua", "GunsightWarlock.lua", "NameplateCombo.lua", "PlateThreat.lua", "PlateInstance.lua",
+    "DruidClearcastingArt.lua", "DruidClearcasting.lua", "PlaceholderAlertArt.lua", "PlaceholderAlert.lua", "GunsightWarlock.lua", "WarlockExecute.lua", "NameplateCombo.lua", "PlateThreat.lua", "PlateInstance.lua",
     "Questie.lua", "FSCheckLoot.lua", "FSCheck.lua", "BugReport.lua", "CharacterExport.lua", "Hitch.lua", "HelpModules.lua", "HelpPicturesArt.lua",
     "ConfigSpec.lua", "ConfigWindow.lua", "ConfigBuilders.lua", "ConfigPageBars.lua", "ConfigPageUnitFrames.lua", "ConfigPageFrameAuras.lua", "ConfigPageParty.lua", "ConfigPageRaid.lua",
     "ConfigPagePet.lua", "ConfigPagePlates.lua", "ConfigPageScreen.lua", "ConfigPageActionBars.lua", "ConfigPageAddonTabs.lua", "ConfigPageClassModules.lua",

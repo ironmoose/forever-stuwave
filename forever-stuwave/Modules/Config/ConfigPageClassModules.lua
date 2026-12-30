@@ -43,7 +43,7 @@ local function PlateTab(content)
     })
     local alertsSec = UI.Section(content, {
         title = "Alerts",
-        tip = "The pop up alerts class modules show above your character: Overpower, Revenge and Victory Rush for Warriors, Clearcasting for Druids. "
+        tip = "The pop up alerts class modules show above your character: Overpower, Revenge and Victory Rush for Warriors, Clearcasting for Druids, the execute alert for Warlocks. "
             .. "A class with none yet tests a sample.",
     })
     local owner = CW.Flash and CW.Flash.ScaleOwner and CW.Flash.ScaleOwner()
@@ -130,6 +130,26 @@ local tabs = {
         UI.Note(content, "Nothing to set. Hover the ? for what it shows.")
     end },
     { key = "warlock", label = "Warlock", build = function(content)
+        -- The execute alert (WarlockExecute.lua): the master switch, the look, and one switch per part
+        local XA = FS.WarlockExecute
+        if XA and XA.SETTINGS then
+            local S = XA.SETTINGS
+            local sec = UI.Section(content, {
+                title = "Warlock execute alert",
+                tip = "The alert above your character for Demonology's Decimation. It shows only once you have the talent.",
+            })
+            if CW.Flash and CW.Flash.AddTest then CW.Flash.AddTest(sec, "warlock") end
+            UI.Toggle(content, { label = S.enabled.label, key = S.enabled.key, tip = S.enabled.tip })
+            local options = {}
+            for i, value in ipairs(S.style.values) do options[i] = { value = value, text = S.style.text[value] } end
+            UI.Segmented(content, { label = S.style.label, key = S.style.key, options = options, tip = S.style.tip })
+            for _, name in ipairs({ "range", "sound", "motion" }) do
+                local def = S[name]
+                UI.Toggle(content, {
+                    label = def.label, key = def.key, sub = true, needs = S.enabled.key, nl = S.enabled.label, tip = def.tip,
+                })
+            end
+        end
         -- One switch per cue (WarlockState.lua)
         local WS = FS.WarlockState
         if not (WS and WS.SETTINGS and WS.ORDER) then return end

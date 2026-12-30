@@ -229,6 +229,7 @@ Modules/CombatHud/DruidClearcasting.lua
 Modules/CombatHud/PlaceholderAlertArt.lua
 Modules/CombatHud/PlaceholderAlert.lua
 Modules/CombatHud/GunsightWarlock.lua
+Modules/CombatHud/WarlockExecute.lua
 Modules/Nameplates/NameplateCombo.lua
 Modules/Nameplates/PlateThreat.lua
 Modules/Nameplates/PlateInstance.lua

@@ -68,6 +68,9 @@ EXPECTED_DIMS: dict[str, tuple[int, int] | dict[str, tuple[int, int]]] = {
     # 64 x 32 atlas (a one texel clear gutter round each). It loads the art through FS_ASSETS_DIR (set by _run_generator) and imports
     # the Warrior generator's TGA writer.
     "loot_keys": (64, 32),
+    # generate_warlock_execute.py: the Warlock execute alert's 8-bit atlas (the two approved heads of warlock_execute_art/, the
+    # rune circles, runes and titles). It loads the art and the Warrior generator through FS_ASSETS_DIR (set by _run_generator).
+    "warlock_execute": (256, 256),
     # generate_skillup_chips.py: the profession skill up chips, one to three chevrons, one white mask atlas tinted in Lua.
     "skillup_chips": (64, 32),
     # generate_queue_eye.py: our own group finder eye, lid (cyan) and pupil (pink), tinted in Lua.

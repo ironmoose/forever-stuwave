@@ -701,6 +701,8 @@ local function ScaleOwner()
     if DC and DC.Applies and DC.Applies() then return "druid" end
     local PU = FS.WarriorPowerUps
     if PU and PU.Applies and PU.Applies() then return "warrior" end
+    local XA = FS.WarlockExecute
+    if XA and XA.Applies and XA.Applies() then return "warlock" end
     return "placeholder"
 end
 
@@ -726,6 +728,13 @@ F.RegisterAlert({
     api = function() return FS.DruidClearcasting and FS.DruidClearcasting.Preview end,
     match = function(entry)
         return Starts(entry.key, "gunsight.druid.clearcasting") or (entry.key == ScaleKey() and ScaleOwner() == "druid")
+    end,
+})
+F.RegisterAlert({
+    id = "warlock", label = "Warlock execute alert",
+    api = function() return FS.WarlockExecute and FS.WarlockExecute.Preview end,
+    match = function(entry)
+        return Starts(entry.key, "gunsight.warlock.execute") or (entry.key == ScaleKey() and ScaleOwner() == "warlock")
     end,
 })
 -- A class with no pop up alert of its own tests the STAY RAD sample alert (PlaceholderAlert.lua): the same 8-bit pop up
