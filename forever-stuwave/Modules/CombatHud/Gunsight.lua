@@ -658,7 +658,7 @@ end
 -------------------------------------------------------------------------------
 -- How much of the target side shows. "full": the info box, the cast bar and the two areas, all while you have a target. The
 -- other three are the small looks: only what the target casts, only while it casts (GunsightTargetCast.lua draws them; "bar"
--- keeps the cast bar of GunsightTape.lua, up for the length of the cast), with the box, its tags and the areas gone. A Warrior
+-- keeps the cast bar of GunsightTape.lua, up for the length of the cast), with the box and its tags gone; the areas stay unless switched off. A Warrior
 -- starts on "bar", every other class on "full". Without GunsightTargetCast.lua the look is always "full".
 
 local LOOK_KEY = "gunsight.target.look"
@@ -671,7 +671,7 @@ if type(UnitClass) == "function" then
     if ok and not (FS.IsSecret and FS.IsSecret(token)) and token == "WARRIOR" then LOOK_DEFAULT = "bar" end
 end
 FS.Config.RegisterDefault(LOOK_KEY, LOOK_DEFAULT)
-FS.Config.RegisterDefault(LOOK_AREAS_KEY, false)
+FS.Config.RegisterDefault(LOOK_AREAS_KEY, true)
 Gunsight.LOOK_KEY, Gunsight.LOOK_AREAS_KEY = LOOK_KEY, LOOK_AREAS_KEY
 
 function Gunsight.TargetLook()

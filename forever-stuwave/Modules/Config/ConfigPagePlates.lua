@@ -334,6 +334,7 @@ local function Render(rec)
         pf.fsScale = scale
         pf:SetScale(scale)
         pf:SetShown(up)
+        pf:SetAlpha(spec.target and 1 or v.otherAlpha / 100)
         pf:SetSize(boxW, aboveH + boxH + belowNatural)
         pf:ClearAllPoints()
         pf:SetPoint("TOPLEFT", rec.stage, "TOPLEFT", x / scale, -(boxTop - aboveH * scale) / scale)
@@ -576,6 +577,10 @@ CW.RegisterCategory({
                     UI.Segmented(content, { label = marker.label, key = marker.key, options = marker.options,
                         tip = marker.tip })
                 end
+            end
+            if Ready() then
+                SliderRow(content, "otherAlpha", "Other plates", "%%", "While you have a target, every other nameplate fades to this. "
+                    .. "100 leaves them all at full strength.")
             end
             local mark = N.TARGET_MARK_SETTING
             if mark and mark.key then

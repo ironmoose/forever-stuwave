@@ -97,7 +97,7 @@ local tabs = {
             UI.Toggle(content, {
                 label = "Keep the target areas", key = Gunsight.LOOK_AREAS_KEY,
                 enabled = function() return Gunsight.TargetLook() ~= "full" end, reason = "Full always shows the areas.",
-                tip = "Shows the two areas below (your debuffs, your class module) beside a small look too.",
+                tip = "The two areas below (your debuffs, your class module) stay up beside a small look. Off, only the cast shows.",
             })
         end
         UI.Section(content, {

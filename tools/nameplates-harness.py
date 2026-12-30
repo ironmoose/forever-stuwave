@@ -67,6 +67,7 @@ NUMBERS = {
     "mpH": ("plates.mpH", 5, 0, 12, 1),
     "castH": ("plates.castH", 6, 0, 16, 1),
     "nameSize": ("plates.nameSize", 10, 8, 16, 1),
+    "otherAlpha": ("plates.otherAlpha", 50, 20, 100, 5),
 }
 BOOLS = {"level": "plates.level", "quest": "plates.quest", "auras": "plates.auras", "raidMark": "plates.raidMark"}
 CHOICES = {
@@ -281,6 +282,22 @@ if got ~= GOLDEN then
 end
 """),
 
+    ("other plates fade while there is a target, whatever the client's own setting says", "true", r"""
+C_CVar = { GetCVar = function() return "0.5" end }
+enter()
+local root, other = plate("nameplate1"), plate("nameplate2")
+local function alpha(r) return r._args.SetAlpha and r._args.SetAlpha[1] end
+check(alpha(root) == 1 and alpha(other) == 1, "no target: nothing fades")
+__target = "nameplate1"; fire("PLAYER_TARGET_CHANGED")
+check(alpha(root) == 1 and alpha(other) == 0.5, "the other plate did not fade: " .. tostring(alpha(other)))
+set("plates.otherAlpha", 30)
+check(alpha(root) == 1 and alpha(other) == 0.3, "the slider did not land live: " .. tostring(alpha(other)))
+set("plates.otherAlpha", 100)
+check(alpha(other) == 1, "100 leaves it alone")
+set("plates.otherAlpha", 50); __target = nil; fire("PLAYER_TARGET_CHANGED")
+check(alpha(other) == 1, "it did not come back without a target")
+C_CVar = nil
+"""),
     ("the settings table has the prototype keys, defaults and ranges", "true", r"""
 boot()
 local N = FS.Nameplates

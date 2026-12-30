@@ -34,10 +34,11 @@
 - Chat tabs: a quick flick moves a tab too, not only a slow drag.
 - Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
 - Auction house: the picked category loses its gold glow, and the big item icon on the buy and sell pages wears the same slot as your bags.
-- Target side of the Gunsight, new "Shows" choice (Gunsight HUD, Target side): Full as before, or only what your target is casting while it casts, as the cast bar at your side, a wide bar under you or a small tag at your shoulder. The last two can be moved in the layout editor. Warriors start on Cast bar; pick Full for the target box and areas.
+- Target side of the Gunsight, new "Shows" choice (Gunsight HUD, Target side): Full as before, or only what your target is casting while it casts, as the cast bar at your side, a wide bar under you or a small tag at your shoulder. The last two can be moved in the layout editor. Warriors start on Cast bar; pick Full for the target box. The two areas (debuffs, class module) stay up either way, with a switch to hide them.
 - Shamans get a Next Cast suggestion: a lost totem again (for the elements ticked in "Remind me about"), then Flame Shock, Stormstrike, Lightning Bolt at 5 Maelstrom Weapon, Earth Shock, Fire Nova, and Lightning Shield out of combat.
 - Demonology Warlocks get a pop up alert for Decimation: a violet EXECUTE when your target is low, then a green SOUL FIRE with a 10 second bar, as a slim bar or in 8-bit style, with its own switches and movable in the layout editor.
 - Your own side of the Gunsight has the same small looks as the target side (Gunsight HUD, Player side, "Your look"): only your cast bar while you cast, a slim bar under your character, or a small tag at your left shoulder. Warriors start on the cast bar; every other class keeps the full look.
+- Nameplates: with a target, every other nameplate now fades so yours stands out. The fade was there but could stay off. Set how much under Nameplates, Parts, Other plates.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

@@ -35,7 +35,8 @@ local function asWarrior() UnitClass = function() return "Warrior", "WARRIOR" en
 
 function T.a_warrior_starts_on_the_cast_bar_and_everyone_else_on_full()
     local W = world({ beforeLoad = asWarrior })
-    eq(FS.Gunsight.TargetLook(), "bar"); eq(FS.Gunsight.TargetAreasOn(), false); W.clean()
+    eq(FS.Gunsight.TargetLook(), "bar"); eq(FS.Gunsight.TargetAreasOn(), true, "the class module stays")
+    FS.Config.Set("gunsight.target.lookAreas", false); eq(FS.Gunsight.TargetAreasOn(), false); W.clean()
 end
 function T.other_classes_start_on_full()
     local W = world()

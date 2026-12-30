@@ -145,11 +145,10 @@ local GLOW_ALPHA_HOSTILE = 0.45
 
 -- Target emphasis: the plate UnitIsUnit(unit, "target") gets a hotter
 -- glow than GLOW_ALPHA_HOSTILE/GLOW_ALPHA_DEFAULT above, on top of the same
--- hostility hue. Every OTHER plate dims to ALPHA_NONTARGET_DIM while the
+-- hostility hue. Every OTHER plate dims to the plates.otherAlpha setting while the
 -- player has any target at all; no target means no dimming.
 local GLOW_ALPHA_TARGET_HOSTILE = 0.85
 local GLOW_ALPHA_TARGET_DEFAULT = 0.65
-local ALPHA_NONTARGET_DIM = 0.5
 
 local FONT_FLAGS = "OUTLINE"
 
@@ -194,6 +193,7 @@ Plates.SETTINGS = {
     mpH = { key = "plates.mpH", default = 5, min = 0, max = 12, step = 1 },
     castH = { key = "plates.castH", default = 6, min = 0, max = 16, step = 1 },
     nameSize = { key = "plates.nameSize", default = 10, min = 8, max = 16, step = 1 },
+    otherAlpha = { key = "plates.otherAlpha", default = 50, min = 20, max = 100, step = 5 },
     level = { key = "plates.level", default = true },
     hpText = { key = "plates.hpText", default = "none", options = {
         { value = "none", text = "None" }, { value = "percent", text = "Percent" },
@@ -311,7 +311,7 @@ Plates.GEOMETRY = {
     AURA_SIZE = AURA_ICON_SIZE, AURA_GAP = AURA_ICON_GAP, AURA_Y = AURA_ROW_Y, NAME_Y = 2,
     MARK_W = TARGET_MARK_BLOCK_W, MARK_H = TARGET_MARK_BLOCK_H, SMALL_SCALE = 0.8, HP_TEXT_SIZE = 10, THREAT_TEXT_SIZE = 9,
     GLOW_REST = GLOW_ALPHA_DEFAULT, GLOW_HOSTILE = GLOW_ALPHA_HOSTILE, GLOW_TARGET = GLOW_ALPHA_TARGET_DEFAULT,
-    GLOW_TARGET_HOSTILE = GLOW_ALPHA_TARGET_HOSTILE, DIM = ALPHA_NONTARGET_DIM, GRADIENT_DARK = FILL_GRADIENT_DARK_SCALE,
+    GLOW_TARGET_HOSTILE = GLOW_ALPHA_TARGET_HOSTILE, GRADIENT_DARK = FILL_GRADIENT_DARK_SCALE,
     MARK_Y = {}, -- name size -> how far above the health bar the target mark sits
 }
 for size = Plates.SETTINGS.nameSize.min, Plates.SETTINGS.nameSize.max do
@@ -2171,27 +2171,6 @@ local function UpdateRaidMarker(unit)
     marker:Show()
 end
 
--- Whether the client's own nameplateNotSelectedAlpha CVar is already dimming
--- non-target plates, so ALPHA_NONTARGET_DIM below doesn't compound with it.
--- UNVERIFIED in-game whether this CVar exists or affects default nameplates
--- on this client. Feature-detected (C_CVar.GetCVar, else the legacy global
--- GetCVar) and pcall'd, since an unknown CVar name errors on some clients
--- rather than returning nil. Cached rather than read per-plate; refreshed by
--- RefreshEngineDimCache below.
-local engineDimsNonTarget = false
-
-local function RefreshEngineDimCache()
-    local getter = (C_CVar and C_CVar.GetCVar) or GetCVar
-    if not getter then
-        engineDimsNonTarget = false
-        return
-    end
-
-    local ok, value = pcall(getter, "nameplateNotSelectedAlpha")
-    local alpha = ok and tonumber(value) or nil
-    engineDimsNonTarget = alpha ~= nil and alpha < 1
-end
-
 -- Whether the Target Mark is switched on, cached: UpdateTargetMark runs for every plate on every glow pass, so
 -- it must not read the config each time. FS.Config loads after this file (it is not there yet at load), so the
 -- cache starts off and is refreshed from the change callback (RegisterTargetMarkConfig).
@@ -2444,14 +2423,12 @@ local function UpdateGlowState(unit)
     local borderColor = isTarget and FS.Theme.COLOR_POWER or FS.Theme.COLOR_BORDER
     root.fsBorder:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4] or 1)
 
-    -- Non-target dim: every plate but the target drops to ALPHA_NONTARGET_DIM,
-    -- unless the engine's own nameplateNotSelectedAlpha CVar is already doing
-    -- it (engineDimsNonTarget) -- stacking both would compound the dim. No
-    -- target at all means no dimming from us either way.
-    if isTarget or not UnitExists("target") or engineDimsNonTarget then
+    -- Non-target dim: with a target, every other plate drops to the plates.otherAlpha setting. The client's
+    -- nameplateNotSelectedAlpha is not asked: it can read under 1 while the plates on screen stay at full strength.
+    if isTarget or not UnitExists("target") then
         root:SetAlpha(1)
     else
-        root:SetAlpha(ALPHA_NONTARGET_DIM)
+        root:SetAlpha(Plates.S.otherAlpha / 100)
     end
 
     UpdateTargetMark(root, isTarget)
@@ -3077,6 +3054,9 @@ function Plates.ApplySettings()
     if changed("raidMark") then
         for unit in pairs(FS.framesByUnit) do UpdateRaidMarker(unit) end
     end
+    if changed("otherAlpha") then
+        for unit in pairs(FS.framesByUnit) do UpdateGlowState(unit) end
+    end
     if changed("auras") then Plates.ApplyAuras() end
     if changed("friendly") then
         for unit in pairs(FS.platesByUnit) do Plates.Refit(unit) end
@@ -3213,7 +3193,6 @@ do
         -- After root's own anchoring: the aura container hangs off root.healthBar. Auras row off: no container is taken.
         if Plates.S.auras then AttachAuraContainer(root, unit) end
 
-        RefreshEngineDimCache()
         UpdateHealth(unit)
         UpdatePower(unit)
         UpdateFillColor(unit)
@@ -3389,7 +3368,6 @@ Plates.EVENTS = {
     "RAID_TARGET_UPDATE",
     "QUEST_LOG_UPDATE",
     "QUEST_WATCH_UPDATE",
-    "CVAR_UPDATE",
     -- Aura container pool prefill (TopUpAuraPool).
     "PLAYER_ENTERING_WORLD",
     "UNIT_THREAT_LIST_UPDATE",
@@ -3537,7 +3515,6 @@ eventFrame:SetScript("OnEvent", function(_, event, unit)
     -- emphasis on both the old and new target plate, and dims/undims every
     -- other live plate at once.
     if event == "PLAYER_TARGET_CHANGED" then
-        RefreshEngineDimCache()
         for otherUnit, root in pairs(FS.framesByUnit) do
             UpdateGlowState(otherUnit)
             -- Questie makes a plate's icon later than the plate when a quest changes; look again on each target change
@@ -3693,17 +3670,6 @@ eventFrame:SetScript("OnEvent", function(_, event, unit)
         local root = FS.framesByUnit[unit]
         if root then
             root.castBar.shield:SetAlpha(event == "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" and 1 or 0)
-        end
-    elseif event == "CVAR_UPDATE" then
-        -- CVAR_UPDATE's second arg is the CVar name, not a unit token -- reuses
-        -- the `unit` param purely because this handler is shared. Filtered so
-        -- an unrelated CVar change doesn't force a full-plate refresh.
-        local cvarName = unit and unit:lower()
-        if cvarName == "nameplatenotselectedalpha" then
-            RefreshEngineDimCache()
-            for otherUnit in pairs(FS.framesByUnit) do
-                UpdateGlowState(otherUnit)
-            end
         end
     end
 end)
