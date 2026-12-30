@@ -2724,6 +2724,20 @@ function T.the_three_formats_write_current_current_over_max_and_percent()
     W.clean(); noFails()
 end
 
+function T.the_number_size_setting_grows_the_numbers_and_the_box()
+    local W = world()
+    target("Kurak")
+    numbersOn("percent")
+    local b, C = bars(W), FS.GunsightBoxes.C
+    local grow, size = W.tgt.box.grow, b.numBase[b.hpText]
+    setting("numberSize", 14)
+    eq(W.tgt.box.grow, grow + 14 - C.NUM_SIZE, "the box grows by the extra text height")
+    ok(b.numBase[b.hpText] > size, "the numbers are larger")
+    setting("numberSize", 9)
+    eq(W.tgt.box.grow, grow); eq(b.numBase[b.hpText], size)
+    W.clean(); noFails()
+end
+
 function T.numbers_follow_health_and_power_events_and_each_format()
     local W = world()
     target("Kurak")

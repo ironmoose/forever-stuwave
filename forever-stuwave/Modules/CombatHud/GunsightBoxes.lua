@@ -217,6 +217,7 @@ local SETTINGS = {
     width = { key = KEY .. "width", default = 100, min = 50, max = 150, step = 5 },
     numbers = { key = KEY .. "numbers", default = false },
     numberFormat = { key = KEY .. "numberFormat", default = "both" },
+    numberSize = { key = KEY .. "numberSize", default = 9, min = 9, max = 18, step = 1 },   -- image px
 }
 GunsightBoxes.SETTINGS = SETTINGS
 GunsightBoxes.NUMBER_FORMATS = {
@@ -687,6 +688,9 @@ function Bars.SeatRail(box, rail, y, h, w)
     rail.tip:SetWidth(C.TB_TIP_W * k)
 end
 
+-- The type size of the value numbers, image px.
+function Bars.NumSize() return Setting(SETTINGS.numberSize) end
+
 -- One half of the numbers row inside the box: `base` is the baseline's image px below the box top, `x` the
 -- UI-unit offset of the half's inner edge from the box's left. A fixed width: WriteValue fits a plain value to it
 -- and a value too long even then clips.
@@ -695,14 +699,14 @@ function Bars.SeatText(box, fs, point, x, base, width)
     local b = box.bars
     -- A new base size or width (a rescale, the first seat) puts the font back to the base and drops the fit: the
     -- numbers are fitted again by Bars.RefitNumbers. The same size and width keep the font as fitted.
-    if b.numBase[fs] ~= FontSize(C.NUM_SIZE) or b.numW[fs] ~= width then
-        b.numBase[fs], b.numW[fs] = FontSize(C.NUM_SIZE), width
+    if b.numBase[fs] ~= FontSize(Bars.NumSize()) or b.numW[fs] ~= width then
+        b.numBase[fs], b.numW[fs] = FontSize(Bars.NumSize()), width
         b.numSize[fs] = nil
-        Bars.SetNumSize(b, fs, FontSize(C.NUM_SIZE))
+        Bars.SetNumSize(b, fs, FontSize(Bars.NumSize()))
         if b.numLast[fs] then b.numLast[fs].fitted = false end
     end
     fs:ClearAllPoints()
-    fs:SetPoint(point, box.frame, "TOPLEFT", x, -(base + C.NUM_SIZE * C.DESCENT) * k)
+    fs:SetPoint(point, box.frame, "TOPLEFT", x, -(base + Bars.NumSize() * C.DESCENT) * k)
     fs:SetWidth(width)
 end
 
@@ -728,7 +732,7 @@ function Bars.Seat(box)
     Bars.SeatRail(box, b.power, C.TB_HP_Y + hpH + C.TB_GAP, pwH, w)
     -- The numbers row spans the box's padded width (the rails' widest span): health from its left end, the
     -- resource to its right end, one row under the rails.
-    local base = C.TB_HP_Y + hpH + C.TB_GAP + pwH + C.NUM_PAD + C.NUM_SIZE
+    local base = C.TB_HP_Y + hpH + C.TB_GAP + pwH + C.NUM_PAD + Bars.NumSize()
     Bars.SeatText(box, b.hpText, "BOTTOMLEFT", C.TB_X * k, base, wmax / 2)
     Bars.SeatText(box, b.powerText, "BOTTOMRIGHT", C.TB_X * k + wmax, base, wmax / 2)
     Bars.RefitNumbers(b)
@@ -740,7 +744,7 @@ function Bars.Extra()
     if Config.Get(SETTINGS.numbers.key) ~= true then return 0 end
     local hpH, pwH = Bars.Heights()
     local railsEnd = C.TB_HP_Y + hpH + C.TB_GAP + pwH
-    return math.max(0, math.ceil(railsEnd + C.NUM_PAD + C.NUM_SIZE + C.NUM_PAD - (C.DIV_Y + C.TGT_GROW)))
+    return math.max(0, math.ceil(railsEnd + C.NUM_PAD + Bars.NumSize() + C.NUM_PAD - (C.DIV_Y + C.TGT_GROW)))
 end
 
 -- cur and max go straight to the setters (either may be secret); a setter that refuses is not an error here.
@@ -848,7 +852,7 @@ end
 -- at the base size (nothing says it does not fit). The size changes only when the fit does: a SetFont per event
 -- would be a per-event cost.
 function Bars.FitPlain(b, fs, mode, cur, max)
-    local base = FontSize(C.NUM_SIZE)
+    local base = FontSize(Bars.NumSize())
     local candidates
     if mode == "current" then
         candidates = { { "%d", cur }, { "%s", Bars.Compact(cur) } }
@@ -971,7 +975,7 @@ function Bars.WriteValue(b, fs, kind, cur, max)
     end
     if mode == "percent" then
         b.numLast[fs] = nil
-        Bars.SetNumSize(b, fs, FontSize(C.NUM_SIZE))
+        Bars.SetNumSize(b, fs, FontSize(Bars.NumSize()))
         Bars.WritePercent(fs, kind, cur, max)
         return
     end

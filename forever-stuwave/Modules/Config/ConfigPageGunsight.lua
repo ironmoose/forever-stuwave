@@ -145,6 +145,12 @@ local tabs = {
                 needs = B.numbers.key, nl = "Show numbers",
                 enabled = function() return Config.Get(B.numbers.key) == true end,
             })
+            UI.Slider(content, {
+                label = "Number size", key = B.numberSize.key, min = B.numberSize.min, max = B.numberSize.max,
+                step = B.numberSize.step, fmt = "%d px", sub = true, needs = B.numbers.key, nl = "Show numbers",
+                enabled = function() return Config.Get(B.numbers.key) == true end,
+                tip = "The box grows upward to fit. A value too long for its half steps down in size.",
+            })
         end
     end },
     { key = "player", label = "Player side", build = function(content)
