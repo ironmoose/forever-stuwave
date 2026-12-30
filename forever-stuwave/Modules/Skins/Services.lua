@@ -41,7 +41,8 @@ local C = Q.colors
 local function Weak() return setmetatable({}, { __mode = "k" }) end
 local S = {
     trainer = Weak(), tradeRows = Weak(), tradeHighlights = Weak(), insets = Weak(), recipes = Weak(), channels = Weak(),
-    taxi = Weak(), pins = Weak(), routes = Weak(), skillUps = Weak(), panes = Weak(), bars = Weak(), labels = Weak(), done = {},
+    taxi = Weak(), pins = Weak(), routes = Weak(), skillUps = Weak(), panes = Weak(), bars = Weak(), labels = Weak(), cards = Weak(),
+    spellKeys = Weak(), done = {},
 }
 Sv.state = S
 
@@ -423,7 +424,8 @@ end
 local function PaintGlyph(rec)
     local glyph = rec.glyph
     if not glyph then return end
-    local folded = type(rec.atlas) == "string" and rec.atlas:find("expand", 1, true) ~= nil
+    local folded = rec.folded
+    if folded == nil then folded = type(rec.atlas) == "string" and rec.atlas:find("expand", 1, true) ~= nil end
     local color = (rec.state and rec.state.hover and C.text) or (folded and C.violet or C.cyan)
     PaintCells(glyph.down, color, not folded)
     PaintCells(glyph.right, color, folded)
@@ -468,13 +470,16 @@ end
 -- profession is picked, over half a second when a skill goes up), so a post-hook on the mask's SetWidth draws every step; the rank
 -- text is in mono.
 local RANK_TRACK_W = 443
+S.rankFills = Weak()   -- bar -> its record (the crafting page's one, and the overview page's five)
 
 local function PaintRankFill(bar)
-    local rec = S.rankFill
-    if not rec or rec.bar ~= bar then return end
+    local rec = S.rankFills[bar]
+    if not rec then return end
     local maskW = Plain(Try(bar.Mask and bar.Mask.GetWidth, bar.Mask))
     local fullW = Plain(Try(bar.Fill and bar.Fill.GetWidth, bar.Fill))
     if type(maskW) ~= "number" or type(fullW) ~= "number" or fullW <= 0 then return end
+    -- a bar with a width of its own sizes the mask to its width times the ratio plus an offset
+    if rec.own then maskW, fullW = maskW - (Plain(bar.overrideMaskRightOffset) or 0), Plain(bar.overrideWidth) end
     local ratio = math.max(0, math.min(1, maskW / fullW))
     local u = Kit.U(bar, 1)
     local span = Plain(Try(rec.ref.GetWidth, rec.ref))
@@ -487,33 +492,35 @@ local function PaintRankFill(bar)
     fill:SetWidth(math.max(width, 0.01))
     -- a recognised profession draws its living scene (ProfessionBar.lua) in place of the flat cyan fill
     local PB = FS.ProfessionBar
-    local scene = PB and rec.text and PB.Paint(rec, ratio)
+    local scene = PB and rec.text and not rec.flat and PB.Paint(rec, ratio)
     fill:SetShown(not scene and width >= u)
 end
 
-local function SkinRankBar(page)
-    local bar = page.RankBar
-    if type(bar) ~= "table" or S.rankBar or type(bar.CreateTexture) ~= "function" then return end
+local function SkinRankBar(bar)
+    if type(bar) ~= "table" or S.rankFills[bar] or type(bar.CreateTexture) ~= "function" then return end
+    local own = type(Plain(bar.overrideWidth)) == "number"
     for _, key in ipairs({ "Background", "Border", "Flare", "Fill" }) do HeldArt.Hold(bar[key]) end
     local ref = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
-    ref:SetPoint("TOPLEFT", bar, "TOPLEFT", 4, -2)
-    ref:SetPoint("BOTTOMRIGHT", bar, "TOPLEFT", 447, -22)
-    S.rankBar = RingOver(bar, ref, C.ink, C.violet)
+    ref:SetPoint("TOPLEFT", bar, "TOPLEFT", own and 1 or 4, -2)
+    ref:SetPoint("BOTTOMRIGHT", bar, "TOPLEFT", own and bar.overrideWidth - 3 or 447, -22)
+    local ring = RingOver(bar, ref, C.ink, C.violet)
     local fill = bar:CreateTexture(nil, "ARTWORK", nil, 3)
     fill:SetColorTexture(C.cyan[1], C.cyan[2], C.cyan[3], 0.6)
     Kit.Snap(fill)
-    local rec = { bar = bar, ref = ref, fill = fill }
-    S.rankFill = rec
+    -- the living scene is drawn for the full width track: on the short bars it would be squeezed, so those stay flat
+    local rec = { bar = bar, ref = ref, fill = fill, own = own, flat = own and bar.overrideWidth < 300 }
+    S.rankFills[bar] = rec
+    if not own then S.rankBar, S.rankFill = ring, rec end
     local rank = Region(bar, "Rank")
     Mono(rank and rank.Text, bar, 12, C.text)
     -- the living scene (ProfessionBar.lua): the ring edge it recolours for a maxed bar and a moment, and a way to repaint it
     local PB = FS.ProfessionBar
-    if PB and type(rank) == "table" and rank.Text then
+    if PB and not rec.flat and type(rank) == "table" and rank.Text then
         rec.rank, rec.text = rank, rank.Text
         rec.repaint = function() PaintRankFill(bar) end
         rec.setEdge = function(key)
             local edge = key == "flash" and { 1, 1, 1, 1 } or key == "max" and C.amber or C.violet
-            Char.PaintBox(S.rankBar, C.ink, 1, edge, 1, 1)
+            Char.PaintBox(ring, C.ink, 1, edge, 1, 1)
         end
         -- the "+1" that floats over the bar when a skill goes up
         rec.newLabel = function()
@@ -529,10 +536,34 @@ local function SkinRankBar(page)
     PaintRankFill(bar)
 end
 
+-- The page's own backdrop and the pane's gold corner frame are textures with no key on this client, told by their atlas.
+local PAGE_ART = { "profession-background", "professions-background", "insideframe" }
+local function HoldPageArt(frame)
+    for _, region in ipairs(List(frame, "GetRegions")) do
+        local atlas = Try(region.GetObjectType, region) == "Texture" and AtlasOf(region)
+        atlas = type(atlas) == "string" and atlas:lower() or ""
+        for _, art in ipairs(PAGE_ART) do
+            if atlas:find(art, 1, true) then HeldArt.Hold(region) break end
+        end
+    end
+end
+
+-- A stock label in mono that stays that way: the gold becomes `gold` (our text colour by default), a grey our muted tone, and any
+-- other colour (a quality, a red state) is kept.
+local function Label(fs, host, px, gold)
+    local col, G = FS.CollectionsSkin, FS.GroupSkin
+    if type(fs) ~= "table" or not (G and col and col.Pin and col.Pick) then return end
+    col.Pin(fs, host, px, function(r, g, b)
+        local color = col.Pick(r, g, b)
+        return color == G.C.text and gold or color
+    end)
+end
+
 -- The two panes under the skill bar. The stock frame of each (a nine slice the stock code shows again on every recipe) is held at
 -- alpha, which survives a Show; the detail pane takes a ring of ours in its place.
 local function SkinCraftPanes(page)
     local list, form = page.RecipeList, page.SchematicForm
+    HoldPageArt(page)
     if type(list) == "table" then
         Kit.HoldFrame(list.BackgroundNineSlice)
         HeldArt.Hold(list.Background)
@@ -541,6 +572,13 @@ local function SkinCraftPanes(page)
     Kit.HoldFrame(form.NineSlice)
     HeldArt.Hold(form.Background)
     HeldArt.Hold(form.MinimalBackground)
+    HoldPageArt(form)
+    Label(form.OutputText, form, 14)
+    for _, key in ipairs({ "OutputSubText", "RequiredTools", "Description", "Cooldown", "RecraftingDescription" }) do Label(form[key], form, 11) end
+    for _, key in ipairs({ "Reagents", "OptionalReagents", "FinishingReagents" }) do
+        local box = form[key]
+        if type(box) == "table" then Label(box.Label, box, 12, C.cyan) end
+    end
     local ring = Char.Box(form, "OVERLAY", form)
     Char.PaintBox(ring, C.ink, 0.45, C.violet, 1, 1)
     S.panes[form] = ring
@@ -587,6 +625,20 @@ local function SkinRecipeRow(row)
         PinHeaderLabel(row.Label)
         Step("prof.bar", SkinCategoryBar, row.RankBar)
         PaintRecipe(row)
+    elseif type(row.CollapseButton) == "table" then
+        -- this client's band: the common list header, its plus or minus on a button of its own
+        local fold = row.CollapseButton
+        HoldTextures(row)
+        HeldArt.HoldButton(fold)
+        local rec = NewRow(row, -1, false)
+        rec.header, rec.folded = true, fold.collapsed == true
+        rec.glyph = BuildGlyph(row)
+        S.recipes[row] = rec
+        rec.state = Kit.Track(row, PaintRecipe)
+        Kit.HookFunc(fold, "UpdateCollapsedState", function(_, collapsed) rec.folded = collapsed and true or false; PaintRecipe(row) end)
+        Label(row.ButtonText or row.Text, row, 13)
+        Step("prof.bar", SkinCategoryBar, row.RankBar)
+        PaintRecipe(row)
     elseif row.Count then
         HoldTextures(row)
         S.recipes[row] = NewRow(row, 0, false)   -- the full row height (was 1 inset top and bottom): room for the skill up chip
@@ -597,11 +649,67 @@ local function SkinRecipeRow(row)
     end
 end
 
+-- The overview page: one card a profession (two wide ones, three narrow ones), each with its spell buttons and its skill bar. The
+-- card art is held for a box of ours, a little inside the card's rect (the stock cards overlap by 5 units). The spell buttons are
+-- secure, so only their pictures change; the unlearn key wears our cross.
+local CARD_INSET = 4
+
+local function SkinSpellKey(btn)
+    if type(btn) ~= "table" or S.spellKeys[btn] or type(btn.CreateTexture) ~= "function" then return end
+    HeldArt.Hold(btn.IconBorder)
+    HeldArt.Hold(btn.IconTextureOverlay)
+    S.spellKeys[btn] = RingOver(btn, btn.IconTexture, C.ink, C.violet) or true
+    Label(btn.spellString, btn, 12)
+    Mono(btn.subSpellString, btn, 10, C.muted)
+end
+
+local function SkinProfessionCard(card)
+    if type(card) ~= "table" or S.cards[card] or type(card.CreateTexture) ~= "function" then return end
+    HeldArt.Hold(card.Background)
+    local u = CARD_INSET
+    local ref = card:CreateTexture(nil, "BACKGROUND", nil, -8)
+    ref:SetPoint("TOPLEFT", card, "TOPLEFT", u, -u)
+    ref:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -u, u)
+    ref:SetColorTexture(0, 0, 0, 0)
+    local box = Char.Box(card, "BORDER", ref)
+    Char.PaintBox(box, C.ink, 0.6, C.violet, 0.8, 1)
+    S.cards[card] = box
+    Label(card.ProfessionName, card, 13, C.cyan)
+    Label(card.specialization, card, 11)
+    Label(card.missingHeader, card, 13)
+    Label(card.missingText, card, 11)
+    for i = 1, 4 do SkinSpellKey(card["SpellButton" .. i]) end
+    SkinRankBar(card.StatusBar)
+    local unlearn, G = card.UnlearnButton, FS.GroupSkin
+    if type(unlearn) == "table" and G and G.Square then
+        G.Square(unlearn, { accent = C.pink })
+        local cross = Kit.Label(unlearn, "x", 12, C.pink)
+        cross:SetPoint("CENTER", unlearn, "CENTER", 0, Kit.U(unlearn, 1))
+    end
+end
+
+local BOOK_CARDS = { "PrimaryProfession1", "PrimaryProfession2", "SecondaryProfession1", "SecondaryProfession2", "SecondaryProfession3" }
+
+local function SkinOverview(win)
+    local content = type(win.BookPage) == "table" and win.BookPage.ProfessionsContentFrame
+    if type(content) ~= "table" then return end
+    for _, key in ipairs(BOOK_CARDS) do Step("prof.card", SkinProfessionCard, content[key]) end
+end
+
+local function SkinProfessionTabs(win)
+    if not Char.SkinModeTab then return end
+    local tabs = { win.ProfessionsOverviewTab }
+    for i = 1, 7 do tabs[#tabs + 1] = win["Professions" .. i .. "Tab"] end
+    for _, tab in ipairs(tabs) do Char.SkinModeTab(tab) end
+end
+
 local function RefreshProfessions()
     local win = _G.ProfessionsFrame
     local page = type(win) == "table" and win.CraftingPage or nil
     if type(page) ~= "table" then return end
-    Step("prof.rank", SkinRankBar, page)
+    Step("prof.tabs", SkinProfessionTabs, win)
+    Step("prof.overview", SkinOverview, win)
+    Step("prof.rank", SkinRankBar, page.RankBar)
     Step("prof.panes", SkinCraftPanes, page)
     Step("prof.keys", SkinCraftKeys, page)
     local list = page.RecipeList
@@ -611,6 +719,7 @@ end
 local function BuildProfessions()
     local win = _G.ProfessionsFrame
     if type(win) ~= "table" or type(win.CraftingPage) ~= "table" or S.done.prof then return end
+    if not (FS.GroupSkin and FS.CollectionsSkin) then return end -- both load after this file; a later addon load builds it
     S.done.prof = true
     win.fsServicesSkin = true
     Kit.HookScript(win, "OnShow", function() Kit.Later(RefreshProfessions) end)

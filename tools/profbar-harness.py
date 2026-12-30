@@ -41,7 +41,8 @@ FS.Config = {
 """
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "Commerce": "Modules/Skins/Commerce.lua", "Quest": "Modules/Skins/Quest.lua", "ConfigStub": "Core/Config.lua",
+             "Commerce": "Modules/Skins/Commerce.lua", "Quest": "Modules/Skins/Quest.lua", "GroupKit": "Modules/Skins/GroupKit.lua",
+             "Collections": "Modules/Skins/Collections.lua", "ConfigStub": "Core/Config.lua",
              "ProfessionBarArt": "Modules/Skins/ProfessionBarArt.lua", "ProfessionBar": "Modules/Skins/ProfessionBar.lua",
              "Services": "Modules/Skins/Services.lua"}, _svc.BLIZZARD)
 H.sources["ConfigStub"] = CONFIG_STUB
@@ -79,6 +80,14 @@ case("art: the manifest names twelve professions with sheets, accents and ids", 
     assert(n == 12, n)
     assert(Art.W == 441 and Art.H == 18 and Art.FRAMES == 24 and Art.FPS == 8)
     assert(Art.profs.firstaid.gain < Art.profs.alchemy.gain, 'First Aid must lift less when maxed')
+"""))
+
+case("the overview's bars: a wide one draws the scene of its own profession, a short one stays flat", lua("""
+    Up(); local S = FS.ServicesSkin.state
+    local wide, short = S.rankFills[CARDS[1].StatusBar], S.rankFills[CARDS[3].StatusBar]
+    assert(wide.id == 'mining', 'wide bar scene: ' .. tostring(wide.id))
+    assert(short.id == nil and short.fill.shown, 'short bar took a scene')
+    assert(S.rankFill.id ~= wide.id, 'the crafting bar changed with it')
 """))
 
 case("which profession: the rank text picks the scene, the flat cyan fill hides, the stock art stays held", lua("""

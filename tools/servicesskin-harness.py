@@ -246,6 +246,58 @@ function BuildBlizzard()
     rows[4] = recipe("Elixir of Agility", 76, true, "Professions-Icon-Skill-High", "2")
     rows[5] = recipe("Elixir of Water Breathing", 100, false, nil)
     rows[6] = category("potions", 124, true, true)
+    -- this client's band: the common list header, its plus or minus on a button of its own
+    local head = blz("Button", nil, list.ScrollBox, 270, 25, "TOPLEFT", 0, -150)
+    HEAD = head
+    head.normal = stock(tex(head, nil, "BACKGROUND"), 0.55, 0.4, 0.15)
+    head.ButtonText = fstring(head, nil, "Camping", 14, { 1, 0.82, 0, 1 })
+    head.CollapseButton = blz("Button", nil, head, 16, 16, "RIGHT", -6, 0)
+    head.CollapseButton.Icon = atex(head.CollapseButton, nil, "ARTWORK", "common-button-list-minus", 13, 4)
+    head.CollapseButton.UpdateCollapsedState = function(self, c) self.collapsed = c end
+    head.scripts.OnClick = function() end
+    rows[7] = head
+    -- the page's backdrop and the pane's corner frame have no key; the overview page and the side tabs
+    PAGE_BACK = atex(page, nil, "BACKGROUND", "Profession-Background-Template2", 600, 500)
+    local book = blz("Frame", nil, prof, 780, 450, "TOPLEFT", 0, -30)
+    book.shown = false
+    prof.BookPage = book
+    book.ProfessionsContentFrame = blz("Frame", nil, book, 780, 450, "TOPLEFT", 0, 0)
+    CARDS = {}
+    for i, key in ipairs({ "PrimaryProfession1", "PrimaryProfession2", "SecondaryProfession1", "SecondaryProfession2", "SecondaryProfession3" }) do
+        local wide = i <= 2
+        local c = blz("Frame", nil, book.ProfessionsContentFrame, wide and 660 or 220, 140, "TOPLEFT", wide and 0 or (i - 3) * 220, wide and -(i - 1) * 140 or -280)
+        c.Background = stock(tex(c, nil, "BACKGROUND"), 0.3, 0.25, 0.2)
+        c.ProfessionName = fstring(c, nil, "Mining", 12, { 1, 0.82, 0, 1 })
+        c.missingHeader, c.missingText = fstring(c, nil, "", 12, { 1, 0.82, 0, 1 }), fstring(c, nil, "", 11, { 1, 1, 1, 1 })
+        local sb = blz("CheckButton", nil, c, 40, 40, "BOTTOMLEFT", 15, 46)
+        sb.IconTexture, sb.IconBorder, sb.IconTextureOverlay = tex(sb, nil, "BORDER"), stock(tex(sb, nil, "OVERLAY"), 0.8, 0.6, 0.2), stock(tex(sb, nil, "OVERLAY"), 0.8, 0.6, 0.2)
+        sb.spellString, sb.subSpellString = fstring(sb, nil, "Smelting", 12, { 1, 0.82, 0, 1 }), fstring(sb, nil, "Expert", 10, { 0.5, 0.5, 0.5, 1 })
+        sb.scripts.OnClick = function() end
+        c.SpellButton1 = sb
+        local w = wide and 441 or 190
+        local b = blz("Frame", nil, c, w, 18, "TOPLEFT", 10, -30)
+        b.overrideWidth, b.overrideMaskRightOffset = w, wide and -7 or -5
+        for _, k in ipairs({ "Background", "Border", "Flare", "Fill" }) do b[k] = stock(tex(b, nil, "ARTWORK"), 0.8, 0.6, 0.2) end
+        b.Fill.w, b.Fill.h = 441, 18
+        b.Mask = tex(b, nil, "ARTWORK"); b.Mask.w, b.Mask.h = w * 0.5 + b.overrideMaskRightOffset, 18
+        b.Rank = blz("Frame", nil, b, w, 18, "CENTER", 0, 0)
+        b.Rank.Text = fstring(b.Rank, nil, "Mining 150/300", 12, { 1, 1, 1, 1 })
+        c.StatusBar = b
+        if wide then
+            c.UnlearnButton = blz("Button", nil, c, 20, 20, "RIGHT", -10, 0)
+            c.UnlearnButton.Icon = stock(tex(c.UnlearnButton, nil, "ARTWORK"), 0.8, 0.1, 0.1)
+            c.UnlearnButton.scripts.OnClick = function() end
+        end
+        CARDS[i], book.ProfessionsContentFrame[key] = c, c
+    end
+    TABS = {}
+    for i, key in ipairs({ "ProfessionsOverviewTab", "Professions1Tab" }) do
+        local t = blz("Frame", nil, prof, 50, 50, "TOPLEFT", 780, -60 * i)
+        t.Background, t.Icon = tex(t, nil, "BACKGROUND"), tex(t, nil, "ARTWORK")
+        t.SelectedTexture, t.TabGlow = tex(t, nil, "OVERLAY"), tex(t, nil, "OVERLAY")
+        t.SelectedTexture.shown = i == 1
+        prof[key], TABS[i] = t, t
+    end
     -- the detail pane and the keys under it
     local form = blz("Frame", nil, page, 440, 360, "TOPLEFT", 320, -60)
     page.SchematicForm = form
@@ -253,6 +305,10 @@ function BuildBlizzard()
     for _ = 1, 4 do stock(tex(form.NineSlice, nil, "BORDER"), 0.7, 0.55, 0.25) end
     form.Background = stock(tex(form, nil, "BACKGROUND"), 0.3, 0.25, 0.2)
     form.MinimalBackground = stock(tex(form, nil, "BACKGROUND"), 0.3, 0.25, 0.2)
+    PANE_FRAME = atex(form, nil, "BORDER", "common-insideframe", 440, 360)
+    form.OutputText = fstring(form, nil, "Sharpening Wheel", 14, { 1, 1, 1, 1 })
+    form.Reagents = blz("Frame", nil, form, 200, 100, "TOPLEFT", 30, -120)
+    form.Reagents.Label = fstring(form.Reagents, nil, "Reagents:", 12, { 1, 0.82, 0, 1 })
     -- the label is empty until a recipe is picked, so the sweep that finds text buttons by their label does not meet them
     page.CreateButton = textButton(page, nil, "", 650, -420, 80)
     page.CreateAllButton = textButton(page, nil, "", 540, -420, 80)
@@ -392,7 +448,8 @@ end
 """
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "Commerce": "Modules/Skins/Commerce.lua", "Quest": "Modules/Skins/Quest.lua", "Services": "Modules/Skins/Services.lua"}, BLIZZARD)
+             "Commerce": "Modules/Skins/Commerce.lua", "Quest": "Modules/Skins/Quest.lua", "GroupKit": "Modules/Skins/GroupKit.lua", "Collections": "Modules/Skins/Collections.lua",
+             "Services": "Modules/Skins/Services.lua"}, BLIZZARD)
 case = H.case
 
 case("trainer: every service row is a card with a slot on its icon, the stock selected glow and highlight are held, the row follows the selection", """
@@ -606,6 +663,43 @@ case("professions: the stock nine slices are held and the detail pane takes a ri
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+case("professions: this client's category band folds with our chevron and its gold name never comes back", """
+    Fire('PLAYER_ENTERING_WORLD'); ProfessionsFrame:Show(); FlushTimers()
+    local S, C = FS.ServicesSkin.state, FS.GroupSkin.C
+    local rec = S.recipes[HEAD]
+    assert(rec and rec.header and HEAD.normal.alpha == 0 and HEAD.CollapseButton.Icon.alpha == 0, 'band art kept')
+    local function shown(cells) local n = 0; for _, c in ipairs(cells) do if c:IsShown() then n = n + 1 end end return n end
+    assert(shown(rec.glyph.down) == 5 and shown(rec.glyph.right) == 0, 'open band')
+    HEAD.CollapseButton:UpdateCollapsedState(true)
+    assert(shown(rec.glyph.right) == 5 and shown(rec.glyph.down) == 0, 'fold not followed')
+    HEAD.ButtonText:SetTextColor(1, 0.82, 0)
+    local r = HEAD.ButtonText:GetTextColor()
+    assert(math.abs(r - C.text[1]) < 0.01 and HEAD.ButtonText.fontPath ~= 'stock.ttf', 'gold name')
+    assert(HEAD.scripts.OnClick, 'click lost')
+    assert(PAGE_BACK.alpha == 0 and PANE_FRAME.alpha == 0, 'page backdrop or corner frame kept')
+    assert(ProfessionsFrame.CraftingPage.SchematicForm.OutputText.fontPath ~= 'stock.ttf', 'pane text')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("professions: the overview is a card a profession with its own bar, the side tabs are the shared ones", """
+    Fire('PLAYER_ENTERING_WORLD'); ProfessionsFrame:Show(); FlushTimers()
+    local S = FS.ServicesSkin.state
+    for i, c in ipairs(CARDS) do
+        assert(S.cards[c] and c.Background.alpha == 0, 'card ' .. i)
+        local b, sb = c.StatusBar, c.SpellButton1
+        for _, k in ipairs({ 'Background', 'Border', 'Flare', 'Fill' }) do assert(b[k].alpha == 0, k .. ' kept on ' .. i) end
+        assert(sb.IconBorder.alpha == 0 and sb.IconTextureOverlay.alpha == 0 and sb.IconTexture.alpha == 1 and sb.scripts.OnClick, 'spell key ' .. i)
+        assert(b ~= S.rankFill.bar, 'an overview bar took the place of the crafting bar')
+    end
+    local rec = S.rankFills[CARDS[3].StatusBar]
+    assert(rec.flat and rec.fill.shown, 'short bar not flat')
+    local span = rec.ref:GetWidth()
+    if span and span > 0 then assert(math.abs(rec.fill:GetWidth() / span - 0.5) < 0.03, 'half a skill is not half a bar: ' .. rec.fill:GetWidth() / span) end
+    assert(CARDS[1].UnlearnButton.Icon.alpha == 0 and CARDS[1].UnlearnButton.scripts.OnClick, 'unlearn key')
+    for i, t in ipairs(TABS) do assert(FS.CharacterSkin.state.tabs[t], 'side tab ' .. i) end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 case("professions: Create, Create All and View Crafters wear the text button even while their label is empty", """
     Fire('PLAYER_ENTERING_WORLD'); ProfessionsFrame:Show(); FlushTimers()
     local page = ProfessionsFrame.CraftingPage
@@ -741,7 +835,7 @@ case("flight map: the zoomable map's pins hold the stock icon and draw a glyph b
 case("nothing is built in combat; it is built when combat ends", """
     Reset()
     __combat = true
-    Load({ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'Commerce', 'Quest', 'Services' })
+    Load({ 'Theme', 'Layout', 'HeldArt', 'PanelSkins', 'ControlKit', 'ItemSlotSkins', 'TabSkins', 'ButtonSkins', 'FieldSkins', 'Character', 'Commerce', 'Quest', 'GroupKit', 'Collections', 'Services' })
     assert(not ClassTrainerFrame.fsServicesSkin and not TradeFrame.fsServicesSkin, 'built in combat')
     __combat = false
     Fire('PLAYER_REGEN_ENABLED'); FlushTimers()
@@ -753,6 +847,7 @@ SCENES = {
     "trainer": "Fire('PLAYER_ENTERING_WORLD'); ClassTrainerFrame:Show(); FlushTimers(); return DumpOps({ ClassTrainerFrame })",
     "trade": "Fire('PLAYER_ENTERING_WORLD'); TradeFrame:Show(); TradePlayerItem2ItemButton:RunScript('OnEnter'); FlushTimers(); return DumpOps({ TradeFrame })",
     "professions": "Fire('PLAYER_ENTERING_WORLD'); ProfessionsFrame:Show(); FlushTimers(); return DumpOps({ ProfessionsFrame })",
+    "profbook": "Fire('PLAYER_ENTERING_WORLD'); ProfessionsFrame.CraftingPage:Hide(); ProfessionsFrame.BookPage:Show(); ProfessionsFrame:Show(); FlushTimers(); return DumpOps({ ProfessionsFrame })",
     "channels": "Fire('PLAYER_ENTERING_WORLD'); ChannelFrame:Show(); CreateChannelPopup:Show(); FlushTimers(); return DumpOps({ ChannelFrame, CreateChannelPopup })",
     "taxi": "Fire('PLAYER_ENTERING_WORLD'); TaxiFrame:Show(); FlightMapFrame:Show(); FlushTimers(); return DumpOps({ TaxiFrame, FlightMapFrame })",
 }

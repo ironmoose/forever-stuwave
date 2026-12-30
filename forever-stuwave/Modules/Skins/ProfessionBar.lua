@@ -154,7 +154,16 @@ end
 
 -- key, skill, max. The base profession first (its skill line id is the one the table knows, its name the second), then the
 -- window's own info, then the name the window shows (title text, GetTradeSkillLine), then the rank line ("Tailoring 75/75").
+-- A bar of the overview page (rec.own) stands for its own profession, whatever is open: only its rank line is read.
 local function Identify(rec)
+    if rec.own then
+        local line = Plain(Try(rec.text.GetText, rec.text))
+        if type(line) ~= "string" then return nil end
+        local a, b = line:match("(%d+)%s*/%s*(%d+)")
+        local skill, max = tonumber(a), tonumber(b)
+        if not (max and max > 0) then skill, max = nil, nil end
+        return ByName(line), skill, max
+    end
     local base = ApiTable("C_TradeSkillUI", "GetBaseProfessionInfo")
     local win = _G.ProfessionsFrame
     local info = type(win) == "table" and type(win.GetProfessionInfo) == "function" and Try(win.GetProfessionInfo, win) or nil

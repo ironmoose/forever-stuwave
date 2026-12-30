@@ -10,6 +10,7 @@
 - Collections: the side tabs, the pet page backdrop and the Appearances page are skinned.
 - Social: recent allies are cards like your friends.
 - Group finder: the category and activity names, the Who list, its search button and scroll bar, and the browser's refresh and gear buttons are skinned.
+- Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own skill bar.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
