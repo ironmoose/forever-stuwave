@@ -55,3 +55,9 @@ Restyles of Blizzard windows, one file per window family. Each file's header say
 - Rows are our own Buttons carrying the stock item button's fields; clicks, modified clicks, drag, the stack split and the tooltip call the stock `MerchantItemButton_*` functions, so buying and its confirms are the vendor's own. The only Blizzard hook is a `MerchantFrame_Update` post hook.
 - UNVERIFIED in game: `C_TooltipInfo.GetMerchantItem` lines (the "Already known" match, the red requirement colour), food as consumable subclass 5, the row and chip fit at the stock window width.
 - `tools/commerceskin-harness.py` "vendor list" case and the `vendorlist` render scene.
+
+## Windows skinned from the live source, not yet seen in game
+- `Legacy.lua` (the Legacy window), the Collections side tabs, pet backdrop and Appearances page, the profession overview and detail pane, the auction house panels and lines, recent allies and the group finder: look only, art held by atlas or by region through `FS.HeldArt`, no script or attribute written.
+- `EditModePanel.lua`: the game's own Edit Mode window sizes itself to every region it holds, so our chrome sits on its `Border` frame, never on the window. Nothing of ours runs inside its enter and exit passes.
+- `HudAlerts.lua` possess bar: the keys take the vehicle exit look, the cancel key too.
+- `HudText.lua` battleground score: the rows of `UIWidgetTopCenterContainerFrame` are pooled, so their text is styled one frame after a widget event. No hook on the widgets; icons and bars stay stock. A text the client colours by state keeps its colour.

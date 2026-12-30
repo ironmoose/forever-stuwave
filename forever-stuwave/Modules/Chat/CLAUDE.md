@@ -22,3 +22,6 @@ The Chat switch (`m.chat`, `Core/ModuleSwitch.lua`; the store, the gate API and 
 
 ## Iron themes (Viking, Runestone)
 On the iron plates the chat chrome sits on the plate's frame line, not at the 1 px outline: `Chat.ChromeInset(frame)` is `FS.ThemeMaterials.IronInset(frame)` (4 physical pixels, converted with `FS.FrameHelpers.PixelsPerUnit`) and 1 elsewhere, and the title row, the tab strip, the prompt and the minimised height all seat from it (`Chat.IronSocialPad` for the social tab). Iron tabs are straight cells that share the plate rules (`COLOR_BORDER` lit, `COLOR_BAR_BORDER` idle, line alpha `Chat.IRON_LINE_ALPHA`), no Synthwave tab art. The prompt caret sits at `Chat.PAD_X`, the same side padding as the text. Every other theme is untouched; `tools/themeiron-harness.py` pins their chat scenes by hash and the iron seats at three UI scales.
+
+## Tabs: order, unread, whispers
+- Dragging a tab pill reorders OUR strip only, never the client's dock (`ForeverSTUwaveDB.chatTabOrder`; unknown windows go last). The client's own flash on a hidden tab (a whisper, a guild line) becomes a small square on the pill until the tab is opened (`chat.unread`, on). `chat.whispers` sets the client's own `whisperMode`: game setting (default, untouched), in chat, new tab, both. All UNVERIFIED in game.
