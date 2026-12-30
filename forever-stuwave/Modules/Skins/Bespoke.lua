@@ -526,11 +526,10 @@ local function BuildDressingRoom()
     if list then Key(list, { size = KEY, glyph = CenteredGlyph(GLYPH_LIST, 10, 10) }) end
     local details = Region(win, "CustomSetDetailsPanel")
     if details then
-        local keep = {}
-        if details.BlackBackground then keep[details.BlackBackground] = true end
-        HoldRegions(details, keep)
+        -- its solid black sheet is held too: it stopped short of the edges and read as a hole in the window
+        HoldRegions(details)
         local slab = Slab(details, 6)
-        PaintSlab(slab, C.violet, 1, C.ink, 0)
+        PaintSlab(slab, C.violet, 1, C.ink, 0.92)
         S.cards[details] = slab
     end
 end

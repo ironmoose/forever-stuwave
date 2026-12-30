@@ -526,8 +526,7 @@ end)
 -- World refresh notice ("World refresh in N Minutes" above the chat)
 -------------------------------------------------------------------------------
 
--- ShardTransferImminentFrame (Blizzard_SocialToast, found by /fstack in playtest 2026-11-05; not in the 12.1 source,
--- so its shape is read off the frame): a button anchored over ChatAlertFrame, a nine-slice of texture regions
+-- ShardTransferImminentFrame (Blizzard_SocialToast, SocialToast.xml): a button anchored over ChatAlertFrame, a nine-slice of texture regions
 -- (Center, TopEdge, ...), a flash texture ShardTransferImminentFrameGlowFrame with a fade-in animation, its text
 -- ShardTransferImminentFrameText, and a separate ShardTransferImminentMinimizeButton (the arrow beside it). Its own
 -- art is held at alpha 0 and the STUwave panel chrome drawn over it; the flash is recoloured cyan (alpha is its
@@ -563,6 +562,11 @@ local function SkinShardNotice()
     end
     local arrow = _G.ShardTransferImminentMinimizeButton
     if arrow and Theme.SkinButton then pcall(Theme.SkinButton, arrow) end
+    -- The pair hangs over the chat window in the LOW strata, right where our chat title bar and its keys are, and those took the
+    -- click. The arrow folds the notice away and brings it back; a click on the notice opens the big Refresh Now popup.
+    for _, piece in ipairs({ frame, arrow or false }) do
+        if piece and piece.SetFrameStrata then pcall(piece.SetFrameStrata, piece, "HIGH") end
+    end
 end
 
 -- Module power: the world refresh notice skin starts only with the Window skins switch on.

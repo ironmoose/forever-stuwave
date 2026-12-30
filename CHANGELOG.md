@@ -14,6 +14,9 @@
 - Auction house: the category, results, sell and buy areas are skinned.
 - Options window tooltips wear the STUwave border.
 - The game's HUD Edit Mode window and its dialogs are skinned.
+- The hunter pet happiness dot shows again (Pet page, off by default).
+- The dressing room no longer has a black box beside it.
+- The world refresh notice and its arrow sit above the chat window, so their clicks land.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

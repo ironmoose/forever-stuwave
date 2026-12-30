@@ -302,7 +302,7 @@ __class='HUNTER'
 function UnitClass() return 'Hunter',__class end
 __happy=3
 -- A hunter pet answers 1 to 3; the client answers nothing for a demon (the harness sets __happy to nil).
-function GetPetHappiness() return __happy end
+C_PetInfo = { GetPetHappiness = function() return __happy, 100, 1 end }
 Enum={LuaCurveType={Linear=0,Step=1}}
 C_CurveUtil={CreateCurve=function()
     return {points={},SetType=function(self,t) self.kind=t end,
@@ -1609,13 +1609,13 @@ def check_the_happiness_dot_sits_between_the_name_and_the_level() -> None:
         assert dot.shown is False, "off hides it"
         put(rt, pet_happy=True, level=False)
         assert same(rt, "FS.PetFrame.happyDot.points.RIGHT.rel", "FS.PetFrame.nameRow"), "with no level the dot takes the row's end"
-    rt = runtime(1.0, setup="GetPetHappiness = nil")
+    rt = runtime(1.0, setup="C_PetInfo = nil")
     put(rt, pet_happy=True)
     assert rt.globals().FS.PetFrame.happyDot.shown is False, "no GetPetHappiness on the client, no dot"
-    rt = runtime(1.0, setup="GetPetHappiness = function() error('boom') end")
+    rt = runtime(1.0, setup="C_PetInfo.GetPetHappiness = function() error('boom') end")
     put(rt, pet_happy=True)
     assert rt.globals().FS.PetFrame.happyDot.shown is False, "an erroring read draws nothing"
-    rt = runtime(1.0, setup="GetPetHappiness = function() return __secret(3) end")
+    rt = runtime(1.0, setup="C_PetInfo.GetPetHappiness = function() return __secret(3) end")
     put(rt, pet_happy=True)
     assert rt.globals().FS.PetFrame.happyDot.shown is False, "a secret read draws nothing"
 

@@ -1855,16 +1855,23 @@ function UpdatePolishA()
 end
 FS.PetFrame.UpdatePolishA = function() return UpdatePolishA() end
 
--- The happiness dot (Hunter tab, pet.happy): green happy, yellow content, red unhappy. GetPetHappiness is feature
+-- The happiness dot (Hunter tab, pet.happy): green happy, yellow content, red unhappy. The read is feature
 -- detected and pcall'd, and only a plain 1 to 3 answer draws (a demon has no happiness, so it answers nothing);
 -- anything else, or the switch off, hides the dot and the name takes its room back.
 local HAPPY_COLORS = { [3] = { 0, 0.659, 0.110 }, [2] = { 1, 0.824, 0.247 }, [1] = { 1, 0.231, 0.306 } }
+-- This client has it in C_PetInfo; the bare global is the older name.
+local function HappinessReader()
+    local info = C_PetInfo
+    local fn = type(info) == "table" and info.GetPetHappiness or GetPetHappiness
+    return type(fn) == "function" and fn or nil
+end
+
 local function UpdateHappiness()
     if not (block and happyDot) then return end
-    local want = FS.Config and FS.Config.Get("pet.happy") == true and type(GetPetHappiness) == "function"
+    local read = FS.Config and FS.Config.Get("pet.happy") == true and HappinessReader()
     local level
-    if want then
-        local ok, value = pcall(GetPetHappiness)
+    if read then
+        local ok, value = pcall(read)
         if ok and not FS.IsSecret(value) and HAPPY_COLORS[value] then level = value end
     end
     if level then

@@ -624,7 +624,7 @@ case("dressing room: the model backdrop is held, the scene sits in a violet box,
     assert(win.ToggleCustomSetDetailsButton.normalTex.alpha == 0, 'stock list icon kept')
     local det = win.CustomSetDetailsPanel
     assert(det.ClassBackground.alpha == 0 and det.Sideframe.alpha == 0, 'details art kept')
-    assert(det.BlackBackground.alpha ~= 0, 'details black backdrop held')
+    assert(det.BlackBackground.alpha == 0, 'the black sheet kept')
 """))
 
 case("tabard: the emblem is never held or hidden, the outer frame and label bars are, the pickers are plates with chevron keys", window("""
