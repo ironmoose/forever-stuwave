@@ -280,7 +280,7 @@ local function SafeRegisterUnitEvent(events, event, unit)
     FS.FrameHelpers.SafeRegisterUnitEvent(events, event, unit, ReportRegisterFailure)
 end
 
--- 12.0 "secret values": the feature-detected duration-object pair PetCastBar.lua uses.
+-- Secret values: the feature-detected duration-object pair PetCastBar.lua uses.
 local HAS_CAST_DURATION = type(UnitCastingDuration) == "function"
     and type(UnitChannelDuration) == "function"
 

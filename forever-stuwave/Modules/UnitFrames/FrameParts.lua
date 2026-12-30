@@ -9,7 +9,7 @@
 -- Settings are bars.<frame>.<suffix> (FrameStyle.lua) and every default is today's look: with all of them at their defaults
 -- nothing here builds a thing and the frame draws as it always did. 01, 02, 04 and 07 apply to the cut corner frame style
 -- (the other whole styles draw those parts themselves); 08 applies to every style.
--- 12.0: health and power are secret. Nothing here reads, compares or computes on them. The low health wash is one overlay whose
+-- Health and power are secret. Nothing here reads, compares or computes on them. The low health wash is one overlay whose
 -- opacity is an engine curve over the percent (UnitHealthPercent with a step curve) handed straight to SetAlpha; the execute
 -- tick sits at a fraction that is a setting; the bars stay the engine's StatusBars. Everything drawn is a plain region of the
 -- frame's non-secure visual child, so it applies in combat too (the secure button's size is UnitFrames' own deferral).

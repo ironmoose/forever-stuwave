@@ -287,7 +287,7 @@ SlashCmdList["FSCHAT"] = function(msg)
                 found[#found + 1] = ("%s=%s"):format(name, type(value))
             end
         end
-        -- Methods on the frame itself, which is where 12.0 moved a lot of it.
+        -- Methods on the frame itself, which is where this client moved a lot of it.
         local methods = {}
         for _, name in ipairs({ "IsDocked", "SetMinimized", "IsMinimized",
                                 "GetMinimized", "AtBottom", "SetJustifyH" }) do

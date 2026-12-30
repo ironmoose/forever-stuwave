@@ -723,7 +723,7 @@ end
 -- Secret-value guard
 -------------------------------------------------------------------------------
 
--- 12.0 "secret values": tainted addon code may store/pass secret values to
+-- Secret values: tainted addon code may store/pass secret values to
 -- whitelisted engine setters, but may not compare, do arithmetic on, index,
 -- or boolean-test them. Shared here so UnitFrames/PartyFrames/CastBars need
 -- only one feature-detected check instead of duplicating it per file.

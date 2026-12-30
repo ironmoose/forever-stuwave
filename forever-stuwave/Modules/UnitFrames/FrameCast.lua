@@ -10,7 +10,7 @@
 -- At the defaults this file draws nothing and today's line stays untouched (pixel identical). As soon as any of these is set
 -- the line is hidden by alpha and this file's own bar draws instead.
 --
--- 12.0 limits. Another unit's cast numbers may be secret (UnitCastingInfo is SecretWhenUnitSpellCastRestricted), so the fill
+-- Secret value limits. Another unit's cast numbers may be secret (UnitCastingInfo is SecretWhenUnitSpellCastRestricted), so the fill
 -- never touches them: UnitCastingDuration / UnitChannelDuration hand back a duration object that goes straight to
 -- StatusBar:SetTimerDuration. The spell name and the not interruptible flag may be secret: the name goes only to SetText and
 -- SetFormattedText, the flag only to SetAlphaFromBoolean. The timer text asks the duration object for its numbers and hands

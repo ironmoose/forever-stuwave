@@ -367,7 +367,7 @@ local function SafeRegisterUnitEvent(events, event)
     FS.FrameHelpers.SafeRegisterUnitEvent(events, event, "pet", ReportRegisterFailure)
 end
 
--- 12.0 "secret values": same feature-detected duration-object pair
+-- Secret values: same feature-detected duration-object pair
 -- CastBars.lua's own HAS_CAST_DURATION uses.
 local HAS_CAST_DURATION = type(UnitCastingDuration) == "function"
     and type(UnitChannelDuration) == "function"

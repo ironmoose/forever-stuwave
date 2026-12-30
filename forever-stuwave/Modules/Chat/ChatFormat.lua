@@ -113,7 +113,7 @@ local NAME = "|cff" .. CYAN .. "%s|r|cff" .. CYAN .. ":|r "
 --
 -- THE CHAT_<type>_GET GLOBALS ARE NEVER WRITTEN. Up to 2026-11-05 these were
 -- format strings assigned straight into those globals, and that broke chat in
--- a battleground: inside a PvP match (and a keystone or boss fight) 12.0 hands
+-- a battleground: inside a PvP match (and a keystone or boss fight) the client hands
 -- chat text to Lua as a secret value, and Blizzard's line builder reads the
 -- format global and concatenates the secret message onto it. A global written
 -- by an addon is tainted, so reading it tainted the builder, and a tainted

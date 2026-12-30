@@ -577,11 +577,11 @@ local function UpdateIcon(button)
     end
 end
 
--- 12.0 secret values. GetActionCount hands back a SECRET number once combat
+-- Secret values. GetActionCount hands back a SECRET number once combat
 -- starts, and `count > 1` is a comparison, which is illegal on one -- the player
 -- hit this the moment they pulled: 89 throws, all from this line.
 --
--- The 12.0 answer is not to guard the comparison, it is to stop asking for a
+-- The answer is not to guard the comparison, it is to stop asking for a
 -- number. C_ActionBar.GetActionDisplayCount returns what the engine wants
 -- DISPLAYED -- already blank when a count should not show -- so it goes
 -- straight to SetText with no comparison anywhere. LibActionButton-1.0 (in
@@ -635,7 +635,7 @@ local function UpdateCooldown(button)
     -- the permitted path from here, and no amount of guarding start/duration
     -- gets the swipe back.
     --
-    -- 12.0 supplies a different shape instead: ask for a DURATION OBJECT and
+    -- The client supplies a different shape instead: ask for a DURATION OBJECT and
     -- hand that to the engine. The object is opaque -- we never look inside it
     -- -- which is the same bargain as every other secret-safe setter.
     -- C_ActionBar.GetActionCooldownDuration + Cooldown:SetCooldownFromDurationObject,
@@ -679,7 +679,7 @@ local function UpdateUsable(button)
     local inRange = IsActionInRange(button.action)
 
     -- All three of these go SECRET in combat, and they are secret BOOLEANS,
-    -- which are the strictest case in the 12.0 rules: a secret number can at
+    -- which are the strictest case in the secret value rules: a secret number can at
     -- least be truth-tested, a secret boolean cannot be touched at all. So the
     -- red/blue/grey tints below are simply unreachable mid-fight.
     --
