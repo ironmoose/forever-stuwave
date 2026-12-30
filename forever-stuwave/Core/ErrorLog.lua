@@ -1443,9 +1443,11 @@ local function Check()
 
     -- 2. Does a state driver install without throwing? This is the exact call
     --    that fails in ActionBars.lua, reduced to the smallest possible body.
+    --    A driver runs its snippet on a later frame, so the side effect is read again after a moment, and once more in the
+    --    first fight: the snippet leaves the state it was called with, "calm" or "fight".
     local ok2, err2 = pcall(function()
-        frame:SetAttribute("_onstate-check", [[ self:SetAttribute("fscheck2", "ran") ]])
-        RegisterStateDriver(frame, "check", "1")
+        frame:SetAttribute("_onstate-check", [[ self:SetAttribute("fscheck2", newstate) ]])
+        RegisterStateDriver(frame, "check", "[combat] fight; calm")
     end)
     result.stateDriverOk = tostring(ok2)
     result.stateDriverError = ok2 and "" or tostring(err2)
@@ -1462,6 +1464,21 @@ local function Check()
 
     ForeverSTUwaveDB = ForeverSTUwaveDB or {}
     ForeverSTUwaveDB.snippet = result
+
+    local function ReadLater(field, seconds)
+        if not (C_Timer and C_Timer.After) then return end
+        C_Timer.After(seconds, function()
+            result[field .. "Execute"] = tostring(frame:GetAttribute("fscheck"))
+            result[field .. "State"] = tostring(frame:GetAttribute("fscheck2"))
+        end)
+    end
+    ReadLater("later", 2)
+    local fight = CreateFrame("Frame")
+    fight:RegisterEvent("PLAYER_REGEN_DISABLED")
+    fight:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        ReadLater("fight", 1)
+    end)
 end
 
 local checkFrame = CreateFrame("Frame")
