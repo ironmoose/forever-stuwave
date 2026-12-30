@@ -331,6 +331,9 @@ function BuildExtras()
     local item = well(blz("Button", nil, sf, 280, 60, "TOPLEFT", 5, -5)); sf.ItemDisplay = item
     item.ItemButton = blz("Button", nil, item, 48, 48, "LEFT", 5, 0)
     item.ItemButton.EmptyBackground, item.ItemButton.IconBorder = tex(item.ItemButton, nil, "BACKGROUND"), tex(item.ItemButton, nil, "OVERLAY")
+    item.ItemButton.Icon, item.ItemButton.IconMask = tex(item.ItemButton, nil, "BORDER"), {}
+    item.ItemButton.Icon.RemoveMaskTexture = function(self, m) self.unmasked = m end
+    _G.SetItemButtonQuality = _G.SetItemButtonQuality or function() end
     local browse = blz("Frame", nil, ah, 500, 400, "TOPLEFT", 250, -60); ah.BrowseResultsFrame = browse
     local list = well(blz("Frame", nil, browse, 500, 400, "TOPLEFT", 0, 0)); browse.ItemList = list
     list.HeaderContainer = blz("Frame", nil, list, 500, 19, "TOPLEFT", 0, 0)
@@ -571,7 +574,7 @@ case("auction house: category buttons hold the stock plate and ring the selected
     assert(ah.fsCommerceAHSkin, 'not built')
     for i, b in ipairs(ah.CategoriesList.ScrollBox.frames or {{}}) do end
     local n = 0
-    for b in pairs(S.filters) do n = n + 1; assert(b.NormalTexture.alpha == 0 and b.Lines.alpha == 0, 'plate kept') end
+    for b in pairs(S.filters) do n = n + 1; assert(b.NormalTexture.alpha == 0 and b.Lines.alpha == 0 and b.SelectedTexture.alpha == 0, 'plate or pick glow kept') end
     assert(n == 3, 'filters skinned: ' .. n)
     assert(S.money[ah.ItemSellFrame.PriceInput.MoneyInputFrame], 'price input not skinned')
     assert(ah.ItemSellFrame.PriceInput.MoneyInputFrame.GoldBox.Left.alpha == 0, 'box art kept')
@@ -586,7 +589,12 @@ case("auction house: the brown wells are held for a ring, labels lose their gold
         assert(S.wells[f] and f.Background.alpha == 0 and f.NineSlice.alpha == 0, 'well ' .. i)
     end
     assert(sf.CreateAuctionTabLeft.alpha == 0 and sf.ItemDisplay.ItemButton.EmptyBackground.alpha == 0, 'sell panel art')
-    assert(sf.ItemDisplay.ItemButton.IconBorder.alpha ~= 0, 'the quality ring was held')
+    local item = sf.ItemDisplay.ItemButton
+    assert(item.IconBorder.alpha == 0 and item.Icon.unmasked == item.IconMask and item.Icon.alpha ~= 0, 'the round ring and mask were kept')
+    SetItemButtonQuality(item, 3)
+    assert(S.slots[item] and S.quality[item] == 3, 'the slot missed its quality')
+    SetItemButtonQuality(item, nil)
+    assert(S.quality[item] == nil, 'a cleared item kept its quality')
     for _, fs in ipairs({{ list.ResultsText, sf.CreateAuctionLabel }}) do
         fs:SetTextColor(1, 0.82, 0)
         local _, _, b = fs:GetTextColor()

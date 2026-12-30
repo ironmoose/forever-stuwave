@@ -33,6 +33,7 @@
 - Menus: the row under the mouse has a light violet strip again, so its text stays readable.
 - Chat tabs: a quick flick moves a tab too, not only a slow drag.
 - Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
+- Auction house: the picked category loses its gold glow, and the big item icon on the buy and sell pages wears the same slot as your bags.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

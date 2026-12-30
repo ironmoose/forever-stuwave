@@ -212,7 +212,7 @@ end
 S.rules = {}
 S.dialogs = Weak()
 S.money, S.edits, S.popups, S.filters = Weak(), Weak(), Weak(), Weak()
-S.wells, S.auctionRows = Weak(), Weak()   -- the auction house's panels and list lines
+S.wells, S.auctionRows, S.auctionItems = Weak(), Weak(), Weak()   -- the auction house's panels, list lines and big items
 
 local function Led(frame, color)
     local t = frame:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -644,7 +644,7 @@ end
 -- Auction house inner widgets (Blizzard_AuctionHouseUI, load on demand)
 -------------------------------------------------------------------------------
 
--- The category list: pooled FilterButtons in a ScrollBox. The stock plate, filter lines and highlight are held; a box of ours
+-- The category list: pooled FilterButtons in a ScrollBox. The stock plate, filter lines, highlight and gold pick glow are held; a box of ours
 -- is pink when the stock selected texture is up, cyan under the hand. The stock code decides which button is selected.
 local function PaintFilter(btn)
     local rec = S.filters[btn]
@@ -663,7 +663,7 @@ local function SkinFilter(btn)
         Kit.HookScript(btn, "OnLeave", function() PaintFilter(btn) end)
         Kit.HookScript(btn, "OnMouseUp", function() Kit.Later(function() PaintFilter(btn) end) end)
     end
-    for _, key in ipairs({ "NormalTexture", "Lines", "HighlightTexture" }) do HeldArt.Hold(btn[key]) end
+    for _, key in ipairs({ "NormalTexture", "Lines", "HighlightTexture", "SelectedTexture" }) do HeldArt.Hold(btn[key]) end
     local label = btn.GetFontString and Try(btn.GetFontString, btn)
     if type(label) == "table" then Kit.RestyleLabel(label, btn, 13, C.text) end -- 11 read too small live (2026-11-12)
     PaintFilter(btn)
@@ -788,6 +788,25 @@ local function PictureKey(btn)
     if type(icon.SetDesaturated) == "function" then icon:SetDesaturated(true) end
 end
 
+-- The big item of the sell and buy panels: a plain button (no quality method of its own) with a masked icon in a round quality ring.
+-- It becomes the shared item slot; the quality comes from the global the stock code calls, always after the icon is set.
+local function SkinAuctionItem(item)
+    if S.slots[item] then return end
+    HeldArt.Hold(item.EmptyBackground)
+    local icon = IconOf(item)
+    if icon and type(item.IconMask) == "table" then Try(icon.RemoveMaskTexture, icon, item.IconMask) end
+    SkinItemSlot(item, ReadVendorSlot)
+    if not S.done.ahQuality then
+        S.done.ahQuality = true
+        Kit.HookFunc(_G, "SetItemButtonQuality", function(button, quality)
+            if type(button) ~= "table" or not S.auctionItems[button] then return end
+            S.quality[button] = Plain(quality)
+            if FS.ItemSlotSkins then FS.ItemSlotSkins.Refresh(button) end
+        end)
+    end
+    S.auctionItems[item] = true
+end
+
 local function SkinAuctionNode(frame)
     local G = FS.GroupSkin
     if type(frame.Background) == "table" and type(frame.NineSlice) == "table" and not S.wells[frame] then
@@ -803,13 +822,8 @@ local function SkinAuctionNode(frame)
     end
     PictureKey(frame.RefreshButton)
     PictureKey(frame.FavoritesSearchButton)
-    -- the empty square of the sell panel's item; the quality ring stays the game's own
     local item = frame.ItemButton
-    if type(item) == "table" and type(item.EmptyBackground) == "table" and not S.wells[item] then
-        HeldArt.Hold(item.EmptyBackground)
-        S.wells[item] = Char.Box(item, "BACKGROUND")
-        Char.PaintBox(S.wells[item], C.ink, 1, C.dim, 1, 1)
-    end
+    if type(item) == "table" and type(item.EmptyBackground) == "table" then SkinAuctionItem(item) end
     if type(frame.ScrollBox) == "table" and frame.HeaderContainer then
         G.Rows(frame.ScrollBox, SkinAuctionRow)
     end
