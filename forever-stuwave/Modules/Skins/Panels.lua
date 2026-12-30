@@ -53,6 +53,7 @@ local PANEL_FRAMES = {
     { name = "ChannelFrame", title = "channels" },
     { name = "SettingsPanel", title = "settings" },
     { name = "CollectionsJournal", title = "collections" },
+    { name = "LegacySystemFrame", title = "legacy" }, -- on demand; its pages are in Skins/Legacy.lua
     { name = "CommunitiesFrame", title = "communities" },
     { name = "AddonList", title = "addons" },
     { name = "TimeManagerFrame", title = "clock" },

@@ -376,9 +376,63 @@ local function buildHeirlooms(journal)
     return hj
 end
 
+local function atlasTex(parent, layer, atlas)
+    local t = tex(parent, nil, layer)
+    t.atlas = atlas
+    t.GetAtlas = function(self) return self.atlas end
+    t.SetAtlas = function(self, a) self.atlas = a end
+    return t
+end
+
+local function buildTabs(win)
+    local holder = blz("Frame", nil, win, 60, 540, "TOPRIGHT", 60, 0)
+    win.TabContainer = holder
+    holder.Tabs = {}
+    for i = 1, 5 do
+        local t = blz("Frame", nil, holder, 50, 50, "TOPLEFT", 0, -60 * i)
+        t.Background = tex(t, nil, "BACKGROUND")
+        t.Icon = tex(t, nil, "ARTWORK")
+        t.SelectedTexture = tex(t, nil, "OVERLAY"); t.SelectedTexture.shown = i == 1
+        t.TabGlow = tex(t, nil, "OVERLAY")
+        t.HighlightTexture = tex(t, nil, "HIGHLIGHT")
+        holder.Tabs[i] = t
+    end
+end
+
+local function buildWardrobe(win)
+    local w = blz("Frame", "WardrobeCollectionFrame", win, 700, 540, "TOPLEFT", 0, 0)
+    w.shown = false
+    w.progressBar = progressBar(w, 196, 13, 0, -39, "4 / 90")
+    w.progressBar.fill = tex(w.progressBar, nil, "ARTWORK")
+    w.progressBar.GetStatusBarTexture = function(self) return self.fill end
+    local items = inset(w, 690, 460, "TOPLEFT", 4, -60)
+    w.ItemsCollectionFrame = items
+    items.BackgroundTile = tex(items, nil, "BACKGROUND")
+    items.PagingFrame = paging(items, 22, 29, "Page 1 / 1")
+    items.Models = {}
+    for i, state in ipairs({ "collected", "uncollected", "unusable" }) do
+        local m = blz("DressUpModel", nil, items, 78, 104, "TOPLEFT", 60 + i * 94, -94)
+        m.Border = atlasTex(m, "OVERLAY", "transmog-wardrobe-border-" .. state)
+        m.over = atlasTex(m, "HIGHLIGHT", "transmog-wardrobe-border-highlighted")
+        m.NewGlow = tex(m, nil, "OVERLAY")
+        m.NewString = stock(fstring(m, nil, "NEW", 11)); m.NewString.shown = false
+        items.Models[i] = m
+    end
+    items.SlotsFrame = blz("Frame", nil, items, 400, 40, "TOPLEFT", 180, -20)
+    items.SlotsFrame.Buttons = {}
+    for i = 1, 3 do
+        local b = blz("Button", nil, items.SlotsFrame, 31, 31, "TOPLEFT", (i - 1) * 36, 0)
+        b.NormalTexture = atlasTex(b, "ARTWORK", "transmog-nav-slot-head")
+        b.Highlight = tex(b, nil, "HIGHLIGHT")
+        b.SelectedTexture = tex(b, nil, "OVERLAY"); b.SelectedTexture.shown = i == 1
+        b.scripts.OnClick = function() end
+        items.SlotsFrame.Buttons[i] = b
+    end
+end
+
 function BuildBlizzard()
     build()
-    for _, n in ipairs({ "CollectionsJournal", "MountJournal", "PetJournal", "ToyBox", "HeirloomsJournal" }) do _G[n] = nil end
+    for _, n in ipairs({ "CollectionsJournal", "MountJournal", "PetJournal", "ToyBox", "HeirloomsJournal", "WardrobeCollectionFrame" }) do _G[n] = nil end
     local win = blz("Frame", "CollectionsJournal", UIParent, 700, 540)
     win.points[1] = { point = "TOPLEFT", rel = UIParent, relPoint = "TOPLEFT", x = 60, y = -60 }
     win.shown = false
@@ -391,6 +445,8 @@ function BuildBlizzard()
     buildPets(win)
     buildToys(win)
     buildHeirlooms(win)
+    buildTabs(win)
+    buildWardrobe(win)
 end
 """
 
@@ -633,6 +689,43 @@ case("a client without a journal degrades quietly, and a second build adds nothi
     MountJournal, PetJournal, ToyBox, HeirloomsJournal, CollectionsJournal = nil, nil, nil, nil, nil
     FS.CollectionsSkin.Build()
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("tabs: the page tabs wear the shared side tab look and follow the picked one", PRE + """
+    local tabs = CollectionsJournal.TabContainer.Tabs
+    local rec = FS.CharacterSkin.state.tabs
+    for i, t in ipairs(tabs) do
+        assert(rec[t], 'tab ' .. i .. ' not skinned')
+        assert(t.Background.alpha == 0 and t.SelectedTexture.alpha == 0 and t.Icon.alpha == 1, 'tab art ' .. i)
+    end
+    assert(same(rec[tabs[1]].box.edges[1].color, C.pink) and same(rec[tabs[2]].box.edges[1].color, C.dim), 'picked tab not pink')
+    tabs[1].SelectedTexture:SetShown(false); tabs[4].SelectedTexture:SetShown(true)
+    assert(same(rec[tabs[4]].box.edges[1].color, C.pink) and same(rec[tabs[1]].box.edges[1].color, C.dim), 'the pick is not followed')
+""")
+
+case("appearances: the backdrop is held, a model's edge says its state, the slot pictures stay", PRE + """
+    local w = WardrobeCollectionFrame
+    local items = w.ItemsCollectionFrame
+    assert(items.BackgroundTile.alpha == 0 and items.NineSlice.alpha == 0 and S.wells[items], 'backdrop kept')
+    local want = { C.violet, C.dim, C.pink }
+    for i, m in ipairs(items.Models) do
+        assert(m.Border.alpha == 0 and m.over.alpha == 0 and m.NewGlow.alpha == 0, 'model art ' .. i)
+        assert(same(S.models[m].box.edges[1].color, want[i]), 'model edge ' .. i)
+    end
+    items.Models[2].Border:SetAtlas('transmog-wardrobe-border-collected')
+    assert(same(S.models[items.Models[2]].box.edges[1].color, C.violet), 'a new page is not followed')
+    local b = items.SlotsFrame.Buttons
+    for i, s in ipairs(b) do assert(s.NormalTexture.alpha == 1 and s.SelectedTexture.alpha == 0 and s.scripts.OnClick, 'slot ' .. i) end
+    local rec = FS.GroupSkin.squares
+    assert(same(rec[b[1]].box.edges[1].color, C.cyan) and same(rec[b[2]].box.edges[1].color, C.dim), 'picked slot not lit')
+    b[1].SelectedTexture:SetShown(false); b[2].SelectedTexture:SetShown(true)
+    assert(same(rec[b[2]].box.edges[1].color, C.cyan) and same(rec[b[1]].box.edges[1].color, C.dim), 'slot pick not followed')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("bars: the border of a progress bar is held but never its fill", PRE + """
+    local bar = WardrobeCollectionFrame.progressBar
+    assert(bar.border.alpha == 0 and bar.fill.alpha == 1, 'fill held with the border')
 """)
 
 SCENE = "Fire('PLAYER_ENTERING_WORLD'); FS.Theme.SkinPanel(CollectionsJournal, {title='collections'}); CollectionsJournal:Show(); %s FlushTimers(); return DumpOps({ CollectionsJournal })"

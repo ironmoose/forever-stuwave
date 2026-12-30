@@ -14,7 +14,9 @@
 --   * the toy and heirloom slots: the stock slot frames held, a ring box over the slot, an LED along its bottom edge (cyan ready,
 --     amber while the toy cools down, dim when not collected), the name colour mapped from the stock write; the heirloom entries and
 --     headers are made as a page is laid out, so they are caught after every layout;
---   * the page keys of the toy and heirloom pagers (cut corner keys with a chevron).
+--   * the page keys of the toy and heirloom pagers (cut corner keys with a chevron);
+--   * the appearances page: its stone backdrop, the model borders (the edge says collected, not collected or cannot be used) and the
+--     slot keys; and the page tabs down the right edge.
 --
 -- Skin only, as in Commerce.lua: no SetScript, no SetAttribute, no reparent, no resize or re-anchor of a Blizzard frame, alpha holds
 -- (FS.HeldArt) and post-hooks only, so every click, drag, favourite, summon and toy use flow stays stock. Rows are pooled by a
@@ -26,7 +28,7 @@
 -- cannot mount here lamp and the ignition summon button, the source coloured row edges, the paw print collection meter and the card
 -- foil sweep of the pets, the rising signal bars of the heirloom upgrade level and the toy quick filter chips, the header switch that
 -- replaces the five tabs. The model scenes, the dynamic flight flyout, the mount equipment slot, the battle pet loadout and abilities,
--- the appearances tab (the wardrobe) and the warband scenes keep their stock look.
+-- and the warband scenes keep their stock look.
 
 local _, FS = ...
 
@@ -43,7 +45,7 @@ local Try, Plain, List = Kit.Try, Kit.Plain, Char.List
 local function Step(name, fn, ...) return G.Step("collections", name, fn, ...) end
 
 local S = {
-    rows = Weak(), wells = Weak(), rings = Weak(), slots = Weak(), bars = Weak(), pagers = Weak(), pins = Weak(), pages = Weak(),
+    rows = Weak(), wells = Weak(), rings = Weak(), slots = Weak(), bars = Weak(), pagers = Weak(), pins = Weak(), pages = Weak(), models = Weak(),
     done = {},
 }
 Col.state = S
@@ -166,13 +168,15 @@ end
 -- A collection progress bar: the stock bar border and backdrop held, a flat cyan bar in an ink ring, the text in mono.
 local function SkinBar(bar)
     if type(bar) ~= "table" or S.bars[bar] or type(bar.CreateTexture) ~= "function" then return end
-    G.HoldRegions(bar)
+    -- the fill is a region of the bar too and SetStatusBarTexture keeps the same one, so it must not be held with the border
+    local fill = type(bar.GetStatusBarTexture) == "function" and Try(bar.GetStatusBarTexture, bar) or false
+    G.HoldRegions(bar, { [fill] = true })
     if type(bar.SetStatusBarTexture) == "function" and Theme.FLAT_TEXTURE then pcall(bar.SetStatusBarTexture, bar, Theme.FLAT_TEXTURE) end
     if type(bar.SetStatusBarColor) == "function" then pcall(bar.SetStatusBarColor, bar, C.cyan[1], C.cyan[2], C.cyan[3], 1) end
     local box = Char.Box(bar, "OVERLAY")
     Char.PaintBox(box, C.ink, 1, C.dim, 1, 1)
     S.bars[bar] = box
-    Pin(bar.text, bar, 11, Text)
+    Pin(bar.text or bar.Text, bar, 11, Text)
 end
 
 -------------------------------------------------------------------------------
@@ -327,6 +331,9 @@ local function SkinMountDisplay(display)
     S.done[display] = true
     G.HoldKeys(display, { "YesMountsTex", "NoMountsTex", "ShadowOverlay" })
     Pin(display.NoMounts, display, 14, Muted)
+    local scene = Region(display, "ModelScene")
+    local toggle = scene and Region(scene, "TogglePlayer")
+    if toggle then Pin(toggle.TogglePlayerText, toggle, 11, Muted) end
     local info = Region(display, "InfoButton")
     if not info then return end
     G.HoldKeys(info, { "NewGlow" })
@@ -365,7 +372,7 @@ end
 local function SkinPetCard(card)
     if type(card) ~= "table" or S.done[card] then return end
     S.done[card] = true
-    G.HoldNamed(card, { "^AbilitiesBG", "^shadows$" })
+    G.HoldNamed(card, { "^AbilitiesBG", "^shadows$", "^PetBackground$", "^ShadowOverlay$" })
     local info = Region(card, "PetInfo")
     if info then
         IconRing(info, info.icon)
@@ -493,19 +500,96 @@ local function SkinHeirlooms()
 end
 
 -------------------------------------------------------------------------------
+-- Appearances (the wardrobe)
+-------------------------------------------------------------------------------
+
+-- The edge of a model says what the stock border atlas says: collected, not collected, cannot be used by this character.
+local function PaintModel(model)
+    local rec = S.models[model]
+    if not rec then return end
+    local atlas = G.AtlasOf(model.Border) or ""
+    local hover = rec.state and rec.state.hover
+    local edge = atlas:find("unusable", 1, true) and C.pink or (atlas:find("uncollected", 1, true) and C.dim or C.violet)
+    Char.PaintBox(rec.box, C.ink, 1, hover and C.cyan or edge, 1, hover and 2 or 1)
+end
+
+local function SkinModel(model)
+    if type(model) ~= "table" or S.models[model] or type(model.CreateTexture) ~= "function" then return end
+    HeldArt.Hold(model.Border)
+    G.HoldShellArt(model, { "transmog-wardrobe-border-highlighted" }, 0)
+    local rec = { box = Char.Box(model, "OVERLAY") }
+    S.models[model] = rec
+    Pin(model.NewString, model, 10, Cyan)
+    HeldArt.Hold(model.NewGlow)
+    rec.state = Kit.Track(model, PaintModel)
+    Kit.HookFunc(model.Border, "SetAtlas", function() PaintModel(model) end)
+    PaintModel(model)
+end
+
+-- The round slot pictures over the models: the picture is the button's normal texture, so it is kept and the rest held.
+local function SkinSlotKey(btn)
+    if type(btn) ~= "table" or G.squares[btn] or type(btn.CreateTexture) ~= "function" then return end
+    local picture = btn.NormalTexture or Try(btn.GetNormalTexture, btn)
+    if type(picture) ~= "table" then return end
+    for _, region in ipairs(List(btn, "GetRegions")) do
+        if region ~= picture then HeldArt.Hold(region) end
+    end
+    HeldArt.Hold(btn.Highlight)
+    HeldArt.Hold(btn.SelectedTexture)
+    local s = { box = Char.Box(btn, "OVERLAY"), icon = picture, accent = C.dim, selected = function() return Shown(btn.SelectedTexture) end }
+    G.squares[btn] = s
+    s.state = Kit.Track(btn, G.PaintSquare)
+    for _, m in ipairs({ "Show", "Hide", "SetShown" }) do
+        Kit.HookFunc(btn.SelectedTexture, m, function() G.PaintSquare(btn) end)
+    end
+    G.PaintSquare(btn)
+end
+
+local function SkinWardrobe()
+    local w = Named("WardrobeCollectionFrame")
+    if not w then return end
+    SkinBar(Region(w, "progressBar"))
+    local items = Region(w, "ItemsCollectionFrame")
+    if items then
+        Well(items, C.ink, 0.9, C.dim, 1)
+        SkinPaging(Region(items, "PagingFrame"))
+        for _, model in ipairs(type(items.Models) == "table" and items.Models or {}) do Step("wardrobe model", SkinModel, model) end
+        local slots = Region(items, "SlotsFrame")
+        for _, btn in ipairs(slots and type(slots.Buttons) == "table" and slots.Buttons or {}) do Step("wardrobe slot", SkinSlotKey, btn) end
+    end
+    local sets = Region(w, "SetsCollectionFrame")
+    if sets then
+        Well(Region(sets, "LeftInset"), C.ink, 0.6, C.dim, 1)
+        Well(Region(sets, "RightInset"), C.ink, 0.9, C.dim, 1)
+    end
+    Mark(w)
+end
+
+-- The page tabs down the right edge.
+local function SkinTabs()
+    local journal = Named("CollectionsJournal")
+    local holder = journal and Region(journal, "TabContainer")
+    for _, tab in ipairs(holder and type(holder.Tabs) == "table" and holder.Tabs or {}) do
+        if Region(tab, "SelectedTexture") then G.SideTab(tab) end
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Build
 -------------------------------------------------------------------------------
 
 local function Build()
+    Step("tabs", SkinTabs)
     Step("mounts", SkinMounts)
     Step("pets", SkinPets)
     Step("toys", SkinToys)
     Step("heirlooms", SkinHeirlooms)
+    Step("appearances", SkinWardrobe)
 end
 Col.Build = Build
 
--- The label, well and ring helpers, for Charters.lua (loaded after this file).
-Col.Pin, Col.Pick, Col.Well, Col.IconRing = Pin, Pick, Well, IconRing
+-- The label, well, ring, bar and page key helpers, for Charters.lua and Legacy.lua (loaded after this file).
+Col.Pin, Col.Pick, Col.Well, Col.IconRing, Col.Bar, Col.PagerKey = Pin, Pick, Well, IconRing, SkinBar, PagerKey
 Col.Maps = { Text = Text, Muted = Muted, Cyan = Cyan, Amber = Amber, Keep = Keep }
 
 PanelSkins.RegisterInspect("Collections", {
@@ -513,6 +597,7 @@ PanelSkins.RegisterInspect("Collections", {
     { name = "PetJournal", guard = "fsCollectionsSkin" },
     { name = "ToyBox", guard = "fsCollectionsSkin" },
     { name = "HeirloomsJournal", guard = "fsCollectionsSkin" },
+    { name = "WardrobeCollectionFrame", guard = "fsCollectionsSkin" },
 })
 
 PanelSkins.DeferCombat(Build)

@@ -6,6 +6,8 @@
 - Battleground scoreboard and end of match window: the game's metal frame, gold title and stone header strip are gone, and short column headings such as Kills are no longer cut off.
 - Flag carrier frames wear the STUwave plate, edged pink for a Horde carrier and cyan for an Alliance one.
 - Menus that open from another menu (chat tab, Font Size) now wear the STUwave look too, and ticks, radio dots, arrows and the hover strip in every menu lose the gold.
+- The Legacy window is skinned: the reward track, the challenges and the tree.
+- Collections: the side tabs, the pet page backdrop and the Appearances page are skinned.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
