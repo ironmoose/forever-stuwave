@@ -149,7 +149,7 @@ end
 -- RING_UNLIT_ALPHA) while it is allowed but off, and absent when it is not allowed. Turning it
 -- ON ignites the arcs (the bar segments' flicker); turning it OFF runs the 1.0 s power outage
 -- (brownout, stutter, cut, fade) and ends on the faint ring. Reduced motion
--- (ForeverSTUwaveDB.reducedMotion, nothing sets it yet), a missing Fx, a button that is not
+-- (ForeverSTUwaveDB.reducedMotion, the Reduced motion setting), a missing Fx, a button that is not
 -- visible, and any read that is not a real transition of the SAME action all SNAP to the steady
 -- state: the first paint after login, a reload or a pet summon (the slot's action name changes)
 -- never ignites ten rings or burns one out. A secret autocast read is "unknown": the last look

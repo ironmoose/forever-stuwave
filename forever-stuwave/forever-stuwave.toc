@@ -230,6 +230,7 @@ Modules/CombatHud/PlaceholderAlert.lua
 Modules/CombatHud/GunsightWarlock.lua
 Modules/Nameplates/NameplateCombo.lua
 Modules/Nameplates/PlateThreat.lua
+Modules/Nameplates/PlateInstance.lua
 Modules/Compat/Questie.lua
 Modules/Diagnostics/FSCheckLoot.lua
 Modules/Diagnostics/FSCheck.lua

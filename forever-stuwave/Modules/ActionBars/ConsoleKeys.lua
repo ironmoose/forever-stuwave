@@ -73,7 +73,7 @@
 -- value whether the Gunsight HUD is built or not, so this file registers nothing with the Gunsight for them
 -- and a change to that value from anywhere (a profile switch) moves the key. A key reads IsOn at OnReady
 -- and then follows OnChanged. A change made while the key is not visible, or with
--- ForeverSTUwaveDB.reducedMotion == true (nothing in the addon sets it yet), snaps with no ring.
+-- ForeverSTUwaveDB.reducedMotion == true (the Reduced motion setting), snaps with no ring.
 --
 -- WHAT EXISTS IS READ ONCE, THE SWITCH IS LIVE. All eight keys are built once the Gunsight has said what it built
 -- (Gunsight.OnReady) and the Console has a tab. Whether the HUD keys are DRAWN is captured at login: a Gunsight

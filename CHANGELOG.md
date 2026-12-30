@@ -19,6 +19,8 @@
 - The world refresh notice and its arrow sit above the chat window, so their clicks land.
 - Popups: the money boxes keep all four lines and the caret no longer sits on the edge, and a popup that asks about an item shows it in a skinned slot.
 - Chat tabs: drag a tab left or right to move it, a small mark shows a whisper you have not read, and a Whispers option (/fsconfig, Chat) picks where whispers go.
+- Friendly nameplates in dungeons and raids show as names only, and your own setting comes back when you leave (Nameplates page, Friendly).
+- New Reduced motion switch (Theme page): no shakes, spins, pulses or sparks in the class modules and action keys.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

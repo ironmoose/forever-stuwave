@@ -368,6 +368,10 @@ local function BuildPick(content)
         tip = "Off freezes the theme's own motion: caret pulse, cast bar march, embers, flicker, snow, glint sweep, rune glow. Cast progress still fills. Minimalist keeps none of these whatever this says.",
     })
     UI.Toggle(content, {
+        label = "Reduced motion", key = Tokens.MOTION.key,
+        tip = "Calms the moving parts of the class modules, the action keys and the backdrops: no shakes, spins, pulses or sparks. What they tell you stays.",
+    })
+    UI.Toggle(content, {
         label = "Embers", key = Tokens.KEYS.ember, when = ForThemes("fire"),
         tip = "The sparks that rise off the console tab. Off keeps the cracks, the heat and the rim.",
     })

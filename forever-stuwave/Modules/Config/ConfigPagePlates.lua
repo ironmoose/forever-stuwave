@@ -587,6 +587,13 @@ CW.RegisterCategory({
             Preview(content, "friendly")
             UI.Section(content, { title = "Friendly plates" })
             SegmentedRow(content, "friendly", "Friendly plates")
+            local names = FS.PlateInstance
+            if names then
+                UI.Toggle(content, {
+                    label = names.label, key = names.key,
+                    tip = "In dungeons and raids the game keeps friendly plates to itself, so they can not wear this look. On shows just the names there, and your own setting comes back when you leave.",
+                })
+            end
         end },
     },
 })

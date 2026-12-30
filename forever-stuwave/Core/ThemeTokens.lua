@@ -219,6 +219,16 @@ Config.RegisterDefault(KEYS.anim, true)
 Config.RegisterDefault(KEYS.barlook, "theme")
 Config.RegisterDefault(KEYS.square, false)
 Config.RegisterDefault(KEYS.neon, 100)
+
+-- Reduced motion: the class modules, the console keys and the backdrops read ForeverSTUwaveDB.reducedMotion as they draw, so the
+-- setting writes it at load and whenever it changes.
+Tokens.MOTION = { key = "hud.reducedMotion", default = false }
+Config.RegisterDefault(Tokens.MOTION.key, Tokens.MOTION.default)
+function Tokens.ApplyMotion()
+    ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+    ForeverSTUwaveDB.reducedMotion = Config.Get(Tokens.MOTION.key) == true or nil
+end
+Config.OnChange(Tokens.MOTION.key, Tokens.ApplyMotion)
 for _, name in ipairs(EFFECT_KEYS) do Config.RegisterDefault(KEYS[name], true) end
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
 
@@ -635,6 +645,7 @@ local function ApplySaved()
     Tokens.Write(resolved)
     applied.id = resolved.id
     applied.signature = Tokens.Signature()
+    Tokens.ApplyMotion()
 end
 
 -- Saved settings reach the addon at its ADDON_LOADED, after every file has run (see Modules/Config/CLAUDE.md), so the swap
