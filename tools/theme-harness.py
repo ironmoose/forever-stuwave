@@ -1438,11 +1438,27 @@ case("font_that_never_loads_warns_once_per_path_after_the_retries", FONT_COLD_PR
     assert(joined:find("SetFont failed", 1, true) and joined:find("FSDisplay-Bold.ttf", 1, true), "names the display font")
     assert(joined:find("MononokiNerdFontMono-Bold.ttf", 1, true), "names the mono font")
     assert(a.font == FRIZQT and b.font == FRIZQT and c.font == FRIZQT, "a genuine failure stays on the fallback")
-    -- after the window has closed a failure is reported straight away (once per path), as before
+    -- after the window has closed a path already reported stays quiet, and a new one gets a window of its own first
     T.ApplyFontGeneric(newFontString(), T.FONT_ORBITRON, 9, nil, "")
     assert(#msgs == 2, "the display font was already reported")
     T.ApplyFontGeneric(newFontString(), "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Fonts\\\\Other.ttf", 9, nil, "")
-    assert(#msgs == 3, "a new failing path warns immediately once the retry window is over")
+    assert(#msgs == 2, "a first miss is not a verdict, however late")
+    runTimers()
+    assert(#msgs == 3, "a new failing path warns once its own window is over")
+""")
+
+case("a_font_first_asked_for_long_after_login_is_retried_too", FONT_COLD_PREAMBLE + """
+    T.ApplyFontGeneric(newFontString(), T.FONT_MONO, 11, nil, "")
+    engine.ready = true
+    fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD"); runTimers()
+    -- an hour in, a window opens and asks for a file the client has not read yet
+    engine.ready = false
+    local late = newFontString()
+    T.ApplyFontGeneric(late, T.FONT_ORBITRON, 14, nil, "")
+    assert(late.font == FRIZQT and #msgs == 0, "warned on the first miss")
+    engine.ready = true
+    runTimers()
+    assert(late.font == T.FONT_ORBITRON and #msgs == 0, "the late font did not come back: " .. tostring(late.font))
 """)
 
 case("font_retry_waits_for_both_the_world_and_the_timer_before_giving_up", FONT_COLD_PREAMBLE + """
@@ -1530,9 +1546,10 @@ case("font_retry_isolates_a_throwing_entry_and_survives_a_missing_game_font", FO
     fire("PLAYER_LOGIN"); fire("PLAYER_ENTERING_WORLD"); runTimers()
     assert(good.font == T.FONT_MONO, "one throwing entry does not stop the others")
     assert(#msgs == 1 and msgs[1]:find("FSDisplay-Bold.ttf", 1, true), "the throwing entry is reported on the final pass")
-    -- the window settled despite the throw: a later miss warns at once
+    -- the window settled despite the throw: a later miss gets one of its own and then warns
     engine.ready = false
     T.ApplyFontGeneric(newFontString(), "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Fonts\\\\Other.ttf", 9, nil, "")
+    runTimers()
     assert(#msgs == 2, "settled bookkeeping ran")
     -- no GameFontNormal yet (very early load): the literal FRIZQT is the fallback, nothing throws
     GameFontNormal = nil
@@ -1659,6 +1676,7 @@ case("font_retry_keep_face_entries_keep_their_face_until_the_font_loads_and_warn
     assert(not msgs[1]:find("using fallback", 1, true), "it did not use the fallback, so it must not say so: " .. msgs[1])
     -- an ordinary entry still says it
     T.ApplyFontGeneric(newFontString(), T.FONT_ORBITRON, 9, nil, "")
+    runTimers()
     assert(msgs[2] and msgs[2]:find("using fallback", 1, true), "the fallback wording is kept for the fallback path")
 """)
 

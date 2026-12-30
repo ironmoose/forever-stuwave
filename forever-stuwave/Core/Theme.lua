@@ -1095,9 +1095,9 @@ end
 -- may call ApplyFontGeneric, which adds a key to pendingFonts, and adding a key
 -- during pairs() is undefined in Lua 5.1; a plain-Lua test cannot catch that, so
 -- the snapshot stays on this comment's authority. On the final pass `settled` is
--- set BEFORE the loop: anything a hook queues meanwhile then takes the settled
--- path in SetFontChecked and is reported at once, instead of landing in a queue
--- that is never retried again.
+-- set BEFORE the loop: anything a hook queues meanwhile then opens a
+-- window of its own in SetFontChecked, instead of landing in a queue that is
+-- never retried again.
 local function RetryPendingFonts()
     -- Not in combat: a fontstring of a secure frame cannot take a font write there, and the pcall below would read that as a
     -- genuine miss. The pass waits for PLAYER_REGEN_ENABLED, with the window (its flags and events) left as it is.
@@ -1179,6 +1179,11 @@ function Theme.SetFontChecked(fontString, path, size, flags, keepFace)
         return true
     end
     if not keepFace then ApplyFallbackFont(fontString, size, flags) end
+    -- The client can miss a good font file the first time it is asked for, however late in the session that is (a window opened an
+    -- hour in, seen live), so a first miss always gets a retry window. A font already reported as failed does not open another.
+    if fontRetry.settled and not warnedFontPaths[path] and C_Timer and C_Timer.After then
+        fontRetry.settled, fontRetry.started = false, false
+    end
     if fontRetry.settled then
         WarnFontFailed(path, keepFace)
     else
@@ -1194,8 +1199,8 @@ function Theme.ApplyFontGeneric(fontString, path, size, color, flags)
     -- On a cold client start the engine may not have loaded a bundled font file
     -- yet, so the readback can miss for a perfectly good font. SetFontChecked does
     -- not lock the fontstring to the fallback for the whole session on one miss:
-    -- it keeps the fallback for now and retries. Once the window has closed a
-    -- miss is a real failure and is reported at once.
+    -- it keeps the fallback for now and retries. A font that still
+    -- misses when the window closes is a real failure and is reported once.
     Theme.SetFontChecked(fontString, path, size, flags)
     local c = color or Theme.COLOR_TEXT_WHITE
     fontString:SetTextColor(c[1], c[2], c[3], c[4] or 1)
