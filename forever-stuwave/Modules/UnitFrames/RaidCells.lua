@@ -4,6 +4,8 @@
 --   dispelLook  "border" (today: the edge takes the dispel colour) or "wash" (the whole cell tints, border stays idle)
 --   dispelMine  true (today: only a debuff type my class can remove) or false (any debuff with a dispel type)
 --   oorAlpha    40 (today: the opacity of a member who is out of range, in percent)
+-- It also holds the raid cells' incoming heal and shield segments (Cells.BuildIncoming, no setting of its own: the Roles page's
+-- "Incoming heals" switch turns the heal one off, as on the party rows).
 -- PartyFrames.lua and RaidFrames.lua call in here at the points named below; this file holds no secure frame and reads
 -- no secret value. Range comes through the engine's boolean alpha setter (PartyFrames' ApplyRangeAlpha, which takes the
 -- out of range opacity as its third argument), never a compare. Aura reads happen where they did (gated by
@@ -145,4 +147,75 @@ function Cells.Wash(owner, key, color, host, level, chamfer, small)
         panel:Hide()
     end
     return true
+end
+
+-------------------------------------------------------------------------------
+-- Incoming heals and shields on a raid cell
+-------------------------------------------------------------------------------
+
+-- Two status bars riding the end of the health fill (heal, then shield), as the party rows have them (PartyFrames.lua
+-- CreateOverlayBar, which says why they are sized by the room left and not by the whole bar). The amounts are secret, so they go
+-- straight to the engine's setters and are never compared. `level` is the segments' frame level: the tile keeps them on the
+-- health bar's own, under the ink that cuts its corners.
+local HEAL_ALPHA, SHIELD_ALPHA = 0.92, 0.9
+
+local function Segment(bar, tail, vertical, level)
+    local seg = CreateFrame("StatusBar", nil, bar)
+    if vertical then
+        seg:SetPoint("LEFT", bar, "LEFT", 0, 0)
+        seg:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+        seg:SetPoint("BOTTOM", tail, "TOP", 0, 0)
+        seg:SetPoint("TOP", bar, "TOP", 0, 0)
+        seg:SetOrientation("VERTICAL")
+    else
+        seg:SetPoint("TOP", bar, "TOP", 0, 0)
+        seg:SetPoint("BOTTOM", bar, "BOTTOM", 0, 0)
+        seg:SetPoint("LEFT", tail, "RIGHT", 0, 0)
+        seg:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+    end
+    seg:SetStatusBarTexture(Theme.FLAT_TEXTURE)
+    seg:SetMinMaxValues(0, 1)
+    seg:SetValue(0)
+    seg:SetFrameLevel(level)
+    return seg
+end
+
+function Cells.BuildIncoming(bar, vertical, level)
+    local tail = bar:GetStatusBarTexture()
+    local parts = {}
+    if type(UnitGetIncomingHeals) == "function" then
+        local c = Theme.COLOR_HEAL or Theme.COLOR_CARET_HEALTH
+        parts.heal = Segment(bar, tail, vertical, level)
+        parts.heal:SetStatusBarColor(c[1], c[2], c[3], HEAL_ALPHA)
+        tail = parts.heal:GetStatusBarTexture()
+    end
+    if type(UnitGetTotalAbsorbs) == "function" then
+        parts.shield = Segment(bar, tail, vertical, level)
+        parts.shield:SetStatusBarColor(1, 1, 1, SHIELD_ALPHA)
+        local tex = parts.shield:GetStatusBarTexture()
+        tex:SetTexture(Theme.HATCH_TEXTURE, "REPEAT", "REPEAT")
+        tex:SetHorizTile(true)
+        tex:SetVertTile(true)
+    end
+    return parts
+end
+
+local function Fill(seg, read, unit, max)
+    if not seg then return end
+    local amount
+    if read then
+        local ok, got = pcall(read, unit)
+        if ok then amount = got end
+    end
+    if not amount then amount, max = 0, 1 end
+    seg:SetMinMaxValues(0, max)
+    seg:SetValue(amount)
+end
+
+-- `max` nil (a dead or offline cell) empties both.
+function Cells.PaintIncoming(parts, unit, max)
+    if not parts then return end
+    local heals = max and not (FS.Role and FS.Role.Disabled and FS.Role.Disabled("heal.incoming"))
+    Fill(parts.heal, heals and UnitGetIncomingHeals, unit, max or 1)
+    Fill(parts.shield, max and UnitGetTotalAbsorbs, unit, max or 1)
 end

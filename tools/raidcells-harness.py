@@ -319,6 +319,36 @@ def _check_party_cells() -> None:
     P._assert_quiet(rt)
 
 
+def _check_incoming() -> None:
+    """Heal and shield segments: the engine gets the raw amounts (a secret too), a dead cell is emptied, the healer switch holds."""
+    before = """
+    __heal,__shield={},{}
+    function UnitGetIncomingHeals(u) return __heal[u] end
+    function UnitGetTotalAbsorbs(u) return __shield[u] end
+    """
+    for n, vertical in ((10, False), (20, True)):
+        rt = R._client(before_load=ROLE_INFO_AFTER + before)
+        R._roster(rt, n)
+        inc = R._parts(rt, 2).incoming
+        assert inc.heal.value == 0 and inc.shield.value == 0
+        assert (inc.heal.points.BOTTOM.rp == "TOP") == vertical, "the segment does not ride the end of the fill"
+        assert (inc.heal.points.LEFT.rp == "RIGHT") != vertical, "the segment does not ride the end of the fill"
+        rt.execute("__heal.raid2=300 __shield.raid2=120")
+        R._unit_event(rt, "UNIT_HEAL_PREDICTION", "raid2")
+        assert (inc.heal.value, inc.shield.value) == (300, 120), (inc.heal.value, inc.shield.value)
+        rt.execute("__heal.raid2=__secret")
+        R._unit_event(rt, "UNIT_ABSORB_AMOUNT_CHANGED", "raid2")
+        assert rt.eval("rawequal(FS.raidCells[2].parts.incoming.heal.value, __secret)")
+        rt.execute("FS.Role={Disabled=function(k) return k=='heal.incoming' end}")
+        R._unit_event(rt, "UNIT_HEAL_PREDICTION", "raid2")
+        assert (inc.heal.value, inc.shield.value) == (0, 120)
+        rt.execute("FS.Role=nil")
+        R._member(rt, 2, state="'dead'")
+        R._unit_event(rt, "UNIT_HEALTH", "raid2")
+        assert (inc.heal.value, inc.shield.value) == (0, 0)
+        R._assert_quiet(rt)
+
+
 def main() -> int:
     cases = [
         ("defaults draw as today", _check_defaults),
@@ -331,6 +361,7 @@ def main() -> int:
         ("raid cells: only what I can remove", _check_raid_only_removable),
         ("raid cells: out of range opacity", _check_out_of_range),
         ("party rows: cells settings", _check_party_cells),
+        ("raid cells: incoming heals and shields", _check_incoming),
     ]
     failures = 0
     for label, fn in cases:

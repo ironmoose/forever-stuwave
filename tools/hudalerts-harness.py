@@ -126,6 +126,18 @@ function MakeRecipe(x, y)
     return f
 end
 
+-- the possess bar: two 30 x 30 keys (the spell, the cancel)
+function MakePossess()
+    local bar = blz("Frame", "PossessActionBar", UIParent, 60, 30, "TOPLEFT", 40, -90)
+    bar.actionButtons = {}
+    for i = 1, 2 do
+        local b = blz("Button", nil, bar, 30, 30, "TOPLEFT", (i - 1) * 30, 0)
+        b.icon = tex(b, nil, "BACKGROUND"); b.normalTex = tex(b, nil, "ARTWORK")
+        bar.actionButtons[i] = b
+    end
+    return bar
+end
+
 -- the achievement toast, which the skin leaves alone
 function MakeAchievement(x, y)
     local f = blz("Frame", nil, UIParent, 300, 101, "TOPLEFT", x, y)
@@ -449,6 +461,18 @@ case("toasts: the ring, the fuse and the texts lie inside the plate for every ki
         end
         assert(fb < pb, kind .. ' fuse below the plate')
     end
+""")
+
+case("possess bar: the spell key keeps its icon on our plate, the cancel key is the vehicle exit key", """
+    local bar = MakePossess()
+    Fire('PLAYER_ENTERING_WORLD'); FlushTimers()
+    local S = FS.HudAlerts.state
+    local spell, cancel = bar.actionButtons[1], bar.actionButtons[2]
+    assert(S.possess[spell] and spell.icon.alpha ~= 0 and spell.normalTex.alpha == 0, 'spell key')
+    assert(S.vehicle[cancel] and cancel.icon.alpha == 0 and cancel.normalTex.alpha == 0, 'cancel key')
+    spell:RunScript('OnEnter')
+    assert(S.possess[spell].plate.ring.vertex[1] == FS.Theme.COLOR_POWER[1], 'no hover edge')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("vehicle exit: the glyph is centred in the key and the hazard bands lie inside the plate clear of the cut corners", """

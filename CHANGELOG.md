@@ -21,6 +21,8 @@
 - Chat tabs: drag a tab left or right to move it, a small mark shows a whisper you have not read, and a Whispers option (/fsconfig, Chat) picks where whispers go.
 - Friendly nameplates in dungeons and raids show as names only, and your own setting comes back when you leave (Nameplates page, Friendly).
 - New Reduced motion switch (Theme page): no shakes, spins, pulses or sparks in the class modules and action keys.
+- Raid frames show incoming heals and shields on the health bar, like the party frames.
+- The Mind Control keys (the spell and the release key) wear the theme.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

@@ -337,6 +337,7 @@ local function BuildLookA(cell)
 
     BuildTick(parts, frame, spec)
     parts.health, parts.mana = health, mana
+    if GroupCells then parts.incoming = GroupCells.BuildIncoming(health, false, health:GetFrameLevel() + 1) end
     parts.role, parts.name, parts.state, parts.pct = role, name, stateText, pct
     parts.lowTargets, parts.lowBase = { parts.red, pct }, { parts.edge }
     parts.dimmed = { role, name, stateText, health.shell, mana.shell }
@@ -429,6 +430,7 @@ local function BuildLookC(cell)
 
     BuildTick(parts, frame, spec)
     parts.health, parts.gloss, parts.corners, parts.mana = health, gloss, corners, mana
+    if GroupCells then parts.incoming = GroupCells.BuildIncoming(health, true, base + 1) end
     parts.role, parts.name, parts.state, parts.pct = role, name, stateText, pct
     parts.lowTargets, parts.lowBase = { parts.red, pct }, { parts.edge }
     parts.dimmed = { role, name, stateText }
@@ -584,6 +586,13 @@ local function PaintHealthState(cell, offline, dead)
     return down
 end
 
+-- The incoming heal and shield segments alone (their own two events; a health event repaints them too).
+local function UpdateIncoming(cell)
+    if not GroupCells then return end
+    local offline, dead = RowDownState(cell.unit)
+    GroupCells.PaintIncoming(cell.parts.incoming, cell.unit, not (offline or dead) and ReadHealthMax(cell.unit) or nil)
+end
+
 local function UpdateHealth(cell)
     local parts = cell.parts
     local unit = cell.unit
@@ -616,6 +625,7 @@ local function UpdateHealth(cell)
     elseif parts.fmt then
         parts.fmt:Hide()
     end
+    UpdateIncoming(cell)
     PaintName(cell)
     UpdateRowLowHealth(cell, down)
     ApplyEdge(cell)
@@ -1612,11 +1622,13 @@ end
 
 local CELL_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER",
                       "UNIT_DISPLAYPOWER", "UNIT_AURA", "UNIT_NAME_UPDATE", "UNIT_THREAT_SITUATION_UPDATE",
-                      "UNIT_THREAT_LIST_UPDATE" }
+                      "UNIT_THREAT_LIST_UPDATE", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED" }
 local CELL_STEPS = {
     UNIT_HEALTH = { "health", UpdateHealth },
     UNIT_MAXHEALTH = { "health", UpdateHealth },
     UNIT_CONNECTION = { "health", UpdateHealth },
+    UNIT_HEAL_PREDICTION = { "incoming", UpdateIncoming },
+    UNIT_ABSORB_AMOUNT_CHANGED = { "incoming", UpdateIncoming },
     UNIT_POWER_UPDATE = { "power", UpdatePower },
     UNIT_MAXPOWER = { "power", UpdatePower },
     UNIT_DISPLAYPOWER = { "power", UpdatePower },
@@ -1736,6 +1748,17 @@ local function Init()
         end
     end)
     FS.raidEvents = events
+
+    -- a role change or the healer's Incoming heals switch shows at once, as on the party rows
+    local function RepaintIncoming()
+        if not flags.active then return end
+        for i = 1, state.n do
+            local cell = cells[i]
+            if cell.parts and UnitExists(cell.unit) then TryStep(cell, "incoming", UpdateIncoming) end
+        end
+    end
+    if FS.Role and FS.Role.OnChange then FS.Role.OnChange(RepaintIncoming) end
+    if FS.Config and FS.Config.OnChange then FS.Config.OnChange("heal.incoming", RepaintIncoming) end
 
     -- The regen rescan can find the aura gate still shut for a moment; the shared retry chain runs it again.
     FS.OnAurasReadable(RescanAuras)

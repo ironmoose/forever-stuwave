@@ -99,7 +99,7 @@ local function On(setting)
 end
 
 local function Weak() return setmetatable({}, { __mode = "k" }) end
-local S = { mirror = Weak(), toast = Weak(), timing = Weak(), vehicle = Weak(), done = {} }
+local S = { mirror = Weak(), toast = Weak(), timing = Weak(), vehicle = Weak(), possess = Weak(), done = {} }
 HA.state = S
 
 local Plain, Try = Kit.Plain, Kit.Try
@@ -517,9 +517,35 @@ local function SkinVehicleLeave(b)
     VehiclePaint(b)
 end
 
+-- The possess bar (Mind Control, Eyes of the Beast): two keys, the spell that holds the creature and the one that lets it go.
+-- The second is the vehicle exit key again. The first keeps its icon on our plate.
+local function PossessPaint(b)
+    local p = S.possess[b]
+    if not p then return end
+    Kit.PaintPlate(p.plate, C.ink, 1, p.state.hover and C.cyan or C.pink, 1, 2)
+end
+
+local function SkinPossessSpell(b)
+    if type(b) ~= "table" or type(b.icon) ~= "table" or S.possess[b] then return end
+    local p = {}
+    S.possess[b] = p
+    HeldArt.HoldButton(b, { [b.icon] = true })
+    local w, h = Kit.SizePx(b)
+    p.plate = Kit.Plate(b, VEH.C, w or 30, h or 30)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    p.state = Kit.Track(b, PossessPaint)
+    PossessPaint(b)
+end
+
 local function BuildVehicle()
     local b = _G.MainMenuBarVehicleLeaveButton
     if type(b) == "table" then Step("vehicle", SkinVehicleLeave, b) end
+    local bar = _G.PossessActionBar
+    local keys = type(bar) == "table" and bar.actionButtons
+    if type(keys) == "table" then
+        Step("possess", SkinPossessSpell, keys[1])
+        Step("possess", SkinVehicleLeave, keys[2])
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -530,6 +556,7 @@ local function Relayout()
     for t in pairs(S.mirror) do MirrorLayout(t) end
     for f in pairs(S.toast) do LayoutToast(f) end
     for b in pairs(S.vehicle) do VehicleLayout(b); VehiclePaint(b) end
+    for b in pairs(S.possess) do PossessPaint(b) end
 end
 
 local function Repaint()
