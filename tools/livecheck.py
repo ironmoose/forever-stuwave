@@ -82,7 +82,7 @@ SCENES: dict[str, dict] = {
     "lfg": micro("lfg", "first|click:600,285", "second|click:600,312", "third|click:600,353"),
     "collections": micro("collections", "first|click:865,246", "second|click:865,314", "third|click:865,382",
                          "fourth|click:865,450"),
-    "lootlog": micro("lootlog", "log", region=(0, 560, 700, 500)),
+    "lootlog": micro("lootlog", "log", region=(60, 580, 540, 200)),
     "social": scene(["click:60,1109", "wait:1.2"],
                     ["first|click:542,320", "second|click:542,388", "third|click:542,455", "fourth|click:542,522"],
                     ["click:542,320", "click:60,1109", "wait:0.6"], (0, 100, 700, 860)),
@@ -105,7 +105,10 @@ HOVERS: dict[str, tuple[str, Region]] = {
     "durability": ("1100,1428", (960, 1140, 320, 270)), "gold": ("2150,1428", (2000, 1100, 320, 310)),
 }
 
-OPEN_SHARE, CLOSE_SHARE, TIP_SHARE, PAGE_SHARE = 0.25, 0.20, 0.12, 0.01
+# A dark window over a dark room changes the picture very little, so a small step in any colour counts.
+STEP = 12
+OPEN_SHARE, TIP_SHARE, PAGE_SHARE = 0.10, 0.03, 0.01
+CLOSED_PART = 0.5       # closed: under this part of what opening it changed
 
 
 # ---- Pure helpers (tools/test_livecheck.py) ----------------------------------------------------------
@@ -113,8 +116,9 @@ OPEN_SHARE, CLOSE_SHARE, TIP_SHARE, PAGE_SHARE = 0.25, 0.20, 0.12, 0.01
 def changed(before: Image.Image, after: Image.Image) -> float:
     """Share of the area that differs clearly between two pictures of one size, 0 to 1."""
     small = (max(1, before.width // 4), max(1, before.height // 4))
-    histogram = ImageChops.difference(before, after).convert("L").resize(small).histogram()
-    return sum(histogram[24:]) / sum(histogram)
+    red, green, blue = ImageChops.difference(before, after).split()
+    histogram = ImageChops.lighter(ImageChops.lighter(red, green), blue).resize(small).histogram()
+    return sum(histogram[STEP:]) / sum(histogram)
 
 
 def menu_visible(strip: Image.Image) -> bool:
@@ -259,10 +263,10 @@ def run_scene(client: Client, name: str, spec: dict) -> list[str]:
     before = client.grab(region)
     for step in spec["open"]:
         client.step(step)
-    if (share := changed(before, client.grab(region))) < OPEN_SHARE:
+    if (opened := changed(before, client.grab(region))) < OPEN_SHARE:
         client.save(client.grab(), f"{name}-not-open")
         client.step("clear")
-        return [f"{name}: did not open ({share:.0%} of its area changed)"]
+        return [f"{name}: did not open ({opened:.0%} of its area changed)"]
     last = None
     for page in spec["pages"]:
         label, *steps = page.split("|")
@@ -278,7 +282,8 @@ def run_scene(client: Client, name: str, spec: dict) -> list[str]:
         client.step(step)
     client.step(PARK)
     time.sleep(0.3)
-    if (share := changed(before, client.grab(region))) > CLOSE_SHARE:
+    # "clear" ends on the game menu, which only comes up with everything else shut: nothing to measure.
+    if spec["close"] != ["clear"] and (share := changed(before, client.grab(region))) > opened * CLOSED_PART:
         findings.append(f"{name}: may still be open ({share:.0%} of its area differs from before)")
         client.save(client.grab(), f"{name}-not-closed")
         client.step("clear")

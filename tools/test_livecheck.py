@@ -51,6 +51,13 @@ def test_changed_is_the_share_of_the_area() -> None:
     assert lc.changed(before, after) == pytest.approx(0.5, abs=0.02)
 
 
+def test_changed_sees_a_dark_window_over_a_dark_room() -> None:
+    before = Image.new("RGB", (400, 400), (20, 18, 16))
+    after = before.copy()
+    after.paste((22, 14, 34), (0, 0, 200, 400))
+    assert lc.changed(before, after) == pytest.approx(0.5, abs=0.02)
+
+
 def test_menu_visible_needs_the_cyan_button() -> None:
     strip = Image.new("RGB", (240, 40), (60, 40, 20))
     assert not lc.menu_visible(strip)
