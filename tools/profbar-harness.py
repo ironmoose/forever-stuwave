@@ -184,6 +184,15 @@ case("layers: the clip frame is under the stock rank text, the scrim is the text
     assert(rec.host.shown and rec.host.points[1].rel == rec.ref, 'the clip frame is not on the track')
 """))
 
+case("layers: a bar and rank line on one level (the overview page) still show the scene, with the text over it", """
+    local rb = ProfessionsFrame.CraftingPage.RankBar
+    rb.level, rb.Rank.level = 5, 5
+""" + lua("""
+    local rb, rec = Up()
+    assert(rec.host.level > rb.level, 'the scene ties with the bar: ' .. rec.host.level .. ' on ' .. rb.level)
+    assert(rb.Rank.level > rec.host.level, 'the rank text is under the scene')
+"""))
+
 case("playback: one cell per 1/8 s, all textures step together, wrap at 24", lua("""
     local rb, rec = Up()
     local t = rec.t

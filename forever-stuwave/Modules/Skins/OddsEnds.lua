@@ -278,6 +278,48 @@ local function SkinStable()
 end
 
 -------------------------------------------------------------------------------
+-- The macro window (MacroFrame, Blizzard_MacroUI): its shell, keys and tabs already wear the shared skins
+-------------------------------------------------------------------------------
+
+-- A macro slot (pooled in the selector's ScrollBox, and the one of the picked macro): the empty slot plate and the stock pick glow
+-- are held, a ring drawn in their place. The macro's picture is the button's normal texture and stays.
+local function SkinMacroSlot(btn)
+    if type(btn) ~= "table" or S.keys[btn] then return end
+    HoldRegions(btn, { [btn.Icon or false] = true })
+    local picked = btn.SelectedTexture
+    RingKey(btn, { selected = function() return type(picked) == "table" and Kit.Plain(Try(picked.IsShown, picked)) == true end })
+    Kit.HookFunc(btn, "UpdateSelectedTexture", function() PaintKey(btn) end)
+end
+
+local MACRO_TEXT = { { "MacroFrameSelectedMacroName", 15, "text" }, { "MacroFrameEnterMacroText", 11, "muted" },
+    { "MacroFrameCharLimitText", 11, "muted" } }
+
+local function SkinMacros()
+    local win = Named("MacroFrame")
+    if not win then return end
+    if not S.panels[win] then
+        S.panels[win] = true
+        win.fsOddsMacroSkin = true
+        HeldArt.Hold(Named("MacroFrameSelectedMacroBackground"))
+        for _, spec in ipairs(MACRO_TEXT) do Pin(Named(spec[1]), win, spec[2], C[spec[3]]) end
+        -- the stock heading has no name and our title band already says it
+        for _, region in ipairs(List(win, "GetRegions")) do
+            if Kit.TypeOf(region) == "FontString" and _G.CREATE_MACROS and Kit.Plain(Try(region.GetText, region)) == _G.CREATE_MACROS then
+                Kit.HoldFrame(region)
+            end
+        end
+        local well = Named("MacroFrameTextBackground")
+        if well then
+            G.HoldInset(well)
+            Char.PaintBox(Char.Box(well, "BORDER"), C.ink, 0.9, C.dim, 1, 1)
+        end
+    end
+    SkinMacroSlot(Region(win, "SelectedMacroButton"))
+    local selector = Region(win, "MacroSelector")
+    G.Rows(selector and Region(selector, "ScrollBox"), SkinMacroSlot)
+end
+
+-------------------------------------------------------------------------------
 -- Drive
 -------------------------------------------------------------------------------
 
@@ -287,12 +329,14 @@ local function Build()
     Step("stopwatch", SkinStopwatch)
     Step("map", SkinMap)
     Step("stable", SkinStable)
+    Step("macros", SkinMacros)
 end
 Odd.Build = Build
 
 PanelSkins.RegisterInspect("OddsEnds", { { name = "QueueStatusFrame", guard = "fsOddsQueueSkin" },
     { name = "TimeManagerFrame", guard = "fsOddsClockSkin" }, { name = "StopwatchFrame", guard = "fsOddsStopwatchSkin" },
-    { name = "BattlefieldMapFrame", guard = "fsOddsMapSkin" }, { name = "PetStableFrame", guard = "fsOddsStableSkin" } })
+    { name = "BattlefieldMapFrame", guard = "fsOddsMapSkin" }, { name = "PetStableFrame", guard = "fsOddsStableSkin" },
+    { name = "MacroFrame", guard = "fsOddsMacroSkin" } })
 
 PanelSkins.DeferCombat(Build)
 PanelSkins.WatchAddonLoad(function() PanelSkins.DeferCombat(Build) end)

@@ -808,6 +808,11 @@ local function LeftArrow()
     for _, c in ipairs(ARROW_HEAD) do out[#out + 1] = c end
     return out
 end
+-- The same turn key for another window's model: `side` is "Left" or "Right". Nil when there is no such button.
+function Char.TurnKey(btn, side)
+    return SkinKey(btn, 14, 10, side == "Left" and LeftArrow() or RightArrow())
+end
+
 local MODEL_KEYS = {
     { "zoomInButton", 14, 14, { { 0, 6, 14, 2 }, { 6, 0, 2, 14 } } },
     { "zoomOutButton", 14, 14, { { 0, 6, 14, 2 } } },

@@ -65,7 +65,7 @@ function BuildBlizzard()
     build()
     for k in pairs(_G) do
         if type(k) == "string" and (k:find("^QueueStatus") or k:find("^Stopwatch") or k:find("^TimeManager")
-            or k:find("^Battlefield") or k:find("^PetStable")) then _G[k] = nil end
+            or k:find("^Battlefield") or k:find("^PetStable") or k:find("^Macro")) then _G[k] = nil end
     end
 
     -- the LFG ticket list: QueueStatusFrame (TooltipBackdropTemplate) and the pooled QueueStatusEntryTemplate frames
@@ -211,6 +211,35 @@ function BuildBlizzard()
     buy.fs = fstring(buy, nil, "Buy slot", 11, { 1, 1, 1, 1 })
     buy.GetFontString = function(self) return self.fs end
     buy.scripts.OnClick = function() end
+
+    -- the macro window (Blizzard_MacroUI; the slots are SelectorButtonTemplate, Blizzard_SelectorUI.xml)
+    CREATE_MACROS = "Create Macros"
+    local mf = window("MacroFrame", 338, 424, 1100, -100)
+    mf.heading = label(mf, nil, CREATE_MACROS, 12, { 1, 0.82, 0, 1 }, "TOP", 0, -5)
+    tex(mf, "MacroFrameSelectedMacroBackground", "ARTWORK")
+    label(mf, "MacroFrameSelectedMacroName", "Mount", 15, { 1, 0.82, 0, 1 }, "TOPLEFT", 60, -230)
+    label(mf, "MacroFrameEnterMacroText", "Enter Macro Commands", 11, { 1, 1, 1, 1 }, "TOPLEFT", 8, -280)
+    label(mf, "MacroFrameCharLimitText", "0/255", 11, { 1, 1, 1, 1 }, "BOTTOM", 0, 30)
+    local well = blz("Frame", "MacroFrameTextBackground", mf, 322, 95, "TOPLEFT", 6, -289)
+    well.NineSlice = blz("Frame", nil, well, 322, 95)
+    local function macro(parent, x)
+        local b = blz("Button", nil, parent, 36, 36, "TOPLEFT", x, -4)
+        b.plate = tex(b, nil, "BACKGROUND")
+        b.SelectedTexture = tex(b, nil, "OVERLAY"); b.SelectedTexture.shown = false
+        b.Icon = tex(b, nil, "ARTWORK"); b.normalTex = b.Icon
+        b.highlightTex = tex(b, nil, "HIGHLIGHT")
+        b.UpdateSelectedTexture = function() end
+        b.scripts.OnClick = function() end
+        return b
+    end
+    mf.SelectedMacroButton = macro(mf, 10)
+    mf.MacroSelector = blz("Frame", nil, mf, 319, 146, "TOPLEFT", 12, -66)
+    local box = blz("Frame", nil, mf.MacroSelector, 319, 146, "TOPLEFT", 0, 0)
+    mf.MacroSelector.ScrollBox = box
+    box.rows = { macro(box, 4), macro(box, 48) }
+    box.ForEachFrame = function(self, fn) for _, row in ipairs(self.rows) do fn(row) end end
+    box.Update = function() end
+    NewMacroSlot = function() box.rows[#box.rows + 1] = macro(box, 92); box:Update(); return box.rows[#box.rows] end
 end
 """
 
@@ -356,6 +385,28 @@ case("pet stable: panel skin, ringed slots that keep their icons, texts in mono,
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
+case("macros: the doubled heading goes, slots are ring keys that keep the macro's picture and show the pick, texts in mono", """
+    @BOOT@
+    MacroFrame:Show(); FlushTimers()
+    local S, C = FS.OddsEndsSkin.state, FS.GroupSkin.C
+    local slots = MacroFrame.MacroSelector.ScrollBox.rows
+    assert(MacroFrame.heading.alpha == 0, 'the stock heading still doubles ours')
+    assert(MacroFrameSelectedMacroBackground.alpha == 0 and MacroFrameTextBackground.NineSlice.alpha == 0, 'stock plate or gold edge kept')
+    for _, b in ipairs({ slots[1], slots[2], NewMacroSlot(), MacroFrame.SelectedMacroButton }) do
+        assert(S.keys[b], 'a slot is not a ring key')
+        assert(b.plate.alpha == 0 and b.SelectedTexture.alpha == 0, 'slot plate or pick glow kept')
+        assert(b.Icon.alpha == 1, 'macro picture held')
+        assert(b.scripts.OnClick, 'click lost')
+    end
+    assert(not S.keys[slots[1]].selected(), 'picked too soon')
+    slots[1].SelectedTexture.shown = true; slots[1]:UpdateSelectedTexture()
+    assert(S.keys[slots[1]].selected(), 'the pick is not read')
+    for _, n in ipairs({ 'MacroFrameSelectedMacroName', 'MacroFrameEnterMacroText', 'MacroFrameCharLimitText' }) do
+        assert(_G[n].fontPath ~= 'stock.ttf', n .. ' not mono')
+    end
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
 case("no script or attribute is written on a Blizzard widget (the mock raises on it), and a second pass adds nothing", """
     @BOOT@
     QueueStatusFrame:Show(); PetStableFrame:Show(); StopwatchFrame:Show(); FlushTimers()
@@ -365,7 +416,7 @@ case("no script or attribute is written on a Blizzard widget (the mock raises on
 """)
 
 case("a client without these frames degrades quietly", """
-    QueueStatusFrame, TimeManagerFrame, StopwatchFrame, BattlefieldMapTab, BattlefieldMapFrame, PetStableFrame = nil, nil, nil, nil, nil, nil
+    QueueStatusFrame, TimeManagerFrame, StopwatchFrame, BattlefieldMapTab, BattlefieldMapFrame, PetStableFrame, MacroFrame = nil, nil, nil, nil, nil, nil, nil
     QueueStatusEntry_SetMinimalDisplay, QueueStatusEntry_SetFullDisplay, QueueStatusFrame_SortAndAnchorEntries = nil, nil, nil
     Fire('PLAYER_ENTERING_WORLD'); FlushTimers()
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))

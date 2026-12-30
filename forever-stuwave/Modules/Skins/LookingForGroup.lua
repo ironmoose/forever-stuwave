@@ -173,6 +173,13 @@ local function FindFilterButton()
 end
 
 local function SkinFilterButton()
+    -- a client whose Filter is a dropdown keys it: it wears the dropdown look, and the text key's look must not reach it first
+    local who, drops = _G.LFGWhoListFrame, FS.DropdownSkins
+    local dropdown = type(who) == "table" and who.FilterDropdown
+    if type(dropdown) == "table" and drops and drops.Skin then
+        drops.Skin(dropdown)
+        return
+    end
     local skin = FS.ButtonSkins and FS.ButtonSkins.SkinTextButton
     local button = skin and FindFilterButton()
     if button then skin(button, {}) end

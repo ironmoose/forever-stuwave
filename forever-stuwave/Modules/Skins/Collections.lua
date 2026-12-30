@@ -373,6 +373,10 @@ local function SkinPetCard(card)
     if type(card) ~= "table" or S.done[card] then return end
     S.done[card] = true
     G.HoldNamed(card, { "^AbilitiesBG", "^shadows$", "^PetBackground$", "^ShadowOverlay$" })
+    local scene = Region(card, "modelScene")
+    if scene and Char.TurnKey then
+        for _, side in ipairs({ "Left", "Right" }) do Char.TurnKey(Region(scene, "Rotate" .. side .. "Button"), side) end
+    end
     local info = Region(card, "PetInfo")
     if info then
         IconRing(info, info.icon)
@@ -460,6 +464,7 @@ local function SkinToys()
     local tb = Named("ToyBox")
     if not tb then return end
     SkinShelf(tb)
+    SkinCount(Region(tb, "ProgressTracker"))   -- this client counts the toys in the mounts' chip, not on a bar
     local icons = Region(tb, "iconsFrame")
     if icons then
         for i = 1, TOY_SLOTS do SkinSlot(icons["spellButton" .. i]) end

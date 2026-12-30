@@ -26,7 +26,8 @@
 --   * Setting professions.skillBar (default on) turns it off, which unloads the sheets; reduced motion shows one frame and no
 --     moments.
 --
--- Skin only: our own frames and textures; the stock bar, mask and rank text are never moved or resized. Nothing is secret here
+-- Skin only: our own frames and textures; the stock bar, mask and rank text are never moved or resized (the
+-- rank line only goes up a frame level where it would sit under the scene). Nothing is secret here
 -- (skills are plain) but every value read from the client goes through Kit.Plain.
 
 local _, FS = ...
@@ -219,14 +220,24 @@ local function Sheet(tex, file)
     pcall(tex.SetTexture, tex, MEDIA .. file:gsub("/", "\\") .. ".tga", "CLAMP", "CLAMP", "NEAREST")
 end
 
+-- Our frame goes just under the rank line. On the overview page the bar and its rank line share one level, and a frame of ours on
+-- that level draws under the bar's own plate: there ours goes one up and the rank line one over it. Run again on each paint, since
+-- a window raised or opened later can bring its levels back.
+local function SeatLevel(rec)
+    local host, rank = rec.host, rec.rank
+    local base = rec.bar:GetFrameLevel() or 0
+    local over = rank and rank.GetFrameLevel and rank:GetFrameLevel() or base + 2
+    if over < base + 2 then
+        over = base + 2
+        if rank and rank.SetFrameLevel then rank:SetFrameLevel(over) end
+    end
+    if host:GetFrameLevel() ~= over - 1 then host:SetFrameLevel(over - 1) end
+end
+
 local function Build(rec)
     local bar = rec.bar
     local host = CreateFrame("Frame", nil, bar)
     if host.SetClipsChildren then host:SetClipsChildren(true) end
-    local rank = rec.rank
-    local base = bar:GetFrameLevel() or 0
-    local want = (rank and rank.GetFrameLevel and rank:GetFrameLevel() or base + 1) - 1
-    host:SetFrameLevel(math.max(base, want))
     rec.host = host
     -- draw order (sublevels stay inside -8 to 7): track, the scene and its lifts, the marks, the effects, and the scrim last, so
     -- the text always reads on it and the edge strip, splash and bursts dim behind it
@@ -557,6 +568,7 @@ function M.Paint(rec, ratio)
     local prof = key and Art.profs[key]
     if not prof then return Deactivate(rec) end
     if not rec.host then Build(rec) end
+    SeatLevel(rec)
     Layout(rec)
     if rec.id ~= key then Switch(rec, key, prof) end
     rec.host:Show()

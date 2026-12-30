@@ -280,6 +280,13 @@ local function buildPets(journal)
     pi.isDead = tex(pi, nil, "OVERLAY"); pi.isDead.shown = false
     pi.new = stock(fstring(pi, nil, "NEW", 10, { 1, 1, 1, 1 })); pi.new.shown = false
     pi.newGlow = tex(pi, nil, "OVERLAY"); pi.newGlow.shown = false
+    pc.modelScene = blz("Frame", nil, pc, 400, 200, "TOPLEFT", 0, 0)
+    for _, side in ipairs({ "Left", "Right" }) do
+        local b = blz("Button", nil, pc.modelScene, 35, 35, "BOTTOM", side == "Left" and -18 or 18, 4)
+        b.stockArt = tex(b, nil, "ARTWORK")
+        b.scripts.OnClick = function() end
+        pc.modelScene["Rotate" .. side .. "Button"] = b
+    end
     pc.TypeInfo = blz("Frame", nil, pc, 100, 20, "TOPRIGHT", -10, -6)
     pc.TypeInfo.typeIcon = tex(pc.TypeInfo, nil, "ARTWORK")
     pc.TypeInfo.type = at(stock(fstring(pc.TypeInfo, nil, "Beast", 11)), pc.TypeInfo, "RIGHT")
@@ -315,6 +322,7 @@ local function buildToys(journal)
         spellInit(b, d)
     end
     tb.PagingFrame = paging(tb, 21, 43, "Page 1 of 3")
+    tb.ProgressTracker = chip(tb, 130, 20, 70, -35, "Total Toys", "4")
     return tb
 end
 
@@ -531,7 +539,7 @@ case("mounts: the model display and the info block lose their stock art and wear
 """)
 
 case("counts: the chip insets are held, ringed, the label muted and the count cyan", PRE + """
-    for _, chipf in ipairs({ MountJournal.MountCount, PetJournal.PetCount }) do
+    for _, chipf in ipairs({ MountJournal.MountCount, PetJournal.PetCount, ToyBox.ProgressTracker }) do
         assert(chipf.NineSlice.alpha == 0 and chipf.Bg.alpha == 0, 'chip art kept')
         assert(S.wells[chipf], 'chip has no ring')
         assert(mono(chipf.Label) and textIs(chipf.Label, C.muted), 'label not muted mono')
@@ -576,6 +584,11 @@ case("pets: the insets are held and ringed, the pet card loses its stock art and
     assert(mono(c.PetInfo.name) and mono(c.PetInfo.subName) and mono(c.TypeInfo.type), 'card text not mono')
     assert(mono(c.HealthFrame.health) and mono(c.PowerFrame.power) and mono(c.SpeedFrame.speed) and mono(c.QualityFrame.quality), 'stat text not mono')
     assert(c.PetInfo.icon.alpha == 1 and c.PetInfo.qualityBorder.alpha == 1, 'card icon or quality held')
+    for _, side in ipairs({ 'Left', 'Right' }) do
+        local b = c.modelScene['Rotate' .. side .. 'Button']
+        assert(b.stockArt.alpha == 0 and FS.CharacterSkin.state.squares[b], side .. ' turn key kept its stock art')
+        assert(b.scripts.OnClick, side .. ' turn key lost its click')
+    end
 """)
 
 case("toys: the shelf and the slots lose their stock frames, keep icon and cooldown, gain a ring box", PRE + """

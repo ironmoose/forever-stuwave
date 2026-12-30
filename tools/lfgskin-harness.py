@@ -158,6 +158,7 @@ function Load()
         ButtonSkins = {
             SkinTextButton = function(button, opts) calls.text[#calls.text + 1] = { button = button, opts = opts or {} } end,
         },
+        DropdownSkins = { Skin = function(widget) calls.dropdown = widget end },
         ScrollBarSkins = {
             IsScrollBar = function(obj) return type(obj) == "table" and obj.isBar == true end,
             Parts = function(bar) return calls.barParts[bar] end,
@@ -291,6 +292,17 @@ case("a_filter_button_that_is_a_direct_child_is_found_too", """
     local FS = Load()
     FireEvent("PLAYER_ENTERING_WORLD")
     assert(TextCall(FS, filter), "a direct-child Filter button was not skinned")
+""")
+
+case("a_filter_that_is_a_dropdown_wears_the_dropdown_look_and_not_the_text_key", """
+    local W = BuildWindow()
+    local filter = Adopt(W.who, Blizz(nil, "Button", { text = FILTER }))
+    W.who.FilterDropdown = filter
+    LFGWhoListFrame = W.who
+    local FS = Load()
+    FireEvent("PLAYER_ENTERING_WORLD")
+    assert(FS.calls.dropdown == filter, "the dropdown skin was not given the Filter")
+    assert(TextCall(FS, filter) == nil, "the Filter dropdown was given the text key's look")
 """)
 
 case("a_secret_or_missing_label_and_a_missing_filter_string_do_not_error", """

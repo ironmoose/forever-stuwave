@@ -79,7 +79,7 @@ SCENES: dict[str, dict] = {
     "legacy": micro("legacy", "track"),
     "quests": micro("quests", "log"),
     "guild": micro("guild", "guild", region=(0, 0, 1400, 800)),
-    "lfg": micro("lfg", "first|click:600,285", "second|click:600,312", "third|click:600,353"),
+    "lfg": micro("lfg", "first|click:600,245", "second|click:600,312", "third|click:600,380"),
     "collections": micro("collections", "first|click:865,246", "second|click:865,314", "third|click:865,382",
                          "fourth|click:865,450"),
     "lootlog": micro("lootlog", "log", region=(60, 580, 540, 200)),

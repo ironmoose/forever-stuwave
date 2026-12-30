@@ -26,6 +26,10 @@
 - Paladin next spell: judges the Crusader on elites and swaps back, uses Seal of Command with a slow weapon, Exorcism on undead and demons, and Consecration on two or more mobs.
 - The battleground score rows at the top of the screen use the theme's font and accent.
 - Gunsight target box: a Number size slider for the health and resource numbers.
+- The living skill bars show on the Professions overview too. They were drawn under the bar's own plate there and looked empty.
+- The macro window: the doubled heading is gone, and the macro slots, the picked macro, the text box and the labels wear the skin.
+- The toy count and the pet page's two turn buttons in Collections wear the skin.
+- The Filter button on the group finder's Who page wears the same dropdown look as the others.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
