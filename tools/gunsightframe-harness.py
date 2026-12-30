@@ -521,7 +521,7 @@ local GF = boot({ profile = "WARLOCK" })
 local hz = GF.horizon
 check(not targetSideDrawn(hz), "no target at build: tgt segment, its RBRK tick and the dot segment must not draw")
 check(hz.tgt.gate and hz.dot.gate, "the target side parts expose their gate")
-check(hz.you.gate == nil, "the you segment has no target gate")
+check(hz.you.gate:IsShown(), "the you segment follows no target")
 for _, k in ipairs({ "tgt", "dot" }) do
     local part = hz[k]
     check(part.gate:GetFrameLevel() == part.frame:GetFrameLevel(),
@@ -563,6 +563,30 @@ check(shown.tgt == base.tgt + 1 and shown.dot == base.dot + 1, "a changed answer
 fire("PLAYER_TARGET_CHANGED"); fire("UNIT_HEALTH", "target"); fire("UNIT_HEALTH", "target")
 check(writes("tgt") == shown.tgt and writes("dot") == shown.dot,
     "an unchanged shown answer writes no gate: tgt +" .. (writes("tgt") - shown.tgt) .. ", dot +" .. (writes("dot") - shown.dot))
+""")
+
+case("a_small_look_takes_its_side_of_the_horizon_with_the_bar")(TARGET_LAYER_PRELUDE + r"""
+HAS = true
+FS.GunsightPlayerCast, FS.GunsightTargetCast = {}, {}      -- the small looks exist
+local GF = boot({ profile = "WARLOCK" })
+local hz, Config = GF.horizon, FS.Config
+local function shown(you, target, what)
+    check(hz.you.segment:IsVisible() == you and hz.you.tick:IsVisible() == you, what .. ": your line and tick")
+    for _, key in ipairs({ "tgt", "dot" }) do check(hz[key].segment:IsVisible() == target, what .. ": the " .. key .. " line") end
+end
+shown(true, true, "both full")
+for _, look in ipairs({ "bar", "feet", "tag" }) do
+    Config.Set("gunsight.player.look", look)
+    shown(false, true, "your look " .. look)
+    Config.Set("gunsight.target.look", look)
+    fire("PLAYER_TARGET_CHANGED")
+    shown(false, false, "both " .. look)
+    Config.Set("gunsight.player.look", "full")
+    shown(true, false, "the target's look " .. look)
+    Config.Set("gunsight.target.look", "full")
+    shown(true, true, "both full again")
+end
+FS.GunsightPlayerCast, FS.GunsightTargetCast = nil, nil
 """)
 
 case("target_layer_composes_with_the_piece_toggles")(TARGET_LAYER_PRELUDE + r"""

@@ -27,7 +27,8 @@
 -- mind control), so UNIT_HEALTH, UNIT_FLAGS and UNIT_FACTION are registered for the target unit only. A visible
 -- segment needs the piece ON and its rule true. Show / Hide of a plain gate is legal in combat, a gate is written
 -- only when its answer changes, the layer adds no OnUpdate, and a rescale re-seats and never calls Show on a gate.
--- The `you` segment and its LBRK tick have no gate (the left side stays).
+-- The `you` segment and its LBRK tick follow no target. Every segment also needs its side's "full" look: a small look
+-- (Gunsight.PlayerLook / TargetLook) has no standing bar for the line to join, so the line goes with the bar.
 --
 -- PROC RUNGS (drawProc): a post at LBRK / RBRK spanning y 566..694, dashed with end ticks. An
 -- inactive rung is HIDDEN (not dimmed): the rung frame shows only while its proc is active (or
@@ -309,13 +310,15 @@ end
 -- Horizon
 -------------------------------------------------------------------------------
 
-local gates = {}          -- the target side parts' gates ({ gate, rule, on }), re-read on every target change
+local gates = {}          -- the parts' gates ({ gate, rule, on }), re-read on every target and look change
 
 -- Each rule is looked up at call time (Theme.lua loads before this file, but a rule is never captured).
-local function HasTargetRule() return (FS.GateTarget or FS.HasTarget)() end
-local function TakesDotsRule() return FS.TargetTakesDots() end
+local function FullLook(read) return not read or read() == "full" end
+local function YouRule() return FullLook(Gunsight.PlayerLook) end
+local function HasTargetRule() return FullLook(Gunsight.TargetLook) and (FS.GateTarget or FS.HasTarget)() end
+local function TakesDotsRule() return FullLook(Gunsight.TargetLook) and FS.TargetTakesDots() end
 
-local function RefreshTargetLayer()
+local function RefreshGates()
     for _, g in ipairs(gates) do
         local want = g.rule() and true or false
         if want ~= g.on then
@@ -325,44 +328,40 @@ local function RefreshTargetLayer()
     end
 end
 
--- targetSide is the gate's rule: nil for the ungated left side, else HasTargetRule or TakesDotsRule.
-local function BuildHorizonPart(key, x0, x1, tickX, targetSide)
+local function BuildHorizonPart(key, x0, x1, tickX, rule)
     local frame = CreateFrame("Frame", NAME .. "horizon_" .. key, root)
     local part = { key = key, frame = frame, x0 = x0, x1 = x1, tickX = tickX }
-    local body = frame
-    if targetSide then
-        -- The segment hangs off a gate under the part frame: the piece fade keeps the part frame, the
-        -- player's target drives the gate.
-        local gate = CreateFrame("Frame", nil, frame)
-        gate:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-        gate:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
-        gate:SetFrameLevel(frame:GetFrameLevel())     -- no extra level: the segment and tick keep root + 1
-        part.gate = gate
-        gates[#gates + 1] = { gate = gate, rule = targetSide }
-        body = gate
-    end
-    part.segment = NewLine(body, violet, C.HZ_ALPHA)
-    if tickX then part.tick = NewLine(body, violet, C.TICK_ALPHA) end
+    -- The segment hangs off a gate under the part frame: the piece fade keeps the part frame, the rule drives the gate.
+    local gate = CreateFrame("Frame", nil, frame)
+    gate:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    gate:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    gate:SetFrameLevel(frame:GetFrameLevel())     -- no extra level: the segment and tick keep root + 1
+    part.gate = gate
+    gates[#gates + 1] = { gate = gate, rule = rule }
+    part.segment = NewLine(gate, violet, C.HZ_ALPHA)
+    if tickX then part.tick = NewLine(gate, violet, C.TICK_ALPHA) end
     horizon[key] = part
     byKey[key] = part
 end
 
 local function BuildHorizon()
-    BuildHorizonPart("you", G.TL.x1 + G.HZ_PAD_L, G.LBRK, G.LBRK)
+    BuildHorizonPart("you", G.TL.x1 + G.HZ_PAD_L, G.LBRK, G.LBRK, YouRule)
     BuildHorizonPart("tgt", G.RBRK, G.TR.x0 - C.HZ_TGT_PAD, G.RBRK, HasTargetRule)
     BuildHorizonPart("dot", G.TR.x1 + C.HZ_DOT_PAD_L, G.DOT_AX - G.HZ_PAD_R, nil, TakesDotsRule)
-    RefreshTargetLayer()
+    RefreshGates()
     local events = CreateFrame("Frame", NAME .. "target_events", root)
     events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
-    events:SetScript("OnEvent", RefreshTargetLayer)
-    if FS.OnTargetGate then FS.OnTargetGate(RefreshTargetLayer) end
+    events:SetScript("OnEvent", RefreshGates)
+    if FS.OnTargetGate then FS.OnTargetGate(RefreshGates) end
+    if Gunsight.OnPlayerLook then Gunsight.OnPlayerLook(RefreshGates) end
+    if Gunsight.OnTargetLook then Gunsight.OnTargetLook(RefreshGates) end
     -- death, a duel and mind control change the dot rule with no target change; one frame, the target only
     local unitEvents = CreateFrame("Frame", NAME .. "target_unit_events", root)
     for _, name in ipairs({ "UNIT_HEALTH", "UNIT_FLAGS", "UNIT_FACTION" }) do
         if unitEvents.RegisterUnitEvent then pcall(unitEvents.RegisterUnitEvent, unitEvents, name, "target") end
     end
-    unitEvents:SetScript("OnEvent", RefreshTargetLayer)
+    unitEvents:SetScript("OnEvent", RefreshGates)
 end
 
 local function LayoutHorizonPart(part, T)
