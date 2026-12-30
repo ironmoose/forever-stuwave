@@ -116,6 +116,20 @@ def rebuild_case():
     """)
 
 
+def flick_case():
+    world().execute("""
+        -- a quick flick: the client calls it a drag only near its end, and no frame passes before the release
+        local p = Pill('trade')
+        CURSOR = __rectOf(p).l + 5
+        p._scripts.OnMouseDown(p, 'LeftButton')
+        CURSOR = __rectOf(Chat.termTabs).l + 5
+        p._scripts.OnDragStart(p)
+        p._scripts.OnDragStop(p)
+        assert(Order():find('^trade'), 'the flick was lost: ' .. Order())
+        assert(Chat.pillDrag == nil and p._scripts.OnUpdate == nil)
+    """)
+
+
 def unread_case():
     world().execute("""
         FCF_StartAlertFlash(DOCK[4])
@@ -155,6 +169,7 @@ CASES = [
     ("a drag opens a gap, saves on release, and leaves the dock alone", lambda: drag_case("synthwave")),
     ("the same under an iron theme", lambda: drag_case("viking")),
     ("a rebuild keeps the drag, a hidden strip ends it", rebuild_case),
+    ("a quick flick moves the tab", flick_case),
     ("the unread mark follows the client's flash and its switch", unread_case),
     ("the whisper setting writes the client's option and gives it back", whisper_case),
 ]

@@ -513,9 +513,15 @@ local function StartPillDrag(pill)
     local count = 0
     for _, other in ipairs(Chat.termTabs.pills) do if other:IsShown() then count = count + 1 end end
     if count < 2 then return end
-    Chat.pillDrag = { pill = pill, count = count, level = pill:GetFrameLevel(), grab = CursorX() - ((pill:GetLeft() or 0) - (Chat.termTabs:GetLeft() or 0)) }
+    Chat.pillDrag = { pill = pill, count = count, level = pill:GetFrameLevel(), grab = (pill.pressX or CursorX()) - ((pill:GetLeft() or 0) - (Chat.termTabs:GetLeft() or 0)) }
     pill:SetFrameLevel(pill:GetFrameLevel() + 5)
     pill:SetScript("OnUpdate", DragPill)
+end
+
+-- The client says a drag started only once the mouse has gone some way, which on a quick flick is most of it, so the pill is held
+-- where the button went down on it.
+local function PressPill(pill, button)
+    if button == "LeftButton" then pill.pressX = CursorX() end
 end
 
 local function StopPillDrag(pill)
@@ -552,7 +558,9 @@ local function CreateTabPill(parent)
     pill:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     pill:RegisterForDrag("LeftButton")
     pill:SetScript("OnDragStart", StartPillDrag)
-    pill:SetScript("OnDragStop", StopPillDrag)
+    pill:SetScript("OnMouseDown", PressPill)
+    -- the last read is the one that counts: a flick can start and end between two frames
+    pill:SetScript("OnDragStop", function(self) DragPill(self) StopPillDrag(self) end)
     pill:SetScript("OnHide", StopPillDrag)
     pill:SetScript("OnClick", function(self, button)
         if not self.chatFrame then return end
