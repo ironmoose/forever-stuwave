@@ -20,7 +20,10 @@ if not FS.PanelSkins.RequireExport(SkinPanel, "Tooltip.lua disabled: FS.Theme.Sk
 -- Confirmed present on this client: GameTooltip. The rest are feature-detected
 -- at apply time since ShoppingTooltip1/2 and ItemRefTooltip may not exist yet
 -- (ItemRefTooltip in particular is unconfirmed at addon-load time).
-local TOOLTIP_NAMES = { "GameTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefTooltip" }
+-- Not reachable: the aura buttons' own tooltip (AuraButtonTooltip, the player's buffs top right). The game builds it forbidden and
+-- hidden from addons, so it keeps the stock gold border.
+local TOOLTIP_NAMES = { "GameTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefTooltip", "SettingsTooltip", "EmbeddedItemTooltip",
+    "GameNoHeaderTooltip", "GameSmallHeaderTooltip", "BuffFrameTooltip" }
 
 -------------------------------------------------------------------------------
 -- Tooltip backdrop skin

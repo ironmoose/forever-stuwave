@@ -12,6 +12,7 @@
 - Group finder: the category and activity names, the Who list, its search button and scroll bar, and the browser's refresh and gear buttons are skinned.
 - Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own skill bar.
 - Auction house: the category, results, sell and buy areas are skinned.
+- Options window tooltips wear the STUwave border.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
