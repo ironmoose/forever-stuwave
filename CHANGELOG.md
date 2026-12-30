@@ -8,6 +8,8 @@
 - Menus that open from another menu (chat tab, Font Size) now wear the STUwave look too, and ticks, radio dots, arrows and the hover strip in every menu lose the gold.
 - The Legacy window is skinned: the reward track, the challenges and the tree.
 - Collections: the side tabs, the pet page backdrop and the Appearances page are skinned.
+- Social: recent allies are cards like your friends.
+- Group finder: the category and activity names, the Who list, its search button and scroll bar, and the browser's refresh and gear buttons are skinned.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

@@ -67,6 +67,26 @@ function BuildBlizzard()
     local who = blz("Frame", "LFGWhoListFrame", win, 420, 480, "TOPLEFT", 0, -20)
     who.shown = false
     tex(who, "LFGWhoListFrameBg", "BACKGROUND")
+    -- a player of the Who list (class colour written before the skin meets the row), the search key and the Browse page's keys
+    who.ScrollBox = blz("Frame", nil, who, 350, 320, "TOPLEFT", 10, -90)
+    who.ScrollBox.rows = {}
+    who.ScrollBox.ForEachFrame, who.ScrollBox.Update = box.ForEachFrame, function() end
+    WHO = resultRow(who.ScrollBox, 0, "Thrall", "x", false)
+    WHO.Selected = tex(WHO, nil, "BACKGROUND"); WHO.Selected.shown = false
+    WHO.Class = fstring(WHO, nil, "Shaman", 12, { 0, 0.44, 0.87, 1 })
+    local function key(name, parent)
+        local b = blz("Button", name, parent, 32, 32, "TOPRIGHT", -20, -20)
+        b.NormalTexture, b.Icon = tex(b, nil, "ARTWORK"), tex(b, nil, "ARTWORK")
+        b.scripts.OnClick = function() end
+        return b
+    end
+    WHO.InviteButton = key(nil, WHO)
+    who.WhoSearch = key(nil, who)
+    key("LFGBrowseFrameRefreshButton", browse); key("LFGBrowseFrameOptionsButton", browse)
+    local category = blz("Button", nil, listing, 300, 46, "TOP", 0, -100)
+    category.Label = fstring(category, nil, "Dungeons", 16, { 1, 0.82, 0, 1 })
+    blz("Frame", "LFGListingFrameCategoryView", listing, 300, 300).CategoryButtons = { category }
+    LFGActivityEntry = fstring(UIParent, nil, "", 12, { 1, 0.82, 0, 1 })
     -- a scroll bar the listing page owns: must stay stock
     local bar = blz("Frame", "LFGListingFrameActivityViewScrollBar", listing, 12, 300, "TOPRIGHT", -4, -60)
     bar.Track = blz("Frame", nil, bar, 12, 300)
@@ -112,6 +132,7 @@ H = Harness({
     "Character": "Modules/Skins/Character.lua",
     "Commerce": "Modules/Skins/Commerce.lua",
     "GroupKit": "Modules/Skins/GroupKit.lua",
+    "Collections": "Modules/Skins/Collections.lua",
     "LookingForGroup": "Modules/Skins/LookingForGroup.lua",
 }, BLIZZARD)
 case = H.case
@@ -129,6 +150,36 @@ case("browse rows: each result is an ink card, the stock row art held, the label
         assert(r.scripts.OnClick and r.scripts.OnEnter, 'click lost on row ' .. i)
     end
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("who list: a player is a card, the class colour is kept, the pick and a stock colour written later are followed", f"""
+    {SHOW}
+    local G = FS.GroupSkin
+    local C = G.C
+    local rec = G.cards[WHO]
+    assert(rec and G.squares[WHO.InviteButton] and WHO.InviteButton.scripts.OnClick, 'row or invite key')
+    local r, g, b = WHO.Class:GetTextColor()
+    assert(r == 0 and math.abs(b - 0.87) < 0.01, 'class colour lost')
+    WHO.Name:SetTextColor(1, 0.82, 0)
+    r, g, b = WHO.Name:GetTextColor()
+    assert(math.abs(r - C.text[1]) < 0.01 and math.abs(b - C.text[3]) < 0.01, 'gold came back')
+    WHO.Selected:Show()
+    assert(rec.selected, 'pick not followed')
+    WHO.Selected:Hide()
+    assert(not rec.selected, 'pick kept')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("keys and labels: search, refresh and gear are square keys, categories and activity names in our font", f"""
+    {SHOW}
+    local G = FS.GroupSkin
+    for i, k in ipairs({{ LFGWhoListFrame.WhoSearch, LFGBrowseFrameRefreshButton, LFGBrowseFrameOptionsButton }}) do
+        assert(G.squares[k] and k.NormalTexture.alpha == 0 and k.Icon.alpha ~= 0 and k.scripts.OnClick, 'key ' .. i)
+    end
+    local label = LFGListingFrameCategoryView.CategoryButtons[1].Label
+    assert(label.fontPath ~= 'stock.ttf' and LFGActivityEntry.fontPath ~= 'stock.ttf', 'stock font kept')
+    local r = label:GetTextColor()
+    assert(math.abs(r - G.C.text[1]) < 0.01, 'category still gold')
 """)
 
 case("browse rows: a row the pool makes later is carded when the list updates", f"""

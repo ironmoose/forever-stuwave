@@ -70,7 +70,8 @@ local PAGE_CHROME = {
     "LFGListingFrameBg", "LFGBrowseFrameBg", "LFGWhoListFrameBg",
     "LFGBrowseFrameBackgroundArt",
     "LFGListingFrameRoleBackground",
-    "LFGListingFrameActivityViewBarMiddle",
+    "LFGListingFrameActivityViewBarTop", "LFGListingFrameActivityViewBarMiddle",
+    "LFGBrowseFrameBarTop", "LFGBrowseFrameBarMiddle", "LFGWhoListFrameBarTop", "LFGWhoListFrameBarMiddle",
     "LFGListingFramePortrait", "LFGBrowseFramePortrait", "LFGWhoListFramePortrait",
     "LFGListingFrameTitleText", "LFGBrowseFrameTitleText", "LFGWhoListFrameTitleText",
 }
@@ -121,13 +122,18 @@ local function SkinTextButtons()
     end
 end
 
--- The Browse results list's scroll bar, found by name and told by shape, so an old style slider (no Track) keeps
--- its Blizzard look. The shared skin is idempotent; asking first keeps a rescan from handing it the bar again.
-local function SkinResultsScrollBar()
+-- The Browse results list's scroll bar and the Who list's, found by name and told by shape, so an old style slider (no Track)
+-- keeps its Blizzard look. The shared skin is idempotent; asking first keeps a rescan from handing it the bar again.
+local function SkinListScrollBar(bar)
     local skins = FS.ScrollBarSkins
-    local bar = _G.LFGBrowseFrameScrollBar
     if not (skins and skins.IsScrollBar and skins.Skin and skins.IsScrollBar(bar)) then return end
     if not (skins.Parts and skins.Parts(bar)) then skins.Skin(bar) end
+end
+
+local function SkinListScrollBars()
+    SkinListScrollBar(_G.LFGBrowseFrameScrollBar)
+    local who = _G.LFGWhoListFrame
+    if type(who) == "table" then SkinListScrollBar(who.ScrollBar) end
 end
 
 -- The Who page's Filter button has no global name and its key is not known, so it is found by what it says:
@@ -172,8 +178,22 @@ local function SkinFilterButton()
     if button then skin(button, {}) end
 end
 
--- The category buttons (art with a label) get the ring and halo of every skinned button; their art, cover,
--- label and hover highlight stay Blizzard's. They are built as the Listing page needs them, so they are
+-- The stock gold becomes our text colour; any other colour is a state (a class, a delisted group, a level) and is kept.
+local function Ungold(r, g, b)
+    local C = FS.GroupSkin.C
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return C.text end
+    if r >= 0.8 and g >= 0.6 and g <= 0.9 and b <= 0.3 then return C.text end
+    return { r, g, b, 1 }
+end
+
+-- A stock label in mono that stays that way when the stock code sets its font or colour again.
+local function Label(fs, host, px, map)
+    local col = FS.CollectionsSkin
+    if fs and col and col.Pin and FS.GroupSkin then col.Pin(fs, host, px, map or Ungold) end
+end
+
+-- The category buttons (art with a label) get the ring and halo of every skinned button and a mono label; their art, cover
+-- and hover highlight stay Blizzard's. They are built as the Listing page needs them, so they are
 -- caught both as they are added and when already there. State lives in a weak table, not on the button.
 local ringed = setmetatable({}, { __mode = "k" })
 
@@ -181,6 +201,7 @@ local function SkinCategoryButton(button)
     if type(button) ~= "table" or ringed[button] or type(button.CreateTexture) ~= "function" then return end
     ringed[button] = true
     FS.Theme.SkinButton(button, { borderColor = COLOR_BORDER })
+    Label(button.Label, button, 16)
 end
 
 local function SkinCategoryButtons()
@@ -255,11 +276,96 @@ local function SweepControls()
     if frame and sweep then pcall(sweep, frame) end
 end
 
--- A result row of the Browse page: a card. Rows are pooled, so the card is made once per row and the list watched for new ones.
+-- A row's chosen state is the stock `Selected` texture (held with the row's art): the card follows it.
+local function FollowSelected(row, rec)
+    local G, Kit, sel = FS.GroupSkin, FS.ControlKit, row.Selected
+    if type(sel) ~= "table" or type(sel.IsShown) ~= "function" then return end
+    local function Follow()
+        rec.selected = sel:IsShown() and true or false
+        G.PaintCard(row)
+    end
+    for _, m in ipairs({ "Show", "Hide", "SetShown" }) do Kit.HookFunc(sel, m, Follow) end
+    Follow()
+end
+
+local rowArt
+local function RowArt()
+    if not rowArt then
+        rowArt = { "^ResultBG" }
+        for _, pattern in ipairs(FS.GroupSkin.ROW_ART) do rowArt[#rowArt + 1] = pattern end
+    end
+    return rowArt
+end
+
+-- A result row of the Browse page or a player of the Who page: a card. Rows are pooled, so the card is made once per row and the
+-- list watched for new ones. The class colour of a Who row, written before the card is made, is put back after it.
+local function SkinListRow(row)
+    local G, Kit = FS.GroupSkin, FS.ControlKit
+    if type(row) ~= "table" or G.cards[row] then return end
+    Label(row.Name, row, 12)
+    local class = row.Class
+    local r, g, b
+    if type(class) == "table" and type(class.GetTextColor) == "function" then r, g, b = class:GetTextColor() end
+    local rec = G.Card(row, { accent = Kit and Kit.HOT or FS.Theme.COLOR_POWER, hold = RowArt() })
+    if not rec then return end
+    if r and Kit then Kit.Recolor(class, Ungold(r, g, b)) end
+    local invite = row.InviteButton
+    if type(invite) == "table" then G.Square(invite, { icon = invite.Icon }) end
+    if Kit then FollowSelected(row, rec) end
+end
+
 local function SkinResultRows()
-    local G, box = FS.GroupSkin, _G.LFGBrowseFrameScrollBox
-    if not (G and G.Card and G.Rows and type(box) == "table") then return end
-    G.Rows(box, function(row) G.Card(row, { accent = FS.ControlKit and FS.ControlKit.HOT or FS.Theme.COLOR_POWER }) end)
+    local G = FS.GroupSkin
+    if not (G and G.Card and G.Rows) then return end
+    local who = _G.LFGWhoListFrame
+    for _, box in ipairs({ _G.LFGBrowseFrameScrollBox or false, type(who) == "table" and who.ScrollBox or false }) do
+        if type(box) == "table" then G.Rows(box, SkinListRow) end
+    end
+end
+
+-- The picture keys: search again and the options gear of the Browse page, the search key of the Who page. Their gold pictures are
+-- greyed, so they take the key's own light.
+local function SkinPictureKeys()
+    local G = FS.GroupSkin
+    if not (G and G.Square) then return end
+    local who = _G.LFGWhoListFrame
+    for _, key in ipairs({ _G.LFGBrowseFrameRefreshButton or false, _G.LFGBrowseFrameOptionsButton or false,
+        type(who) == "table" and who.WhoSearch or false }) do
+        local icon = type(key) == "table" and key.Icon
+        if type(icon) == "table" and not G.squares[key] then
+            G.Square(key, { icon = icon })
+            if type(icon.SetDesaturated) == "function" then icon:SetDesaturated(true) end
+        end
+    end
+end
+
+-- The Listing page's activity names. The stock code gives every row one of these font objects, so the objects take our font and the
+-- rows (which feed the protected listing call) are not touched at all.
+local FONT_OBJECTS = { LFGActivityHeader = "cyan", LFGActivityEntry = "text", LFGActivityEntryTrivial = "muted", LFGActivityEntryDifficult = "amber" }
+local fontsDone = false
+local function SkinActivityFonts()
+    local Kit, G, host = FS.ControlKit, FS.GroupSkin, _G[WINDOW]
+    if fontsDone or not (Kit and G and host) then return end
+    fontsDone = true
+    for name, color in pairs(FONT_OBJECTS) do
+        local font = _G[name]
+        if type(font) == "table" and G.C[color] then pcall(Kit.RestyleLabel, font, host, 12, G.C[color]) end
+    end
+end
+
+local function SkinPageLabels()
+    local view, browse, who = _G.LFGListingFrameActivityView, _G.LFGBrowseFrame, _G.LFGWhoListFrame
+    if type(view) == "table" then
+        Label(view.VoiceChatLabel, view, 11)
+        local range = view.LevelRangesCheckbox
+        if type(range) == "table" then Label(range.Text, range, 11) end
+    end
+    if type(browse) == "table" then
+        Label(browse.NoResultsFound, browse, 12)
+        local spinner = browse.SearchingSpinner
+        if type(spinner) == "table" then Label(spinner.Label, spinner, 14) end
+    end
+    if type(who) == "table" then Label(who.WhoFrameTotals, who, 11) end
 end
 
 -------------------------------------------------------------------------------
@@ -290,10 +396,13 @@ local function Scan()
     HoldPageFills()
     SkinSideTabs()
     SkinTextButtons()
-    SkinResultsScrollBar()
+    SkinListScrollBars()
     SkinFilterButton()
     SweepControls()
     SkinResultRows()
+    SkinPictureKeys()
+    SkinActivityFonts()
+    SkinPageLabels()
     HookCategoryButtons()
     SkinCategoryButtons()
     HookShow()

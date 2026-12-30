@@ -363,6 +363,18 @@ function BuildBlizzard()
         card(box2, 242, "Magatha", "last online 1 month ago", "offline"),
     }
     UI_CATEGORY = cat
+    local allies = ui.RecentAlliesList.ScrollBox
+    UI_ALLIES = {}
+    for i, p in ipairs({ "online", "offline" }) do
+        local b = card(allies, i * 72, "x", "|cff808080Arathi Highlands|r", p)
+        b.FriendName = nil
+        b.Name = fstring(b, nil, "|cffffd200Jd Bomb|r", 14, { 1, 1, 1, 1 })
+        b.Level = fstring(b, nil, "|cffffffffLvl 35|r", 14, { 1, 1, 1, 1 })
+        b.Class = fstring(b, nil, "|cfff48cbaPaladin|r", 14, { 1, 1, 1, 1 })
+        b.MostRecentInteraction = fstring(b, nil, "|cff808080Fought Together|r", 11, { 0.5, 0.5, 0.5, 1 })
+        b.LayoutScaledContent = function(self) self.laid = (self.laid or 0) + 1 end
+        UI_ALLIES[i] = b
+    end
     UI_TABS = {}
     for i, icon in ipairs({ "friends", "recentAllies", "friendRequest", "raid" }) do
         local t = blz("Button", nil, ui, 55, 55, "TOPLEFT", 410, -60 - (i - 1) * 62)
@@ -630,6 +642,22 @@ case("SocialUIFrame: friend cards are held for a card with an LED in the presenc
     assert(icon.desat and icon.vertex and icon.vertex[4] < 0.5, 'disabled invite key does not fade and grey its icon')
     key:Enable()
     assert(not icon.desat and icon.vertex[4] == 1, 'enabled invite key still faded')
+""")
+
+case("SocialUIFrame: a recent ally is a card, the gold name is ours, the class keeps its colour, a recycled row is written again", f"""
+    {UI_SHOW}
+    local S, G = FS.SocialSkin.state, FS.GroupSkin
+    local a, b = UI_ALLIES[1], UI_ALLIES[2]
+    assert(S.allies[a] and S.allies[b] and not S.ui[a], 'allies not met')
+    assert(a.Background.alpha == 0 and a.Name.fontPath ~= 'stock.ttf' and a.laid == 1, 'card, font or layout')
+    assert(a.Name:GetText() == 'Jd Bomb' and a.Class:GetText():find('fff48cba'), 'texts')
+    assert(S.allies[a].led.t.color[1] == G.C.cyan[1] and S.allies[b].led.t.color[1] == G.C.dim[1], 'LED')
+    assert(G.squares[a.PartyButton] and a.scripts.OnClick, 'invite key or click')
+    a.Name:SetText('|cffffd200Toska|r')
+    SocialUIFrame.RecentAlliesList.ScrollBox:Update()
+    FlushTimers()
+    assert(a.Name:GetText() == 'Toska', 'a recycled row kept the stock colour')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("SocialUIFrame: the terminal card runs a trace online and away, a DND line busy, pips offline, and follows the theme", f"""

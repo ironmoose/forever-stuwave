@@ -649,6 +649,64 @@ local function SkinCard(row)
     PaintCard(row)
 end
 
+-- A recent ally's card (Name, Level and Class on one line, what you did together, where they are): the friend card's plate, LED and
+-- reticle, no trace lane (the second line runs through it). The stock texts carry their colour inside the string, so the gold name
+-- and the greys are written again without it; the class keeps its own.
+S.allies = Weak()
+
+local function Uncolored(fs)
+    if type(fs) ~= "table" then return end
+    local text = Plain(Try(fs.GetText, fs))
+    if type(text) ~= "string" then return end
+    local bare = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+    if bare ~= text then fs:SetText(bare) end
+end
+
+local function PaintAlly(row)
+    local rec = S.allies[row]
+    if not rec then return end
+    local presence = CardPresence(row)
+    local offline = presence == "offline"
+    local hover = rec.state and rec.state.hover or false
+    Kit.PaintPlate(rec.plate, offline and C.row or C.ink, offline and 0.8 or 1, hover and C.cyan or (offline and C.dim or C.violet),
+        hover and 1 or (offline and 0.6 or 0.8), hover and 2 or 1)
+    rec.led.Paint(C[PRESENCE_COLOR[presence]], offline and 0.55 or 1)
+    Kit.PaintReticle(rec.reticle, C.cyan, 1)
+    Kit.ShowReticle(rec.reticle, hover)
+    for key, color in pairs({ Name = offline and C.muted or C.text, Level = C.muted, MostRecentInteraction = C.muted, Location = C.muted }) do
+        local fs = Region(row, key)
+        if fs then
+            Uncolored(fs)
+            Kit.Recolor(fs, color)
+        end
+    end
+end
+
+local function SkinAlly(row)
+    if S.allies[row] then return PaintAlly(row) end
+    HeldArt.Hold(Region(row, "Background"))
+    for _, region in ipairs(List(row, "GetRegions")) do
+        local atlas = Kit.TypeOf(region) == "Texture" and G.AtlasOf(region)
+        if atlas and atlas:find("friends-card", 1, true) then HeldArt.Hold(region) end
+    end
+    local rec = { plate = Kit.Plate(row, 8), led = G.Bar(row, C.dim, 3, 8), reticle = Kit.Reticle(row, "OVERLAY", 6) }
+    S.allies[row] = rec
+    S.cards[row] = rec
+    local w, h = SizeOf(row, 365, 70)
+    Kit.SeatReticle(rec.reticle, 0, 0, w, h, 3, 10)
+    Mono(row.Name, row, 13, C.text)
+    Mono(row.Level, row, 11, C.muted)
+    Mono(row.Class, row, 11, C.text)
+    Mono(row.MostRecentInteraction, row, 10, C.muted)
+    Mono(row.Location, row, 10, C.muted)
+    local party = Region(row, "PartyButton")
+    if party then G.Square(party, { icon = Region(party, "ActionIcon"), fade = true }) end
+    rec.state = Kit.Track(row, PaintAlly)
+    PaintAlly(row)
+    -- the stock code measured the line in its own font; it lays the row out again in ours
+    if type(row.LayoutScaledContent) == "function" then pcall(row.LayoutScaledContent, row) end
+end
+
 -- A category header (Favorites, Online, Offline): the stock bar held for a band with a violet rule under it, the title in cyan mono.
 local function PaintCategory(btn)
     local rec = S.cards[btn]
@@ -683,6 +741,8 @@ local function SkinSocialRow(row)
         Step("ui-invite", SkinInviteRow, row)
     elseif kind == "Button" and type(row.FriendName) == "table" then
         Step("ui-card", SkinCard, row)
+    elseif kind == "Button" and type(row.MostRecentInteraction) == "table" and type(row.PresenceHolder) == "table" then
+        Step("ui-ally", SkinAlly, row)
     elseif kind == "Button" and type(row.ButtonText) == "table" then
         Step("ui-category", SkinCategory, row)
     elseif kind == "Frame" and #List(row, "GetChildren") == 0 and #List(row, "GetRegions") <= 1 then
@@ -817,6 +877,7 @@ end
 if Theme.OnRebind then
     Theme.OnRebind(function()
         for row in pairs(S.ui) do Step("ui-repaint", PaintCard, row) end
+        for row in pairs(S.allies) do Step("ui-repaint", PaintAlly, row) end
         for btn in pairs(S.headersUI or {}) do Step("ui-repaint", PaintCategory, btn) end
         Step("ui-repaint", PaintSocialBar)
     end)

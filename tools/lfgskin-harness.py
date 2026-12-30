@@ -12,8 +12,8 @@ flows. The mock makes `SetScript` and `SetAttribute` throw, so any such write fa
   * the three pages' own backgrounds, art, portraits and titles are hidden by name and stay hidden when
     Blizzard shows the page again; their tab state textures and every child button are left alone;
   * Send Message, Group Invite, Back, List Self, the role poll button and the invite popup's Accept and
-    Decline wear the shared text button, in their accents; the refresh, options and search buttons, the
-    dropdowns, the role buttons and the tabs are not skinned (no shared skin for them exists yet);
+    Decline wear the shared text button, in their accents; the refresh, options and search buttons
+    and the list rows are checked in lfgrows-harness.py;
   * the Who page's Filter button is found by its label, however deep it sits, and not by guessing a key;
   * category buttons get a ring and halo as they are added and when they are already there, once each;
   * the Browse page's results scroll bar wears the shared scroll bar skin, once, when it is a modern bar;
