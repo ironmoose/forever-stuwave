@@ -970,7 +970,16 @@ local function SkinBook(book)
     if not S.books[book] then
         S.books[book] = true
         local under = book:CreateTexture(nil, "BACKGROUND", nil, -6)
-        under:SetAllPoints(book)
+        -- the book frame starts inside the window's title band: the ground starts under the band and its rule, inside the border
+        local win = book:GetParent() or book
+        local function Seat()
+            local inset = Theme.PanelBandInset()
+            under:ClearAllPoints()
+            under:SetPoint("TOPLEFT", win, "TOPLEFT", inset, -(inset + Theme.PANEL_HEADER_H + 1))
+            under:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -inset, inset)
+        end
+        Seat()
+        S.fits[#S.fits + 1] = Seat
         under:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.55)
         for _, m in ipairs(BOOK_REFRESH) do Kit.HookFunc(book, m, function() Kit.Later(function() Step("book", RefreshBook, book) end) end) end
         Kit.HookScript(book, "OnShow", function() Kit.Later(function() Step("book", RefreshBook, book) end) end)
@@ -987,10 +996,18 @@ end
 -- Drive
 -------------------------------------------------------------------------------
 
+-- One window, two pages: the title names the page that is up.
+local function SkinTitle(win)
+    local label, talents = win.fsPanelTitle, win.TalentsFrame
+    if not label then return end
+    label:SetText(talents and talents:IsShown() and "stuwave://talents" or "stuwave://spellbook")
+end
+
 function Tal.Refresh()
     if not S.done then return end
     local win = _G.PlayerSpellsFrame
     if not win then return end
+    Step("title", SkinTitle, win)
     Step("size", SkinSizeButtons, win)
     if win.TalentsFrame then Step("talents", SkinTalents, win.TalentsFrame) end
     -- The spell cards seat the stock spell buttons, which may be protected: in combat that part waits for the fight to end.
@@ -1016,6 +1033,7 @@ local function Build()
     if talents then
         for _, m in ipairs(TALENT_REFRESH) do Kit.HookFunc(talents, m, function() Kit.Later(Tal.Refresh) end) end
         Kit.HookScript(talents, "OnShow", function() Kit.Later(Tal.Refresh) end)
+        Kit.HookScript(talents, "OnHide", function() Step("title", SkinTitle, win) end)
         Kit.HookScript(talents, "OnSizeChanged", function() Step("layout", Tal.Layout) end)
     end
     Kit.HookScript(win, "OnShow", function() Kit.Later(Tal.Refresh) end)

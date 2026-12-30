@@ -639,6 +639,39 @@ case("spellbook: parchment held, dark text lifted, state colour kept, tab frames
 """)
 
 
+case("spellbook ground starts under the title band, inside the border", f"""
+    {OPEN}
+    local win, T = PlayerSpellsFrame, FS.Theme
+    local book = win.SpellBookFrame
+    book:Show(); FlushTimers()
+    local under
+    for _, r in ipairs({{ book:GetRegions() }}) do
+        for _, p in ipairs(r.points or {{}}) do
+            if p.rel == win and p.point == 'TOPLEFT' then under = r end
+        end
+    end
+    assert(under, 'no ground seated on the window')
+    local inset = T.PanelBandInset()
+    for _, p in ipairs(under.points) do
+        if p.point == 'TOPLEFT' then
+            assert(p.x == inset and p.y <= -(inset + T.PANEL_HEADER_H), 'ground reaches into the title band: ' .. p.y)
+        else
+            assert(p.x == -inset and p.y == inset, 'ground covers the border')
+        end
+    end
+""")
+
+case("the window title names the page that is up", f"""
+    {OPEN}
+    local win = PlayerSpellsFrame
+    win.fsPanelTitle = BLZ.fstring(win, nil, 'stuwave://spellbook', 10)
+    win.TalentsFrame:Show(); FS.TalentsSkin.Refresh()
+    assert(win.fsPanelTitle.text == 'stuwave://talents', 'talents page: ' .. tostring(win.fsPanelTitle.text) .. table.concat(DEGRADED, ' '))
+    win.TalentsFrame:Hide(); win.SpellBookFrame:Show(); FlushTimers()
+    assert(win.fsPanelTitle.text == 'stuwave://spellbook', 'book page: ' .. tostring(win.fsPanelTitle.text))
+""")
+
+
 ENTRIES = "PlayerSpellsFrame.SpellBookFrame.PagedSpellsFrame.View1.children"
 
 case("spellbook entries: the stock backplate, icon frame and sheen are held, a cut card stands behind each, the icon is a slot", f"""
