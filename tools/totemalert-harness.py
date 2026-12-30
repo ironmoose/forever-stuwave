@@ -846,6 +846,54 @@ def check_when_presence_cannot_be_read_nothing_alerts_and_nothing_is_guessed():
     assert errors_quiet(lua)
 
 
+def lost(lua, element: str):
+    return lua.execute(f'local a, b, c = FS.TotemAlert.Lost("{element}"); return {{ a, b, c }}')
+
+
+def check_next_cast_is_told_a_totem_is_lost_only_after_it_was_up_and_is_plainly_gone():
+    lua = boot()
+    t = T(lua)
+    assert lost(lua, "fire")[1] is False, "never dropped is not lost"
+    drop(lua, "fire")
+    step(lua, 1)
+    lose(lua, "fire")
+    assert lost(lua, "fire")[1] is False, "still inside the debounce"
+    step(lua, t["debounce"] + 0.5)
+    got = lost(lua, "fire")
+    assert got[1] is True and got[3] == NAMES["fire"], f"lost, with its name: {dict(got)}"
+    assert lost(lua, "earth")[1] is False
+    lua.execute('FS.Config = FS.Config or {}; __get = FS.Config.Get; '
+                'FS.Config.Get = function(k) if k == "totems.remind.fire" then return false end return __get and __get(k) end')
+    assert lost(lua, "fire")[1] is False, "an unticked element is never owed"
+    lua.execute("FS.Config.Get = __get")
+    drop(lua, "fire")
+    step(lua, 1)
+    assert lost(lua, "fire")[1] is False, "dropped again"
+    lose(lua, "fire")
+    step(lua, t["debounce"] + 0.5)
+    fire_event(lua, "UNIT_SPELLCAST_SUCCEEDED", "player", "guid", RECALL_ID)
+    assert lost(lua, "fire")[1] is False, "Totemic Recall puts them away"
+    drop(lua, "earth")
+    step(lua, 2)
+    lose(lua, "earth")
+    step(lua, t["debounce"] + 0.5)
+    assert lost(lua, "earth")[1] is True
+    fire_event(lua, "PLAYER_DEAD")
+    assert lost(lua, "earth")[1] is False, "death owes nothing"
+    assert errors_quiet(lua)
+
+
+def check_next_cast_is_told_nothing_when_the_slot_cannot_be_read():
+    lua = boot()
+    drop(lua, "fire")
+    step(lua, 1)
+    lua.execute('__totMode = "secret"; __totObjNil = false')
+    lua.execute('GetTotemDuration = function() error("GetTotemDuration blew up") end')
+    fire_event(lua, "PLAYER_TOTEM_UPDATE", 1)
+    assert lost(lua, "fire")[1] is None, "an unreadable slot is unknown, not false and not lost"
+    assert errors_quiet(lua)
+
+
 def check_in_combat_the_secure_buttons_change_by_alpha_on_a_plain_overlay_only():
     lua = boot(combat=False)
     setting(lua, "totems.alert.flare", True)
@@ -1188,6 +1236,8 @@ CHECKS = [
     check_alerts_stack_downward_oldest_on_top_and_close_up_when_one_ends,
     check_a_secret_get_totem_info_return_does_not_throw_and_the_duration_object_decides,
     check_when_presence_cannot_be_read_nothing_alerts_and_nothing_is_guessed,
+    check_next_cast_is_told_a_totem_is_lost_only_after_it_was_up_and_is_plainly_gone,
+    check_next_cast_is_told_nothing_when_the_slot_cannot_be_read,
     check_in_combat_the_secure_buttons_change_by_alpha_on_a_plain_overlay_only,
     check_an_alert_that_fires_before_the_tab_is_built_paints_when_the_flare_arrives,
     check_only_a_shaman_gets_the_alert_frames,

@@ -27,6 +27,7 @@ Exit 0 = every check passed.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -119,6 +120,10 @@ NAME_ID = {
     ["Seal of Righteousness"] = 21084, ["Seal of the Crusader"] = 21082, ["Seal of Fury"] = 1400101,
     ["Seal of Command"] = 20375, ["Seal of Light"] = 20165, ["Seal of Wisdom"] = 20166,
     ["Seal of Justice"] = 20164, ["Exorcism"] = 879, ["Consecration"] = 26573,
+    ["Flame Shock"] = 29228, ["Earth Shock"] = 10414, ["Frost Shock"] = 8056, ["Stormstrike"] = 17364,
+    ["Lightning Bolt"] = 15208, ["Fire Nova"] = 408345, ["Lightning Shield"] = 324, ["Water Shield"] = 52127,
+    ["Searing Totem"] = 3599, ["Strength of Earth Totem"] = 8075, ["Grace of Air Totem"] = 1400201,
+    ["Mana Spring Totem"] = 5675,
 }
 ID_NAME = { [594] = "Shadow Word: Pain", [17311] = "Mind Flay", [695] = "Shadow Bolt" }
 for n, id in pairs(NAME_ID) do ID_NAME[id] = n end
@@ -2976,6 +2981,153 @@ intact()
 
 case("priest_profile_is_well_formed", "PRIEST")(STRUCTURE)
 case("warlock_profile_is_well_formed", "WARLOCK")(STRUCTURE)
+
+
+# Shaman. The totem sources are stubs here: TotemAlert.Lost's own verdict is pinned in totemalert-harness.py.
+SHAMAN = r"""
+LOST = {}       -- element -> { true | false, spellID, name }; nil = cannot be told
+FS.TotemAlert = { Lost = function(e)
+    local l = LOST[e]
+    if not l then return nil end
+    return l[1], l[2], l[3]
+end }
+FIRE = { known = true, up = false }
+FS.ShamanTotems = { IsStarted = function() return true end, Get = function(slot) return slot == 1 and FIRE or nil end }
+local function calm() for _, e in ipairs({ "fire", "earth", "water", "air" }) do LOST[e] = { false } end end
+local function down(name, left) W.cd[NAME_ID[name]] = { isActive = true, startTime = W.now - 1, duration = left or 8 } end
+local function shocksDown() for _, n in ipairs({ "Flame Shock", "Earth Shock", "Frost Shock" }) do down(n, 6) end end
+local function glow(on) fire("SPELL_ACTIVATION_OVERLAY_GLOW_" .. (on and "SHOW" or "HIDE"), NAME_ID["Lightning Bolt"]) end
+calm()
+"""
+
+
+def shaman(name: str, body: str):
+    case(name, "SHAMAN")(SHAMAN + body)
+
+
+shaman("shaman_priority_order_flame_stormstrike_maelstrom_earth_nova_shield", r"""
+W.combat = true; W.cdTimingSecret = true; FIRE.up = true; glow(true)
+check(nxt() == "flame_shock", "missing Flame Shock first, got " .. tostring(nxt()))
+at(0); cast("Flame Shock"); shocksDown()
+check(nxt() == "stormstrike", "then Stormstrike, got " .. tostring(nxt()))
+at(1); cast("Stormstrike"); down("Stormstrike")
+check(nxt() == "lightning_bolt" and S().next.glow == "gold", "then the Maelstrom bolt, got " .. tostring(nxt()))
+glow(false)
+check(nxt() == nil, "no glow, shocks on the shared cooldown, nothing to say, got " .. tostring(nxt()))
+at(6.5)
+check(nxt() == "earth_shock", "Earth Shock once the shared cooldown is back, got " .. tostring(nxt()))
+cast("Earth Shock"); down("Stormstrike")
+at(8.5); down("Stormstrike")
+check(nxt() == "fire_nova", "Fire Nova is the last filler on a mob engaged 8 s, got " .. tostring(nxt()))
+FIRE.up = false
+check(nxt() == nil, "no fire totem, no Nova, got " .. tostring(nxt()))
+FIRE.up = true; FIRE.known = false
+check(FS.Hud.Primitives.totemUp("fire") == nil and nxt() == nil, "an unreadable totem slot skips Nova")
+FIRE.known = true
+forget("Fire Nova")
+check(nxt() == nil, "an unknown spell is skipped")
+""")
+
+shaman("shaman_nova_waits_for_fight_age", r"""
+W.combat = true; W.cdTimingSecret = true; FIRE.up = true
+at(0); cast("Flame Shock"); shocksDown(); down("Stormstrike"); cast("Stormstrike")
+at(5); shocksDown(); down("Stormstrike")
+check(nxt() == nil, "engaged 5 s: no Nova yet, got " .. tostring(nxt()))
+""")
+
+shaman("shaman_shocks_share_one_cooldown", r"""
+W.combat = true; W.cdTimingSecret = true
+local P = FS.Hud.Primitives
+at(0); cast("Earth Shock"); shocksDown()
+check(P.cooldownReady("flame_shock") == false and P.cooldownReady("earth_shock") == false, "one cast puts both down")
+check(nxt() == "stormstrike", "Flame Shock is missing but on the shared cooldown, got " .. tostring(nxt()))
+at(5.9)
+check(P.cooldownReady("flame_shock") == false, "still down at 5.9 s")
+at(6.1)
+check(P.cooldownReady("flame_shock") == true and nxt() == "flame_shock", "back at 6 s, got " .. tostring(nxt()))
+cast("Frost Shock")
+check(P.cooldownReady("earth_shock") == false, "Frost Shock shares it too")
+""")
+
+shaman("shaman_maelstrom_is_never_guessed", r"""
+cast("Flame Shock"); shocksDown(); down("Stormstrike")
+W.auras.player = { { name = "Lightning Shield", spellId = 324, expirationTime = W.now + 500, duration = 600 } }
+fire("UNIT_AURA", "player")
+local P = FS.Hud.Primitives
+W.combat = true
+check(P.procActive("maelstrom") == false and nxt() == nil, "no glow in combat: no bolt")
+W.sec.overlay = true
+check(P.procActive("maelstrom") == nil and nxt() == nil, "an unreadable overlay with blocked auras: skipped")
+W.sec.overlay = false; W.combat = false
+W.playerAuras[408505] = true
+check(P.procActive("maelstrom") ~= true and nxt() == nil, "an aura with no readable stack count does not light it")
+local read = C_UnitAuras.GetPlayerAuraBySpellID
+local stacks = 4
+C_UnitAuras.GetPlayerAuraBySpellID = function() return { applications = stacks } end
+check(P.procActive("maelstrom") == false and nxt() == nil, "4 stacks is not enough")
+stacks = 5
+check(P.procActive("maelstrom") == true and nxt() == "lightning_bolt", "5 stacks, got " .. tostring(nxt()))
+stacks = SN
+check(P.procActive("maelstrom") ~= true and nxt() == nil, "a secret stack count is never compared")
+""")
+
+shaman("shaman_gone_totem_is_dropped_again_fire_first", r"""
+W.combat = true; W.cdTimingSecret = true
+LOST.water = { true, 5675, nil }
+LOST.air = { true, nil, "Grace of Air Totem II" }
+LOST.earth = { true, 8075, "Strength of Earth Totem" }
+LOST.fire = { true, 3599, "Searing Totem" }
+check(nxt() == "Searing Totem", "fire first, got " .. tostring(nxt()))
+check(S().next.icon == 100000 + 3599, "with that totem's icon")
+LOST.fire = nil
+check(nxt() == "Strength of Earth Totem", "an unreadable fire slot is skipped, earth next, got " .. tostring(nxt()))
+LOST.earth = { false }
+check(nxt() == "Grace of Air Totem", "then air, by name without its rank numeral, got " .. tostring(nxt()))
+LOST.air = { false }
+check(nxt() == "Mana Spring Totem", "then water, by spell id, got " .. tostring(nxt()))
+LOST.water = { true, nil, nil }
+check(nxt() == "flame_shock", "a totem nobody can name is not guessed, got " .. tostring(nxt()))
+LOST.water = { true, nil, "Some Other Totem" }
+check(nxt() == "flame_shock", "nor one the dictionary does not list")
+calm()
+check(nxt() == "flame_shock", "no totem owed")
+FS.TotemAlert = nil
+check(FS.Hud.Primitives.totemGone("fire") == nil and nxt() == "flame_shock", "no alert module: the rules are skipped")
+""")
+
+shaman("shaman_lightning_shield_is_last_and_out_of_combat_only", r"""
+cast("Flame Shock"); shocksDown(); down("Stormstrike")
+W.auras.player = {}; fire("UNIT_AURA", "player")
+check(nxt() == "lightning_shield", "no shield out of combat, got " .. tostring(nxt()))
+W.auras.player = { { name = "Water Shield", spellId = NAME_ID["Water Shield"], expirationTime = W.now + 500, duration = 600 } }
+fire("UNIT_AURA", "player")
+check(nxt() == nil, "a Water Shield is a shield, got " .. tostring(nxt()))
+W.auras.player = {}; fire("UNIT_AURA", "player")
+W.combat = true
+check(nxt() == nil, "never guessed in combat, got " .. tostring(nxt()))
+""")
+
+shaman("shaman_profile_is_well_formed_and_has_no_dot_tape", r"""
+local prof = FS.Hud.GetProfile()
+check(prof == FS.HudProfiles.SHAMAN, "profile loaded")
+for _, rule in ipairs(prof.rotation) do
+    check((rule.cast == nil) ~= (rule.totem == nil), "a rule casts a spell or a totem")
+    if rule.cast then check(FS.HudSpells[rule.cast], "unknown spell " .. rule.cast) end
+    for _, c in ipairs(rule.when) do
+        local inner = (c[1] == "orUnknown" or c[1] == "not") and c[2] or c
+        check(FS.Hud.Primitives[inner[1]], "unknown primitive " .. tostring(inner[1]))
+    end
+end
+check(FS.HudProfiles.ClassSlot(prof) == nil, "the dot is tracked for the rules only")
+check(prof.procs.maelstrom.side == nil, "no proc rung")
+""")
+
+_DEFS = re.findall(r'\{ slot = \d, id = (\d+), name = "([^"]+)"',
+                   (ADDON / "Modules/CombatHud/ShamanTotems.lua").read_text(encoding="utf-8"))
+assert len(_DEFS) >= 15
+case("shaman_totem_entries_match_the_totem_state_list", "SHAMAN")("\n".join(
+    f'check(FS.HudSpells["{n}"] and FS.HudSpells["{n}"].totem and FS.HudSpells["{n}"].ids[1] == {i}, "{n}")'
+    for i, n in _DEFS))
 
 
 def run_case(name: str, cls: str, body: str) -> str | None:

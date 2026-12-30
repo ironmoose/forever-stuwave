@@ -19,6 +19,9 @@
 -- is compared or put in text; no secret boolean is ever truth-tested here (there is none to test: `up` is built from plain
 -- answers only, so no SetAlphaFromBoolean is needed).
 --
+-- NEXT CAST. TA.Lost(element) hands the same verdict to HudLogic's totem rules: a totem that was up, went away without
+-- being the player's own doing and has not been dropped again. It follows the reminder list, not the alert's own switches.
+--
 -- WHAT DOES NOT ALERT. A gone totem waits TIMING.debounce: a same element re-drop reports gone then up, and the up cancels it, so
 -- nothing flashes. At the end of the wait nothing alerts when the loss is the player's own doing (Totemic Recall cast,
 -- shift right click on the totem tab, a right click dismissing one totem, the game's DestroyTotem) within TIMING.dismissWindow
@@ -587,7 +590,10 @@ local function StepBody(now)
             if now - a.pendingAt >= TIMING.debounce then
                 local goneAt = a.pendingAt
                 a.pendingAt = nil
-                if not a.up and not Explained(slot, goneAt) then Fire(slot, now) end
+                if not a.up and not Explained(slot, goneAt) then
+                    a.lost = true
+                    Fire(slot, now)
+                end
             else
                 pending = true
             end
@@ -613,10 +619,11 @@ local function OnRecord(slot, rec)
     local a = A[slot]
     if not a or type(rec) ~= "table" then return end
     local up = rec.up == true
-    local name = PlainName(rec.name)
+    local name, id = PlainName(rec.name), PlainNum(rec.spellID)
     if up ~= a.up then
         a.up = up
         if up then
+            a.lost, a.spellID = nil, id
             -- the totem is back (a re-drop reports gone then up): nothing pending, nothing showing
             a.name = name
             a.pendingAt = nil
@@ -627,8 +634,8 @@ local function OnRecord(slot, rec)
             a.pendingAt = Now()
             Wake()
         end
-    elseif up and name then
-        a.name = name
+    elseif up and (name or id) then
+        a.name, a.spellID = name, id
     end
 end
 
@@ -636,11 +643,17 @@ end
 local function Dismissed(slot)
     local now = Now()
     local n = PlainNum(slot)
-    if n and A[n] then dismissAt[n] = now end
+    if n and A[n] then dismissAt[n], A[n].lost = now, nil end
+end
+
+-- the totems are put away or went with the world: nothing is owed a re-drop
+local function ForgetLost()
+    for slot = 1, NSLOTS do A[slot].lost = nil end
 end
 
 local function DismissedAll()
     for slot = 1, NSLOTS do dismissAt[slot] = Now() end
+    ForgetLost()
 end
 
 -- PostClick on an element button: a right click dismisses that totem, with Shift all of them
@@ -658,10 +671,16 @@ local function OnEvent(_, event, unit, _, spellId)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if not Secret(unit) and unit == "player" then
             local id = PlainNum(spellId)
-            if id == RECALL_ID then recallAt = Now() end
+            if id == RECALL_ID then
+                recallAt = Now()
+                ForgetLost()
+            end
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         worldAt = Now()
+        ForgetLost()
+    elseif event == "PLAYER_DEAD" then
+        ForgetLost()
     end
 end
 
@@ -735,6 +754,22 @@ end
 
 function TA.IsReady() return ready end
 
+-- For Next Cast. true, spellID, name (of the totem last seen; either may be nil) when the element's totem was up, is
+-- ticked in the reminder list and is gone; false when it is not; nil when that cannot be told.
+function TA.Lost(element)
+    for slot = 1, NSLOTS do
+        if ELEMENTS[slot] == element then
+            local totems = FS.ShamanTotems
+            local rec = ready and totems and totems.Get(slot)
+            if not rec or rec.known ~= true then return nil end
+            local a = A[slot]
+            if not (a.lost and rec.up ~= true and Remind(slot)) then return false end
+            return true, a.spellID, a.name
+        end
+    end
+    return nil
+end
+
 -------------------------------------------------------------------------------
 -- Start
 -------------------------------------------------------------------------------
@@ -762,6 +797,7 @@ local function Init()
         FS.FrameHelpers.RegisterEvent(events, "UNIT_SPELLCAST_SUCCEEDED")
     end
     FS.FrameHelpers.RegisterEvent(events, "PLAYER_ENTERING_WORLD")
+    FS.FrameHelpers.RegisterEvent(events, "PLAYER_DEAD")
     if type(hooksecurefunc) == "function" and type(_G.DestroyTotem) == "function" then
         hooksecurefunc("DestroyTotem", Dismissed)
     end
@@ -771,6 +807,7 @@ local function Init()
         if rec then
             A[slot].up = rec.up == true
             A[slot].name = PlainName(rec.name)
+            A[slot].spellID = PlainNum(rec.spellID)
         end
     end
     totems.Subscribe(OnRecord)

@@ -35,6 +35,9 @@
 --   seal      true for a Paladin seal. Casting one is a `self` cast (never a cast on the target)
 --             that HudLogic additionally records as the active seal (`state.seal`, a ledger
 --             of our own casts); `apply` is the seal's length in seconds.
+--   shared    name of a cooldown several spells share (the shaman shocks): a cast of any of them puts all of them
+--             down. HudLogic's cast ledger, learned length and cooldown end are kept under this name.
+--   totem     true for a totem (generated from the list at the end; the key IS the totem's English name).
 --   judgement true for Paladin Judgement. HudLogic stamps `state.judgeAt` on each own cast and, when
 --             the active seal has a `seals.judge` length in the profile, records the Judgement debuff
 --             on the target (`state.judged`).
@@ -126,4 +129,30 @@ FS.HudSpells = {
     sow  = { names = { "Seal of Wisdom" }, apply = 30, self = true, seal = true },
     -- https://www.wowhead.com/forever/spell=20164
     soj  = { names = { "Seal of Justice" }, ids = { 20164 }, apply = 30, self = true, seal = true },
+
+    -- Shaman -----------------------------------------------------------------------------
+    -- Earth, Flame and Frost Shock share one 6 s cooldown (talents shorten it; a plain read teaches the real one).
+    -- Flame Shock lasts 12 s on every rank, the Frost Shock slow 8 s.
+    flame_shock = { names = { "Flame Shock" }, ids = { 29228, 8050 }, apply = 12, cooldown = 6, shared = "shock" },
+    earth_shock = { names = { "Earth Shock" }, ids = { 10414, 8042 }, cooldown = 6, shared = "shock" },
+    frost_shock = { names = { "Frost Shock" }, ids = { 8056 }, apply = 8, cooldown = 6, shared = "shock" },
+    stormstrike = { names = { "Stormstrike" }, ids = { 17364 }, cooldown = 8 },
+    lightning_bolt = { names = { "Lightning Bolt" }, ids = { 15208 } },
+    fire_nova = { names = { "Fire Nova" }, ids = { 408345, 408341 }, cooldown = 10, self = true },
+    -- Water Shield is listed second so that wearing it does not read as a missing shield.
+    lightning_shield = { names = { "Lightning Shield", "Water Shield" }, ids = { 324 }, self = true },
 }
+
+-- Totems, for the "that totem is gone" rule. The rank 1 ids are ShamanTotems.lua's DEFS; 0 means no id in the addon,
+-- resolved by name only.
+for name, id in pairs({
+    ["Searing Totem"] = 3599, ["Frost Resistance Totem"] = 8181, ["Magma Totem"] = 8190, ["Flametongue Totem"] = 8227,
+    ["Stoneskin Totem"] = 8071, ["Earthbind Totem"] = 2484, ["Stoneclaw Totem"] = 5730,
+    ["Strength of Earth Totem"] = 8075, ["Tremor Totem"] = 8143, ["Healing Stream Totem"] = 5394,
+    ["Poison Cleansing Totem"] = 8166, ["Mana Spring Totem"] = 5675, ["Fire Resistance Totem"] = 8184,
+    ["Grounding Totem"] = 8177, ["Nature Resistance Totem"] = 10595,
+    ["Disease Cleansing Totem"] = 0, ["Mana Tide Totem"] = 0, ["Windfury Totem"] = 0, ["Grace of Air Totem"] = 0,
+    ["Windwall Totem"] = 0, ["Tranquil Air Totem"] = 0, ["Sentry Totem"] = 0,
+}) do
+    FS.HudSpells[name] = { names = { name }, ids = id > 0 and { id } or nil, self = true, totem = true }
+end

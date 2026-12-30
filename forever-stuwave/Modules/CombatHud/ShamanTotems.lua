@@ -35,6 +35,7 @@
 --
 -- RECORD FIELDS (read only for callers; one table per slot, reused, nothing is allocated after load):
 --   up, far, unlocked        booleans
+--   known                    true when the last look at the slot could read it; false keeps the older values
 --   name, icon, spellID      plain, nil when unknown
 --   start, duration, expires plain GetTime based numbers (expires = start + duration), nil when unknown
 --   source                   "read" | "cast" | nil
@@ -284,8 +285,10 @@ local function RefreshSlot(slot, now, force)
     elseif known then
         up = obj ~= nil
     else
+        st.known = false
         return                                  -- nothing can say: leave the record as it was
     end
+    st.known = true
 
     if up then
         st.up = true

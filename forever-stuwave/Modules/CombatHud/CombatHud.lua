@@ -100,7 +100,7 @@
 -- and the two coexist: nothing here touches those frames.
 --
 -- Slash: /fshud [on|off|idle on|idle off]. Settings live in ForeverSTUwaveDB.combatHud
--- (account-wide; enabled is per class token). Default on for PRIEST, WARLOCK and PALADIN.
+-- (account-wide; enabled is per class token). Default on for PRIEST, WARLOCK, PALADIN and SHAMAN.
 --
 -- UNVERIFIED in game: the Stack A slot rendering over our tiles and its layering, the glow, the
 -- placement against the mockup, whether includeSpellIDs covers every rank id (see RANK_IDS), and above
@@ -2585,7 +2585,7 @@ end
 -- Settings, events and the slash command
 -------------------------------------------------------------------------------
 
-local DEFAULT_ON = { PRIEST = true, WARLOCK = true, PALADIN = true }
+local DEFAULT_ON = { PRIEST = true, WARLOCK = true, PALADIN = true, SHAMAN = true }
 
 local function Saved()
     local db = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.combatHud or nil

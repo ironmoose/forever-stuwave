@@ -114,9 +114,6 @@ local SPELL_SECONDS = {
     ["Demoralizing Shout"] = { apply = 45 },
     ["Disarm"] = { apply = 10 },
     ["Intimidating Shout"] = { apply = 8 },
-    -- Shaman
-    ["Flame Shock"] = { apply = 12 },
-    ["Frost Shock"] = { apply = 8 },
     -- Hunter
     ["Serpent Sting"] = { apply = 15 },
     ["Hunter's Mark"] = { apply = 120 },
@@ -489,6 +486,7 @@ local function HudDots()
     if type(Hud) ~= "table" or type(Hud.GetProfile) ~= "function" then return nil end
     local ok, profile = pcall(Hud.GetProfile)
     if not ok or type(profile) ~= "table" then return nil end
+    if profile.dotLane == false then return nil end    -- tracked for the rules only
     local dots = profile.dots
     if type(dots) == "table" and next(dots) ~= nil then return dots end
     return nil

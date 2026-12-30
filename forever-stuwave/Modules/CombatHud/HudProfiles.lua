@@ -10,6 +10,8 @@
 --              fraction * duration (refresh early). group: members are exclusive on one
 --              target (a new bane replaces the old one). consumedBy: casting any listed
 --              spell removes this DoT (Conflagrate consumes Immolate).
+--   dotLane    false: the dots are tracked for the rules only. The class gets no DoT tape (ClassSlot) and the target
+--              debuff list keeps its own reading of them (TargetDebuffs.lua).
 --   cooldowns  keys whose cooldown the row reports; each must also be in `row` (a rule that
 --              needs a cooldown reads it through cooldownReady, which does not use this list).
 --   channels   key -> { clipAfter = ticks }. The period and tick count come from the
@@ -25,6 +27,7 @@
 --              cast ledger decides, which by its nature ignores the global cooldown), false when the spell is
 --              unknown, nil when the cooldown is unreadable; it has no aura or overlay source. Its icon is the
 --              spell's own.
+--              `stacks = n`: the out-of-combat aura read is true only at n stacks or more (the glow is taken as it is).
 --              `needsTarget = true` on a `ready` proc keeps it dark unless the target is attackable (Judgement).
 --              overlaySpell is the spell whose action-bar glow marks the proc (Shadow Trance
 --              lights Shadow Bolt). Two sources, in order: the overlay glow (the
@@ -58,7 +61,8 @@
 --              hide a suggestion when the range cannot be read). Affordability is
 --              implicit in every rule: a candidate is skipped when IsSpellUsable says
 --              usable is plain false or notEnoughMana is plain true, so rules never need
---              a { "usable", key } of their own.
+--              a { "usable", key } of their own. A rule with `totem = element` instead of `cast` casts the totem
+--              last seen standing for that element (FS.TotemAlert.Lost), so its key changes with what was dropped.
 --
 -- 1.60.1 secrecy facts these rules are written against (check-verified):
 --   * UnitPower/UnitHealth are secret even out of combat, so resourceBelow,
@@ -89,7 +93,7 @@ FS.HudProfiles = {}
 -- Pure: it only indexes the profile and walks it with `next`.
 function FS.HudProfiles.ClassSlot(profile)
     if type(profile) ~= "table" then return nil end
-    if type(profile.dots) == "table" and next(profile.dots) ~= nil then return "dots" end
+    if profile.dotLane ~= false and type(profile.dots) == "table" and next(profile.dots) ~= nil then return "dots" end
     if type(profile.seals) == "table" then return "seals" end
     return nil
 end
@@ -278,5 +282,46 @@ FS.HudProfiles.PALADIN = {
         { cast = "hs", when = { { "procActive", "hs" }, { "orUnknown", { "inRange", "hs" } } } },
         { cast = "exo", when = { { "cooldownReady", "exo" }, { "targetType", UNHOLY }, { "orUnknown", { "inRange", "exo" } } } },
         { cast = "cons", when = { { "cooldownReady", "cons" }, { "packInReach", "hs" } } },
+    },
+}
+
+-- Shaman, ordered for Enhancement. Other specs get the same list minus the spells they do not know. First true rule wins:
+--   1. A totem of an element ticked in "Remind me about" was up and is gone: drop the same one again (Fire, Earth,
+--      Air, Water). Unticking an element turns its rule off.
+--   2. Flame Shock when it is not on the target.
+--   3. Stormstrike off cooldown, in melee range or the range unknown.
+--   4. Lightning Bolt at 5 stacks of Maelstrom Weapon. Aura reads are blocked in combat, so there only the spell's
+--      activation glow can say so; with no glow the rule is skipped.
+--   5. Earth Shock when the shared shock cooldown is ready.
+--   6. Fire Nova with a fire totem up.
+--   7. Lightning Shield when missing: out of combat only.
+-- UNVERIFIED in game: the Maelstrom Weapon glow on Lightning Bolt, and the totem rules end to end.
+FS.HudProfiles.SHAMAN = {
+    row = {},
+    dots = { flame_shock = {} },
+    dotLane = false,
+    cooldowns = {},
+    channels = {},
+    procs = {
+        maelstrom = { aura = 408505, stacks = 5, glow = "gold", overlaySpell = "lightning_bolt" },
+    },
+    selfBuffs = {
+        { spell = "lightning_shield", oocOnly = true },
+    },
+    rotation = {
+        { totem = "fire", when = { { "totemGone", "fire" } } },
+        { totem = "earth", when = { { "totemGone", "earth" } } },
+        { totem = "air", when = { { "totemGone", "air" } } },
+        { totem = "water", when = { { "totemGone", "water" } } },
+        { cast = "flame_shock", when = { { "dotMissing", "flame_shock" }, { "cooldownReady", "flame_shock" } } },
+        { cast = "stormstrike", when = { { "cooldownReady", "stormstrike" },
+                                         { "orUnknown", { "inRange", "stormstrike" } } } },
+        { cast = "lightning_bolt", when = { { "procActive", "maelstrom" } } },
+        { cast = "earth_shock", when = { { "cooldownReady", "earth_shock" } } },
+        -- Fire Nova is the last damage filler and drains mana when alone, so only on a mob that has lived a while.
+        -- [HEURISTIC]
+        { cast = "fire_nova", when = { { "cooldownReady", "fire_nova" }, { "totemUp", "fire" },
+                                       { "engagedFor", 8 } } },
+        { cast = "lightning_shield", when = { { "buffMissing", "lightning_shield" } } },
     },
 }

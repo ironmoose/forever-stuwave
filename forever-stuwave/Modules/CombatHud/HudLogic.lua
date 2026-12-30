@@ -54,7 +54,8 @@
 --
 -- PRIMITIVES (dotMissing dotRemaining cooldownReady procActive buffMissing resourceBelow
 -- shardsAtLeast playerHealthAbove targetHealthBelow wandEquipped freshTarget engagedFor
--- inCombat notEnoughMana inRange known sealMissing sealIs judgedMissing targetElite targetType weaponSlow packInReach, and the wrappers `not` and `orUnknown` around any of
+-- inCombat notEnoughMana inRange known sealMissing sealIs judgedMissing targetElite targetType weaponSlow packInReach
+-- totemGone totemUp, and the wrappers `not` and `orUnknown` around any of
 -- them) return true, false or nil. nil means "cannot be read right now" (secret value,
 -- missing API, no target) and a rotation rule with any nil primitive is SKIPPED, never
 -- guessed. `not` keeps nil as nil; `orUnknown` is the one explicit way to say that an
@@ -1023,7 +1024,14 @@ local learnedCd, plainEnd = {}, {}
 -- The length of a spell's own cooldown: what a plain out-of-combat read showed (so a talent such as
 -- Improved Mind Blast is captured as the client reports it), else the static dictionary value, else 0.
 local function CooldownLength(key)
-    return learnedCd[key] or (Spells[key] or {}).cooldown or 0
+    local def = Spells[key] or EMPTY
+    return learnedCd[def.shared or key] or def.cooldown or 0
+end
+
+-- The name a spell's cooldown is kept under: its shared cooldown's (the shocks), else its own key.
+local function CooldownKey(key)
+    local def = Spells[key]
+    return def and def.shared or key
 end
 
 -- ready (true/false/nil), remaining seconds (nil when unknown). See COOLDOWNS in the file header.
@@ -1035,10 +1043,11 @@ local function CooldownState(key)
     if not fn then return nil end
     local cd = CooldownInfo(fn, r.id)
     if not cd then return nil end
+    local ck = CooldownKey(key)
     local active = PlainOf(cd.isActive, "boolean")
     if active == nil then return nil end
     if not active then
-        plainEnd[key] = nil
+        plainEnd[ck] = nil
         return true
     end
     -- A plain isOnGCD, when the client provides one, says the cooldown is only the GCD.
@@ -1047,15 +1056,15 @@ local function CooldownState(key)
     -- Plain timing (out of combat) is exact. A duration of zero says nothing, so it falls through.
     if start and dur and now and dur > 0 then
         if dur <= GCD_WINDOW then    -- only the global cooldown: no cooldown of its own is running
-            plainEnd[key] = nil
+            plainEnd[ck] = nil
             return true
         end
         -- Learn the length only from a cooldown that started at our own cast of this spell. Any other
         -- (a lockout, a cooldown shared with another spell, one begun before we saw a cast) says
         -- nothing about this spell's own length.
-        local last = lastCastOf[key]
-        if last and math.abs(start - last) <= GCD_WINDOW then learnedCd[key] = dur end
-        plainEnd[key] = start + dur
+        local last = lastCastOf[ck]
+        if last and math.abs(start - last) <= GCD_WINDOW then learnedCd[ck] = dur end
+        plainEnd[ck] = start + dur
         local remaining = math.max(0, start + dur - now)
         if remaining <= 0 then return true end
         return false, remaining
@@ -1064,8 +1073,8 @@ local function CooldownState(key)
     -- false returned above (ready); a plain true may be stuck or only the global cooldown, so the cast
     -- ledger decides. Ready unless our own last cast, or a cooldown end seen in a plain read, is still ahead.
     if not now then return nil end
-    local ends = plainEnd[key]
-    local last = lastCastOf[key]
+    local ends = plainEnd[ck]
+    local last = lastCastOf[ck]
     if last and now >= last then
         local e = last + CooldownLength(key)
         if not ends or e > ends then ends = e end
@@ -1104,7 +1113,11 @@ local function AuraProcState(spec)
     if not fn then return nil end
     local ok, n, r = pack(pcall(fn, spec.aura))
     if not ok or n == 0 or not Plain(r) then return nil end
-    return r ~= nil
+    if r == nil then return false end
+    if not spec.stacks then return true end
+    local stacks = type(r) == "table" and PlainOf(r.applications, "number") or nil
+    if not stacks then return nil end
+    return stacks >= spec.stacks
 end
 
 -- Deliberately NOT FS.TargetTakesDots (Theme.lua), which asks the same three questions for the DoT scale and the
@@ -1391,6 +1404,21 @@ Prims.packInReach = function(key)
     end
     return false
 end
+-- The totem rules (Shaman). totemGone is TotemAlert.lua's word (it was up, the element is ticked, it is plainly gone);
+-- totemUp is the totem state module's. Both nil when their source is absent or cannot read the slot.
+Prims.totemGone = function(element)
+    local alert = FS.TotemAlert
+    if not (alert and alert.Lost) then return nil end
+    return (alert.Lost(element))
+end
+local TOTEM_SLOT = { fire = 1, earth = 2, water = 3, air = 4 }
+Prims.totemUp = function(element)
+    local totems = FS.ShamanTotems
+    if not (totems and totems.IsStarted and totems.IsStarted()) then return nil end
+    local rec = totems.Get(TOTEM_SLOT[element])
+    if not rec or rec.known ~= true then return nil end
+    return rec.up == true
+end
 Prims.known = function(key)
     local r = ResolveSpell(key)
     return r and r.known
@@ -1536,6 +1564,18 @@ end
 
 local procFor, procState, cooldownSet, procKeys = {}, {}, {}, {}
 
+-- The dictionary key of the totem last seen for a lost element: by its spell id, else its name (without a rank
+-- numeral). nil when nothing is lost or the totem is not one the dictionary knows.
+local function TotemKey(element)
+    local alert = FS.TotemAlert
+    if not (alert and alert.Lost) then return nil end
+    local lost, id, name = alert.Lost(element)
+    if lost ~= true then return nil end
+    local key = id and KeyForSpellID(id)
+    if not key and name then key = nameKey[name] or nameKey[(name:gsub("%s+[IVX]+$", ""))] end
+    return key and Spells[key].totem and key or nil
+end
+
 -- The first matching rule: key, glow, and which spells a live proc is lighting. The third result
 -- is the shared procFor scratch, valid until the next call.
 local function EvalRotation()
@@ -1553,14 +1593,16 @@ local function EvalRotation()
     end
     if not HasAttackableTarget() then return nil, nil, procFor end
     for _, rule in ipairs(OrderedRules()) do
-        local r = ResolveSpell(rule.cast)
+        local cast = rule.cast
+        if rule.totem then cast = TotemKey(rule.totem) end
+        local r = cast and ResolveSpell(cast)
         if r and r.known == true then
             local match = true
             for _, cond in ipairs(rule.when or EMPTY) do
                 if Eval(cond) ~= true then match = false; break end
             end
             if match and Affordable(r) then
-                return rule.cast, procFor[rule.cast], procFor, r.icon
+                return cast, procFor[cast], procFor, r.icon
             end
         end
     end
@@ -1913,7 +1955,7 @@ function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, castGUID, spellID)
     local key = KeyForSpellID(spellID)
     local now = Now()
     if not key then return end
-    if now then lastCastOf[key] = now end    -- no clock: keep the earlier cast time, never erase it
+    if now then lastCastOf[CooldownKey(key)] = now end    -- no clock: keep the earlier cast time, never erase it
     -- a seal is a self cast too, but it is also the active seal: record it before the early return
     if Spells[key].seal then Seal.OnCast(key, spellID) end
     -- Judgement: stamp it now (even with no target); the debuff is recorded once the target is known
