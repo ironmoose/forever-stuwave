@@ -22,6 +22,8 @@ from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import newTable
+from fontTools.ttLib.tables import otTables
 
 WIDTH = 600
 X0, X1 = 70, 530          # outer left / right of a digit
@@ -135,8 +137,21 @@ def build(out_dir: Path) -> Path:
         "fullName": "FS Segment Regular", "psName": "FSSegment-Regular", "version": "Version 1.000",
         "description": "Seven segment digits and letters drawn for Forever STUwave. Original outlines.",
     })
-    fb.setupOS2(sTypoAscender=800, sTypoDescender=-120, usWinAscent=800, usWinDescent=120, achVendID="FSTU")
+    fb.setupOS2(sTypoAscender=800, sTypoDescender=-120, usWinAscent=800, usWinDescent=120, achVendID="FSTU",
+                version=4, fsType=0, fsSelection=0x40, sxHeight=700, sCapHeight=700, usMaxContext=0, usDefaultChar=0, usBreakChar=32)
     fb.setupPost()
+    # The bundled faces the client loads carry a GDEF table and an OS/2 table of version 4; the ones it has refused have an
+    # OS/2 table of version 3 and no GDEF. Outlines and metrics do not depend on either.
+    gdef = newTable("GDEF")
+    gdef.table = otTables.GDEF()
+    gdef.table.Version = 0x00010000
+    gdef.table.GlyphClassDef = otTables.GlyphClassDef()
+    gdef.table.GlyphClassDef.classDefs = {n: 1 for n in names[1:]}
+    gdef.table.AttachList = gdef.table.LigCaretList = gdef.table.MarkAttachClassDef = None
+    fb.font["GDEF"] = gdef
+    gasp = newTable("gasp")
+    gasp.version, gasp.gaspRange = 1, {0xFFFF: 15}
+    fb.font["gasp"] = gasp
     path = out_dir / "FSSegment-Regular.ttf"
     fb.save(str(path))
     return path
