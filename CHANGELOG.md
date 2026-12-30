@@ -23,6 +23,7 @@
 - New Reduced motion switch (Theme page): no shakes, spins, pulses or sparks in the class modules and action keys.
 - Raid frames show incoming heals and shields on the health bar, like the party frames.
 - The Mind Control keys (the spell and the release key) wear the theme.
+- Paladin next spell: judges the Crusader on elites and swaps back, uses Seal of Command with a slow weapon, Exorcism on undead and demons, and Consecration on two or more mobs.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

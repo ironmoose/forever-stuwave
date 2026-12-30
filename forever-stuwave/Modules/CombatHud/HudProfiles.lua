@@ -228,20 +228,25 @@ FS.HudProfiles.WARLOCK = {
 
 -- Paladin. Two cooldown trackers (Holy Strike on the left rung, learned at 6, and Judgement on the
 -- right, known from 4; each lit while off cooldown, Judgement also needing an attackable target,
--- `needsTarget`) plus a seal ledger (`seals`, HudLogic `state.seal`) and a three rule rotation,
--- first true rule wins, sourced from the 2026-10-04 paladin research (design notes
--- design record):
---   1. Seal of Righteousness while no seal is up or the one up has 5 s or less left. An unknown
---      seal state (nil) skips the rule, never guessed.
---   2. Judgement while it is ready; it is off the global cooldown, so it leads Holy Strike. The
+-- `needsTarget`) plus a seal ledger (`seals`, HudLogic `state.seal`) and a rotation, first true rule wins:
+--   1. The fighting seal while no seal is up or the one up has 5 s or less left: Seal of Command (a talent) with a weapon of 3.5
+--      speed or slower, else Seal of Righteousness. An unknown seal state (nil) skips the rule, never guessed.
+--   2. On an elite or a boss with none of our Judgement debuffs on it, and Judgement ready: Seal of the Crusader, which rule 4
+--      then judges. A plain mob dies before the detour pays. The debuff is unknown until our first Judgement of the zone, so the
+--      first one of all goes out under the fighting seal.
+--   3. The Crusader is up and its debuff is on: back to the fighting seal (never fight under the Crusader).
+--   4. Judgement while it is ready; it is off the global cooldown, so it leads Holy Strike. The
 --      procActive link makes NEXT gold and folds in the attackable-target rule.
---   3. Holy Strike while it is ready, in melee range or the range unknown.
--- NOT PORTED yet (no rules for them): the Crusader judge-and-swap detour (L10+), Seal of Command
--- on a slow two-hander (L20+), Exorcism, Consecration, Hammer of Justice. UNVERIFIED in game:
+--   5. Holy Strike while it is ready, in melee range or the range unknown.
+--   6. Exorcism on an undead or a demon.
+--   7. Consecration with two or more mobs in reach.
+-- Hammer of Justice has no rule: a stun is the player's call. UNVERIFIED in game:
 -- every seal name and id except Righteousness and the Crusader, the aura reconcile on 1.60.1,
 -- Holy Strike's id, cooldown and global cooldown status, Hammer of the Righteous sharing Holy
 -- Strike's cooldown (not in the ledger), isActive during the global cooldown, and Judgement
--- reading ready with no seal up or out of range.
+-- reading ready with no seal up or out of range; rules 2, 3, 6 and 7 and Seal of Command as a whole.
+local SLOW = 3.5
+local UNHOLY = { [3] = true, [6] = true }   -- creature type ids: demon, undead
 FS.HudProfiles.PALADIN = {
     row = {},
     dots = {},
@@ -261,11 +266,17 @@ FS.HudProfiles.PALADIN = {
     -- The reader is ConsoleKeys.Label (the tooltip of the console's DoT key).
     dotLabel = { n = "Target side", d = "Target debuffs and the Seal module beside the target cast bar" },
     rotation = {
+        { cast = "soc", when = { { "sealMissing", 5 }, { "weaponSlow", SLOW } } },
         { cast = "sor", when = { { "sealMissing", 5 } } },
+        { cast = "sotc", when = { { "targetElite" }, { "judgedMissing" }, { "procActive", "jd" }, { "not", { "sealIs", "sotc" } } } },
+        { cast = "soc", when = { { "sealIs", "sotc" }, { "not", { "judgedMissing" } }, { "weaponSlow", SLOW } } },
+        { cast = "sor", when = { { "sealIs", "sotc" }, { "not", { "judgedMissing" } } } },
         -- procActive "jd" is "Judgement is off cooldown and the target is attackable"; it is what
         -- makes NEXT gold. An unknown range (nil) still shows NEXT, like the priest opener.
         { cast = "jd", when = { { "procActive", "jd" }, { "orUnknown", { "inRange", "jd" } } } },
         -- Melee range gates Holy Strike the same way.
         { cast = "hs", when = { { "procActive", "hs" }, { "orUnknown", { "inRange", "hs" } } } },
+        { cast = "exo", when = { { "cooldownReady", "exo" }, { "targetType", UNHOLY }, { "orUnknown", { "inRange", "exo" } } } },
+        { cast = "cons", when = { { "cooldownReady", "cons" }, { "packInReach", "hs" } } },
     },
 }

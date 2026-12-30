@@ -111,6 +111,9 @@ FS.HudSpells = {
     -- Judgement (spelled that way on Forever): id 20271 is verified in game; a 10 s cooldown
     -- that does not consume the seal. Not marked offGcd: that is unverified.
     jd = { names = { "Judgement" }, ids = { 20271 }, cooldown = 10, judgement = true },
+    -- Level 20, found by name (their ids on this client are not confirmed): Exorcism for undead and demons, Consecration for a pack.
+    exo  = { names = { "Exorcism" }, cooldown = 15 },
+    cons = { names = { "Consecration" }, cooldown = 8, self = true },
     -- Seals last 30 seconds; name matching follows the learned rank. Wisdom is above the level-30 beta cap.
     sor  = { names = { "Seal of Righteousness" }, ids = { 21084 }, apply = 30, self = true, seal = true },
     sotc = { names = { "Seal of the Crusader" }, ids = { 21082 }, apply = 30, self = true, seal = true },

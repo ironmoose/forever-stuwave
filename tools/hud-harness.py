@@ -118,7 +118,7 @@ NAME_ID = {
     -- alone, so a name-only seal still resolves through C_Spell.GetSpellInfo(name)
     ["Seal of Righteousness"] = 21084, ["Seal of the Crusader"] = 21082, ["Seal of Fury"] = 1400101,
     ["Seal of Command"] = 20375, ["Seal of Light"] = 20165, ["Seal of Wisdom"] = 20166,
-    ["Seal of Justice"] = 20164,
+    ["Seal of Justice"] = 20164, ["Exorcism"] = 879, ["Consecration"] = 26573,
 }
 ID_NAME = { [594] = "Shadow Word: Pain", [17311] = "Mind Flay", [695] = "Shadow Bolt" }
 for n, id in pairs(NAME_ID) do ID_NAME[id] = n end
@@ -2087,13 +2087,13 @@ for k, pr in pairs(prof.procs) do
 end
 check(prof.procs.hs.side == "left" and prof.procs.jd.side == "right", "Holy Strike left, Judgement right")
 check(prof.procs.jd.needsTarget == true and prof.procs.hs.needsTarget == nil, "only Judgement needs a target")
-check(#prof.rotation == 3, "three rotation rules: seal, Judgement, Holy Strike, got " .. #prof.rotation)
-local r1, r2, r3 = prof.rotation[1], prof.rotation[2], prof.rotation[3]
-check(r1.cast == "sor" and #r1.when == 1 and r1.when[1][1] == "sealMissing" and r1.when[1][2] == 5, "rule 1: Seal of Righteousness when the seal is missing or has 5 s left")
-check(r2.cast == "jd" and r2.when[1][1] == "procActive" and r2.when[1][2] == "jd", "rule 2: Judgement, gated on it being ready (and, through procActive, on a target)")
-check(r2.when[2][1] == "orUnknown" and r2.when[2][2][1] == "inRange" and r2.when[2][2][2] == "jd", "rule 2: and on range, unknown range allowed")
-check(r3.cast == "hs", "rule 3: Holy Strike")
-local w = r3.when
+local casts = {}
+for i, r in ipairs(prof.rotation) do casts[i] = r.cast end
+check(table.concat(casts, " ") == "soc sor sotc soc sor jd hs exo cons", "the rules in order, got " .. table.concat(casts, " "))
+local r2, w = prof.rotation[6], prof.rotation[7].when
+check(prof.rotation[2].when[1][1] == "sealMissing" and prof.rotation[2].when[1][2] == 5, "the seal rule: missing or 5 s left")
+check(r2.when[1][1] == "procActive" and r2.when[1][2] == "jd", "Judgement, gated on it being ready (and, through procActive, on a target)")
+check(r2.when[2][1] == "orUnknown" and r2.when[2][2][1] == "inRange" and r2.when[2][2][2] == "jd", "and on range, unknown range allowed")
 check(w[1][1] == "procActive" and w[1][2] == "hs", "gated on Holy Strike being ready")
 check(w[2][1] == "orUnknown" and w[2][2][1] == "inRange" and w[2][2][2] == "hs", "and on melee range, unknown range allowed")
 for _, rule in ipairs(prof.rotation) do
@@ -2131,6 +2131,41 @@ check(D.hs.offGcd == nil and D.jd.offGcd == nil, "neither is marked off the glob
 
 # Paladin seal ledger. state.seal is nil (unknown), false (no seal) or { key, id, expiresAt, duration,
 # castAt }. Own seal casts run on UNIT_SPELLCAST_SUCCEEDED, before the self-spell early return.
+case("paladin_crusader_detour_command_exorcism_and_consecration", "PALADIN")(r"""
+local class, speed, kind, plates = "normal", 2.6, 1, {}
+UnitClassification = function() return class end
+UnitAttackSpeed = function() return speed end
+UnitCreatureType = function() return "x", kind end
+C_NamePlate = { GetNamePlates = function() return plates end }
+local JD, HS = NAME_ID["Judgement"], NAME_ID["Holy Strike"]
+W.combat = true
+at(0); fire("PLAYER_DEAD")            -- no seal, known
+check(nxt() == "sor", "a fast weapon: Righteousness, got " .. tostring(nxt()))
+speed = 3.6; check(nxt() == "soc", "a slow one: Command, got " .. tostring(nxt()))
+speed = SN; check(nxt() == "sor", "an unreadable speed: Righteousness, got " .. tostring(nxt()))
+speed = 2.6
+cast("Seal of Righteousness"); at(1)
+class = "elite"
+check(nxt() == "jd", "no Judgement seen yet: the debuff is unknown, no detour, got " .. tostring(nxt()))
+cast("Judgement"); at(12); W.cd[JD] = { isActive = false }
+check(nxt() == "sotc", "an elite with no debuff of ours: the Crusader, got " .. tostring(nxt()))
+class = "normal"; check(nxt() == "jd", "a plain mob: no detour"); class = "elite"
+cast("Seal of the Crusader"); at(13)
+check(nxt() == "jd", "then judge it, got " .. tostring(nxt()))
+cast("Judgement"); at(14); W.cd[JD] = { isActive = true }
+check(nxt() == "sor", "and back to the fighting seal, got " .. tostring(nxt()))
+cast("Seal of Righteousness"); at(15)
+cast("Holy Strike"); at(16); W.cd[HS] = { isActive = true }
+check(nxt() == nil, "a beast alone: nothing, got " .. tostring(nxt()))
+kind = 6; check(nxt() == "exo", "an undead: Exorcism, got " .. tostring(nxt())); kind = 1
+UnitAffectingCombat = function() return true end
+plates = { { namePlateUnitToken = "nameplate1" } }
+W.range[HS] = true
+check(nxt() == nil, "one mob is not a pack, got " .. tostring(nxt()))
+plates[2] = { namePlateUnitToken = "nameplate2" }
+check(nxt() == "cons", "two are: Consecration, got " .. tostring(nxt()))
+""")
+
 case("seal_cast_sets_the_ledger_and_a_second_seal_replaces_it", "PALADIN")(r"""
 W.combat = true      -- no aura reconcile: the ledger alone
 at(0)

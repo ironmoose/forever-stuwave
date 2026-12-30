@@ -54,7 +54,7 @@
 --
 -- PRIMITIVES (dotMissing dotRemaining cooldownReady procActive buffMissing resourceBelow
 -- shardsAtLeast playerHealthAbove targetHealthBelow wandEquipped freshTarget engagedFor
--- inCombat notEnoughMana inRange known sealMissing, and the wrappers `not` and `orUnknown` around any of
+-- inCombat notEnoughMana inRange known sealMissing sealIs judgedMissing targetElite targetType weaponSlow packInReach, and the wrappers `not` and `orUnknown` around any of
 -- them) return true, false or nil. nil means "cannot be read right now" (secret value,
 -- missing API, no target) and a rotation rule with any nil primitive is SKIPPED, never
 -- guessed. `not` keeps nil as nil; `orUnknown` is the one explicit way to say that an
@@ -1330,6 +1330,66 @@ Prims.sealMissing = function(sec)
     local now = Now()
     if not now then return nil end
     return s.expiresAt - now <= sec
+end
+-- The five below serve the Paladin rules. Each answers nil when the client's answer is missing or secret, which skips the rule.
+-- Is the seal that is up this one.
+Prims.sealIs = function(key)
+    local s = Seal.Read()
+    if s == nil then return nil end
+    return s ~= false and s.key == key
+end
+-- No Judgement debuff of ours on the target (nil until one was cast since the last loading screen).
+Prims.judgedMissing = function()
+    local e = Seal.ReadJudged()
+    if e == nil then return nil end
+    return e == false
+end
+-- An elite or a boss: the only plain sign that the fight will be a long one.
+Prims.targetElite = function()
+    if not UnitClassification then return nil end
+    local ok, class = pcall(UnitClassification, "target")
+    class = ok and PlainOf(class, "string") or nil
+    if not class then return nil end
+    return class == "elite" or class == "rareelite" or class == "worldboss"
+end
+-- One of these creature type ids (3 demon, 6 undead: the id, since the name is the client's language).
+Prims.targetType = function(ids)
+    if not UnitCreatureType then return nil end
+    local ok, _, id = pcall(UnitCreatureType, "target")
+    id = ok and PlainOf(id, "number") or nil
+    if not id then return nil end
+    return ids[id] == true
+end
+-- The main hand swings this slow or slower.
+Prims.weaponSlow = function(sec)
+    if not UnitAttackSpeed then return nil end
+    local ok, speed = pcall(UnitAttackSpeed, "player")
+    speed = ok and PlainOf(speed, "number") or nil
+    if not speed then return nil end
+    return speed >= sec
+end
+-- At least two mobs that fight and stand in reach of the melee spell `key`, counted from the nameplates that are up.
+Prims.packInReach = function(key)
+    local r = ResolveSpell(key)
+    local range = C_Spell and C_Spell.IsSpellInRange
+    local list = C_NamePlate and C_NamePlate.GetNamePlates
+    if not (r and r.known and range and list) then return nil end
+    local ok, plates = pcall(list)
+    if not ok or type(plates) ~= "table" then return nil end
+    local count = 0
+    for _, plate in ipairs(plates) do
+        local unit = plate.namePlateUnitToken
+        if type(unit) == "string" then
+            local okc, fights = pcall(UnitAffectingCombat, unit)
+            local oka, foe = pcall(UnitCanAttack, "player", unit)
+            local okr, near = pcall(range, r.id, unit)
+            if okc and PlainOf(fights, "boolean") and oka and PlainOf(foe, "boolean") and okr and PlainOf(near, "boolean") then
+                count = count + 1
+                if count >= 2 then return true end
+            end
+        end
+    end
+    return false
 end
 Prims.known = function(key)
     local r = ResolveSpell(key)
