@@ -340,7 +340,9 @@ local function SyncRow(row, d)
         Kit.StopAnimate(d.over, "led")
     end
     local hover = d.hover == true
-    d.wash:SetShown(hover)
+    if IsTable(row.highlight) then hover = Kit.Plain(Kit.Try(row.highlight.IsShown, row.highlight)) == true end
+    -- a modern row's own strip carries the wash (Modules/Skins/Menus.lua); a legacy row has no strip of ours
+    d.wash:SetShown(hover and not IsTable(row.highlight))
     Kit.ShowReticle(d.reticle, hover)
 end
 
@@ -383,6 +385,14 @@ local function BuildRow(row)
     Kit.HookScript(row, "OnLeave", function() d.hover = false; SyncRow(row, d) end)
     Kit.HookScript(row, "OnShow", function() d.hover = false; SyncRow(row, d) end)
     Kit.HookScript(row, "OnSizeChanged", function() LayoutRow(row, d) end)
+    -- The menu system frees a pooled row's scripts, our hooks with them, so after the first use they are gone. A modern row
+    -- shows and hides its own highlight instead: while the menu is up, that is what tells the row under the hand.
+    if IsTable(row.highlight) then
+        over:SetScript("OnUpdate", function()
+            local shown = IsTable(row.highlight) and Kit.Plain(Kit.Try(row.highlight.IsShown, row.highlight)) == true
+            if shown ~= d.shownHover then d.shownHover = shown; SyncRow(row, d) end
+        end)
+    end
     LayoutRow(row, d)
     return d
 end
@@ -492,49 +502,18 @@ end
 -- The open list: entry points
 -------------------------------------------------------------------------------
 
-local function SkinMenu(menu)
+local function SkinMenu(menu, opened)
     if type(menu) ~= "table" then return end
     -- a context menu can hold protected actions: nothing is built on, or done to, a list opened in combat
     if type(InCombatLockdown) == "function" and InCombatLockdown() then return end
     local rows = RowsOf(menu)
     for _, row in ipairs(rows) do DecorateRow(row) end
-    StartWipe(menu, rows)
+    if opened then StartWipe(menu, rows) end
 end
 
 local function Run(menu)
-    local ok, err = pcall(SkinMenu, menu)
+    local ok, err = pcall(SkinMenu, menu, true)
     if not ok then Kit.Fail("menu", err) end
-end
-
-local menuHooked = false
-
--- Hooks the modern menu manager's two entry points (the way Menus.lua does) and the callback it gives a submenu. Returns true
--- once hooked.
-function DropdownSkins.HookMenus()
-    if menuHooked then return true end
-    if type(Menu) ~= "table" or type(Menu.GetManager) ~= "function" then return false end
-    local ok, manager = pcall(Menu.GetManager)
-    if not (ok and IsTable(manager) and type(manager.GetOpenMenu) == "function" and type(manager.OpenMenu) == "function") then
-        return false
-    end
-    local function current()
-        local okMenu, frame = pcall(manager.GetOpenMenu, manager)
-        return okMenu and frame or nil
-    end
-    local acquiredHooked = Weak()  -- a description reopened later keeps its one callback
-    local function onAcquired() Run(current()) end
-    local function opened(_, _, description)
-        if IsTable(description) and not acquiredHooked[description]
-            and type(description.AddMenuAcquiredCallback) == "function" then
-            acquiredHooked[description] = true
-            pcall(description.AddMenuAcquiredCallback, description, onAcquired)
-        end
-        Run(current())
-    end
-    Kit.HookFunc(manager, "OpenMenu", opened)
-    Kit.HookFunc(manager, "OpenContextMenu", opened)
-    menuHooked = true
-    return true
 end
 
 -- Hooks the OnShow of each legacy DropDownListN that exists (they are real frames, built before any addon loads). Idempotent.
@@ -548,9 +527,6 @@ function DropdownSkins.HookLegacy()
     end
 end
 
-DropdownSkins.HookMenus()
+Kit.OnMenu(SkinMenu)
 DropdownSkins.HookLegacy()
-Kit.Later(function()
-    DropdownSkins.HookMenus()
-    DropdownSkins.HookLegacy()
-end)
+Kit.Later(DropdownSkins.HookLegacy)

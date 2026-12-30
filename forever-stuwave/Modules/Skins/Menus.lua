@@ -306,11 +306,39 @@ local function StyleMenuFontString(fontString)
     end
 end
 
+-- The stock art of a modern row, by the field names Blizzard_Menu keeps it under (MenuVariants.lua): the gold hover strip,
+-- the tick or radio dot, the arrow of a row that opens a submenu. Greyed and tinted, never swapped: the row's own code
+-- still decides which picture shows. The regions come from a pool that resets them, so this runs on every pass.
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local function TintArt(region, color, alpha)
+    if not (region and region.SetVertexColor) then return end
+    if region.SetDesaturated then region:SetDesaturated(true) end
+    region:SetVertexColor(color[1], color[2], color[3], alpha or 1)
+end
+
+local function StyleMenuItemArt(row)
+    local hi = row.highlight
+    if hi and hi.SetTexture and hi.SetVertexColor then
+        -- a destructive entry (Leave Party) turns its strip red: that stays a warning
+        local r, g, b = 1, 1, 1
+        if hi.GetVertexColor then r, g, b = hi:GetVertexColor() end
+        if not (r > 0.8 and g < 0.4 and b < 0.4) then
+            hi:SetTexture(WHITE)
+            hi:SetVertexColor(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 0.18)
+            if hi.SetBlendMode then hi:SetBlendMode("BLEND") end
+        end
+    end
+    TintArt(row.arrow, COLOR_MENU_TEXT)
+    TintArt(row.leftTexture1, COLOR_MENU_TEXT)
+    TintArt(row.leftTexture2, COLOR_MENU_TEXT)
+end
+
 -- Walks one menu-item element frame's own FontString regions plus one level
 -- of its children's regions -- bounded, not a deep recursive walk; see
 -- CLAUDE.md.
 local function StyleMenuItemFrame(child)
     if not child or not child.GetRegions then return end
+    StyleMenuItemArt(child)
     for _, region in ipairs({ child:GetRegions() }) do
         if region.GetObjectType and region:GetObjectType() == "FontString" then
             StyleMenuFontString(region)
@@ -338,13 +366,7 @@ local function ApplyMenuItemTextStyle(frame)
     end
 end
 
--- `Menu.GetManager()` (Menu.lua:2584) returns a cached proxy created once at
--- file load (`local menuManagerProxy = CreateMenuManager()`, Menu.lua:2582)
--- and stable across the whole session -- same pattern ElvUI hooks once at
--- Blizzard_Menu ADDON_LOADED, though this addon defers to PLAYER_REGEN_ENABLED
--- instead (see Init below) since Blizzard_Menu is confirmed always-loaded, not
--- load-on-demand.
--- Once-per-session dedupe flags for SkinCurrentMenu's two pcall'd stages,
+-- Once-per-session dedupe flags for the two pcall'd stages of a menu pass,
 -- local to this file per FS.LogDegradeOnce's own contract (ErrorLog.lua:108:
 -- it persists/prints every call, it does NOT dedupe by key itself -- callers
 -- own their guard). These two flags gate ONLY the FS.LogDegradeOnce call
@@ -369,35 +391,13 @@ end
 local loggedMenuChromeFailure = false
 local loggedMenuTextFailure = false
 
+-- Kit.OnMenu calls back for every menu frame, submenus included, once its rows exist (Core/ControlKit.lua says why
+-- GetOpenMenu cannot). Chrome and rows are pcall-isolated from each other: a chrome failure leaves readable stock chrome, a
+-- row failure readable stock text, and neither takes the other down. Both are retried on every open.
 local function InitModernMenus()
-    if type(Menu) ~= "table" or type(Menu.GetManager) ~= "function" then return end
-    local manager = Menu.GetManager()
-    if not manager or type(manager.GetOpenMenu) ~= "function" then return end
-
-    -- GetOpenMenu() (private MenuManagerMixin:GetOpenMenu, Menu.lua:1917;
-    -- proxy-exposed MenuManagerProxyMixin:GetOpenMenu, Menu.lua:2539) is the
-    -- one CONFIRMED way to get the just-acquired menu frame from inside a
-    -- hook. Both hooksecurefunc's own call args AND
-    -- menuDescription:AddMenuAcquiredCallback's callback args are of
-    -- UNVERIFIED shape (the evidence gathered for this file never pinned down
-    -- AddMenuAcquiredCallback's parameter list), so every path below
-    -- deliberately ignores whatever arguments it is handed and re-derives the
-    -- frame through this one confirmed accessor instead of guessing at them.
-    --
-    -- Chrome and text-styling are pcall-ISOLATED from each other (2026-09-24
-    -- fix): before this, a throw inside ApplyMenuChrome (the live
-    -- disallowed-`CreateTexture` bug -- see ApplyMenuChrome's own comment
-    -- above) propagated straight out of SkinCurrentMenu and aborted
-    -- ApplyMenuItemTextStyle too, even though the two passes are otherwise
-    -- independent -- the chat menu's item text never got restyled either, not
-    -- just its chrome. Each stage now fails on its own: a chrome failure
-    -- degrades this session to unstyled-but-legible Blizzard chrome, a text
-    -- failure degrades to unstyled-but-legible Blizzard gold text, and
-    -- neither can take the other down with it.
-    local function SkinCurrentMenu()
-        local frame = manager:GetOpenMenu()
-        if not frame then return end
-
+    local Kit = FS.ControlKit
+    if not (Kit and Kit.OnMenu) then return end
+    Kit.OnMenu(function(frame)
         local chromeOk, chromeErr = pcall(ApplyMenuChrome, frame)
         if not chromeOk and not loggedMenuChromeFailure then
             loggedMenuChromeFailure = true
@@ -413,52 +413,8 @@ local function InitModernMenus()
                 "|cffff4488Forever STUwave|r: menu item text styling failed (" .. tostring(textErr) ..
                 "), degrading to unstyled Blizzard item text for this session")
         end
-    end
-
-    -- menuDescription:AddMenuAcquiredCallback (SharedMenuPropertiesMixin,
-    -- Menu.lua:180; proxy-exposed per RootMenuDescriptionProxyMixin's Funcs
-    -- list ~line 557) fires for every submenu a given root menu acquires, so
-    -- registering it here is what catches SUBMENUS (e.g. a unit-frame context
-    -- menu's "Set Focus" flyout) with the SAME skin function as the root --
-    -- ApplyMenuChrome is written generically over "a menu frame" for exactly
-    -- this reuse, matching both root and nested menus with one function.
-    -- Registered fresh on every OpenMenu/OpenContextMenu call rather than
-    -- guarded by a per-description flag: each call is expected to hand a
-    -- newly-built root menuDescription (the caller's own generator function
-    -- constructs one per invocation, e.g. a fresh right-click menu every
-    -- right-click), not a reused object, so there is no repeat-registration
-    -- risk to guard against here.
-    -- Guarded per description anyway: a caller that keeps and reopens one description would stack a callback per open.
-    local acquiredHooked = setmetatable({}, { __mode = "k" })
-    local function OnMenuOpened(menuDescription)
-        if menuDescription and not acquiredHooked[menuDescription]
-            and type(menuDescription.AddMenuAcquiredCallback) == "function" then
-            acquiredHooked[menuDescription] = true
-            menuDescription:AddMenuAcquiredCallback(SkinCurrentMenu)
-        end
-        SkinCurrentMenu()
-    end
-
-    -- MenuManagerMixin:OpenMenu(ownerRegion, menuDescription, anchor)
-    -- (Menu.lua:2496; proxy wrapper Menu.lua:2561) and :OpenContextMenu
-    -- (ownerRegion, menuDescription) (Menu.lua:2510; proxy wrapper Menu.lua:
-    -- 2568) are the two entry points every caller funnels through, including
-    -- the chat term-bar's Say/Party/Raid selector (ChatFrameMenuButtonMixin,
-    -- see file header) and unit right-click menus -- hooking these two catches
-    -- every modern-system menu generically, with no per-caller wiring needed.
-    if type(manager.OpenMenu) == "function" then
-        hooksecurefunc(manager, "OpenMenu", function(_, _, menuDescription)
-            OnMenuOpened(menuDescription)
-        end)
-        modernHookInstalled = true
-    end
-
-    if type(manager.OpenContextMenu) == "function" then
-        hooksecurefunc(manager, "OpenContextMenu", function(_, _, menuDescription)
-            OnMenuOpened(menuDescription)
-        end)
-        modernHookInstalled = true
-    end
+    end)
+    modernHookInstalled = Kit.MenusHooked()
 end
 
 -- UnitPopup titles a menu with UnitNameUnmodified, which drops this server's

@@ -636,6 +636,72 @@ function Kit.HookFunc(obj, method, fn)
     end
 end
 
+-------------------------------------------------------------------------------
+-- The game's modern menus
+-------------------------------------------------------------------------------
+
+-- Kit.OnMenu(fn): fn(menu, opened) runs for every menu frame of the modern Menu system, submenus included, once its rows
+-- exist and it is on screen (opened true), and again after a click that rebuilt the rows of a menu that stayed open (a tick
+-- box list; opened false).
+--
+-- The manager's GetOpenMenu answers the ROOT menu, never a submenu. A submenu is only ever handed to the callback of
+-- AddMenuAcquiredCallback, and that runs before its rows are built and before it is shown (Blizzard_Menu/Menu.lua,
+-- GenerateMenuInternal). So a frame of ours sits on each menu frame, and its OnShow is the moment to work.
+local menuFns, menuWatch, menuHooked = {}, Weak(), false
+
+local function RunMenu(menu, opened)
+    for _, fn in ipairs(menuFns) do
+        local ok, err = pcall(fn, menu, opened)
+        if not ok then Kit.Fail("menu", err) end
+    end
+end
+
+local function WatchMenu(menu)
+    if type(menu) ~= "table" or menuWatch[menu] then return end
+    local w = CreateFrame("Frame", nil, menu)
+    menuWatch[menu] = w
+    local function listen()
+        if type(w.RegisterEvent) == "function" then pcall(w.RegisterEvent, w, "GLOBAL_MOUSE_UP") end
+    end
+    w:SetScript("OnShow", function() listen(); RunMenu(menu, true) end)
+    w:SetScript("OnHide", function() if type(w.UnregisterAllEvents) == "function" then w:UnregisterAllEvents() end end)
+    w:SetScript("OnEvent", function()
+        Kit.Later(function() if w:IsVisible() then RunMenu(menu, false) end end)
+    end)
+    return w, listen
+end
+
+local function HookMenus()
+    if menuHooked or type(_G.Menu) ~= "table" or type(_G.Menu.GetManager) ~= "function" then return end
+    local ok, manager = pcall(_G.Menu.GetManager)
+    if not (ok and type(manager) == "table" and type(manager.GetOpenMenu) == "function"
+        and type(manager.OpenMenu) == "function") then return end
+    local hooked = Weak()   -- a description reopened later keeps its one callback
+    local function opened(_, _, description)
+        if type(description) == "table" and not hooked[description]
+            and type(description.AddMenuAcquiredCallback) == "function" then
+            hooked[description] = true
+            pcall(description.AddMenuAcquiredCallback, description, function(menu) WatchMenu(menu) end)
+        end
+        -- the root is up by now: the first time its frame is met, our frame on it missed the show
+        local okMenu, menu = pcall(manager.GetOpenMenu, manager)
+        if not (okMenu and type(menu) == "table") then return end
+        local fresh, listen = WatchMenu(menu)
+        if fresh then listen(); RunMenu(menu, true) end
+    end
+    Kit.HookFunc(manager, "OpenMenu", opened)
+    Kit.HookFunc(manager, "OpenContextMenu", opened)
+    menuHooked = true
+end
+
+function Kit.OnMenu(fn)
+    menuFns[#menuFns + 1] = fn
+    HookMenus()
+    if not menuHooked then Kit.Later(HookMenus) end
+end
+
+function Kit.MenusHooked() return menuHooked end
+
 local heldFrames, zeroing = Weak(), Weak()
 
 -- Keeps a Blizzard FRAME that only carries art (a slider's NineSlice) at alpha 0, the way FS.HeldArt keeps a texture: alpha

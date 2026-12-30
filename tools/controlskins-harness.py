@@ -662,11 +662,29 @@ function MenuW(specs, x, y, w, rowH)
     end
     return m
 end
+-- A menu frame comes on screen: the client then runs OnShow on its shown child frames too, which Obj:Show does not.
+function ShowMenu(menu)
+    if menu.shown then menu:Hide() end
+    menu:Show()
+    for _, o in ipairs(ALL) do
+        if o.parent == menu and o.shown and o.kind == "Frame" and o.scripts.OnShow then o.scripts.OnShow(o) end
+    end
+end
 -- Opens `menu` the way the manager does: the frame becomes the open menu, then OpenMenu runs (our hook is a post-hook).
 function OpenMenuFrame(menu, desc)
     MANAGER.open = menu
-    menu.shown = true
+    ShowMenu(menu)
     MANAGER:OpenMenu(nil, desc or NewDescription())
+end
+-- A submenu, in the manager's order (GenerateMenuInternal): the acquired callback gets an empty, hidden frame, the rows are
+-- built, then it shows. GetOpenMenu goes on answering the root.
+function OpenSubmenu(desc, sub)
+    local children = sub.GetChildren
+    sub.shown = false
+    sub.GetChildren = function() end
+    desc.acquired(sub)
+    sub.GetChildren = children
+    ShowMenu(sub)
 end
 
 -- UIDropDownMenu's list: a real frame DropDownList1 with buttons DropDownList1Button1.. each with a Check texture.
@@ -1768,14 +1786,24 @@ case("a_submenu_is_decorated_through_the_acquired_callback_and_context_menus_too
     Step(0.4)
     assert(type(desc.acquired) == "function", "the callback for submenus is registered")
     local sub = MenuW({ { text = "x", selected = true }, { text = "y" } }, 600, 300)
-    MANAGER.open = sub
-    desc.acquired()
+    OpenSubmenu(desc, sub)
     assert(Dd().RowParts(sub.rows[1]) and Dd().RowParts(sub.rows[1]).led:IsShown(), "the submenu rows are decorated")
     local ctx = MenuW({ { text = "whisper" } }, 900, 300)
     MANAGER.open = ctx
-    ctx.shown = true
+    ShowMenu(ctx)
     MANAGER:OpenContextMenu(nil, NewDescription())
     assert(Dd().RowParts(ctx.rows[1]), "a context menu is decorated too")
+    -- a tick box list rebuilds its rows and stays open: the new rows are met after the click, without a second wipe
+    local fresh = MenuW({ { text = "z", selected = true } })
+    for i, r in ipairs(fresh.rows) do r.parent = ctx end
+    local old = ctx.GetChildren
+    ctx.GetChildren = function() return fresh.rows[1] end
+    Fire("GLOBAL_MOUSE_UP", "LeftButton")
+    FlushTimers()
+    Step(0.05)
+    ctx.GetChildren = old
+    assert(Dd().RowParts(fresh.rows[1]), "rows rebuilt by a click are decorated")
+    assert(fresh.rows[1].alpha == 1, "and are not wiped open again")
     NoDegrade()
 """)
 

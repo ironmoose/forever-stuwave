@@ -5,6 +5,7 @@
 - Battlegrounds: enemy players show their class again. The Gunsight target box and the target and focus frames draw the class icon, and names on nameplates and those frames wear the class color.
 - Battleground scoreboard and end of match window: the game's metal frame, gold title and stone header strip are gone, and short column headings such as Kills are no longer cut off.
 - Flag carrier frames wear the STUwave plate, edged pink for a Horde carrier and cyan for an Alliance one.
+- Menus that open from another menu (chat tab, Font Size) now wear the STUwave look too, and ticks, radio dots, arrows and the hover strip in every menu lose the gold.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
