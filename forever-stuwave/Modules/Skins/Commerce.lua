@@ -212,6 +212,7 @@ end
 S.rules = {}
 S.dialogs = Weak()
 S.money, S.edits, S.popups, S.filters = Weak(), Weak(), Weak(), Weak()
+S.wells, S.auctionRows = Weak(), Weak()   -- the auction house's panels and list lines
 
 local function Led(frame, color)
     local t = frame:CreateTexture(nil, "OVERLAY", nil, 6)
@@ -717,8 +718,107 @@ local function SkinAddonTabs()
     end
 end
 
+-- The wells: every list, the category column, the sell and buy panels and the item headers are one template, a brown `Background` in
+-- a gold `NineSlice`. Both are held (with the panel's own loose art) and our ring sits on the NineSlice's rect, which starts under a
+-- list's column headers. The labels on them lose their gold, the refresh and favourites keys become square keys.
+local AH_LABELS = { Label = true, LabelTitle = true, Subtext = true, PerItemPostfix = true, CreateAuctionLabel = "cyan", ResultsText = true,
+    TotalQuantity = true, Name = true }
+
+local function PinLabel(fs, host, px, gold)
+    local Col, G = FS.CollectionsSkin, FS.GroupSkin
+    if type(fs) ~= "table" or not (Col and Col.Pin and G) then return end
+    Col.Pin(fs, host, px, function(r, g, b)
+        local color = Col.Pick(r, g, b)
+        return color == G.C.text and gold or color
+    end)
+end
+
+-- One line of a list. The stock code shows its highlight under the hand and its selected glow on the pick; both are held and only
+-- their shown state is read, so a hidden line of ours never disagrees with the stock selection.
+local function PaintAuctionRow(row)
+    local box = S.auctionRows[row]
+    if not box then return end
+    local function On(key) return type(row[key]) == "table" and Plain(Try(row[key].IsShown, row[key])) == true end
+    local picked, hover = On("SelectedHighlight"), On("HighlightTexture")
+    Char.PaintBox(box, picked and C.band or C.ink, (picked or hover) and 1 or 0.35, picked and C.pink or C.cyan, (picked or hover) and 1 or 0, 1)
+end
+
+local function SkinAuctionRow(row)
+    if type(row) ~= "table" or type(row.CreateTexture) ~= "function" then return end
+    if not S.auctionRows[row] then
+        HeldArt.HoldNormal(row)
+        S.auctionRows[row] = Char.Box(row, "BACKGROUND")
+        for _, key in ipairs({ "NormalTexture", "SelectedHighlight", "HighlightTexture" }) do
+            local art = row[key]
+            if type(art) == "table" then
+                HeldArt.Hold(art)
+                for _, m in ipairs({ "Show", "Hide", "SetShown" }) do Kit.HookFunc(art, m, function() PaintAuctionRow(row) end) end
+            end
+        end
+        PinLabel(row.Text, row, 12)
+    end
+    PaintAuctionRow(row)
+end
+
+local function PictureKey(btn)
+    local G, icon = FS.GroupSkin, type(btn) == "table" and btn.Icon
+    if type(icon) ~= "table" or not (G and G.Square) or G.squares[btn] then return end
+    G.Square(btn, { icon = icon })
+    if type(icon.SetDesaturated) == "function" then icon:SetDesaturated(true) end
+end
+
+local function SkinAuctionNode(frame)
+    local G = FS.GroupSkin
+    if type(frame.Background) == "table" and type(frame.NineSlice) == "table" and not S.wells[frame] then
+        local ref = frame.NineSlice
+        G.HoldInset(frame)
+        local box = Char.Box(frame, "BORDER", ref)
+        S.wells[frame] = box
+        Char.PaintBox(box, C.ink, 0.6, C.violet, 0.8, 1)
+    end
+    for key, tone in pairs(AH_LABELS) do
+        local fs = frame[key]
+        if Kit.TypeOf(fs) == "FontString" then PinLabel(fs, frame, (key == "Subtext" or key == "PerItemPostfix" or key == "TotalQuantity") and 10 or 12, C[tone]) end
+    end
+    PictureKey(frame.RefreshButton)
+    PictureKey(frame.FavoritesSearchButton)
+    -- the empty square of the sell panel's item; the quality ring stays the game's own
+    local item = frame.ItemButton
+    if type(item) == "table" and type(item.EmptyBackground) == "table" and not S.wells[item] then
+        HeldArt.Hold(item.EmptyBackground)
+        S.wells[item] = Char.Box(item, "BACKGROUND")
+        Char.PaintBox(S.wells[item], C.ink, 1, C.dim, 1, 1)
+    end
+    if type(frame.ScrollBox) == "table" and frame.HeaderContainer then
+        G.Rows(frame.ScrollBox, SkinAuctionRow)
+    end
+end
+
+-- The stock pages by key, never every child: an addon's tab page is a child of this window too and has its own pass above.
+local AH_PAGES = { "SearchBar", "CategoriesList", "BrowseResultsFrame", "WoWTokenResults", "CommoditiesBuyFrame", "ItemBuyFrame", "ItemSellFrame",
+    "ItemSellList", "CommoditiesSellFrame", "CommoditiesSellList", "WoWTokenSellFrame", "AuctionsFrame" }
+
+local function WalkAuctionPage(frame, depth)
+    if type(frame) ~= "table" then return end
+    SkinAuctionNode(frame)
+    if depth >= 4 then return end
+    for _, child in ipairs(List(frame, "GetChildren")) do
+        if child ~= frame.ScrollBox and child ~= frame.ScrollBar then WalkAuctionPage(child, depth + 1) end
+    end
+end
+
+local function SkinAuctionPages(ah)
+    if S.done.ahPages or not (FS.GroupSkin and FS.CollectionsSkin) then return end
+    S.done.ahPages = true
+    for _, key in ipairs(AH_PAGES) do Step("ah.page." .. key, WalkAuctionPage, ah[key], 0) end
+    local own = ah.AuctionsFrame
+    if type(own) == "table" and type(own.SummaryList) == "table" then FS.GroupSkin.Rows(own.SummaryList.ScrollBox, SkinAuctionRow) end
+    if type(ah.BuyDialog) == "table" then Com.Dialog(ah.BuyDialog, C.pink) end
+end
+
 local function SkinAuctionHouse(ah)
     if type(ah) ~= "table" then return end
+    Step("ah.pages", SkinAuctionPages, ah)
     Step("ah.filters", SweepFilters, ah)
     Step("ah.addontabs", SkinAddonTabs)
     -- the sell frames' price inputs

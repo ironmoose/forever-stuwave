@@ -309,6 +309,40 @@ function BuildExtras()
     end
     local sf = blz("Frame", nil, ah, 300, 200, "TOPLEFT", 250, -60)
     ah.ItemSellFrame = sf
+    -- one template under every panel: a brown Background, a gold NineSlice
+    local function well(f)
+        f.Background = tex(f, nil, "BACKGROUND")
+        f.NineSlice = blz("Frame", nil, f, f.w, f.h - 19, "TOPLEFT", 0, -19)
+        tex(f.NineSlice, nil, "BORDER")
+        return f
+    end
+    AH = { well = well }
+    well(cl); well(sf)
+    sf.CreateAuctionTabLeft = tex(sf, nil, "BACKGROUND")
+    sf.CreateAuctionLabel = fstring(sf, nil, "Create Auction", 10, { 1, 0.82, 0, 1 })
+    local item = well(blz("Button", nil, sf, 280, 60, "TOPLEFT", 5, -5)); sf.ItemDisplay = item
+    item.ItemButton = blz("Button", nil, item, 48, 48, "LEFT", 5, 0)
+    item.ItemButton.EmptyBackground, item.ItemButton.IconBorder = tex(item.ItemButton, nil, "BACKGROUND"), tex(item.ItemButton, nil, "OVERLAY")
+    local browse = blz("Frame", nil, ah, 500, 400, "TOPLEFT", 250, -60); ah.BrowseResultsFrame = browse
+    local list = well(blz("Frame", nil, browse, 500, 400, "TOPLEFT", 0, 0)); browse.ItemList = list
+    list.HeaderContainer = blz("Frame", nil, list, 500, 19, "TOPLEFT", 0, 0)
+    list.ResultsText = fstring(list, nil, "Tip", 12, { 1, 0.82, 0, 1 })
+    list.RefreshFrame = blz("Frame", nil, list, 100, 20, "TOPRIGHT", 0, 20)
+    local rb = blz("Button", nil, list.RefreshFrame, 24, 24, "RIGHT", 0, 0); list.RefreshFrame.RefreshButton = rb
+    rb.Icon = tex(rb, nil, "ARTWORK"); rb.gold = tex(rb, nil, "BACKGROUND"); rb.Icon.SetDesaturated = function(self, v) self.gray = v end
+    rb.scripts.OnClick = function() end
+    AH.rows = {}
+    for i = 1, 3 do
+        local r = blz("Button", nil, list, 480, 20, "TOPLEFT", 0, -20 * i)
+        r.NormalTexture, r.HighlightTexture, r.SelectedHighlight = tex(r, nil, "BACKGROUND"), tex(r, nil, "HIGHLIGHT"), tex(r, nil, "ARTWORK")
+        r.HighlightTexture.shown, r.SelectedHighlight.shown = false, false
+        r.scripts.OnClick = function() end
+        AH.rows[i] = r
+    end
+    list.ScrollBox = scrollBox and scrollBox(list, 480, 380, 0, -20) or blz("Frame", nil, list, 480, 380, "TOPLEFT", 0, -20)
+    list.ScrollBox.ForEachFrame = function(_, fn) for _, r in ipairs(AH.rows) do fn(r) end end
+    -- a page of another addon under the same window
+    AH.foreign = well(blz("Frame", nil, ah, 100, 100, "TOPLEFT", 0, 0))
     sf.PriceInput = blz("Frame", nil, sf, 200, 24, "TOPLEFT", 0, 0)
     local lm = blz("Frame", nil, sf.PriceInput, 200, 24, "TOPLEFT", 0, 0)
     sf.PriceInput.MoneyInputFrame = lm
@@ -322,7 +356,8 @@ end
 BLIZZARD = BLIZZARD + BANK
 
 H = Harness({"ButtonSkins": "Core/ButtonSkins.lua", "FieldSkins": "Core/FieldSkins.lua", "Character": "Modules/Skins/Character.lua",
-             "Commerce": "Modules/Skins/Commerce.lua", "VendorList": "Modules/Skins/VendorList.lua"}, BLIZZARD)
+             "Commerce": "Modules/Skins/Commerce.lua", "GroupKit": "Modules/Skins/GroupKit.lua", "Collections": "Modules/Skins/Collections.lua",
+             "VendorList": "Modules/Skins/VendorList.lua"}, BLIZZARD)
 case = H.case
 
 OPEN = "Fire('PLAYER_ENTERING_WORLD'); MerchantFrame:Show(); MerchantFrame_Update(); FlushTimers()"
@@ -521,6 +556,43 @@ case("auction house: category buttons hold the stock plate and ring the selected
     assert(n == 3, 'filters skinned: ' .. n)
     assert(S.money[ah.ItemSellFrame.PriceInput.MoneyInputFrame], 'price input not skinned')
     assert(ah.ItemSellFrame.PriceInput.MoneyInputFrame.GoldBox.Left.alpha == 0, 'box art kept')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("auction house: the brown wells are held for a ring, labels lose their gold, the refresh key is a square, a page of another addon is left", f"""
+    Fire('PLAYER_ENTERING_WORLD'); AuctionHouseFrame:Show(); FlushTimers()
+    local ah, S = AuctionHouseFrame, FS.CommerceSkin.state
+    local list, sf = ah.BrowseResultsFrame.ItemList, ah.ItemSellFrame
+    for i, f in ipairs({{ ah.CategoriesList, sf, sf.ItemDisplay, list }}) do
+        assert(S.wells[f] and f.Background.alpha == 0 and f.NineSlice.alpha == 0, 'well ' .. i)
+    end
+    assert(sf.CreateAuctionTabLeft.alpha == 0 and sf.ItemDisplay.ItemButton.EmptyBackground.alpha == 0, 'sell panel art')
+    assert(sf.ItemDisplay.ItemButton.IconBorder.alpha ~= 0, 'the quality ring was held')
+    for _, fs in ipairs({{ list.ResultsText, sf.CreateAuctionLabel }}) do
+        fs:SetTextColor(1, 0.82, 0)
+        local _, _, b = fs:GetTextColor()
+        assert(fs.fontPath ~= 'stock.ttf' and b > 0.5, 'gold label')
+    end
+    local key = list.RefreshFrame.RefreshButton
+    assert(FS.GroupSkin.squares[key] and key.gold.alpha == 0 and key.Icon.alpha ~= 0 and key.Icon.gray and key.scripts.OnClick, 'refresh key')
+    assert(AH.foreign.Background.alpha ~= 0, 'another addon page was touched')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("auction house: a list line lights cyan under the hand and pink when the game picks it, the stock stripe stays held", f"""
+    Fire('PLAYER_ENTERING_WORLD'); AuctionHouseFrame:Show(); FlushTimers()
+    local r = AH.rows[2]
+    local box = FS.CommerceSkin.state.auctionRows[r]
+    assert(box and r.NormalTexture.alpha == 0, 'line not skinned')
+    local function edge() return box.edges[1].color end
+    assert((edge()[4] or 1) == 0, 'an idle line has an edge')
+    r.HighlightTexture:Show()
+    assert(edge()[4] == 1 and edge()[1] < 0.5, 'hover is not cyan')
+    r.HighlightTexture:Hide(); r.SelectedHighlight:SetShown(true); r.SelectedHighlight:SetAlpha(1)
+    assert(edge()[4] == 1 and edge()[1] > 0.9, 'pick is not pink')
+    assert(r.SelectedHighlight.alpha == 0 and r.scripts.OnClick, 'stock glow back or click lost')
+    r.SelectedHighlight:Hide()
+    assert(edge()[4] == 0, 'edge stayed')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
