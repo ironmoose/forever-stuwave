@@ -309,7 +309,7 @@ end
 -- The stock art of a modern row, by the field names Blizzard_Menu keeps it under (MenuVariants.lua): the gold hover strip,
 -- the tick or radio dot, the arrow of a row that opens a submenu. Greyed and tinted, never swapped: the row's own code
 -- still decides which picture shows. The regions come from a pool that resets them, so this runs on every pass.
-local WHITE = "Interface\\Buttons\\WHITE8X8"
+local STRIP_ALPHA = 0.18
 local function TintArt(region, color, alpha)
     if not (region and region.SetVertexColor) then return end
     if region.SetDesaturated then region:SetDesaturated(true) end
@@ -323,8 +323,10 @@ local function StyleMenuItemArt(row)
         local r, g, b = 1, 1, 1
         if hi.GetVertexColor then r, g, b = hi:GetVertexColor() end
         if not (r > 0.8 and g < 0.4 and b < 0.4) then
-            hi:SetTexture(WHITE)
-            hi:SetVertexColor(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], 0.18)
+            -- the strength is in the colour itself: the menu writes alpha 1 on the strip at each hover, which would paint it
+            -- solid and drown our cyan text
+            hi:SetColorTexture(COLOR_BORDER[1], COLOR_BORDER[2], COLOR_BORDER[3], STRIP_ALPHA)
+            hi:SetVertexColor(1, 1, 1, 1)
             if hi.SetBlendMode then hi:SetBlendMode("BLEND") end
         end
     end

@@ -238,6 +238,19 @@ class Client:
                 time.sleep(0.07)
                 self.mouse.release(button)
                 time.sleep(0.15)
+        elif verb == "drag":            # from, then to: in small steps, or the client sees no drag
+            x1, y1, x2, y2 = (int(v) for v in value.split(","))
+            self.mouse.move_abs(self.ox + x1, self.oy + y1)
+            time.sleep(0.15)
+            self.mouse.press("left")
+            try:
+                for i in range(1, 13):
+                    self.mouse.move_abs(self.ox + x1 + (x2 - x1) * i // 12, self.oy + y1 + (y2 - y1) * i // 12)
+                    time.sleep(0.03)
+                time.sleep(0.1)
+            finally:
+                self.mouse.release("left")
+            time.sleep(0.2)
         elif verb == "key":
             self.press(value)
         elif verb == "wait":

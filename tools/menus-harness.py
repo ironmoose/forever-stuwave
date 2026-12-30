@@ -20,6 +20,7 @@ function Tex(color)
     function t:GetObjectType() return "Texture" end
     function t:Hide() self.shown = false end
     function t:SetTexture(v) self.texture = v end
+    function t:SetColorTexture(r, g, b, a) self.fill = { r, g, b, a } end
     function t:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
     function t:GetVertexColor() return self.color[1], self.color[2], self.color[3], self.color[4] end
     function t:SetDesaturated(v) self.grey = v end
@@ -78,14 +79,17 @@ CASES = {
     "hover strip, tick and arrow lose the gold": """
         local row = Row()
         PASS(Frm({}, { row }), true)
-        Is(row.highlight.color, 0.6, 0.3, 1, "strip"); assert(row.highlight.color[4] == 0.18 and row.highlight.blend == "BLEND")
+        local fill = row.highlight.fill
+        Is(fill, 0.6, 0.3, 1, "strip"); assert(row.highlight.blend == "BLEND")
+        assert(fill[4] == 0.18, "the strip's strength must be in its colour: the menu writes alpha 1 on each hover")
+        assert(row.highlight.color[4] == 1, "strength written twice")
         Is(row.leftTexture1.color, 0.1, 0.9, 1, "tick"); assert(row.leftTexture1.grey)
         Is(row.arrow.color, 0.1, 0.9, 1, "arrow"); assert(row.arrow.grey)
     """,
     "a red destructive strip stays red": """
         local row = Row({ 1, 0.13, 0.13 })
         PASS(Frm({}, { row }), true)
-        Is(row.highlight.color, 1, 0.13, 0.13, "strip"); assert(row.highlight.texture == nil)
+        Is(row.highlight.color, 1, 0.13, 0.13, "strip"); assert(row.highlight.fill == nil)
     """,
     "only the plain gold text is changed": """
         local row = Row()

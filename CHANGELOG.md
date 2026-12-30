@@ -30,6 +30,7 @@
 - The macro window: the doubled heading is gone, and the macro slots, the picked macro, the text box and the labels wear the skin.
 - The toy count and the pet page's two turn buttons in Collections wear the skin.
 - The Filter button on the group finder's Who page wears the same dropdown look as the others.
+- Menus: the row under the mouse has a light violet strip again, so its text stays readable.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
