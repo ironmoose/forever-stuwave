@@ -28,7 +28,7 @@ LOAD_ORDER = (
     "PetDock.lua", "PetActionBar.lua", "PetCastBar.lua", "Minimap.lua", "InstanceBanner.lua", "StockButton.lua", "QuestTimer.lua", "Panels.lua",
     "Mail.lua", "Character.lua", "Reputation.lua", "Currency.lua", "Inspect.lua", "Talents.lua", "TalentBgArt.lua", "TalentBackdrops.lua",
     "CharBgArt.lua", "CharBackdrop.lua", "Commerce.lua", "VendorList.lua", "Quest.lua", "Maps.lua", "Bespoke.lua", "ProfessionBarArt.lua", "ProfessionBar.lua", "Services.lua", "TaxiAtlas.lua", "GroupKit.lua",
-    "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Legacy.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
+    "Social.lua", "Guild.lua", "ChatSettings.lua", "PvP.lua", "Collections.lua", "Legacy.lua", "EditModePanel.lua", "Charters.lua", "OddsEnds.lua", "GuildBank.lua",
     "Tooltip.lua", "TooltipAnchor.lua", "AlertAnchor.lua", "Popups.lua", "Menus.lua", "Settings.lua", "System.lua", "Bags.lua", "Loot.lua",
     "LootWeights.lua", "LootAdvice.lua", "LootRolls.lua", "LootRollWindow.lua", "LootRunLog.lua", "GroupPopups.lua", "WindowMove.lua", "LevelEta.lua", "DataBar.lua", "XPBar.lua", "Deck.lua", "MicroBars.lua", "BagBar.lua", "HudText.lua",
     "HudAlerts.lua", "LossOfControl.lua", "DurabilityKnight.lua", "IssueReporter.lua", "AuctionHouse.lua", "LookingForGroup.lua", "DamageMeter.lua", "MeterData.lua", "MeterMenu.lua", "MeterFights.lua", "MeterWindow.lua", "MeterMini.lua", "MeterTest.lua", "MeterPost.lua",

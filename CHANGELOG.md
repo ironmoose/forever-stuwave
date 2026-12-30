@@ -13,6 +13,7 @@
 - Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own skill bar.
 - Auction house: the category, results, sell and buy areas are skinned.
 - Options window tooltips wear the STUwave border.
+- The game's HUD Edit Mode window and its dialogs are skinned.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

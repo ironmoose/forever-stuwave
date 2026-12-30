@@ -108,6 +108,7 @@ Modules/Skins/ChatSettings.lua
 Modules/Skins/PvP.lua
 Modules/Skins/Collections.lua
 Modules/Skins/Legacy.lua
+Modules/Skins/EditModePanel.lua
 Modules/Skins/Charters.lua
 Modules/Skins/OddsEnds.lua
 Modules/Skins/GuildBank.lua
