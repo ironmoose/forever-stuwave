@@ -121,6 +121,7 @@ function Obj:WrappedLines()
     if #lines == 0 then lines[1] = { first = 1, last = 0, text = "" } end
     return lines, cw
 end
+function Obj:GetStringHeight() return #self:WrappedLines() * self:GetLineHeight() end
 function Obj:GetNumLines() return #self:WrappedLines() end
 function Obj:GetLineHeight() return (self.size or 12) * 1.2 end
 function Obj:SetAlphaGradient(start, length) self.gradient = { start, length }; return true end
@@ -287,6 +288,16 @@ QUESTS = {
 -- template and reused; the view stretches each to the box's width and stacks them with no gap
 GOSSIP_DATA = nil
 CLICKED = nil
+-- MEASURED: the stock measuring (the list's extent calculator): each kind's Setup on a shared button in the game's font, then its height
+MEASURED, MEASURER = false, nil
+local function stockSetup(self, text)
+    self:SetText(text)
+    self:SetHeight(math.max(self.fs.h + 2, self.Icon.h))
+end
+local function MakeMixins()
+    MEASURED, MEASURER = false, nil
+    GossipOptionButtonMixin, GossipActiveQuestButtonMixin, GossipAvailableQuestButtonMixin = { Setup = stockSetup }, { Setup = stockSetup }, { Setup = stockSetup }
+end
 local function newGossipFrame(box, kind)
     local target = box.ScrollTarget
     if kind == "title" then
@@ -308,6 +319,11 @@ local function newGossipFrame(box, kind)
     b.highlightTex.stock = { 1, 0.9, 0.5 }
     b.fs = fstring(b, nil, "", 13, { 0.2, 0.1, 0.05, 1 })
     b.fs.w, b.fs.h = 275, 16
+    if MEASURED then
+        AutoFit(b.fs)
+        b.fs.size = 6           -- the game's own letters run narrower than ours
+        b.StockSetup = GossipOptionButtonMixin.Setup
+    end
     b.fs.points[1] = { point = "LEFT", rel = b, relPoint = "LEFT", x = 20, y = 0 }
     b.scripts.OnClick = function(self) CLICKED = self end
     b.scripts.OnEnter = function() end
@@ -349,6 +365,12 @@ function RebuildGossip()
             if el.atlas then f.Icon:SetAtlas(el.atlas) else f.Icon:SetTexture(el.path) end
             local g = el.trivial and 0.5 or 1
             f.Icon:SetVertexColor(g, g, g, 1)
+        end
+        if MEASURED and f.StockSetup then
+            MEASURER = MEASURER or newGossipFrame(box, "button")
+            MEASURER:StockSetup(el.name or el.title)
+            extent = MEASURER.h
+            f:StockSetup(el.name or el.title)
         end
         f:ClearAllPoints()
         f:SetPoint("TOPLEFT", box.ScrollTarget, "TOPLEFT", 0, -y)
@@ -434,6 +456,7 @@ function BuildBlizzard()
         if type(k) == "string" and (k:find("^Quest") or k:find("^Gossip") or k:find("^ItemText") or k:find("^Greeting")
             or k:find("^CurrentQuests") or k:find("^AvailableQuests")) then _G[k] = nil end
     end
+    MakeMixins()
     CLICKED = nil
     QuestInfoFrame = { itemChoice = 0 }
     function QuestInfoItem_OnClick(self)
@@ -1136,6 +1159,28 @@ case("gossip: a glyph and a colour per option kind from what the client gives, t
         assert(r < 0.3 and g > 0.7 and b > 0.8, 'service row ' .. i .. ' not cyan')
     end
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("gossip: an option that wraps in our font gets a row and a card that hold both lines, one line keeps its height", CELL + """
+    MEASURED = true
+    OpenGossip({ greeting = 'What can this insignificant servant do for you, Father?', list = { { t = 'title' }, { t = 'spacer' },
+        { t = 'option', name = 'I seek more training in the priestly ways, and in every other way there is.', icon = 7000003, orderIndex = 1 },
+        { t = 'option', name = 'I wish to unlearn my class talents or my legacy talents, whichever is less.', icon = 7000001, orderIndex = 2 },
+        { t = 'option', name = 'Goodbye.', icon = 7000001, orderIndex = 3 } } })
+    local S, rows = FS.QuestSkin.state, ListRows()
+    local bottom
+    for i = 3, 5 do
+        local r = rows[i]
+        local _, rt, _, rb = Px(r, UIParent)
+        local _, ct, _, cb = Px(S.rows[r].fill, UIParent)
+        local _, tt, _, tb = Px(r.fs, UIParent)
+        assert(tt >= ct + 1 and tb <= cb - 1, string.format('row %d: text %.1f to %.1f past its card %.1f to %.1f', i, tt, tb, ct, cb))
+        assert(ct >= rt - 1 and cb <= rb + 1, 'card past its row')
+        assert(not bottom or ct >= bottom + 2, 'cards touch')
+        bottom = cb
+    end
+    assert(rows[3].fs:GetNumLines() == 2 and rows[5].fs:GetNumLines() == 1, 'the scene does not wrap as in the client')
+    assert(rows[5].h < rows[3].h, 'the one line row grew too')
 """)
 
 case("gossip: the glyph is 12 px square, whole pixels, centred on the row's line; the label keeps the stock place", CELL + """

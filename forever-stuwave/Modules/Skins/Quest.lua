@@ -527,6 +527,14 @@ local GLYPHS = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\gossip_glyp
 local GLYPH_PX, GLYPH_X, BAR_W, BAR_INSET, ROW_GAP, CARD_H = 12, 6, 3, 3, 2, 20
 -- A quest greeting row is at least ROW_PX tall (live ask 2026-11-14: bigger rows); the stock code sizes it to its text (16 units).
 local ROW_PX = 24
+-- What a row's label needs when it wraps: its lines and WRAP_PAD px over and under them. Nil for one line, which fits ROW_PX.
+local WRAP_PAD = 6
+function Q.WrapPx(label, ppu)
+    if type(label) ~= "table" then return nil end
+    local lines, h = Plain(Try(label.GetNumLines, label)), Plain(Try(label.GetStringHeight, label))
+    if type(lines) ~= "number" or lines < 2 or type(h) ~= "number" then return nil end
+    return math.ceil(h * ppu) + 2 * WRAP_PAD
+end
 local CHIP = { H = 14, PAD = 6, RIGHT = 6 }
 -- Each quest row says what it is in words (live 2026-11-14: the marks alone did not tell new, in progress and ready apart).
 local CHIP_OF = { qnew = { "new", C.gold }, qwip = { "in progress", C.grey }, qdone = { "ready", C.cyan } }
@@ -725,7 +733,7 @@ local function LayoutRow(row, rec)
     local w, h = Kit.SizePx(row)
     if not h then w, h = 300, math.floor(16 * Kit.Ppu(row) + 0.5) end
     -- the stock rows sit edge to edge (and a row restyled to the mono label can stand a little taller than its slot), so the
-    -- card is at most CARD_H px tall and centred on the row, ROW_GAP px in from each edge: neighbouring cards and their hover
+    -- card is at most CARD_H px tall (a wrapped label's: its lines) and centred on the row, ROW_GAP px in from each edge: neighbouring cards and their hover
     -- rings keep a gap between them. The stock rows sit on fractions of a pixel, and a 1 px edge on a fraction draws as no line
     -- on one side and a thick one on the other (live 2026-11-14, the hover ring), so the card is moved onto whole pixels: dx and
     -- dy are what the row's own left and top lack.
@@ -733,7 +741,7 @@ local function LayoutRow(row, rec)
     local left, top0 = Plain(Try(row.GetLeft, row)), Plain(Try(row.GetTop, row))
     local dx = type(left) == "number" and (1 - (left * ppu) % 1) % 1 or 0
     local dy = type(top0) == "number" and (top0 * ppu) % 1 or 0
-    local ch = math.max(8, math.min(h - 2 * ROW_GAP, CARD_H))
+    local ch = math.max(8, math.min(h - 2 * ROW_GAP, Q.WrapPx(rec.label, ppu) or CARD_H))
     local top = math.floor((h - ch) / 2)
     local cw = w - 1
     rec.grid = { dx = dx, dy = dy, top = top, ch = ch, cw = cw }
@@ -761,7 +769,8 @@ local function GrowRow(row)
     if Plain(row.isActive) == nil or type(row.SetHeight) ~= "function" then return end
     if type(InCombatLockdown) == "function" and InCombatLockdown() then return end
     local _, h = Kit.SizePx(row)
-    if h and h < ROW_PX then pcall(row.SetHeight, row, ROW_PX / Kit.Ppu(row)) end
+    local want = math.max(ROW_PX, Q.WrapPx(Try(row.GetFontString, row), Kit.Ppu(row)) or 0)
+    if h and h < want then pcall(row.SetHeight, row, want / Kit.Ppu(row)) end
     -- QuestTitleButtonTemplate pins its label TOPLEFT (20, 0), so in the taller row it rode the top of the card (live
     -- 2026-11-14); it keeps its 20 units in and is centred on the row's height instead
     local label = Try(row.GetFontString, row)
@@ -1358,7 +1367,7 @@ end
 
 -- Every gossip row and measuring button runs its kind's Setup before the list asks its height. A secure post-hook on the three
 -- mixins (copied into each button when it is made, so it must be in place before the first window opens) raises the button to
--- ROW_PX with widget calls only: no Blizzard table is written, and the list measures the taller height on its first layout.
+-- ROW_PX, or to its wrapped label, with widget calls only: no Blizzard table is written, and the list measures the taller height on its first layout.
 local function GrowAfterSetup(button)
     if type(button) ~= "table" or type(button.GetHeight) ~= "function" then return end
     local ppu = Kit.Ppu(button)
@@ -1366,6 +1375,13 @@ local function GrowAfterSetup(button)
     local want = ROW_PX / ppu
     local icon = button.Icon
     if type(icon) == "table" and type(icon.SetHeight) == "function" then pcall(icon.SetHeight, icon, want) end
+    -- the measuring button and a new row still wear the game's font, which is narrower: a label that fits one line there wraps
+    -- in ours, so ours goes on before the lines are counted
+    local label = Try(button.GetFontString, button)
+    if type(label) == "table" then
+        Mono(label, button, 13, C.text)
+        want = math.max(ROW_PX, Q.WrapPx(label, ppu) or 0) / ppu
+    end
     local ok, h = pcall(button.GetHeight, button)
     if ok and type(h) == "number" and h < want then pcall(button.SetHeight, button, want) end
 end

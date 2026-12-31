@@ -41,6 +41,7 @@
 - Nameplates: with a target, every other nameplate now fades so yours stands out. The fade was there but could stay off. Set how much under Nameplates, Parts, Other plates.
 - Layout editor: the bags have a handle. Drag it and the bags open there from then on; reset it to give them back to the game.
 - The keyring opens to the left of the reagent bag. It used to open behind it.
+- Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
 
 ## 1.0.0-beta.8 (2026-12-29)
 
