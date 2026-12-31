@@ -1668,30 +1668,58 @@ if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]
     hooksecurefunc("UpdateContainerFrameAnchors", RefreshShownWindows)
 end
 
--- Where the bags open. bags.windowX and bags.windowY: the first bag window's bottom right from the screen's bottom right, in UI
--- units; nil is the client's own place. Blizzard hangs every other bag window on the first one, so only that one is seated, again
--- after each of its own passes. Seated through WindowMove's snippet: a SetPoint of ours is the fallback in combat. The window
--- list is read from the frames: asking ContainerFrameSettingsManager for it would rebuild it under our taint.
+-- Where the bags open: three places, each a handle in the layout editor. `bags` is the bags themselves (bags.windowX / windowY),
+-- `reagent` the reagent bag (bags.reagentX / reagentY) and `keyring` (bags.keyringX / keyringY). A place is the window's bottom right
+-- from the screen's bottom right in UI units; nil is the usual one: the client's corner for the bags, docked beside them for the
+-- other two (further down). Blizzard hangs every bag window on the one before it, so of the bags only the first is seated, again
+-- after each of its own passes, and a window that has its own place is taken out of that chain first. Seated through WindowMove's
+-- snippet: a SetPoint of ours is the fallback in combat. The window list is read from the frames: asking
+-- ContainerFrameSettingsManager for it would rebuild it under our taint.
 do
-    local Seat = { KEY_X = "bags.windowX", KEY_Y = "bags.windowY" }
+    local Index = type(Enum) == "table" and type(Enum.BagIndex) == "table" and Enum.BagIndex or {}
+    local Seat = {
+        REAGENT = type(Index.ReagentBag) == "number" and Index.ReagentBag or 5,
+        KEYRING = type(KEYRING_CONTAINER) == "number" and KEYRING_CONTAINER or type(Index.Keyring) == "number" and Index.Keyring or -2,
+    }
     FS.BagSeat = Seat
+    local Try = FS.ControlKit and FS.ControlKit.Try or function(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, a, b, c, d, e = pcall(fn, ...)
+        if ok then return a, b, c, d, e end
+    end
+    local GAP = 4        -- between two docked windows' handles, the dock's own gap
 
     local function Units(frame) return frame:GetEffectiveScale() / UIParent:GetEffectiveScale() end
-    local function Saved()
-        local x, y = FS.Config and FS.Config.Get(Seat.KEY_X), FS.Config and FS.Config.Get(Seat.KEY_Y)
-        if type(x) == "number" and type(y) == "number" then return x, y end
+    local function Container(i) return _G[i == 0 and "ContainerFrameCombinedBags" or "ContainerFrame" .. i] end
+    local function IdOf(frame) return frame ~= Container(0) and Try(frame.GetID, frame) or nil end
+    local function RelOf(frame) return (select(2, Try(frame.GetPoint, frame, 1))) end
+    local function Special(frame)
+        local id = IdOf(frame)
+        return id == Seat.REAGENT and Seat.reagent or id == Seat.KEYRING and Seat.keyring or nil
     end
-    Seat.Saved = Saved
+    local function StockWindow(id)
+        for i = 1, MAX_CONTAINERS do
+            local f = Container(i)
+            if f and FrameShown(f) and IdOf(f) == id then return f end
+        end
+    end
 
-    -- the shown window that hangs on the screen and not on another bag
-    local function First()
+    -- the shown bag window that hangs on the screen and not on another one; with `any`, a reagent bag or keyring that has no place
+    -- of its own counts where no other window heads the chain
+    local function First(any)
+        local spare
         for i = 0, MAX_CONTAINERS do
-            local f = _G[i == 0 and "ContainerFrameCombinedBags" or "ContainerFrame" .. i]
-            if f and FrameShown(f) and type(f.GetPoint) == "function" then
-                local ok, _, rel = pcall(f.GetPoint, f, 1)
-                if ok and rel and (rel == UIParent or rel == f:GetParent()) then return f end
+            local f = Container(i)
+            if f and FrameShown(f) then
+                local rel = RelOf(f)
+                if rel and (rel == UIParent or rel == f:GetParent()) then
+                    local special = Special(f)
+                    if not special then return f end
+                    if not special.Saved() then spare = spare or f end
+                end
             end
         end
+        return any and spare or nil
     end
 
     -- one window's drawn plate (else the frame) in UI units
@@ -1704,18 +1732,23 @@ do
         return { left = r.left * k, right = r.right * k, top = r.top * k, bottom = r.bottom * k }
     end
 
-    -- the box round every shown bag window's frame, in UI units
-    local function Reach()
+    -- the box round the windows that move with `frame`, in UI units: itself, and for the bags every window but the ones that have
+    -- a place of their own
+    local function Reach(frame, alone)
         local box
-        for i = 0, MAX_CONTAINERS do
-            local f = _G[i == 0 and "ContainerFrameCombinedBags" or "ContainerFrame" .. i]
-            local r = f and FrameShown(f) and ReadRect(f)
-            if r then
-                local k = Units(f)
-                box = box or { left = math.huge, right = -math.huge, top = -math.huge, bottom = math.huge }
-                box.left, box.right = math.min(box.left, r.left * k), math.max(box.right, r.right * k)
-                box.top, box.bottom = math.max(box.top, r.top * k), math.min(box.bottom, r.bottom * k)
-            end
+        local function add(f)
+            local r = ReadRect(f)
+            if not r then return end
+            local k = Units(f)
+            box = box or { left = math.huge, right = -math.huge, top = -math.huge, bottom = math.huge }
+            box.left, box.right = math.min(box.left, r.left * k), math.max(box.right, r.right * k)
+            box.top, box.bottom = math.max(box.top, r.top * k), math.min(box.bottom, r.bottom * k)
+        end
+        add(frame)
+        for i = 0, alone and -1 or MAX_CONTAINERS do
+            local f = Container(i)
+            local special = f and Special(f)
+            if f and FrameShown(f) and not (special and special.Saved()) then add(f) end
         end
         return box
     end
@@ -1739,80 +1772,152 @@ do
         end)
     end
 
-    function Seat.Place()
-        local x, y = Saved()
-        local frame = x and First()
-        if not frame then return end
-        Put(frame, x, y)
-        -- a stack of bags taller than the room above it, or a window past an edge, is pushed back on the screen
-        local box = Reach()
-        if not box then return end
-        local w, h = UIParent:GetWidth(), UIParent:GetHeight()
-        local dx = math.max(math.min(0, w - box.right), -box.left)
-        local dy = math.max(math.min(0, h - box.top), -box.bottom)
-        if math.abs(dx) > 0.5 or math.abs(dy) > 0.5 then Put(frame, x + dx, y + dy) end
+    -- the client's own corner
+    local function PutHome(frame)
+        local ok, bars = pcall(function() return EditModeUtil:GetRightActionBarWidth() end)
+        Put(frame, -(10 + (ok and type(bars) == "number" and bars or 0)), type(CONTAINER_OFFSET_Y) == "number" and CONTAINER_OFFSET_Y or 85)
     end
 
-    -- the layout editor's handle, there with the bags shut too
-    function Seat.Ready() return true end
-    function Seat.Rect()
-        local frame = First()
-        local r = frame and Plate(frame)
-        if r then return r.left, r.top, r.right - r.left, r.top - r.bottom end
-        local bag = _G["ContainerFrameCombinedBags"]
-        local w, h = 0, 0
-        if bag then
-            local k = Units(bag)
-            w, h = (bag:GetWidth() or 0) * k, (bag:GetHeight() or 0) * k
+    -- what hangs on `frame` hangs on what `frame` hung on
+    local function Unchain(frame)
+        for i = 0, MAX_CONTAINERS do
+            local f = Container(i)
+            if f and f ~= frame and FrameShown(f) and RelOf(f) == frame and not FrameLocked(f) then
+                pcall(function()
+                    local point, rel, relPoint, x, y = frame:GetPoint(1)
+                    f:ClearAllPoints()
+                    f:SetPoint(point, rel, relPoint, x, y)
+                end)
+            end
         end
-        if w < 50 or h < 50 then w, h = 400, 420 end      -- never opened this session
-        local x, y = Saved()
+    end
+
+    local function AfterMove()
+        Seat.Refresh()
+        if Seat.Redock then Seat.Redock() end
+        RefreshShownWindows()
+        -- the windows docked to the one that moved went with it, and so do their handles
+        if FS.LayoutEdit and FS.LayoutEdit.RefreshHandles then FS.LayoutEdit.RefreshHandles() end
+    end
+
+    -- P: the place's provider for the layout editor. `find(any)` is its shown window, `shut()` its box (left, top, width, height)
+    -- while there is none
+    local function Place(P, keyX, keyY, find, shut, alone)
+        function P.Saved()
+            local x, y = FS.Config and FS.Config.Get(keyX), FS.Config and FS.Config.Get(keyY)
+            if type(x) == "number" and type(y) == "number" then return x, y end
+        end
+        -- True when the window has a place of its own (and is seated there, if it is open)
+        function P.Place()
+            local x, y = P.Saved()
+            if not x then return false end
+            local frame = find(true)
+            if not frame then return true end
+            if alone then Unchain(frame) end
+            Put(frame, x, y)
+            -- a stack of bags taller than the room above it, or a window past an edge, is pushed back on the screen
+            local box = Reach(frame, alone)
+            if not box then return true end
+            local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+            local dx = math.max(math.min(0, w - box.right), -box.left)
+            local dy = math.max(math.min(0, h - box.top), -box.bottom)
+            if math.abs(dx) > 0.5 or math.abs(dy) > 0.5 then Put(frame, x + dx, y + dy) end
+            return true
+        end
+        function P.Rect()
+            local frame = find()
+            local r = frame and Plate(frame)
+            if r then return r.left, r.top, r.right - r.left, r.top - r.bottom end
+            return shut()
+        end
+        function P.Offsets()
+            local left, top, w = P.Rect()
+            return left + w - UIParent:GetWidth(), top - UIParent:GetHeight()
+        end
+        function P.Move(x, y)
+            local oldX, oldY = P.Offsets()
+            local frame = find()
+            local cx, cy
+            if frame then cx, cy = Corner(frame) end
+            if not cx then
+                local _, top, _, h = P.Rect()
+                cx, cy = oldX, top - h
+            end
+            FS.Config.Set(keyX, cx + x - oldX)
+            FS.Config.Set(keyY, cy + y - oldY)
+            AfterMove()
+            return true
+        end
+        -- the usual place at once for an open window, and from the next open for a shut one
+        function P.Reset()
+            FS.Config.Set(keyX, nil)
+            FS.Config.Set(keyY, nil)
+            local frame = find()
+            if frame then PutHome(frame) end      -- a docked window is taken from there to its dock by AfterMove
+            AfterMove()
+            return true
+        end
+        return P
+    end
+
+    local function SizeOf(frame, w, h)      -- a window's last size in UI units, or a guess before its first open
+        local ok, fw, fh = pcall(function() return frame:GetWidth() * Units(frame), frame:GetHeight() * Units(frame) end)
+        if ok and fw > 50 and fh > 50 then return fw, fh end
+        return w, h
+    end
+
+    Place(Seat, "bags.windowX", "bags.windowY", First, function()
+        local w, h = SizeOf(Container(0), 400, 420)
+        local x, y = Seat.Saved()
         if not x then x, y = -10, 85 end                  -- about where the client opens them
         return UIParent:GetWidth() + x - w, y + h, w, h
+    end)
+    function Seat.Ready() return true end
+
+    -- a window that docks left of `beside()`
+    local function Docked(P, keyX, keyY, find, last, beside)
+        return Place(P, keyX, keyY, find, function()
+            local w, h = SizeOf(last(), 190, 170)
+            local x, y = P.Saved()
+            if x then return UIParent:GetWidth() + x - w, y + h, w, h end
+            local left, top, _, bh = beside().Rect()
+            return left - GAP - w, top - bh + h, w, h
+        end, true)
     end
-    function Seat.Offsets()
-        local left, top, w = Seat.Rect()
-        return left + w - UIParent:GetWidth(), top - UIParent:GetHeight()
+
+    local function OwnReagent()      -- our own reagent window (FS.SpecialBag), open or not
+        local rec = FS.SpecialBag and FS.SpecialBag.Of(Seat.REAGENT)
+        return rec and rec.frame
     end
-    function Seat.Move(x, y)
-        local oldX, oldY = Seat.Offsets()
-        local frame = First()
-        local cx, cy
-        if frame then cx, cy = Corner(frame) end
-        if not cx then
-            local _, top, _, h = Seat.Rect()
-            cx, cy = oldX, top - h
-        end
-        FS.Config.Set(Seat.KEY_X, cx + x - oldX)
-        FS.Config.Set(Seat.KEY_Y, cy + y - oldY)
-        Seat.Refresh()
-        return true
+    Seat.reagent = Docked({}, "bags.reagentX", "bags.reagentY", function()
+        local rec = FS.SpecialBag and FS.SpecialBag.Of(Seat.REAGENT)
+        return StockWindow(Seat.REAGENT) or (rec and rec.open and rec.frame) or nil
+    end, OwnReagent, function() return Seat end)
+    function Seat.reagent.Ready()
+        local slots = Try(C_Container and C_Container.GetContainerNumSlots, Seat.REAGENT)
+        return type(slots) == "number" and slots > 0
     end
-    -- the client's own place: at once for an open window (its usual corner), and by the client from the next open
-    function Seat.Reset()
-        FS.Config.Set(Seat.KEY_X, nil)
-        FS.Config.Set(Seat.KEY_Y, nil)
-        local frame = First()
-        if frame then
-            local ok, bars = pcall(function() return EditModeUtil:GetRightActionBarWidth() end)
-            Put(frame, -(10 + (ok and type(bars) == "number" and bars or 0)), type(CONTAINER_OFFSET_Y) == "number" and CONTAINER_OFFSET_Y or 85)
-            RefreshShownWindows()
-        end
-        return true
-    end
+
+    Seat.keyring = Docked({}, "bags.keyringX", "bags.keyringY", function() return StockWindow(Seat.KEYRING) end, function() end,
+        function() return Seat.reagent.Ready() and not Seat.reagent.Saved() and Seat.reagent or Seat end)
+    function Seat.keyring.Ready() return Try(C_ActionBar and C_ActionBar.ShouldShowKeyring) == true end
+
+    -- after a pass of the client's: the two with places of their own leave the chain before the bags are seated
     function Seat.Refresh()
-        if not Saved() then return end
-        Seat.Place()
-        RefreshShownWindows()
+        local reagent, keyring = Seat.reagent.Place(), Seat.keyring.Place()
+        local bags = Seat.Place()
+        if reagent or keyring or bags then RefreshShownWindows() end
     end
     function Seat.Start()
         if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then
             hooksecurefunc("UpdateContainerFrameAnchors", Seat.Refresh)
         end
-        if FS.Config and FS.Config.OnProfileChange then FS.Config.OnProfileChange(Seat.Refresh) end
+        if FS.Config and FS.Config.OnProfileChange then FS.Config.OnProfileChange(AfterMove) end
         local LE = FS.LayoutEdit
         if LE and LE.RegisterPiece then
             LE.RegisterPiece({ id = "bagwindow", label = "Bags", provider = Seat, page = "bags", tab = "g" })
+            LE.RegisterPiece({ id = "bagreagent", label = "Reagent bag", provider = Seat.reagent, page = "bags", tab = "g" })
+            LE.RegisterPiece({ id = "bagkeyring", label = "Keyring", provider = Seat.keyring, page = "bags", tab = "g" })
         end
     end
 end
@@ -2331,6 +2436,7 @@ do
     -- to the host frame itself (Blizzard's, which its own secure code moves), never to our chrome; the offsets are read out of
     -- combat when the window is placed. False when the window has no dock or the host is not on screen.
     local function DockTo(rec)
+        if rec == windows[FS.BagSeat.REAGENT] and FS.BagSeat.reagent.Place() then return true end
         local host = rec.dock
         if not (host and FrameShown(host)) then return false end
         local hostRect = ReadRect(host)
@@ -2506,8 +2612,7 @@ do
     -- taints the container state (see above), so the reagent bag opens in this window of ours. Driven by the combined window's
     -- own OnShow / OnHide (HookScript: our handler runs after Blizzard's and taints nothing of theirs). In combat the open or
     -- the close waits for regen like every other toggle here.
-    local REAGENT_BAG = (type(Enum) == "table" and type(Enum.BagIndex) == "table" and type(Enum.BagIndex.ReagentBag) == "number")
-        and Enum.BagIndex.ReagentBag or 5
+    local REAGENT_BAG = FS.BagSeat.REAGENT
     -- The game opens its own reagent window too (the mailbox, the auction house and a vendor open every bag): while that one
     -- is up ours stays shut, or two reagent windows show (live 2026-12-02). Ours is never the one to yield the other way: the
     -- stock window's opener and closer are the calls that taint (see above).
@@ -2529,7 +2634,7 @@ do
     -- seated where ours docks: its plate left of the combined window's plate, the bottoms level. A plain container frame, not a
     -- protected one; Blizzard re-anchors it in UpdateContainerFrameAnchors, and the hook below seats it again after that.
     function Stock.Seat()
-        if InCombat() then return end
+        if InCombat() or FS.BagSeat.reagent.Place() then return end
         local f = Stock.Frame()
         local host = _G["ContainerFrameCombinedBags"]
         if not (f and host and FrameShown(host)) then return end
@@ -2550,14 +2655,14 @@ do
 
     -- The client puts the keyring right beside the combined window, where the reagent bag docks: it goes on that one's left, or
     -- keeps the place beside the bags while no reagent bag is open. Plates touch as everywhere here, bottoms level.
-    Stock.KEYRING = type(KEYRING_CONTAINER) == "number" and KEYRING_CONTAINER
-        or type(Enum) == "table" and type(Enum.BagIndex) == "table" and Enum.BagIndex.Keyring or -2
     function Stock.SeatKeyring()
-        local f = Stock.Frame(Stock.KEYRING)
+        if FS.BagSeat.keyring.Place() then return end
+        local f = Stock.Frame(FS.BagSeat.KEYRING)
         local host = _G["ContainerFrameCombinedBags"]
         if not (f and host and FrameShown(host)) or FrameLocked(f) then return end
         local rec = windows[REAGENT_BAG]
         local beside = Stock.Frame() or (rec and rec.dock == host and FrameShown(rec.frame) and rec.frame) or host
+        if FS.BagSeat.reagent.Saved() then beside = host end
         local bw = FS.BagsWindow
         local function Rects(frame)      -- the frame's rect and its drawn plate's, in f's units
             local win = bw and bw.Of(frame)
@@ -2623,6 +2728,7 @@ do
         end
         pcall(Stock.SeatKeyring)
     end
+    FS.BagSeat.Redock = ReplaceDocked
 
     StartSolo = function()
         built = true

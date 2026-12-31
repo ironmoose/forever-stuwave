@@ -2508,11 +2508,11 @@ def check_bag_place() -> None:
     # the rest hang on it. The scene's frames get a rect from their own anchor here (screen 2000 x 1000).
     w = World()
     w.run("""
-        STORE, PIECE, SNIP = {}, nil, 0
+        STORE, PIECES, SNIP = {}, {}, 0
         UIParent._w, UIParent._h = 2000, 1000
         UIParent.GetEffectiveScale = function() return 1 end
         FS.Config = { Get = function(k) return STORE[k] end, Set = function(k, v) STORE[k] = v end }
-        FS.LayoutEdit = { RegisterPiece = function(def) PIECE = def end }
+        FS.LayoutEdit = { RegisterPiece = function(def) PIECES[def.id] = def end }
         FS.WindowMove = { Anchor = function(_, f, p, rp, x, y)
             if NOSNIP then return false end
             SNIP = SNIP + 1; f:ClearAllPoints(); f:SetPoint(p, UIParent, rp, x, y); return true end }
@@ -2549,9 +2549,12 @@ def check_bag_place() -> None:
         end
         FS.BagSeat.Start()
         S = FS.BagSeat
+        C_Container = C_Container or {}
+        C_Container.GetContainerNumSlots = function(bag) return bag == 5 and 6 or 0 end
+        C_ActionBar = { ShouldShowKeyring = function() return true end }
         function Is(f, x, y) return math.abs(f:GetRight() - x) < 1 and math.abs(f:GetBottom() - y) < 1 end
     """)
-    check("place.the_editor_has_a_bags_piece", w.ev("PIECE.id == 'bagwindow' and PIECE.provider == S and S.Ready()"))
+    check("place.the_editor_has_a_bags_piece", w.ev("PIECES.bagwindow.provider == S and S.Ready()"))
     check("place.shut_bags_still_have_a_rect", w.ev("(function() local l, t, a, b = S.Rect(); return l and a > 50 and b > 50 end)()"))
     w.run("comb._shown = true; UpdateContainerFrameAnchors()")
     check("place.untouched_until_moved", w.ev("SNIP == 0 and Is(comb, 1990, 85)"))
@@ -2570,6 +2573,30 @@ def check_bag_place() -> None:
           w.ev("Is(c1, 1590, 200) and c2._pts[1][2] == c1 and math.abs(c2:GetTop() - 1000) < 1"))
     w.run("S.Reset()")
     check("place.reset_gives_the_place_back", w.ev("next(STORE) == nil and Is(c1, 1990, 85)"))
+    # the reagent bag (ContainerFrame2 here) and the keyring (ContainerFrame1) have places of their own
+    check("place.three_handles", w.ev("PIECES.bagreagent.provider == S.reagent and S.reagent.Ready() and PIECES.bagkeyring.provider == S.keyring and S.keyring.Ready()"))
+    w.run("""
+        c1._shown, c2._shown, comb._shown = false, false, false
+        c1:SetID(-2); c2:SetID(5)
+        local bl, bt, bw, bh = S.Rect()
+        local rl, rt, rw, rh = S.reagent.Rect()
+        local kl, kt, kw, kh = S.keyring.Rect()
+        SHUT = rl + rw + 4 == bl and kl + kw + 4 == rl and rt - rh == bt - bh and kt - kh == bt - bh
+    """)
+    check("place.shut_the_three_handles_stand_side_by_side", w.ev("SHUT"))
+    w.run("comb._shown, c1._shown, c2._shown = true, true, true; UpdateContainerFrameAnchors(); S.keyring.Reset()")
+    w.run("local x, y = S.reagent.Offsets(); S.reagent.Move(-1000 - 0, -100); UpdateContainerFrameAnchors()")
+    check("place.the_reagent_bag_moves_alone", w.ev("Is(comb, 1990, 85) and Is(c2, 1000, 500)"), str(w.ev("c2:GetRight() .. ' ' .. c2:GetBottom()")))
+    w.run("S.keyring.Move(-1400, -200); UpdateContainerFrameAnchors()")
+    check("place.the_keyring_moves_alone_and_leaves_the_chain", w.ev("Is(comb, 1990, 85) and Is(c2, 1000, 500) and Is(c1, 600, 400)"))
+    w.run("S.Move(-300, -300); UpdateContainerFrameAnchors()")
+    check("place.the_bags_move_without_them", w.ev("Is(comb, 1700, 300) and Is(c2, 1000, 500) and Is(c1, 600, 400)"))
+    w.run("NOSNIP = true; UpdateContainerFrameAnchors(); NOSNIP = false")
+    check("place.all_three_hold_in_a_fight", w.ev("Is(comb, 1700, 300) and Is(c2, 1000, 500) and Is(c1, 600, 400)"))
+    w.run("comb._shown, c2._shown = false, false; UpdateContainerFrameAnchors()")
+    check("place.the_keyring_alone_opens_in_its_own_place", w.ev("Is(c1, 600, 400)"))
+    w.run("S.reagent.Reset(); S.keyring.Reset(); S.Reset()")
+    check("place.reset_clears_all_three", w.ev("next(STORE) == nil"))
     d = solo_world()
     d.run("""
         HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }
@@ -2579,6 +2606,15 @@ def check_bag_place() -> None:
         Bag(5, 'Reagent Bag', 6, {}); OpenWindowRefreshFirst(HOST)
         P = FS.SpecialBag.Of(5).frame._pts; P = P[#P]
     """)
+    o = solo_world()
+    o.run("""
+        HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }
+        getmetatable(HOST).__index.GetEffectiveScale = function() return 1 end
+        FS.Config = { Get = function(k) return ({ ["bags.reagentX"] = -700, ["bags.reagentY"] = 200 })[k] end, Set = function() end }
+        Bag(5, 'Reagent Bag', 6, {}); OpenWindowRefreshFirst(HOST)
+        P = FS.SpecialBag.Of(5).frame._pts; P = P[#P]
+    """)
+    check("place.our_own_reagent_window_opens_in_its_place", o.ev("P and P[2] == UIParent and P[4] == -700 and P[5] == 200"), o.swallowed())
     check("place.the_docked_reagent_bag_does_not_lock_a_moved_window", d.ev("P[2] == UIParent and P[1] == 'BOTTOMRIGHT'"), d.swallowed())
     w.run("SNIP = 0; UpdateContainerFrameAnchors()")
     check("place.nothing_is_seated_after_a_reset", w.ev("SNIP == 0 and Is(c1, 1990, 85)"))
