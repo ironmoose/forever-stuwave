@@ -480,6 +480,26 @@ case("the tooltip is the game's own: title and the broken or breaking line, only
     nodegrade()
 """)
 
+case("a wand, bracers or a cloak is named as itself, never as the piece whose column it shares", PRE + """
+    gear({ [1] = { 80 }, [18] = { 45 } })
+    style('eq')
+    assert(look().name.text == 'RANGED', 'a worn wand reads ' .. tostring(look().name.text))
+    style('card')
+    assert(look().rows[1].name.text == 'ranged', 'card: ' .. tostring(look().rows[1].name.text))
+    S.root.scripts.OnEnter(S.root)
+    assert(GameTooltip.lines[4] == 'Ranged 45%' and #GameTooltip.lines == 4, table.concat(GameTooltip.lines, ' | '))
+    style('eq')
+    gear({ [17] = { 45 }, [18] = { 90 } })
+    assert(look().name.text == 'OFF HAND', 'a worn off hand reads ' .. tostring(look().name.text))
+    gear({ [17] = { 90 }, [18] = { 45 } })
+    assert(look().name.text == 'RANGED', 'the name did not follow the worn slot')
+    gear({ [9] = { 30 }, [10] = { 60 } })
+    assert(look().name.text == 'WRISTS', 'worn bracers read ' .. tostring(look().name.text))
+    S.root.scripts.OnEnter(S.root)
+    assert(GameTooltip.lines[3] == 'Wrists 30%' and GameTooltip.lines[4] == 'Hands 60%', table.concat(GameTooltip.lines, ' | '))
+    nodegrade()
+""")
+
 case("the colours follow the HUD palette live: no hardcoded amber, pink, cyan or ink", PRE + """
     gear(LOW)
     C.amber[1], C.amber[2], C.amber[3] = 0.1, 0.9, 0.2

@@ -48,6 +48,12 @@ local SLOT_PIECE = {
     [9] = "hands", [10] = "hands", [16] = "mh", [17] = "oh", [18] = "oh",
 }
 
+-- What a slot that shares a piece is called when it is the one that is worn: words and the ring's two letters.
+local SLOT_NAME = { [9] = "wrists", [15] = "back", [18] = "ranged" }
+local SLOT_SHORT = { [9] = "WR", [15] = "BK", [18] = "RG" }
+-- The order the tooltip lists the slots in: the columns' order.
+local SLOT_ORDER = { 1, 3, 5, 15, 9, 10, 6, 7, 8, 16, 17, 18 }
+
 DK.ORDER, DK.SHORT, DK.NAME, DK.SLOT_PIECE = ORDER, SHORT, NAME, SLOT_PIECE
 
 -------------------------------------------------------------------------------
@@ -119,10 +125,10 @@ local function TierOf(pct, cur)
 end
 
 -- The figure as the gear says it: `pieces` a tier name per piece, `pcts` the lowest percent per piece (nil for a piece with
--- nothing readable), `tier` the worst tier, `pct` the lowest percent, `worst` the piece that has it, and `show` whether anything
+-- nothing readable), `from` the gear slot that percent came from, `slots` the percent and tier per gear slot, `tier` the worst tier, `pct` the lowest percent, `worst` the piece that has it, and `show` whether anything
 -- is under half. A slot the shared reader hands over with a secret or missing number is skipped, never compared.
 function DK.State()
-    local st = { show = false, tier = "ok", pct = nil, worst = nil, pieces = {}, pcts = {} }
+    local st = { show = false, tier = "ok", pct = nil, worst = nil, pieces = {}, pcts = {}, from = {}, slots = {} }
     for _, piece in ipairs(ORDER) do st.pieces[piece] = "ok" end
     local worst = 0
     local ok, list = pcall(Dur.Pieces)
@@ -135,7 +141,8 @@ function DK.State()
             if cur <= 0 then pct = 0 end
             if t > RANK[st.pieces[piece]] then st.pieces[piece] = TIERS[t] end
             if t > worst then worst = t end
-            if st.pcts[piece] == nil or pct < st.pcts[piece] then st.pcts[piece] = pct end
+            if st.pcts[piece] == nil or pct < st.pcts[piece] then st.pcts[piece], st.from[piece] = pct, p.slot end
+            st.slots[p.slot] = { pct = pct, tier = TIERS[t] }
             if st.pct == nil or pct < st.pct then st.pct, st.worst = pct, piece end
         end
     end
@@ -143,10 +150,14 @@ function DK.State()
     return st
 end
 
+-- A piece as words and as the ring's two letters: the slot that is worn, so a wand is never called an off hand.
+local function NameOf(st, piece) return SLOT_NAME[st.from[piece]] or NAME[piece] end
+local function ShortOf(st, piece) return SLOT_SHORT[st.from[piece]] or SHORT[piece] end
+
 -- What the layout editor shows over sound gear: the mockup's worn state.
 local SAMPLE = { head = 80, shoulders = 71, chest = 42, hands = 88, waist = 64, legs = 47, feet = 69, mh = 58, oh = 93 }
 local function SampleState()
-    local st = { show = true, tier = "worn", pct = 42, worst = "chest", pieces = {}, pcts = {} }
+    local st = { show = true, tier = "worn", pct = 42, worst = "chest", pieces = {}, pcts = {}, from = {}, slots = {} }
     for _, piece in ipairs(ORDER) do
         st.pcts[piece] = SAMPLE[piece]
         st.pieces[piece] = SAMPLE[piece] < 50 and "worn" or "ok"
@@ -391,7 +402,7 @@ function EQ.Paint(look, f, st, percent)
         local isWorst = piece == st.worst and tier ~= "ok"
         Paint(look.ticks[piece], isWorst and c or C.dim, 1)
     end
-    look.name:SetText(st.worst and NAME[st.worst]:upper() or "")
+    look.name:SetText(st.worst and NameOf(st, st.worst):upper() or "")
     Kit.Recolor(look.name, TierColor(st.tier))
     if Blinks(st.tier) then Blink(look.name) end
     if percent and st.pct then
@@ -461,7 +472,7 @@ function CARD.Paint(look, f, st, percent)
         if shown then
             local tier, p = st.pieces[piece], st.pcts[piece]
             local c = TierColor(tier)
-            row.name:SetText(NAME[piece])
+            row.name:SetText(NameOf(st, piece))
             Kit.Recolor(row.name, c)
             row.pct:SetText(Pct(p))
             Kit.Recolor(row.pct, c)
@@ -634,7 +645,7 @@ function RING.Paint(look, f, st, percent)
     else
         look.pct:Hide()
     end
-    PaintChip(look, f, st.worst and SHORT[st.worst], st.worst and c or C.dis, false)
+    PaintChip(look, f, st.worst and ShortOf(st, st.worst), st.worst and c or C.dis, false)
 end
 
 local LOOKS = { doll = Doll, eq = EQ, card = CARD, shield = SHIELD, ring = RING }
@@ -660,11 +671,13 @@ local function ShowTip(self)
     tip:SetOwner(self, "ANCHOR_LEFT")
     tip:SetText(title, 1, 1, 1)
     tip:AddLine(line, 1, 0.82, 0, true)
-    -- every piece you wear, in the order of the columns
-    for _, piece in ipairs(ORDER) do
-        if st.pcts[piece] then
-            local c = TierColor(st.pieces[piece])
-            tip:AddDoubleLine((NAME[piece]:gsub("^%l", string.upper)), Pct(st.pcts[piece]), 1, 1, 1, c[1], c[2], c[3])
+    -- every slot you wear, in the order of the columns
+    for _, slot in ipairs(SLOT_ORDER) do
+        local worn = st.slots[slot]
+        if worn then
+            local c = TierColor(worn.tier)
+            local name = SLOT_NAME[slot] or NAME[SLOT_PIECE[slot]]
+            tip:AddDoubleLine((name:gsub("^%l", string.upper)), Pct(worn.pct), 1, 1, 1, c[1], c[2], c[3])
         end
     end
     tip:Show()
@@ -727,7 +740,7 @@ end
 local function Signature(style, st, flash, percent)
     local parts = { style, st.tier, st.pct and math.floor(st.pct) or "-", flash and "f" or "n", percent and "p" or "n" }
     for _, piece in ipairs(ORDER) do
-        parts[#parts + 1] = st.pieces[piece]:sub(1, 1) .. (st.pcts[piece] and math.floor(st.pcts[piece]) or "-")
+        parts[#parts + 1] = st.pieces[piece]:sub(1, 1) .. (st.pcts[piece] and math.floor(st.pcts[piece]) or "-") .. (st.from[piece] or "")
     end
     return table.concat(parts, ",")
 end
