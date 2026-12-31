@@ -87,7 +87,7 @@ local PLATE_GLOSS_ALPHA = 0.45
 local PLATE_BLOOM_PX = 4
 local PLATE_BLOOM_ALPHA = 0.32
 local PLATE_RIM_MIX = 0.6                 -- the rim is the class's deep colour this far toward LINE
-local PLATE_NAME_MINE = { 1, 0.816, 0.918 }   -- #ffd0ea, the own row's name on a lit plate
+local PLATE_MARK_PX = 2                       -- the pink tab on the own row's left edge
 
 -- Ladder (form A): the icon, name and number on a top line, a pink rail down the player's own row, and under them the XP
 -- bar's run of leaning pips from the icon's left edge. The pips are physical pixels so they land on whole pixels at any
@@ -111,7 +111,7 @@ local function Mix(a, b, t)
 end
 
 -- Per class ramps, deep to hot, each passing through the class colour (the XP bar runs violet to magenta the same way).
--- From the mockup's RAMPS, but for the Priest: the text on the bars is white, so that ramp stops at silver, short of white.
+-- From the mockup's RAMPS, but for the Priest: the text on the bars is white, so that ramp stops at a steel grey, well short of white.
 local function Hex(h)
     return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 }
 end
@@ -120,7 +120,7 @@ local RAMPS = {
     PALADIN = { Hex("d0308a"), Hex("ffd0ee") },
     HUNTER  = { Hex("3c9a1e"), Hex("f0ffa8") },
     ROGUE   = { Hex("e09a00"), Hex("fffcc0") },
-    PRIEST  = { Hex("454b70"), Hex("b8bedc") },
+    PRIEST  = { Hex("2c3152"), Hex("8e96bc") },
     SHAMAN  = { Hex("2040ff"), Hex("40e8ff") },
     MAGE    = { Hex("1a80e0"), Hex("c8faff") },
     WARLOCK = { Hex("6a2cf0"), Hex("e0d0ff") },
@@ -225,14 +225,15 @@ local function PaintEntry(entry, color)
         local mid = Mix(deep, hot, 0.5)
         g.iconRim:SetColorTexture(mid[1], mid[2], mid[3], 1)
     end
-    local rim = mine and PINK or Mix(deep, LINE, PLATE_RIM_MIX)
+    local rim = Mix(deep, LINE, PLATE_RIM_MIX)
     for _, t in ipairs(g.rim) do t:SetColorTexture(rim[1], rim[2], rim[3], 1) end
     Show(g.rail, style == "ladder" and mine)
+    Show(g.mark, style == "plates" and mine)
 
     local name = entry.StatusBar.Name
     if name and name.SetTextColor then
         local c = WHITE
-        if mine then c = style == "plates" and PLATE_NAME_MINE or PINK end
+        if mine and style ~= "plates" then c = PINK end
         name:SetTextColor(c[1], c[2], c[3], 1)
     end
 end
@@ -306,6 +307,12 @@ local function LayOutPlates(entry, g, ppu)
     l:SetWidth(px)
     r:ClearAllPoints(); r:SetPoint("TOPLEFT", bar, "TOPRIGHT", 0, 0); r:SetPoint("BOTTOMLEFT", bar, "BOTTOMRIGHT", 0, 0)
     r:SetWidth(px)
+    if g.mark then
+        g.mark:ClearAllPoints()
+        g.mark:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+        g.mark:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+        g.mark:SetWidth(PLATE_MARK_PX * px)
+    end
     if g.gloss then g.gloss:SetHeight(px) end
     if g.bloom then g.bloom:SetWidth(PLATE_BLOOM_PX * px) end
 
@@ -421,6 +428,8 @@ local function SkinEntry(entry)
     g.cells:SetTexture(CELL_TILE, "REPEAT", "CLAMP", "NEAREST")
     g.cells:SetAllPoints(bar)
     Snap(g.cells)
+    g.mark = Edge(bar, "OVERLAY", -1, PINK)
+    Show(g.mark, false)
     if entry.CreateTexture then g.rail = Edge(entry, "ARTWORK", 0, PINK) end
 
     -- the class or spell icon gets a 1 px rim in the class colour

@@ -260,10 +260,10 @@ case("rows_default_to_neon_plates", """
     e:SetStyle()
     assert(bar.Name.textColor[1] == 1 and bar.Name.textColor[2] == 1, "another player's name not white")
     local me = DamageMeterSessionWindow1.list[2]
-    assert(math.abs(me.StatusBar.Name.textColor[2] - 0.816) < 1e-3, "own name not the light pink on its plate")
+    assert(me.StatusBar.Name.textColor[2] == 1, "own name not white on its plate")
     local pinkRim = 0
     for _, t in ipairs(me.StatusBar.made) do if t.tex == "color" and t.color[2] == 0.18 and t.shown then pinkRim = pinkRim + 1 end end
-    assert(pinkRim == 4, "own plate rim not pink: " .. pinkRim)
+    assert(pinkRim == 1, "the own plate wears one pink tab, not a pink box: " .. pinkRim)
     assert(DamageMeterSessionWindow1.MinimizeContainer.LocalPlayerEntry.fill.grad, "pinned local row not skinned")
 """)
 
@@ -303,7 +303,7 @@ case("white_text_reads_on_the_priest_ramp", """
     for i = 1, 3 do mid[i] = (ramp[1][i] + ramp[2][i]) / 2 end
     local lum = 0.2126 * lin(mid[1]) + 0.7152 * lin(mid[2]) + 0.0722 * lin(mid[3])
     local contrast = 1.05 / (lum + 0.05)
-    assert(contrast >= 3, "white on the middle of the bar reads only " .. contrast .. " to 1")
+    assert(contrast >= 5, "white on the middle of the bar reads only " .. contrast .. " to 1")
 """)
 
 case("blizzard_restyles_and_recolours_are_followed", """

@@ -1,7 +1,7 @@
 -- Forever STUwave: Meters, the windows
 -- Our own meter windows in place of the game's, in the chat terminal's look: a near black ground in the cut panel chrome (a one
 -- pixel cyan edge that follows the two chamfers), a title bar with a cyan wash and rule, and neon plate rows (the class ramp
--- cropped to the value, a gloss line, a rim, pink on the player's own row). Plain frames only: nothing here is secure, and the
+-- cropped to the value, a gloss line, a rim, a pink tab on the left edge of the player's own row). Plain frames only: nothing here is secure, and the
 -- windows keep working in combat.
 --
 --   * Any number of windows (MAX_WINDOWS); each is { id, meter, segment, w, h, x, y, min } in the profile's setting
@@ -105,7 +105,7 @@ local LAY = {
     RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6,
     TEXT = 11, FOOT_TEXT = 10, THUMB_W = 3, THUMB_R = 1, GRIP = 14, DOT = 2,
     SEAT_R = 20, SEAT_B = 220, SEAT_STEP = 28, WHEEL = 2, MAX_ROWS = 40, MAX_WINDOWS = 10,
-    CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
+    CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, MARK_W = 3, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
 }
 W.LAY = LAY
 W.TEST_ID = 900001      -- the test fight's saved fights have ids from here up (MeterTest.lua)
@@ -123,7 +123,6 @@ local AMBER = Theme.COLOR_AMBER
 local DIS = Theme.COLOR_CTRL_DIS or { 0.361, 0.329, 0.502, 1 }
 local INK = Bind({ 0.039, 0.016, 0.086, 1 }, "COLOR_BAR_TRACK")         -- the plate's ink well
 local TERM_BG = Bind({ 0.027, 0.012, 0.102, 0.85 }, "COLOR_BAR_TRACK")   -- the chat terminal's ground
-local NAME_MINE = { 1, 0.816, 0.918 }
 local DEFAULT_RAMP = { { 0.486, 0.227, 0.929 }, { 1, 0.18, 0.592 } }
 local CLOCK_FMT = "TOTAL |cffffb648%s|r"
 
@@ -307,7 +306,7 @@ end
 W.Shared = {
     Text = Text, Tex = Tex, Resize = Resize, Tip = Tip, Look = Look, Round = Round, Clamp = Clamp, CutCorner = CutCorner,
     Iron = Iron, RampOf = RampOf, TextWidth = TextWidth,
-    PINK = PINK, LINE = LINE, MUTED = MUTED, WHITE = WHITE, AMBER = AMBER, INK = INK, NAME_MINE = NAME_MINE,
+    PINK = PINK, LINE = LINE, MUTED = MUTED, WHITE = WHITE, AMBER = AMBER, INK = INK,
 }
 
 -- The look of a minimized window (MeterMini.lua loads after this file; nil until it has).
@@ -595,6 +594,9 @@ function Win:NewRow(parent)
     if row.bloom.SetGradient and type(_G.CreateColor) == "function" then
         row.bloom:SetGradient("HORIZONTAL", _G.CreateColor(1, 1, 1, 0), _G.CreateColor(1, 1, 1, LAY.BLOOM_A))
     end
+    -- your own row's mark: a tab over the left edge, clear of the text
+    row.mark = Kit.Rect(row.bar, -1, -1, LAY.MARK_W, 1, PINK, 1, "OVERLAY", 2)
+    row.mark:Hide()
     local l = Look()
     row.rank = Text(row.bar, l.nameSize, WHITE, "LEFT")
     row.icon = row.bar:CreateTexture(nil, "OVERLAY", nil, 1)
@@ -616,6 +618,7 @@ function Win:PlaceRow(row, host, x0, y, inner, rowH, o)
     Kit.Move(row.rim[4], inner - 1, 0, 1, rowH)
     local bw, bh = inner - 2, rowH - 2
     Kit.Place(row.bar, row, 1, 1, bw, bh)
+    Kit.Move(row.mark, -1, -1, LAY.MARK_W, rowH)
     row.barW, row.barH, row.tickAt = bw, bh, nil
     -- the rank, the icon and the name in a line: each takes its room only while it is shown
     local x = LAY.RANK_X
@@ -1047,18 +1050,18 @@ function Win:SetRow(row, data, res, o)
             fill:SetGradient("VERTICAL", _G.CreateColor(ramp[1][1], ramp[1][2], ramp[1][3], 1), _G.CreateColor(ramp[2][1], ramp[2][2], ramp[2][3], 1))
         end
     end
-    local rim = data.mine and (res.warn and AMBER or PINK) or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
+    local rim = data.mine and res.warn and AMBER or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
     row.rimColor = rim
     row.bg:SetAlpha(1)
     row.gloss:Show()
     row.bloom:Show()
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
+    row.mark:SetShown(data.mine and not res.warn and true or false)
     row.rank:SetText((o and o.mark or "") .. tostring(data.rank))
     row.rank:SetShown(showRank)
-    if row.nameMine ~= data.mine then
-        row.nameMine = data.mine
-        local nameColor = data.mine and NAME_MINE or WHITE
-        row.name:SetTextColor(nameColor[1], nameColor[2], nameColor[3], 1)
+    if not row.nameLit then
+        row.nameLit = true
+        row.name:SetTextColor(WHITE[1], WHITE[2], WHITE[3], 1)
     end
     row.name:SetText(data.name)
     local atlas = data.class and ("classicon-" .. data.class:lower())
@@ -1136,9 +1139,10 @@ function Win:SetNote(row, text)
     row.bg:SetAlpha(0)
     row.gloss:Hide()
     row.bloom:Hide()
+    row.mark:Hide()
     row.rank:SetText("")
     row.icon:Hide()
-    row.iconKey, row.nameMine = nil, nil
+    row.iconKey, row.nameLit = nil, nil
     row.name:SetTextColor(MUTED[1], MUTED[2], MUTED[3], 1)
     row.name:SetText(text:upper())
     row.value:SetText("")

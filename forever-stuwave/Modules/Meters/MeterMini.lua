@@ -5,7 +5,7 @@
 -- overrides it; both are read in MeterWindow.lua, this file only draws.
 --
 --   * plate: a tab with the meter's short name and the player's own row, the one the full window draws (class ramp, gloss,
---     pink rim, class icon, name, figures), its fill your figure over the top one.
+--     pink tab, class icon, name, figures), its fill your figure over the top one.
 --   * scoreboard: a rank badge (pink for first place), the meter's name over a row of pips (one for each player, lit up to
 --     you, pink at you, dim after), and your figure big with what it is under it.
 --   * chase: you and the player just ahead (the one just below when you lead), two thin plates under the meter's name; the
@@ -36,7 +36,7 @@ FS.MeterMini = M
 
 local LAY = W.LAY
 local HOT = Kit.HOT
-local PINK, AMBER, MUTED, WHITE, INK, NAME_MINE = S.PINK, S.AMBER, S.MUTED, S.WHITE, S.INK, S.NAME_MINE
+local PINK, AMBER, MUTED, WHITE, INK = S.PINK, S.AMBER, S.MUTED, S.WHITE, S.INK
 local DIM = { 0.165, 0.094, 0.275, 1 }          -- the unlit pip and the share line's track
 local AHEAD_TEXT = { 0.847, 0.816, 0.941, 1 }   -- the text of the player ahead, softer than yours
 
@@ -332,7 +332,7 @@ end
 local function ChaseRow(win, row, data, res)
     win:SetRow(row, data, res, CHASE_O)
     row.bar:GetStatusBarTexture():SetAlpha(data.mine and 1 or K.FADED)
-    local c = data.mine and NAME_MINE or AHEAD_TEXT
+    local c = data.mine and WHITE or AHEAD_TEXT
     row.name:SetTextColor(c[1], c[2], c[3], 1)
     row.rank:SetTextColor(c[1], c[2], c[3], 1)
     row.gap:SetText("")

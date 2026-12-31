@@ -855,9 +855,11 @@ case("window_rows_show_rank_icon_name_value_and_the_own_row", """
     yes(win.rows[1].value.setter == "SetFormattedText" or win.rows[1].value.setter == "SetText", "value text set")
     yes(win.rows[4].shown, "shown")
     eq(win.ui.footL.text, "1-5 OF 5")
-    -- the pink rim is the own row's alone
-    yes(row.rimColor[1] > 0.9 and row.rimColor[3] > 0.4, "pink rim on the own row")
-    yes(win.rows[1].rimColor[1] < 0.9 or win.rows[1].rimColor[3] < 0.4, "a class rim elsewhere")
+    -- the pink tab is the own row's alone, and no row wears a pink box
+    yes(row.mark.shown, "a pink tab on the own row"); no(win.rows[1].mark.shown, "no tab elsewhere")
+    eq(row.mark.placed.w, 3, "the tab's width"); eq(row.mark.placed.h, 18, "as tall as the row")
+    yes(row.rimColor[1] < 0.9 or row.rimColor[3] < 0.4, "a class rim on the own row too")
+    eq(row.name.tcolor[2], FS.Theme.COLOR_TEXT_WHITE[2], "the own name is white")
 """)
 
 case("window_in_combat_rows_pass_secrets_only_through_the_safe_setters", """
@@ -1624,7 +1626,7 @@ case("mini_plate_is_a_tab_and_your_own_row", """
     eq(row.value.fmt, "%s (%s)"); eq(row.value.args[1], "5.0K"); eq(row.value.args[2], "50")
     eq(row.bar.maxv, 9000); eq(row.bar.value, 5000, "the plate is filled by your figure over the top one")
     eq(row.mine, true)
-    yes(row.rimColor[1] > 0.9 and row.rimColor[3] > 0.4, "the pink rim of your own row")
+    yes(row.mark.shown, "the pink tab of your own row")
     eq(row.icon.atlas, "classicon-shaman", "the class icon, as the full rows")
     yes(row.rank.shown, "the rank is shown")
     -- the full window's pieces are down and the window is the plate's size
