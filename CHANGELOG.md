@@ -43,6 +43,7 @@
 - The keyring opens to the left of the reagent bag. It used to open behind it.
 - Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
 - Damage meters: a Priest's bars are silver instead of white, so the white names and numbers on them are readable.
+- Gear durability, Equalizer look: the worst piece is named in readable text in place of nine tiny letters, and pointing at any durability look lists every piece with its percent.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

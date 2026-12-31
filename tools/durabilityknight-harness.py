@@ -47,6 +47,7 @@ GameTooltip = { lines = {}, shown = false }
 function GameTooltip:SetOwner(o) self.owner, self.lines, self.shown = o, {}, false end
 function GameTooltip:SetText(t) self.lines[#self.lines + 1] = t end
 function GameTooltip:AddLine(t) self.lines[#self.lines + 1] = t end
+function GameTooltip:AddDoubleLine(a, b) self.lines[#self.lines + 1] = a .. ' ' .. b end
 function GameTooltip:GetOwner() return self.owner end
 function GameTooltip:Show() self.shown = true end
 function GameTooltip:Hide() self.shown = false end
@@ -221,6 +222,8 @@ case("equalizer: a piece's column lights ceil(percent / 10) cells in its colour,
     assert(lit('waist') == 5 and colorOf(L.cols.waist[1]) == rgb(C.amber), 'waist 49')
     assert(colorOf(L.ticks.chest) == rgb(C.pink) and colorOf(L.ticks.feet) == rgb(C.dim), 'ticks')
     assert(L.pct.text == '17%' and rgb(L.pct.textColor) == rgb(C.pink), 'percent ' .. tostring(L.pct.text))
+    assert(L.name.text == 'CHEST' and rgb(L.name.textColor) == rgb(C.pink), 'the worst piece is not named: ' .. tostring(L.name.text))
+    assert(L.letters == nil, 'single letters under the columns')
     -- the cells run bottom up: cell 1 is the lowest
     local _, t1 = Px(L.cols.head[1], S.root)
     local _, t10 = Px(L.cols.head[10], S.root)
@@ -460,6 +463,10 @@ case("rescale: a pixel scale change keeps each look's size and its parts on thei
 """)
 
 case("the tooltip is the game's own: title and the broken or breaking line, only while something is under half", PRE + """
+    gear({ [1] = { 80 }, [17] = { 45 } })
+    S.root.scripts.OnEnter(S.root)
+    assert(GameTooltip.lines[3] == 'Head 80%' and GameTooltip.lines[4] == 'Off hand 45%' and #GameTooltip.lines == 4,
+        'worn pieces not listed: ' .. table.concat(GameTooltip.lines, ' | '))
     gear({ [5] = { 41 } })
     local enter = S.root.scripts.OnEnter
     enter(S.root)

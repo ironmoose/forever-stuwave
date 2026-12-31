@@ -1,7 +1,7 @@
 -- Forever STUwave: the durability figure
 -- Replaces Blizzard's armor doll (DurabilityFrame) with one of five looks the player picks (mockups/durability-2026-12-04.html):
 --   doll    A, the hologram doll: a thin line figure, a damaged piece fills solid, a broken one goes hollow pink
---   eq      B, the equalizer: nine LED columns, one per piece, ten cells lit to its percent
+--   eq      B, the equalizer: nine LED columns, one per piece, ten cells lit to its percent, the worst piece named under them
 --   card    C, the diagnostic card: a small stuwave://armor window naming the damaged pieces, worst first, with a bar each
 --   shield  D, the shield tank: one crest that drains to the worst piece's percent, cracked when low
 --   ring    E, the segment ring: nine arcs around the worst percent, clockwise from the head
@@ -66,7 +66,7 @@ DK.SETTINGS = {
     },
     style = {
         key = "hud.durability.style", label = "Look",
-        tip = "Doll: a line figure whose damaged pieces fill in. Equalizer: a column per piece, lit to its percent. Card: the damaged pieces by name. Shield: one crest that drains to the worst piece. Ring: a ring of nine pieces around the worst percent.",
+        tip = "Doll: a line figure whose damaged pieces fill in. Equalizer: a column per piece, lit to its percent, with the worst piece named. Point at any look to see every piece. Card: the damaged pieces by name. Shield: one crest that drains to the worst piece. Ring: a ring of nine pieces around the worst percent.",
     },
     flash = {
         key = "hud.durability.flash", label = "Blink and glow",
@@ -358,10 +358,10 @@ function EQ.Build(look, f)
     NewPlate(look, f, 4, EQ.w, EQ.h)
     look.title = Kit.Label(f, "ARMOR", 9, C.dis, "OVERLAY")
     Kit.Place(look.title, f, 6, 4)
-    look.pct = Kit.Label(f, "", 10, C.cyan, "OVERLAY")
-    Kit.Place(look.pct, f, -6, 3, nil, nil, "TOPRIGHT", "TOPRIGHT")
+    look.pct = Kit.Label(f, "", 12, C.cyan, "OVERLAY")
+    Kit.Place(look.pct, f, -6, 2, nil, nil, "TOPRIGHT", "TOPRIGHT")
     if look.pct.SetJustifyH then look.pct:SetJustifyH("RIGHT") end
-    look.cols, look.ticks, look.letters = {}, {}, {}
+    look.cols, look.ticks = {}, {}
     for i, piece in ipairs(ORDER) do
         local x = 6 + (i - 1) * (EQ.cw + EQ.gap)
         local col = {}
@@ -372,10 +372,11 @@ function EQ.Build(look, f)
         look.cols[piece] = col
         local base = EQ.top + EQ.cells * (EQ.ch + EQ.cg)
         look.ticks[piece] = Kit.Rect(f, x, base + 1, EQ.cw, 1, C.dim, 1, "ARTWORK", 0)
-        local letter = Kit.Label(f, SHORT[piece]:sub(1, 1), 8, C.dis, "OVERLAY")
-        Kit.Place(letter, f, x + EQ.cw / 2, base + 4, nil, nil, "TOP", "TOPLEFT")
-        look.letters[piece] = letter
     end
+    -- the worst piece by name, across the foot of the plate
+    look.name = Kit.Label(f, "", 12, C.amber, "OVERLAY")
+    Kit.Place(look.name, f, EQ.w / 2, EQ.top + EQ.cells * (EQ.ch + EQ.cg) + 4, nil, nil, "TOP", "TOPLEFT")
+    if look.name.SetJustifyH then look.name:SetJustifyH("CENTER") end
 end
 function EQ.Paint(look, f, st, percent)
     for _, piece in ipairs(ORDER) do
@@ -389,8 +390,10 @@ function EQ.Paint(look, f, st, percent)
         if tier == "broken" then Paint(look.cols[piece][1], C.pink, 1) end
         local isWorst = piece == st.worst and tier ~= "ok"
         Paint(look.ticks[piece], isWorst and c or C.dim, 1)
-        Kit.Recolor(look.letters[piece], isWorst and c or C.dis)
     end
+    look.name:SetText(st.worst and NAME[st.worst]:upper() or "")
+    Kit.Recolor(look.name, TierColor(st.tier))
+    if Blinks(st.tier) then Blink(look.name) end
     if percent and st.pct then
         look.pct:SetText(Pct(st.pct))
         Kit.Recolor(look.pct, TierColor(st.tier))
@@ -657,6 +660,13 @@ local function ShowTip(self)
     tip:SetOwner(self, "ANCHOR_LEFT")
     tip:SetText(title, 1, 1, 1)
     tip:AddLine(line, 1, 0.82, 0, true)
+    -- every piece you wear, in the order of the columns
+    for _, piece in ipairs(ORDER) do
+        if st.pcts[piece] then
+            local c = TierColor(st.pieces[piece])
+            tip:AddDoubleLine((NAME[piece]:gsub("^%l", string.upper)), Pct(st.pcts[piece]), 1, 1, 1, c[1], c[2], c[3])
+        end
+    end
     tip:Show()
 end
 
