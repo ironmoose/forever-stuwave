@@ -2479,6 +2479,111 @@ def check_reagent_dock() -> None:
     check("dock.nothing_swallowed", w.swallowed() == "", w.swallowed())
 
 
+def check_keyring() -> None:
+    # The client seats the keyring where the reagent bag docks: it goes on the reagent bag's left, in a fight too.
+    w = solo_world()
+    w.run("""
+        HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }
+        getmetatable(HOST).__index.GetEffectiveScale = function() return 1 end
+        Bag(5, 'Reagent Bag', 6, {})
+        OpenWindowRefreshFirst(HOST)
+        REAGENT = FS.SpecialBag.Of(5).frame; REAGENT._rect = { 300, 496, 300, 100 }
+        KEYS = ContainerFrame2; KEYS:SetID(-2); KEYS._rect = { 289, 489, 300, 100 }; KEYS._shown = true
+        local win = FS.BagsWindow.Of(KEYS); if win then win.chrome:Hide() end
+        KEYS:SetPoint("BOTTOMRIGHT", HOST, "BOTTOMLEFT", -11, 0)
+        function Beside(f) local p = KEYS._pts[#KEYS._pts]; return p[2] == f and p[1] == "BOTTOMRIGHT" and p[3] == "BOTTOMLEFT" and p[4] == -4 and p[5] == 0 end
+        UpdateContainerFrameAnchors()
+    """)
+    check("keyring.left_of_the_reagent_bag", w.ev("Beside(REAGENT)"))
+    w.run("KEYS:ClearAllPoints(); INCOMBAT = true; UpdateContainerFrameAnchors()")
+    check("keyring.in_a_fight_too", w.ev("Beside(REAGENT)"))
+    w.run("INCOMBAT = false; FS.SpecialBag.Close(5); UpdateContainerFrameAnchors()")
+    check("keyring.beside_the_bags_with_no_reagent_bag", w.ev("(function() local p = KEYS._pts[#KEYS._pts]; return p[2] == HOST end)()"))
+    w.run("CloseWindow(HOST); KEYS:ClearAllPoints(); UpdateContainerFrameAnchors()")
+    check("keyring.alone_it_keeps_the_clients_place", w.ev("#KEYS._pts == 0"))
+
+
+def check_bag_place() -> None:
+    # The layout editor's Bags piece: only the first bag window is seated, after every Blizzard pass, through WindowMove's snippet;
+    # the rest hang on it. The scene's frames get a rect from their own anchor here (screen 2000 x 1000).
+    w = World()
+    w.run("""
+        STORE, PIECE, SNIP = {}, nil, 0
+        UIParent._w, UIParent._h = 2000, 1000
+        UIParent.GetEffectiveScale = function() return 1 end
+        FS.Config = { Get = function(k) return STORE[k] end, Set = function(k, v) STORE[k] = v end }
+        FS.LayoutEdit = { RegisterPiece = function(def) PIECE = def end }
+        FS.WindowMove = { Anchor = function(_, f, p, rp, x, y)
+            if NOSNIP then return false end
+            SNIP = SNIP + 1; f:ClearAllPoints(); f:SetPoint(p, UIParent, rp, x, y); return true end }
+        local function box(f)
+            local p = f._pts[1]
+            if not p then return nil end
+            local k = f._k or 1
+            local r, b
+            if p[2] == UIParent then r, b = 2000 / k + p[4], p[5]
+            else local _, r2, t2 = box(p[2]); r, b = r2, t2 end
+            return r - f._w, r, b + f._h, b
+        end
+        for name, f in pairs({ ContainerFrameCombinedBags = comb, ContainerFrame1 = c1, ContainerFrame2 = c2 }) do
+            f._parent, f._w, f._h, f._shown = UIParent, 300, 400, false
+            f.GetName = function() return name end
+            f.GetEffectiveScale = function(self) return self._k or 1 end
+            f.GetPoint = function(self) local p = self._pts[1]; if p then return unpack(p, 1, 5) end end
+            f.GetLeft = function(self) return (box(self)) end
+            f.GetRight = function(self) return (select(2, box(self))) end
+            f.GetTop = function(self) return (select(3, box(self))) end
+            f.GetBottom = function(self) return (select(4, box(self))) end
+            local win = FS.BagsWindow.Of(f)
+            if win and win.chrome then win.chrome.IsShown = function() return false end end
+        end
+        function UpdateContainerFrameAnchors()
+            local last
+            for _, f in ipairs({ comb, c1, c2 }) do
+                if f._shown then
+                    f:ClearAllPoints()
+                    if last then f:SetPoint("BOTTOMRIGHT", last, "TOPRIGHT", 0, 0) else f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -10, 85) end
+                    last = f
+                end
+            end
+        end
+        FS.BagSeat.Start()
+        S = FS.BagSeat
+        function Is(f, x, y) return math.abs(f:GetRight() - x) < 1 and math.abs(f:GetBottom() - y) < 1 end
+    """)
+    check("place.the_editor_has_a_bags_piece", w.ev("PIECE.id == 'bagwindow' and PIECE.provider == S and S.Ready()"))
+    check("place.shut_bags_still_have_a_rect", w.ev("(function() local l, t, a, b = S.Rect(); return l and a > 50 and b > 50 end)()"))
+    w.run("comb._shown = true; UpdateContainerFrameAnchors()")
+    check("place.untouched_until_moved", w.ev("SNIP == 0 and Is(comb, 1990, 85)"))
+    w.run("local x, y = S.Offsets(); S.Move(x - 500, y + 200)")
+    check("place.a_move_takes_the_open_bags_along", w.ev("Is(comb, 1490, 285)"))
+    w.run("UpdateContainerFrameAnchors()")
+    check("place.they_open_there_again", w.ev("Is(comb, 1490, 285)"))
+    w.run("comb._k = 0.5; UpdateContainerFrameAnchors()")
+    check("place.another_scale_keeps_the_corner", w.ev("math.abs(comb:GetRight() * 0.5 - 1490) < 1 and math.abs(comb:GetBottom() * 0.5 - 285) < 1"))
+    w.run("comb._k = 1; NOSNIP = true; UpdateContainerFrameAnchors()")
+    check("place.combat_falls_back_to_a_plain_anchor", w.ev("Is(comb, 1490, 285)"))
+    w.run("NOSNIP = false; comb._shown = false; local x, y = S.Offsets(); S.Move(x + 100, y); comb._shown = true; UpdateContainerFrameAnchors()")
+    check("place.a_move_with_the_bags_shut_counts", w.ev("Is(comb, 1590, 285)"), str(w.ev("comb:GetRight()")))
+    w.run("comb._shown = false; c1._shown, c2._shown = true, true; UpdateContainerFrameAnchors()")
+    check("place.separate_bags_the_second_hangs_on_the_first_and_the_stack_stays_on_screen",
+          w.ev("Is(c1, 1590, 200) and c2._pts[1][2] == c1 and math.abs(c2:GetTop() - 1000) < 1"))
+    w.run("S.Reset()")
+    check("place.reset_gives_the_place_back", w.ev("next(STORE) == nil and Is(c1, 1990, 85)"))
+    d = solo_world()
+    d.run("""
+        HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }
+        getmetatable(HOST).__index.GetEffectiveScale = function() return 1 end
+        UIParent._w = 2000
+        FS.BagSeat.Saved = function() return -1200, 100 end
+        Bag(5, 'Reagent Bag', 6, {}); OpenWindowRefreshFirst(HOST)
+        P = FS.SpecialBag.Of(5).frame._pts; P = P[#P]
+    """)
+    check("place.the_docked_reagent_bag_does_not_lock_a_moved_window", d.ev("P[2] == UIParent and P[1] == 'BOTTOMRIGHT'"), d.swallowed())
+    w.run("SNIP = 0; UpdateContainerFrameAnchors()")
+    check("place.nothing_is_seated_after_a_reset", w.ev("SNIP == 0 and Is(c1, 1990, 85)"))
+
+
 def check_special_window_source() -> None:
     # The click path of the window never calls a stock bag opener or the item user from addon code: they taint the container
     # state and a later UseContainerItem is then forbidden. Comments are stripped; only code is scanned.
@@ -2518,6 +2623,8 @@ def main() -> int:
     check_window_tokens()
     check_special_window()
     check_reagent_dock()
+    check_keyring()
+    check_bag_place()
     check_special_window_source()
     print(f"\n{CHECKS} checks, {len(FAILS)} failed" if FAILS else f"\nall {CHECKS} checks passed")
     return len(FAILS)

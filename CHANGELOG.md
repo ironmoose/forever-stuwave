@@ -39,6 +39,8 @@
 - Demonology Warlocks get a pop up alert for Decimation: a violet EXECUTE when your target is low, then a green SOUL FIRE with a 10 second bar, as a slim bar or in 8-bit style, with its own switches and movable in the layout editor.
 - Your own side of the Gunsight has the same small looks as the target side (Gunsight HUD, Player side, "Your look"): only your cast bar while you cast, a slim bar under your character, or a small tag at your left shoulder. Warriors start on the cast bar; every other class keeps the full look.
 - Nameplates: with a target, every other nameplate now fades so yours stands out. The fade was there but could stay off. Set how much under Nameplates, Parts, Other plates.
+- Layout editor: the bags have a handle. Drag it and the bags open there from then on; reset it to give them back to the game.
+- The keyring opens to the left of the reagent bag. It used to open behind it.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

@@ -86,6 +86,7 @@ local function Anchor(name, win, point, relPoint, x, y)
     seating = false
     return ok
 end
+WM.Anchor = Anchor      -- the bags seat themselves with it (Bags.lua)
 
 -- The world map filling the screen is not a window to move.
 local function Full(win) return type(win.IsMaximized) == "function" and Try(win.IsMaximized, win) == true end

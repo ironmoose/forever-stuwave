@@ -1668,6 +1668,155 @@ if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]
     hooksecurefunc("UpdateContainerFrameAnchors", RefreshShownWindows)
 end
 
+-- Where the bags open. bags.windowX and bags.windowY: the first bag window's bottom right from the screen's bottom right, in UI
+-- units; nil is the client's own place. Blizzard hangs every other bag window on the first one, so only that one is seated, again
+-- after each of its own passes. Seated through WindowMove's snippet: a SetPoint of ours is the fallback in combat. The window
+-- list is read from the frames: asking ContainerFrameSettingsManager for it would rebuild it under our taint.
+do
+    local Seat = { KEY_X = "bags.windowX", KEY_Y = "bags.windowY" }
+    FS.BagSeat = Seat
+
+    local function Units(frame) return frame:GetEffectiveScale() / UIParent:GetEffectiveScale() end
+    local function Saved()
+        local x, y = FS.Config and FS.Config.Get(Seat.KEY_X), FS.Config and FS.Config.Get(Seat.KEY_Y)
+        if type(x) == "number" and type(y) == "number" then return x, y end
+    end
+    Seat.Saved = Saved
+
+    -- the shown window that hangs on the screen and not on another bag
+    local function First()
+        for i = 0, MAX_CONTAINERS do
+            local f = _G[i == 0 and "ContainerFrameCombinedBags" or "ContainerFrame" .. i]
+            if f and FrameShown(f) and type(f.GetPoint) == "function" then
+                local ok, _, rel = pcall(f.GetPoint, f, 1)
+                if ok and rel and (rel == UIParent or rel == f:GetParent()) then return f end
+            end
+        end
+    end
+
+    -- one window's drawn plate (else the frame) in UI units
+    local function Plate(frame)
+        local win = windows[frame]
+        local object = win and win.chrome and FrameShown(win.chrome) and win.chrome or frame
+        local r = ReadRect(object)
+        if not r then return nil end
+        local k = Units(object)
+        return { left = r.left * k, right = r.right * k, top = r.top * k, bottom = r.bottom * k }
+    end
+
+    -- the box round every shown bag window's frame, in UI units
+    local function Reach()
+        local box
+        for i = 0, MAX_CONTAINERS do
+            local f = _G[i == 0 and "ContainerFrameCombinedBags" or "ContainerFrame" .. i]
+            local r = f and FrameShown(f) and ReadRect(f)
+            if r then
+                local k = Units(f)
+                box = box or { left = math.huge, right = -math.huge, top = -math.huge, bottom = math.huge }
+                box.left, box.right = math.min(box.left, r.left * k), math.max(box.right, r.right * k)
+                box.top, box.bottom = math.max(box.top, r.top * k), math.min(box.bottom, r.bottom * k)
+            end
+        end
+        return box
+    end
+
+    local function Corner(frame)
+        local r = ReadRect(frame)
+        if not r then return nil end
+        local k = Units(frame)
+        return r.right * k - UIParent:GetWidth(), r.bottom * k
+    end
+
+    local function Put(frame, x, y)
+        local k, es = Units(frame), PixelsPerUnit(frame)
+        x, y = RoundPx(x / k, es), RoundPx(y / k, es)
+        local WM = FS.WindowMove
+        if WM and WM.Anchor and WM.Anchor(frame:GetName(), frame, "BOTTOMRIGHT", "BOTTOMRIGHT", x, y) then return end
+        if FrameLocked(frame) then return end
+        pcall(function()
+            frame:ClearAllPoints()
+            frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
+        end)
+    end
+
+    function Seat.Place()
+        local x, y = Saved()
+        local frame = x and First()
+        if not frame then return end
+        Put(frame, x, y)
+        -- a stack of bags taller than the room above it, or a window past an edge, is pushed back on the screen
+        local box = Reach()
+        if not box then return end
+        local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+        local dx = math.max(math.min(0, w - box.right), -box.left)
+        local dy = math.max(math.min(0, h - box.top), -box.bottom)
+        if math.abs(dx) > 0.5 or math.abs(dy) > 0.5 then Put(frame, x + dx, y + dy) end
+    end
+
+    -- the layout editor's handle, there with the bags shut too
+    function Seat.Ready() return true end
+    function Seat.Rect()
+        local frame = First()
+        local r = frame and Plate(frame)
+        if r then return r.left, r.top, r.right - r.left, r.top - r.bottom end
+        local bag = _G["ContainerFrameCombinedBags"]
+        local w, h = 0, 0
+        if bag then
+            local k = Units(bag)
+            w, h = (bag:GetWidth() or 0) * k, (bag:GetHeight() or 0) * k
+        end
+        if w < 50 or h < 50 then w, h = 400, 420 end      -- never opened this session
+        local x, y = Saved()
+        if not x then x, y = -10, 85 end                  -- about where the client opens them
+        return UIParent:GetWidth() + x - w, y + h, w, h
+    end
+    function Seat.Offsets()
+        local left, top, w = Seat.Rect()
+        return left + w - UIParent:GetWidth(), top - UIParent:GetHeight()
+    end
+    function Seat.Move(x, y)
+        local oldX, oldY = Seat.Offsets()
+        local frame = First()
+        local cx, cy
+        if frame then cx, cy = Corner(frame) end
+        if not cx then
+            local _, top, _, h = Seat.Rect()
+            cx, cy = oldX, top - h
+        end
+        FS.Config.Set(Seat.KEY_X, cx + x - oldX)
+        FS.Config.Set(Seat.KEY_Y, cy + y - oldY)
+        Seat.Refresh()
+        return true
+    end
+    -- the client's own place: at once for an open window (its usual corner), and by the client from the next open
+    function Seat.Reset()
+        FS.Config.Set(Seat.KEY_X, nil)
+        FS.Config.Set(Seat.KEY_Y, nil)
+        local frame = First()
+        if frame then
+            local ok, bars = pcall(function() return EditModeUtil:GetRightActionBarWidth() end)
+            Put(frame, -(10 + (ok and type(bars) == "number" and bars or 0)), type(CONTAINER_OFFSET_Y) == "number" and CONTAINER_OFFSET_Y or 85)
+            RefreshShownWindows()
+        end
+        return true
+    end
+    function Seat.Refresh()
+        if not Saved() then return end
+        Seat.Place()
+        RefreshShownWindows()
+    end
+    function Seat.Start()
+        if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then
+            hooksecurefunc("UpdateContainerFrameAnchors", Seat.Refresh)
+        end
+        if FS.Config and FS.Config.OnProfileChange then FS.Config.OnProfileChange(Seat.Refresh) end
+        local LE = FS.LayoutEdit
+        if LE and LE.RegisterPiece then
+            LE.RegisterPiece({ id = "bagwindow", label = "Bags", provider = Seat, page = "bags", tab = "g" })
+        end
+    end
+end
+
 FS.BagsWindow = {
     Of = function(frame) return windows[frame] end,
     Layout = ComputeLayout,
@@ -2189,6 +2338,14 @@ do
         local win = FS.BagsWindow and FS.BagsWindow.Of(host)
         local plate = (win and win.chrome and FrameShown(win.chrome) and ReadRect(win.chrome)) or hostRect
         local es = PixelsPerUnit(rec.frame)
+        -- A host with a place of its own (FS.BagSeat) has to be seated by us in a fight too, and this window's secure buttons
+        -- would lock whatever it hangs on: there it takes the same spot on the screen instead.
+        if FS.BagSeat.Saved() then
+            local mine = rec.frame:GetEffectiveScale()
+            local k, ui = host:GetEffectiveScale() / mine, UIParent:GetWidth() * UIParent:GetEffectiveScale() / mine
+            rec.frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", RoundPx(plate.left * k - DOCK_GAP - ui, es), RoundPx(plate.bottom * k, es))
+            return true
+        end
         rec.frame:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", RoundPx(plate.left - hostRect.left - DOCK_GAP, es),
             RoundPx(plate.bottom - hostRect.bottom, es))
         return true
@@ -2355,12 +2512,13 @@ do
     -- is up ours stays shut, or two reagent windows show (live 2026-12-02). Ours is never the one to yield the other way: the
     -- stock window's opener and closer are the calls that taint (see above).
     local Stock = {}   -- one local: this chunk is at Lua's 200 local limit
-    function Stock.Frame()
+    function Stock.Frame(wanted)
+        wanted = wanted or REAGENT_BAG
         for i = 1, MAX_CONTAINERS do
             local f = _G["ContainerFrame" .. i]
             if f and FrameShown(f) and type(f.GetID) == "function" then
                 local ok, id = pcall(f.GetID, f)
-                if ok and id == REAGENT_BAG then return f end
+                if ok and id == wanted then return f end
             end
         end
         return nil
@@ -2389,9 +2547,46 @@ do
                 RoundPx(plate.bottom - hostRect.bottom - (fPlate.bottom - fRect.bottom), es))
         end)
     end
+
+    -- The client puts the keyring right beside the combined window, where the reagent bag docks: it goes on that one's left, or
+    -- keeps the place beside the bags while no reagent bag is open. Plates touch as everywhere here, bottoms level.
+    Stock.KEYRING = type(KEYRING_CONTAINER) == "number" and KEYRING_CONTAINER
+        or type(Enum) == "table" and type(Enum.BagIndex) == "table" and Enum.BagIndex.Keyring or -2
+    function Stock.SeatKeyring()
+        local f = Stock.Frame(Stock.KEYRING)
+        local host = _G["ContainerFrameCombinedBags"]
+        if not (f and host and FrameShown(host)) or FrameLocked(f) then return end
+        local rec = windows[REAGENT_BAG]
+        local beside = Stock.Frame() or (rec and rec.dock == host and FrameShown(rec.frame) and rec.frame) or host
+        local bw = FS.BagsWindow
+        local function Rects(frame)      -- the frame's rect and its drawn plate's, in f's units
+            local win = bw and bw.Of(frame)
+            local drawn = win and win.chrome and FrameShown(win.chrome) and win.chrome or frame
+            local out = {}
+            for i, object in ipairs({ frame, drawn }) do
+                local rect = ReadRect(object)
+                if not rect then return nil end
+                local k = object:GetEffectiveScale() / f:GetEffectiveScale()
+                out[i] = { left = rect.left * k, right = rect.right * k, bottom = rect.bottom * k }
+            end
+            return out[1], out[2]
+        end
+        local ok, br, bp, fr, fp = pcall(function()
+            local a, b = Rects(beside)
+            local c, d = Rects(f)
+            return a, b, c, d
+        end)
+        if not (ok and br and fr) then return end
+        local es = PixelsPerUnit(f)
+        pcall(function()
+            f:ClearAllPoints()
+            f:SetPoint("BOTTOMRIGHT", beside, "BOTTOMLEFT", RoundPx(bp.left - br.left - DOCK_GAP + (fr.right - fp.right), es),
+                RoundPx(bp.bottom - br.bottom - (fp.bottom - fr.bottom), es))
+        end)
+    end
     FS.SpecialBag.StockShown = function(bagID) return bagID == REAGENT_BAG and Stock.Shown() end
 
-    local function SyncReagent()
+    function Stock.SyncReagent()
         local host = _G["ContainerFrameCombinedBags"]
         if not (built and host) then return end
         if Stock.Shown() then
@@ -2410,13 +2605,23 @@ do
         end
     end
 
+    -- and the keyring after it, again a frame later: a window just opened has no rect yet
+    local function SyncReagent()
+        Stock.SyncReagent()
+        Stock.SeatKeyring()
+        if type(C_Timer) == "table" and type(C_Timer.After) == "function" then C_Timer.After(0, Stock.SeatKeyring) end
+    end
+
     -- the combined window moved (a bag added or removed changes its height, the stock anchors re-seat it): the dock follows
     local function ReplaceDocked()
-        if not built or InCombat() then return end
-        pcall(Stock.Seat)
-        for _, id in ipairs(order) do
-            if windows[id].dock then pcall(PlaceAll) return end
+        if not built then return end
+        if not InCombat() then
+            pcall(Stock.Seat)
+            for _, id in ipairs(order) do
+                if windows[id].dock then pcall(PlaceAll) break end
+            end
         end
+        pcall(Stock.SeatKeyring)
     end
 
     StartSolo = function()
@@ -2482,6 +2687,7 @@ local MS = FS.ModuleSwitch
 local function Start()
     if MS then MS.MarkBuilt("m.bags") end
     WatchGamepad()
+    FS.BagSeat.Start()       -- before StartSolo: the docked reagent bag follows where this seats the window
     StartSolo()
     FS.PanelSkins.DeferCombat(Apply, "m.bags")
 end
