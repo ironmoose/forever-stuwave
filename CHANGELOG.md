@@ -42,6 +42,7 @@
 - Layout editor: the bags, the reagent bag and the keyring each have a handle. Drag one and it opens there from then on. The reagent bag and the keyring stay beside the bags until you move them; reset one to put it back.
 - The keyring opens to the left of the reagent bag. It used to open behind it.
 - Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
+- Damage meters: a Priest's bars are silver instead of white, so the white names and numbers on them are readable.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

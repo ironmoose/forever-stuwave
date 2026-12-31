@@ -296,6 +296,16 @@ case("the_ladder_is_the_xp_bar_gauge_and_switches_live", """
     assert(not cells.shown and not rail(me).shown, "switching back leaves ladder pieces up")
 """)
 
+case("white_text_reads_on_the_priest_ramp", """
+    local function lin(c) return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+    local ramp = FS.DamageMeterSkin.RAMPS.PRIEST
+    local mid = {}
+    for i = 1, 3 do mid[i] = (ramp[1][i] + ramp[2][i]) / 2 end
+    local lum = 0.2126 * lin(mid[1]) + 0.7152 * lin(mid[2]) + 0.0722 * lin(mid[3])
+    local contrast = 1.05 / (lum + 0.05)
+    assert(contrast >= 3, "white on the middle of the bar reads only " .. contrast .. " to 1")
+""")
+
 case("blizzard_restyles_and_recolours_are_followed", """
     local e = DamageMeterSessionWindow1.list[1]
     e:SetStyle()

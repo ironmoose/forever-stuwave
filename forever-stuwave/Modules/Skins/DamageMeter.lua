@@ -111,7 +111,7 @@ local function Mix(a, b, t)
 end
 
 -- Per class ramps, deep to hot, each passing through the class colour (the XP bar runs violet to magenta the same way).
--- From the mockup's RAMPS.
+-- From the mockup's RAMPS, but for the Priest: the text on the bars is white, so that ramp stops at silver, short of white.
 local function Hex(h)
     return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 }
 end
@@ -120,7 +120,7 @@ local RAMPS = {
     PALADIN = { Hex("d0308a"), Hex("ffd0ee") },
     HUNTER  = { Hex("3c9a1e"), Hex("f0ffa8") },
     ROGUE   = { Hex("e09a00"), Hex("fffcc0") },
-    PRIEST  = { Hex("8890c8"), Hex("ffffff") },
+    PRIEST  = { Hex("454b70"), Hex("b8bedc") },
     SHAMAN  = { Hex("2040ff"), Hex("40e8ff") },
     MAGE    = { Hex("1a80e0"), Hex("c8faff") },
     WARLOCK = { Hex("6a2cf0"), Hex("e0d0ff") },
