@@ -503,6 +503,20 @@ function World(opts)
         IsSecret = function(v) return issecretvalue(v) end,
         DamageMeterSkin = { RAMPS = { SHAMAN = { { 0.125, 0.25, 1 }, { 0.25, 0.91, 1 } }, WARRIOR = { { 0.69, 0.38, 0.11 }, { 1, 0.88, 0.63 } } } },
     }
+    local toneOf = {}
+    function FS.DamageMeterSkin.Tones(ramp)
+        if not toneOf[ramp] then
+            local ink, mid = { 0.039, 0.016, 0.086 }, {}
+            local t = { foot = {}, top = {}, rim = {}, line = mid, text = {} }
+            for i = 1, 3 do
+                mid[i] = (ramp[1][i] + ramp[2][i]) / 2
+                t.text[i] = ramp[1][i] + (ramp[2][i] - ramp[1][i]) * 0.72
+                t.foot[i], t.top[i], t.rim[i] = ink[i] + (mid[i] - ink[i]) * 0.20, ink[i] + (mid[i] - ink[i]) * 0.34, ink[i] + (mid[i] - ink[i]) * 0.45
+            end
+            toneOf[ramp] = t
+        end
+        return toneOf[ramp]
+    end
     local MS = { on = {}, built = {} }
     FS.ModuleSwitch = MS
     function MS.On(key) if key == "m.meters" and opts.off then return false end return true end
@@ -859,7 +873,10 @@ case("window_rows_show_rank_icon_name_value_and_the_own_row", """
     yes(row.mark.shown, "a pink tab on the own row"); no(win.rows[1].mark.shown, "no tab elsewhere")
     eq(row.mark.placed.w, 3, "the tab's width"); eq(row.mark.placed.h, 18, "as tall as the row")
     yes(row.rimColor[1] < 0.9 or row.rimColor[3] < 0.4, "a class rim on the own row too")
-    eq(row.name.tcolor[2], FS.Theme.COLOR_TEXT_WHITE[2], "the own name is white")
+    local tone = FS.DamageMeterSkin.Tones(FS.DamageMeterSkin.RAMPS.SHAMAN)
+    eq(row.name.tcolor[2], tone.text[2], "the name in the class color")
+    yes(row.line.shown, "the class line along the foot")
+    eq(row.bar:GetStatusBarTexture().grad[3].g, tone.top[2], "the dark class tint")
 """)
 
 case("window_in_combat_rows_pass_secrets_only_through_the_safe_setters", """

@@ -22,7 +22,7 @@
 -- WHAT IT LOOKS LIKE. The chat terminal ("make it look as good as our chat window does"): its body (near black fill,
 -- cyan border glow, faint inner wash, scanlines) and its term bar for a header (a full width cyan wash and rule, flat
 -- glyph buttons on one centre line), both kept inside the cut corners. Rows come in two styles, picked in /fsconfig:
--- neon plates (the default: one lit class gradient bar per row with a gloss line, an edge bloom and a rim, the text on
+-- neon plates (the default: one dark, class tinted bar per row with a bright class line along its foot, a rim and the name in the class colour, the text on
 -- it) and the ladder (the text on a top line and the XP bar's run of leaning pips under it, a pink rail on the player's
 -- own row). The fill is always one vertical class gradient that the engine crops to the row's value; the ladder lays a
 -- gap tile over it (dm_cell_tile.tga, one texel per physical pixel) that cuts fill and unlit track into pips. Either
@@ -73,8 +73,8 @@ end
 local style = ReadStyle()
 
 -- Neon plates (form B), in UI units unless named _PX: the class icon at the row's left, as tall as the plate, then the
--- plate: an ink well, the class gradient fill (deep foot, hot top) with a 1 px gloss along its top and a soft white bloom
--- at its edge, a 1 px rim in the class's deep colour (pink on the player's own row), and the "1. Name" and number on it.
+-- plate: an ink well, a dark fill tinted by the class with a 2 px line in the class colour along its foot, a 1 px rim (a pink
+-- tab on the player's own row), and on it the "1. Name" in the class colour and the number in white.
 local PLATE_PAD = 3                       -- above and below the plate, inside the row (6 between plates) when it fits
 local PLATE_TEXT_ROOM = 3                 -- clear units above and below the text on the plate; it wins over PLATE_PAD
 local PLATE_TEXT_SIZE = 10                -- the mockup's plate text (Blizzard's text scale setting multiplies it)
@@ -83,11 +83,8 @@ local PLATE_ICON_GAP = 3
 local PLATE_RIGHT = 3
 local PLATE_TEXT_PAD = 5
 local PLATE_INK = Bind({ 0.039, 0.016, 0.086 }, "COLOR_BAR_TRACK") -- #0a0416
-local PLATE_GLOSS_ALPHA = 0.45
-local PLATE_BLOOM_PX = 4
-local PLATE_BLOOM_ALPHA = 0.32
-local PLATE_RIM_MIX = 0.6                 -- the rim is the class's deep colour this far toward LINE
-local PLATE_MARK_PX = 2                       -- the pink tab on the own row's left edge
+local PLATE_LINE_PX = 2                   -- the class line along the fill's foot
+local PLATE_MARK_PX = 2                   -- the pink tab on the own row's left edge
 
 -- Ladder (form A): the icon, name and number on a top line, a pink rail down the player's own row, and under them the XP
 -- bar's run of leaning pips from the icon's left edge. The pips are physical pixels so they land on whole pixels at any
@@ -111,7 +108,7 @@ local function Mix(a, b, t)
 end
 
 -- Per class ramps, deep to hot, each passing through the class colour (the XP bar runs violet to magenta the same way).
--- From the mockup's RAMPS, but for the Priest: the text on the bars is white, so that ramp stops at a steel grey, well short of white.
+-- From the mockup's RAMPS.
 local function Hex(h)
     return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 }
 end
@@ -120,13 +117,32 @@ local RAMPS = {
     PALADIN = { Hex("d0308a"), Hex("ffd0ee") },
     HUNTER  = { Hex("3c9a1e"), Hex("f0ffa8") },
     ROGUE   = { Hex("e09a00"), Hex("fffcc0") },
-    PRIEST  = { Hex("2c3152"), Hex("8e96bc") },
+    PRIEST  = { Hex("8890c8"), Hex("ffffff") },
     SHAMAN  = { Hex("2040ff"), Hex("40e8ff") },
     MAGE    = { Hex("1a80e0"), Hex("c8faff") },
     WARLOCK = { Hex("6a2cf0"), Hex("e0d0ff") },
     DRUID   = { Hex("e04008"), Hex("ffd050") },
 }
 local DEFAULT_RAMP = { Hex("7c3aed"), Hex("ff2e97") }  -- the XP bar's own ramp, for a colour we cannot read
+
+-- What a dark row wears for a ramp (the meter windows draw with it too): `foot` and `top` of the fill and the `rim`, the
+-- class colour mixed into the ink so any text reads on them, the bright `line` along the fill's foot, and the `text` of the
+-- name. Kept per ramp; a palette swap makes new ones.
+local tones = setmetatable({}, { __mode = "k" })
+local function Tones(ramp)
+    local t = tones[ramp]
+    if t then return t end
+    local mid = Mix(ramp[1], ramp[2], 0.5)
+    t = {
+        foot = Mix(PLATE_INK, mid, 0.20), top = Mix(PLATE_INK, mid, 0.34), rim = Mix(PLATE_INK, mid, 0.45),
+        line = mid, text = Mix(ramp[1], ramp[2], 0.72),
+    }
+    tones[ramp] = t
+    return t
+end
+if type(Theme.OnRebind) == "function" then
+    Theme.OnRebind(function() for ramp in pairs(tones) do tones[ramp] = nil end end)
+end
 
 local windows = setmetatable({}, { __mode = "k" })
 local entries = setmetatable({}, { __mode = "k" })   -- entry -> its pieces
@@ -207,8 +223,8 @@ local function IsMine(entry)
     return not IsSecret(me) and me == true
 end
 
--- Paints the row from `color` for the current style. The fill is ONE vertical gradient, deep at the foot and hot at the
--- top: on a plate that is the lit bar, and in the ladder the gap tile cuts it into pips that are each a single gradient.
+-- Paints the row from `color` for the current style. The fill is ONE vertical gradient: on a plate the dark class tint, in the
+-- ladder the class ramp, deep at the foot and hot at the top, which the gap tile cuts into pips.
 local function PaintEntry(entry, color)
     local g = entries[entry]
     if not g then return end
@@ -216,24 +232,25 @@ local function PaintEntry(entry, color)
     local ramp = RampFor(g.color)
     local deep, hot = ramp[1], ramp[2]
     local mine = IsMine(entry)
+    local plates, tone = style == "plates", Tones(ramp)
     local fill = entry.StatusBar:GetStatusBarTexture()
     if fill then
         fill:SetVertexColor(1, 1, 1, 1)
-        Gradient(fill, deep, hot)
+        if plates then Gradient(fill, tone.foot, tone.top) else Gradient(fill, deep, hot) end
     end
     if g.iconRim then
         local mid = Mix(deep, hot, 0.5)
         g.iconRim:SetColorTexture(mid[1], mid[2], mid[3], 1)
     end
-    local rim = Mix(deep, LINE, PLATE_RIM_MIX)
+    if g.line then g.line:SetColorTexture(tone.line[1], tone.line[2], tone.line[3], 1) end
+    local rim = tone.rim
     for _, t in ipairs(g.rim) do t:SetColorTexture(rim[1], rim[2], rim[3], 1) end
-    Show(g.rail, style == "ladder" and mine)
-    Show(g.mark, style == "plates" and mine)
+    Show(g.rail, not plates and mine)
+    Show(g.mark, plates and mine)
 
     local name = entry.StatusBar.Name
     if name and name.SetTextColor then
-        local c = WHITE
-        if mine and style ~= "plates" then c = PINK end
+        local c = plates and tone.text or mine and PINK or WHITE
         name:SetTextColor(c[1], c[2], c[3], 1)
     end
 end
@@ -313,8 +330,7 @@ local function LayOutPlates(entry, g, ppu)
         g.mark:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
         g.mark:SetWidth(PLATE_MARK_PX * px)
     end
-    if g.gloss then g.gloss:SetHeight(px) end
-    if g.bloom then g.bloom:SetWidth(PLATE_BLOOM_PX * px) end
+    if g.line then g.line:SetHeight(PLATE_LINE_PX * px) end
 
     if value then
         value:ClearAllPoints()
@@ -383,8 +399,7 @@ local function LayOut(entry)
     if not (bar and g) then return end
     local ladder = style == "ladder"
     for _, t in ipairs(g.rim) do Show(t, not ladder) end
-    Show(g.gloss, not ladder)
-    Show(g.bloom, not ladder)
+    Show(g.line, not ladder)
     Show(g.cells, ladder)
     if bar.BackgroundEdge and bar.BackgroundEdge.SetColorTexture then bar.BackgroundEdge:SetColorTexture(0, 0, 0, 0) end
     local ppu = PixelsPerUnit(entry)
@@ -408,19 +423,12 @@ local function SkinEntry(entry)
     bar:SetStatusBarTexture(FLAT)
     local fill = bar:GetStatusBarTexture()
 
-    -- plates: the rim, and the gloss and bloom that ride the fill (the engine sizes the fill from the value)
+    -- plates: the rim, and the class line that rides the fill (the engine sizes the fill from the value)
     for i = 1, 4 do g.rim[i] = Edge(bar, "OVERLAY", -2, LINE) end
     if fill then
-        g.gloss = Edge(bar, "OVERLAY", -4, { 1, 1, 1 }, PLATE_GLOSS_ALPHA)
-        g.gloss:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
-        g.gloss:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-        g.bloom = bar:CreateTexture(nil, "OVERLAY", nil, -5)
-        g.bloom:SetTexture(FLAT)
-        g.bloom:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-        g.bloom:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-        if g.bloom.SetGradient and type(CreateColor) == "function" then
-            g.bloom:SetGradient("HORIZONTAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, PLATE_BLOOM_ALPHA))
-        end
+        g.line = Edge(bar, "OVERLAY", -4, LINE)
+        g.line:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
+        g.line:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
     end
 
     -- ladder: the gap tile over fill and track, one texel per physical pixel, and the own row's rail
@@ -817,6 +825,6 @@ end)
 local function Style() return style end
 
 FS.DamageMeterSkin = {
-    SkinWindow = SkinWindow, SkinEntry = SkinEntry, RampFor = RampFor, RAMPS = RAMPS,
+    SkinWindow = SkinWindow, SkinEntry = SkinEntry, RampFor = RampFor, RAMPS = RAMPS, Tones = Tones,
     SETTING = STYLE_SETTING, STYLES = STYLES, STYLE_TEXT = STYLE_TEXT, Style = Style,
 }

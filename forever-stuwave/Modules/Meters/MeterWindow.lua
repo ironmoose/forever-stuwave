@@ -105,7 +105,7 @@ local LAY = {
     RANK_X = 3, RANK_W = 14, ICON = 13, ICON_GAP = 4, NAME_GAP = 5, VAL_R = 6,
     TEXT = 11, FOOT_TEXT = 10, THUMB_W = 3, THUMB_R = 1, GRIP = 14, DOT = 2,
     SEAT_R = 20, SEAT_B = 220, SEAT_STEP = 28, WHEEL = 2, MAX_ROWS = 40, MAX_WINDOWS = 10,
-    CUT = 6, GLOSS_A = 0.45, BLOOM_PX = 4, BLOOM_A = 0.32, RIM_MIX = 0.6, MARK_W = 3, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
+    CUT = 6, LINE_H = 2, MARK_W = 3, WASH_A = 0.16, RULE_A = 0.6, SCAN_TILE = 4,
 }
 W.LAY = LAY
 W.TEST_ID = 900001      -- the test fight's saved fights have ids from here up (MeterTest.lua)
@@ -569,8 +569,8 @@ function Win:ListRow()
     return row
 end
 
--- One row frame (in the window's body unless a parent is given): the ink well and rim, the bar (the class ramp, a gloss and a
--- bloom on its fill), rank, icon, name, value.
+-- One row frame (in the window's body unless a parent is given): the ink well and rim, the bar (a dark class tint with a
+-- bright class line along the foot of its fill), rank, icon, name, value.
 function Win:NewRow(parent)
     local row = _G.CreateFrame("Frame", nil, parent or self.ui.body)
     row:EnableMouse(false)
@@ -582,18 +582,10 @@ function Win:NewRow(parent)
     row.bar:SetStatusBarTexture(Theme.FLAT_TEXTURE)
     local fill = row.bar:GetStatusBarTexture()
     local k = Kit.LAYOUT_SCALE / Kit.Ppu(row)
-    row.gloss = Tex(row.bar, "OVERLAY", -4, WHITE, LAY.GLOSS_A)
-    row.gloss:SetPoint("TOPLEFT", fill, "TOPLEFT", 0, 0)
-    row.gloss:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-    row.gloss:SetHeight(k)
-    row.bloom = row.bar:CreateTexture(nil, "OVERLAY", nil, -5)
-    row.bloom:SetTexture(Theme.FLAT_TEXTURE)
-    row.bloom:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
-    row.bloom:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-    row.bloom:SetWidth(LAY.BLOOM_PX * k)
-    if row.bloom.SetGradient and type(_G.CreateColor) == "function" then
-        row.bloom:SetGradient("HORIZONTAL", _G.CreateColor(1, 1, 1, 0), _G.CreateColor(1, 1, 1, LAY.BLOOM_A))
-    end
+    row.line = Tex(row.bar, "OVERLAY", -4, WHITE, 1)
+    row.line:SetPoint("BOTTOMLEFT", fill, "BOTTOMLEFT", 0, 0)
+    row.line:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+    row.line:SetHeight(LAY.LINE_H * k)
     -- your own row's mark: a tab over the left edge, clear of the text
     row.mark = Kit.Rect(row.bar, -1, -1, LAY.MARK_W, 1, PINK, 1, "OVERLAY", 2)
     row.mark:Hide()
@@ -1029,7 +1021,7 @@ local function ThreatTag(data, res)
     return ""
 end
 
--- One row from a source: ramp, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
+-- One row from a source: tint, line, rim, rank, icon, name, bar and value. Secret values only go to the setters made for them.
 -- o (the minimized looks): rank and icon force the rank and the icon on or off in place of the look's switches, mark is put
 -- before the rank, single shows the one figure the meter leads with.
 function Win:SetRow(row, data, res, o)
@@ -1043,25 +1035,26 @@ function Win:SetRow(row, data, res, o)
     row.shown = true
     row.mine = data.mine
     local ramp = RampOf(data.class)
-    if row.ramp ~= ramp then
-        row.ramp = ramp
+    local tone = FS.DamageMeterSkin.Tones(ramp)
+    if row.tone ~= tone then
+        row.tone = tone
+        row.line:SetColorTexture(tone.line[1], tone.line[2], tone.line[3], 1)
         local fill = row.bar:GetStatusBarTexture()
         if fill.SetGradient and type(_G.CreateColor) == "function" then
-            fill:SetGradient("VERTICAL", _G.CreateColor(ramp[1][1], ramp[1][2], ramp[1][3], 1), _G.CreateColor(ramp[2][1], ramp[2][2], ramp[2][3], 1))
+            fill:SetGradient("VERTICAL", _G.CreateColor(tone.foot[1], tone.foot[2], tone.foot[3], 1), _G.CreateColor(tone.top[1], tone.top[2], tone.top[3], 1))
         end
     end
-    local rim = data.mine and res.warn and AMBER or Kit.Mix(ramp[1], LINE, LAY.RIM_MIX)
+    local rim = data.mine and res.warn and AMBER or tone.rim
     row.rimColor = rim
     row.bg:SetAlpha(1)
-    row.gloss:Show()
-    row.bloom:Show()
+    row.line:Show()
     for _, r in ipairs(row.rim) do r:SetColorTexture(rim[1], rim[2], rim[3], 1) end
     row.mark:SetShown(data.mine and not res.warn and true or false)
     row.rank:SetText((o and o.mark or "") .. tostring(data.rank))
     row.rank:SetShown(showRank)
-    if not row.nameLit then
-        row.nameLit = true
-        row.name:SetTextColor(WHITE[1], WHITE[2], WHITE[3], 1)
+    if row.nameTone ~= tone then
+        row.nameTone = tone
+        row.name:SetTextColor(tone.text[1], tone.text[2], tone.text[3], 1)
     end
     row.name:SetText(data.name)
     local atlas = data.class and ("classicon-" .. data.class:lower())
@@ -1137,12 +1130,11 @@ function Win:SetNote(row, text)
     row.rimColor = nil
     for _, r in ipairs(row.rim) do r:SetColorTexture(LINE[1], LINE[2], LINE[3], 0) end
     row.bg:SetAlpha(0)
-    row.gloss:Hide()
-    row.bloom:Hide()
+    row.line:Hide()
     row.mark:Hide()
     row.rank:SetText("")
     row.icon:Hide()
-    row.iconKey, row.nameLit = nil, nil
+    row.iconKey, row.nameTone = nil, nil
     row.name:SetTextColor(MUTED[1], MUTED[2], MUTED[3], 1)
     row.name:SetText(text:upper())
     row.value:SetText("")

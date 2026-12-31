@@ -4,7 +4,7 @@
 -- drag moves it. The default look is the profile's (meters.minLook), a window's own pick (cfg.minLook, from its gear)
 -- overrides it; both are read in MeterWindow.lua, this file only draws.
 --
---   * plate: a tab with the meter's short name and the player's own row, the one the full window draws (class ramp, gloss,
+--   * plate: a tab with the meter's short name and the player's own row, the one the full window draws (class tint and line,
 --     pink tab, class icon, name, figures), its fill your figure over the top one.
 --   * scoreboard: a rank badge (pink for first place), the meter's name over a row of pips (one for each player, lit up to
 --     you, pink at you, dim after), and your figure big with what it is under it.
@@ -328,12 +328,12 @@ local function HideRow(row)
     end
 end
 
--- One thin plate: the row as the full window draws it, the player ahead's fill dimmer than yours and its text softer.
+-- One thin plate: the row as the full window draws it, the player ahead's fill and line dimmer than yours and its rank softer.
 local function ChaseRow(win, row, data, res)
     win:SetRow(row, data, res, CHASE_O)
     row.bar:GetStatusBarTexture():SetAlpha(data.mine and 1 or K.FADED)
+    row.line:SetAlpha(data.mine and 1 or K.FADED)
     local c = data.mine and WHITE or AHEAD_TEXT
-    row.name:SetTextColor(c[1], c[2], c[3], 1)
     row.rank:SetTextColor(c[1], c[2], c[3], 1)
     row.gap:SetText("")
 end

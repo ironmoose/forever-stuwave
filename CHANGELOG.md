@@ -42,7 +42,7 @@
 - Layout editor: the bags, the reagent bag and the keyring each have a handle. Drag one and it opens there from then on. The reagent bag and the keyring stay beside the bags until you move them; reset one to put it back.
 - The keyring opens to the left of the reagent bag. It used to open behind it.
 - Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
-- Damage meters: a Priest's bars are steel grey instead of white, your own name is white, and your row wears a small pink tab in place of the pink box, so the text is readable.
+- Damage meters: rows are dark with a class tint, the name in the class color and a bright class line along the bottom that shows the amount, so every class reads (a Priest was white on white). Your row wears a small pink tab in place of the pink box.
 - Gear durability, Equalizer look: the worst piece is named in readable text in place of nine tiny letters, and pointing at any durability look lists every piece with its percent. A worn wand or bracers is named as itself.
 
 ## 1.0.0-beta.8 (2026-12-29)

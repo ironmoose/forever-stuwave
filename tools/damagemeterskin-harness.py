@@ -240,27 +240,28 @@ case("rows_default_to_neon_plates", """
     local g = e.fill.grad
     assert(g and g[1] == "VERTICAL", "fill not one vertical gradient")
     local ramp = FS.DamageMeterSkin.RAMPS.SHAMAN
-    assert(g[2][1] == ramp[1][1] and g[3][3] == ramp[2][3], "shaman row not on the shaman ramp")
+    local tone = FS.DamageMeterSkin.Tones(ramp)
+    assert(g[2][1] == tone.foot[1] and g[3][3] == tone.top[3], "shaman row not on the dark shaman tint")
     assert(bar.Background.color and math.abs(bar.Background.color[1] - 0.039) < 1e-3, "plate well not ink")
     assert(bar.BackgroundEdge.color[4] == 0, "shadow edge not cleared")
     assert(math.abs(e.Icon.w - (20 - 2 * math.floor(1.5 * 1.25) / 1.25)) < 1e-6, "plate does not keep 3 units round its 11 unit text in a 20 unit row: " .. tostring(e.Icon.w))
     assert(bar.points == 2, "plate not laid out")
-    local cells, rims, gloss = nil, 0, nil
+    local cells, rims, line = nil, 0, nil
     for _, t in ipairs(bar.made) do
         if t.tex and tostring(t.tex):find("dm_cell_tile") then cells = t end
-        if t.tex == "color" and t.shown and t.h and math.abs(t.h - 1 / 1.25) < 1e-6 and t.color[4] < 1 then gloss = t end
+        if t.tex == "color" and t.shown and t.h and math.abs(t.h - 2 / 1.25) < 1e-6 then line = t end
     end
     assert(cells and not cells.shown, "the ladder's gap tile shows on a plate")
-    assert(gloss and math.abs(gloss.color[4] - 0.45) < 1e-6, "no one px gloss on the fill")
+    assert(line and line.color[1] == tone.line[1] and line.color[4] == 1, "no two px class line on the fill")
     assert(bar.Name.font == "MONO" and bar.Value.font == "MONO" and bar.Name.size == 10, "plate text not mono 10")
     getmetatable(e).__index.rowH = 30
     e:SetStyle()
     assert(math.abs(e.Icon.w - (30 - 2 * math.floor(3 * 1.25) / 1.25)) < 1e-6, "a tall row: the plate keeps 3 units (whole px) above and below")
     getmetatable(e).__index.rowH = 20
     e:SetStyle()
-    assert(bar.Name.textColor[1] == 1 and bar.Name.textColor[2] == 1, "another player's name not white")
+    assert(bar.Name.textColor[1] == tone.text[1] and bar.Name.textColor[2] == tone.text[2], "the name not in the class colour")
     local me = DamageMeterSessionWindow1.list[2]
-    assert(me.StatusBar.Name.textColor[2] == 1, "own name not white on its plate")
+    assert(me.StatusBar.Name.textColor[2] ~= 0.18, "own name pink on its plate")
     local pinkRim = 0
     for _, t in ipairs(me.StatusBar.made) do if t.tex == "color" and t.color[2] == 0.18 and t.shown then pinkRim = pinkRim + 1 end end
     assert(pinkRim == 1, "the own plate wears one pink tab, not a pink box: " .. pinkRim)
@@ -296,14 +297,19 @@ case("the_ladder_is_the_xp_bar_gauge_and_switches_live", """
     assert(not cells.shown and not rail(me).shown, "switching back leaves ladder pieces up")
 """)
 
-case("white_text_reads_on_the_priest_ramp", """
+case("every_class_reads_on_its_dark_row", """
     local function lin(c) return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
-    local ramp = FS.DamageMeterSkin.RAMPS.PRIEST
-    local mid = {}
-    for i = 1, 3 do mid[i] = (ramp[1][i] + ramp[2][i]) / 2 end
-    local lum = 0.2126 * lin(mid[1]) + 0.7152 * lin(mid[2]) + 0.0722 * lin(mid[3])
-    local contrast = 1.05 / (lum + 0.05)
-    assert(contrast >= 5, "white on the middle of the bar reads only " .. contrast .. " to 1")
+    local function lum(c) return 0.2126 * lin(c[1]) + 0.7152 * lin(c[2]) + 0.0722 * lin(c[3]) end
+    local n = 0
+    for class, ramp in pairs(FS.DamageMeterSkin.RAMPS) do
+        local t = FS.DamageMeterSkin.Tones(ramp)
+        assert(t == FS.DamageMeterSkin.Tones(ramp), "tones made twice for one ramp")
+        -- the brightest part of the fill is the worst ground
+        local name, number = (lum(t.text) + 0.05) / (lum(t.top) + 0.05), 1.05 / (lum(t.top) + 0.05)
+        assert(name >= 4 and number >= 6, class .. ": name " .. name .. ", number " .. number)
+        n = n + 1
+    end
+    assert(n == 9, "not every class: " .. n)
 """)
 
 case("blizzard_restyles_and_recolours_are_followed", """
@@ -313,9 +319,9 @@ case("blizzard_restyles_and_recolours_are_followed", """
     assert(e.StatusBar.points == 2, "row layout not re-applied after UpdateStyle")
     e:SetStatusBarColor(RAID_CLASS_COLORS.WARRIOR)
     local ramp = FS.DamageMeterSkin.RAMPS.WARRIOR
-    assert(e.fill.grad and e.fill.grad[3][1] == ramp[2][1], "recolour not re-ramped")
+    assert(e.fill.grad and e.fill.grad[3][1] == FS.DamageMeterSkin.Tones(ramp).top[1], "recolour not re-ramped")
     e:SetStatusBarColor(CREATURE_COLOR)
-    assert(e.fill.grad and e.fill.grad[3][1] > 0.5, "a non class colour gets no ramp")
+    assert(e.fill.grad and e.fill.grad[3][1] ~= FS.DamageMeterSkin.Tones(ramp).top[1], "a non class colour gets no ramp")
 """)
 
 case("header_buttons_are_the_chat_bar_glyphs_on_one_line", """
