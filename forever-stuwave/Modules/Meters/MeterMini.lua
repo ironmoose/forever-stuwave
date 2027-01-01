@@ -313,8 +313,10 @@ end
 Lay.chase = function(win, L)
     local root = L.root
     local w = win.cfg.w
-    Kit.Place(L.label, root, K.EDGE + 10, K.EDGE + math.floor((K.CH_HEAD - K.LABEL) / 2), math.max(w - 70, 20), K.LABEL + 2)
-    local gy = K.EDGE + math.floor((K.CH_HEAD - K.GLYPH) / 2)
+    local mats = FS.ThemeMaterials
+    local drop = mats and mats.IsIron and mats.IsIron() and 2 or 0   -- clear of the iron rim
+    Kit.Place(L.label, root, K.EDGE + 10, drop + K.EDGE + math.floor((K.CH_HEAD - K.LABEL) / 2), math.max(w - 70, 20), K.LABEL + 2)
+    local gy = drop + K.EDGE + math.floor((K.CH_HEAD - K.GLYPH) / 2)
     Kit.Place(L.close, root, -(K.EDGE + 6), gy, K.GLYPH, K.GLYPH, "TOPRIGHT", "TOPRIGHT")
     Kit.Place(L.plus, root, -(K.EDGE + 6 + K.GLYPH + 2), gy, K.GLYPH, K.GLYPH, "TOPRIGHT", "TOPRIGHT")
     local x, inner = K.EDGE + K.CH_PAD, w - 2 * (K.EDGE + K.CH_PAD)
@@ -427,6 +429,7 @@ Lay.hud = function(win, L)
     -- in a group under the iron themes the line stands inside the group's rim, not on it
     local mats = FS.ThemeMaterials
     local rim = win.cfg.group and mats and mats.IsIron and mats.IsIron() and K.HUD_RIM or 0
+    L.fade:SetShown(rim == 0)   -- the group's own ground is enough; the fade would dim its rim
     Kit.Place(L.edge, root, rim, rim > 0 and 3 or 0, K.HUD_EDGE, rim > 0 and h - 6 or h)
     L.label:SetText(D.TypeInfo(L.meter).short)
     local labelW = math.max(K.HUD_LABEL_W, S.Round(S.TextWidth(L.label, root)) + 4)

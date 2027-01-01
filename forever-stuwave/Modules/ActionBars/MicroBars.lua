@@ -75,10 +75,10 @@ local EYE_LEVEL = OV_LEVEL + 80
 
 local PLATE_NORMAL = { 0.078, 0.039, 0.141, 0.95 }    -- #140a24
 local PLATE_PRESSED = { 0.227, 0.059, 0.165, 0.95 }   -- #3a0f2a
-if FS.Theme and FS.Theme.OnRebind then   -- Classic's keys sit on its dark leather and press in button red; no other theme moves them
+if FS.Theme and FS.Theme.OnRebind then   -- Classic's keys are black, as its cover below, and press in button red; no other theme moves them
     FS.Theme.OnRebind(function()
         if FS.Theme.materialsId ~= "classic" then return end
-        PLATE_NORMAL[1], PLATE_NORMAL[2], PLATE_NORMAL[3] = 0.106, 0.075, 0.051
+        PLATE_NORMAL[1], PLATE_NORMAL[2], PLATE_NORMAL[3] = 0.034, 0.034, 0.034
         PLATE_PRESSED[1], PLATE_PRESSED[2], PLATE_PRESSED[3] = 0.43, 0.035, 0.02
     end)
 end
@@ -825,6 +825,8 @@ local function ApplySpec(key, spec)
     if not key.chain then
         key.cover = Crisp(fx:CreateTexture(nil, "ARTWORK", nil, GLYPH_SUBLEVEL + FS.IconStyle.TOP_OFFSET + 1))
         key.cover:SetTexture(MEDIA .. data.cover.file)
+        -- the baked cover is violet black: a plain black under Classic, the plate's own shade there
+        if FS.Theme and FS.Theme.materialsId == "classic" and key.cover.SetDesaturated then key.cover:SetDesaturated(true) end
         -- the ramp and the lift span the cover's rectangle, the ADD copy follows the glyph
         key.chain = FS.IconStyle.NewChain(key.glyph, fx, "ARTWORK", GLYPH_SUBLEVEL, key.cover)
         for _, tex in ipairs({ key.chain.boost, key.chain.mod, key.chain.lift }) do Crisp(tex) end
