@@ -1049,11 +1049,35 @@ end
 -- The colour as set, nil while the theme gives it.
 function Tokens.OwnColor(key) return Tokens.Design().colors[key] end
 
--- Sets one of the parts (see CleanDesign); "" is the theme's own.
+-- Gives the bars of a design these colours, and keeps only the ones the design would not have shown by itself.
+local BAR_COLORS = { "health", "power", "cast", "friend", "xp", "rested" }
+local function PaintBars(d, colors)
+    for _, key in ipairs(BAR_COLORS) do d.colors[key] = NormHex(colors[key]) end
+    for _, key in ipairs(BAR_COLORS) do
+        local own = d.colors[key]
+        d.colors[key] = nil
+        if ShownColors(d)[key] ~= own then d.colors[key] = own end
+    end
+end
+
+-- Sets one of the parts (see CleanDesign); "" is the theme's own. Another theme's frames or bars come in that theme's colours and
+-- leave the other parts as they look now; "palette" then paints every part in one theme's colours.
 function Tokens.SetPart(name, value)
     return Edit(function(d)
+        if name == "palette" then
+            d.colors = {}
+        elseif name == "base" and THEMES[value] then
+            local shown = ShownColors(d)
+            if d.bars == "" then d.bars = d.base end
+            if d.floor == "" then d.floor = d.base end
+            d.base, d.palette, d.colors = value, value, {}
+            PaintBars(d, shown)
+        elseif name == "bars" and (value == "" or THEMES[value]) then
+            local from = { base = value == "" and d.base or value, colors = {}, opacity = "" }
+            from.from, from.palette = from.base, ""
+            PaintBars(d, ShownColors(from))
+        end
         d[name] = value
-        if name == "palette" then d.colors = {} end   -- another theme's colours, all of them
     end)
 end
 

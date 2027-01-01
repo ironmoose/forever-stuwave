@@ -479,15 +479,15 @@ local function BuildCustomize(content)
             end },
         },
     })
-    PartRow(content, { part = "palette", label = "Colors", items = ThemeItems(), get = Tokens.Palette,
-        tip = "Whose colors to wear. This replaces every color you set below; change single ones after." })
     PartRow(content, { part = "base", label = "Frames", items = ThemeItems(),
-        tip = "Whose borders, corners and decorations to wear. Only the shapes: pick the same theme under Colors to take its colors too. Snow, embers and runes come with their theme's frames." })
+        tip = "Whose panels and borders to wear, in that theme's colors. Snow, embers and runes come along. Your bars and floor stay as they are." })
     PartRow(content, { part = "bars", label = "Bars", own = "Same as frames", items = BarItems,
-        tip = "How bars are filled: another theme's fill, or a plain look." })
+        tip = "Another theme's bars, in that theme's colors, or a plain look in the colors you have." })
     PartRow(content, { part = "floor", label = "Floor", own = "Same as frames", items = ThemeItems("Same as frames"),
         tip = "The picture behind the action bars. Turn it off under Effects." })
     FloorStrip(content)
+    PartRow(content, { part = "palette", label = "Colors", items = ThemeItems(), get = Tokens.Palette,
+        tip = "Paints everything, frames and bars, in one theme's colors. This replaces every color you set below; change single ones after." })
     AmountRow(content, { part = "opacity", label = "Panel opacity", min = 30, tip = "How solid panels are. Lower lets the world show through." })
     AmountRow(content, { part = "glowamt", label = "Glow strength", when = Tokens.HasGlow, tip = "How strong the glow around borders is. Only for frames that glow." })
     AmountRow(content, { part = "scanamt", label = "Scanline strength", max = 60, when = Tokens.HasScan, tip = "How dark the scanlines are. Only for frames that have them." })

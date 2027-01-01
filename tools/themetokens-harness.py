@@ -674,7 +674,7 @@ def a_theme_can_mix_frames_bars_floor_and_strengths_and_only_what_changed_differ
         -- putting it back is Viking again, not a changed theme
         Tokens.SetColor("health", nil) eq(Tokens.Picked(), "viking") eq(Tokens.Changed(), false)
         -- parts from other themes, in Viking's colors
-        Tokens.SetPart("base", "ice") Tokens.SetPart("bars", "fire") Tokens.SetPart("floor", "tome")
+        Tokens.SetPart("base", "ice") Tokens.SetPart("bars", "fire") Tokens.SetPart("floor", "tome") Tokens.SetPart("palette", "viking")
         Tokens.SetPart("opacity", 50) Tokens.SetPart("glowamt", 40) Tokens.SetColor("xp", "#804020")
         eq(Tokens.Card(), "viking", "still the card it began from") eq(Tokens.Changed(), true)
         d = Tokens.Design()
@@ -716,7 +716,7 @@ def a_mix_wears_another_themes_colors_and_its_button_faces_follow():
         local got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE)
         ok(got.path:find("tome\\\\slice_cut2_button.tga", 1, true), got.path) eq(got.rgb[1], 1, "its own face, as baked")
         -- Synthwave's shapes on Tome: the face is Synthwave's plain shape in Tome's color, not the violet one
-        Tokens.SetPart("base", "synth") Tokens.Apply()
+        Tokens.SetPart("base", "synth") Tokens.SetPart("palette", "tome") Tokens.Apply()
         got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE)
         ok(got.path:find("Textures\\\\slice_cut2_fill.tga", 1, true), got.path) near(got.rgb[1], 0x2f / 255, "Tome's face", 1e-9)
         eq(drawn(Theme.SLICE_CUT2_FILL_TEXTURE).rgb[1], 1, "a plain fill keeps the color it was given")
@@ -769,6 +769,36 @@ def every_theme_has_the_same_parts_and_any_two_mix_cleanly():
         d.colors.power = "#112233"
         local r = Tokens.Resolve("custom", "synth", d, {}).tokens
         near(r.COLOR_MANA[1], 0x11 / 255, "the power bars", 1e-9) near(r.COLOR_POWER[1], Tokens.SYNTH_TOKENS.COLOR_POWER[1], "not the edges", 1e-9)
+        """
+    )
+
+
+@check
+def frames_and_bars_come_in_their_own_colors_and_leave_the_rest_alone():
+    lua = world(profile('{ ["theme.id"] = "tome" }'))
+    lua.execute(
+        """
+        local function tokens() local d = Tokens.Design() return Tokens.Resolve("custom", d.base, d, {}) end
+        local function same(r, id, names)
+            local own = Tokens.Resolve(id, id, nil, {}).tokens
+            for _, name in ipairs(names) do for i = 1, 3 do near(r.tokens[name][i], own[name][i], id .. " " .. name, 1e-9) end end
+        end
+        local FRAME = { "COLOR_BG", "COLOR_BORDER", "COLOR_POWER", "COLOR_MENU_TEXT", "COLOR_BAR_TRACK", "COLOR_BAR_BORDER" }
+        local BARS = { "COLOR_HEALTH", "COLOR_MANA", "COLOR_FRIEND", "COLOR_CAST_INTERRUPTIBLE" }
+        Tokens.SetPart("base", "synth")
+        local r, d = tokens(), Tokens.Design()
+        same(r, "synth", FRAME) same(r, "tome", BARS) eq(d.bars, "tome") eq(d.floor, "tome") eq(Tokens.Card(), "tome")
+        Tokens.Write(r) eq(Theme.dye, nil, "frames in their own colors stay as painted") eq(Theme.buttonTint, nil)
+        Tokens.SetPart("bars", "fire") r = tokens()
+        same(r, "synth", FRAME) same(r, "fire", BARS)
+        Tokens.SetPart("bars", "") r = tokens() same(r, "synth", BARS)
+        Tokens.SetPart("palette", "ice") r = tokens() same(r, "ice", BARS) same(r, "ice", { "COLOR_BORDER", "COLOR_BG" })
+        -- a look picked as the bars keeps the colors, and frames picked twice change nothing more
+        Tokens.SetPart("base", "fire") Tokens.SetPart("bars", "led") same(tokens(), "ice", BARS)
+        local key = Tokens.DesignKey(Tokens.Design()) Tokens.SetPart("base", "fire") eq(Tokens.DesignKey(Tokens.Design()), key)
+        -- every part put back is the theme again
+        for _, p in ipairs({ "base", "bars", "floor" }) do Tokens.SetPart(p, "tome") end
+        d = Tokens.Design() eq(Tokens.Resolve("custom", d.base, d, {}).id, "tome")
         """
     )
 
