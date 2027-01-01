@@ -37,7 +37,14 @@ FS.MeterMini = M
 local LAY = W.LAY
 local HOT = Kit.HOT
 local PINK, AMBER, MUTED, WHITE, INK = S.PINK, S.AMBER, S.MUTED, S.WHITE, S.INK
+local Bind = Theme.Bind or function(t) return t end
 local DIM = { 0.165, 0.094, 0.275, 1 }          -- the unlit pip and the share line's track
+if Theme.OnRebind then                           -- a picked theme's own dim edge; Synthwave keeps the violet above
+    Theme.OnRebind(function()
+        local e = Theme.COLOR_BAR_BORDER
+        if e then DIM[1], DIM[2], DIM[3] = e[1] * 0.5, e[2] * 0.5, e[3] * 0.5 end
+    end)
+end
 local AHEAD_TEXT = { 0.847, 0.816, 0.941, 1 }   -- the text of the player ahead, softer than yours
 
 -- Physical pixels of the mockup, measured from the window's top left (the edge is one pixel).
@@ -48,7 +55,7 @@ local K = {
     PIP_W = 14, PIP_H = 5, PIP_GAP = 3, PIPS = 12, RIGHT_W = 70, LABEL_H = 13,
     CH_HEAD = 16, CH_ROW = 15, CH_GAP = 2, CH_PAD = 4, CH_TEXT = 10, GLYPH = 13,
     HUD_H = 24, HUD_EDGE = 2, HUD_PAD = 4, HUD_LABEL_W = 58, HUD_RANK_W = 22, HUD_GAP = 8, HUD_BAR_H = 4, HUD_RANK = 12,
-    HUD_BIG = 13, HUD_FADE = 0.35 / 0.85, FADE_BASE = { 0.027, 0.012, 0.102 },
+    HUD_BIG = 13, HUD_FADE = 0.35 / 0.85, FADE_BASE = Bind({ 0.027, 0.012, 0.102 }, "COLOR_BAR_TRACK"),
     FADED = 0.55,
 }
 K.CH_H = 2 * K.EDGE + K.CH_HEAD + 2 * K.CH_ROW + K.CH_GAP + K.CH_PAD

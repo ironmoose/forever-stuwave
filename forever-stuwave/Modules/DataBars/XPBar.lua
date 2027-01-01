@@ -1014,7 +1014,10 @@ local function ThemeColours()
     -- the line is a grey or a bronze close to the unlit cells, so a run through it read as empty. The head stays near white.
     local hp = T.COLOR_HEALTH
     local ramp = T.look and T.look.xpRamp
-    if type(ramp) == "table" and #ramp == 3 and T[ramp[1]] and T[ramp[2]] and T[ramp[3]] then
+    if type(ramp) == "table" and type(ramp[1]) == "table" then
+        -- a theme that names three colours of its own (Classic: the game's purple)
+        for i = 1, 3 do FILL_STOPS[i][1], FILL_STOPS[i][2], FILL_STOPS[i][3] = ramp[i][1], ramp[i][2], ramp[i][3] end
+    elseif type(ramp) == "table" and #ramp == 3 and T[ramp[1]] and T[ramp[2]] and T[ramp[3]] then
         -- a theme that names its own three tokens (Fire: ember red, red, orange, so the gold rested run stays apart); the first is darkened as the cool end
         for i = 1, 3 do
             local c, k = T[ramp[i]], i == 1 and 0.6 or 1

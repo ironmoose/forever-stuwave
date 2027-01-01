@@ -75,6 +75,13 @@ local EYE_LEVEL = OV_LEVEL + 80
 
 local PLATE_NORMAL = { 0.078, 0.039, 0.141, 0.95 }    -- #140a24
 local PLATE_PRESSED = { 0.227, 0.059, 0.165, 0.95 }   -- #3a0f2a
+if FS.Theme and FS.Theme.OnRebind then   -- Classic's keys sit on its dark leather and press in button red; no other theme moves them
+    FS.Theme.OnRebind(function()
+        if FS.Theme.materialsId ~= "classic" then return end
+        PLATE_NORMAL[1], PLATE_NORMAL[2], PLATE_NORMAL[3] = 0.106, 0.075, 0.051
+        PLATE_PRESSED[1], PLATE_PRESSED[2], PLATE_PRESSED[3] = 0.43, 0.035, 0.02
+    end)
+end
 
 local CYAN = Bind({ 0.133, 0.878, 1.0 }, "COLOR_POWER")     -- #22e0ff
 -- #7C3AED; every third key wears it as its edge, so a picked theme binds it to its line colour (the plates stay as they are: the
