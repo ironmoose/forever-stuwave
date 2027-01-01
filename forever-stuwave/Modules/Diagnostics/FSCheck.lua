@@ -4087,7 +4087,7 @@ function RD.Release()
 end
 
 -- The theme pick with the Neon box focused (GitHub #3): Synthwave picked, a number typed in the Neon box, then a click on
--- another theme's button. The pick must stay on that theme.
+-- another theme's card. The pick must stay on that theme.
 function RD.ReleaseTheme(run, Raw, Put)
     local FS = RD.NS
     local Tokens, CW = FS.ThemeTokens, FS.ConfigWindow
@@ -4104,30 +4104,21 @@ function RD.ReleaseTheme(run, Raw, Put)
     local ok, err = pcall(function()
         Tokens.Pick("synth")
         CW.Open("theme", "pick")
-        local neon, pick
+        local neon
         for _, entry in ipairs(CW.Rows()) do
             if entry.page == "theme" and entry.label == "Neon" then neon = entry end
-            if entry.page == "theme" and entry.tab == "pick" and entry.kind == "segmented" and entry.label == "Theme" then pick = entry end
         end
-        if not (neon and pick and neon.row.fsEdit and pick.row.control) then return Finish("rows not found") end
+        local cards = CW.ThemeCards
+        if not (neon and neon.row.fsEdit and cards) then return Finish("rows not found") end
         local edit = neon.row.fsEdit
         edit:SetFocus()
         edit:SetText("60")
         local other
-        for _, b in ipairs({ pick.row.control:GetChildren() }) do
-            local fs = b.fsLabel or (b.GetFontString and b:GetFontString())
-            local label = fs and fs:GetText()
-            if b.Click and label and not label:find("Synth") then other = b; break end
+        for _, card in ipairs(cards) do
+            if card.Click and card.fsSpec and card.fsSpec.id ~= "synth" and card.fsSpec.id ~= "custom" then other = card; break end
         end
-        if not other then
-            local seen = {}
-            for _, b in ipairs({ pick.row.control:GetChildren() }) do
-                local fs = b.fsLabel
-                seen[#seen + 1] = tostring(fs and fs:GetText())
-            end
-            return Finish("no other theme button among " .. table.concat(seen, ","))
-        end
-        local name = (other.fsLabel or other:GetFontString()):GetText()
+        if not other then return Finish("no other theme card") end
+        local name = other.fsSpec.name
         other:Click()
         C_Timer.After(0.5, function()
             Finish(("clicked %s: picked=%s focus=%s neon=%s"):format(tostring(name), tostring(Tokens.Picked()),

@@ -1,6 +1,7 @@
 -- Forever STUwave: Config page, Theme
--- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: the themes, what the pick keeps lit
--- (glow, scanlines, animation, and the switches of each theme's own materials: embers, snow, rune glow, square corners). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
+-- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: one card per theme and one for
+-- "Your colors", five to a row; the cards are the only picker. Tab Effects: the bar look and what the pick keeps lit (glow,
+-- scanlines, animation, and the switches of each theme's own materials: embers, snow, rune glow, square corners). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
 -- theme you start from. A pick applies at the next Reload UI (the footer counts it and names it); it never changes the
 -- window you are looking at. Every row is built from the shared builders; the words are the mockup's
 -- (mockups/ui-themes-2026-11-25.html).
@@ -22,13 +23,6 @@ end
 
 local function Refresh()
     CW.RefreshAll()
-end
-
-local function PickOptions()
-    local options = {}
-    for _, id in ipairs(Tokens.ORDER) do options[#options + 1] = { value = id, text = Tokens.THEMES[id].name } end
-    options[#options + 1] = { value = "custom", text = Tokens.THEMES.custom.name }
-    return options
 end
 
 -- The theme whose materials are worn: the pick, or the one "Your colors" started from.
@@ -132,9 +126,10 @@ local function ColorRow(content, color)
     return row
 end
 
--- The mockup's six cards: a plate in the theme's own chrome with a health bar, a power bar and a cast bar on it, drawn from
+-- The cards: a plate in the theme's own chrome with a health bar, a power bar and a cast bar on it, drawn from
 -- the baked textures and the theme's colours (Tokens.Preview), so a card shows its theme whatever is picked. Click a card to pick it.
-local CARD_H, CARD_GAP, CARD_COLS = 74, 8, 3
+local CARD_H, CARD_GAP, CARD_COLS = 58, 8, 5
+local RING_OUT, RING_W = 3, 2   -- the picked card's ring: how far outside the card it sits, and its thickness
 
 local function CardTexture(parent, layer, path, tint, alpha)
     local t = parent:CreateTexture(nil, layer)
@@ -171,19 +166,55 @@ local function CardBar(parent, spec, color, y, h, fillTex, tile, fraction)
     return track
 end
 
+-- Puts `spec` on a card: its textures and colours. "Your colors" is painted again on every refresh, its five can change.
+local function PaintCard(card, spec)
+    card.fsSpec = spec
+    card.fsPlate:SetTexture(spec.fill)
+    card.fsPlate:SetVertexColor(spec.plate[1], spec.plate[2], spec.plate[3], spec.plateAlpha or 1)
+    card.fsEdge:SetTexture(spec.border)
+    card.fsName:SetTextColor(spec.acc[1], spec.acc[2], spec.acc[3], 1)
+    for i, key in ipairs({ "hp", "mp", "cast" }) do
+        local bar, c = card.fsFills[i], spec[key]
+        bar.track:SetColorTexture(spec.track[1], spec.track[2], spec.track[3], 1)
+        if key ~= "cast" then
+            bar.fill:SetTexture(spec.barFill, spec.barTile and "REPEAT" or "CLAMP", "CLAMP")
+            if bar.fill.SetHorizTile then bar.fill:SetHorizTile(spec.barTile and true or false) end
+        end
+        bar.fill:SetVertexColor(c[1], c[2], c[3], 1)
+    end
+end
+
+-- The edge is full on the picked card, near full under the mouse, dim on the rest; the ring is the picked card's alone.
+local function PaintPicked(card)
+    local on, c = card.fsSpec.id == Tokens.Picked(), card.fsSpec.line
+    card.fsEdge:SetVertexColor(c[1], c[2], c[3], (on and 1) or (card.fsHover and 0.85) or 0.45)
+    for _, t in ipairs(card.fsRing) do t:SetShown(on) end
+end
+
 local function BuildCard(holder, id)
     local spec = Tokens.Preview(id)
     local card = CreateFrame("Button", nil, holder)
     card:SetHeight(CARD_H)
-    CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
-    local edge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
-    card.fsEdge = edge
-    card.fsSpec = spec
-    local name = I.Label(card, spec.name:upper(), S.SMALL, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
-    name:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
-    CardBar(card, spec, spec.hp, 22, 10, spec.barFill, spec.barTile, 0.72)
-    CardBar(card, spec, spec.mp, 36, 6, spec.barFill, spec.barTile, 0.45)
-    CardBar(card, spec, spec.cast, 48, 12, Theme.FLAT_TEXTURE, false, 0.6)
+    card.fsPlate = CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
+    card.fsEdge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
+    card.fsName = I.Label(card, spec.name:upper(), S.TEXT, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
+    card.fsName:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
+    CardBar(card, spec, spec.hp, 23, 8, spec.barFill, spec.barTile, 0.72)
+    CardBar(card, spec, spec.mp, 33, 4, spec.barFill, spec.barTile, 0.45)
+    CardBar(card, spec, spec.cast, 39, 10, Theme.FLAT_TEXTURE, false, 0.6)
+    card.fsRing = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = card:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(C.cyan[1], C.cyan[2], C.cyan[3], 1)
+        for _, p in ipairs(side) do
+            t:SetPoint(p, card, p, p:find("LEFT") and -RING_OUT or RING_OUT, p:find("TOP") and RING_OUT or -RING_OUT)
+        end
+        if i <= 2 then t:SetHeight(RING_W) else t:SetWidth(RING_W) end
+        card.fsRing[i] = t
+    end
+    PaintCard(card, spec)
+    card:SetScript("OnEnter", function(self) self.fsHover = true PaintPicked(self) end)
+    card:SetScript("OnLeave", function(self) self.fsHover = nil PaintPicked(self) end)
     card:SetScript("OnClick", function()
         Tokens.Pick(id)
         Refresh()
@@ -194,12 +225,12 @@ end
 local function LayCards(holder)
     local w = holder:GetWidth()
     if type(w) ~= "number" or w <= 0 then return end
-    local cw = math.floor((w - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
+    local cw = math.floor((w - 2 * RING_OUT - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
     for i, card in ipairs(holder.fsCards) do
         local col, row = (i - 1) % CARD_COLS, math.floor((i - 1) / CARD_COLS)
         card:ClearAllPoints()
         card:SetWidth(cw)
-        card:SetPoint("TOPLEFT", holder, "TOPLEFT", col * (cw + CARD_GAP), -row * (CARD_H + CARD_GAP))
+        card:SetPoint("TOPLEFT", holder, "TOPLEFT", RING_OUT + col * (cw + CARD_GAP), -RING_OUT - row * (CARD_H + CARD_GAP))
         for _, bar in ipairs(rawget(card, "fsFills") or {}) do
             bar.fill:SetWidth(math.max(1, math.floor((cw - 16) * bar.fraction)))
         end
@@ -207,26 +238,46 @@ local function LayCards(holder)
 end
 
 local function BuildCards(content)
-    local rows = math.ceil(#Tokens.ORDER / CARD_COLS)
+    local ids = {}
+    for _, id in ipairs(Tokens.ORDER) do ids[#ids + 1] = id end
+    ids[#ids + 1] = "custom"
+    local rows = math.ceil(#ids / CARD_COLS)
     local holder = CreateFrame("Frame", nil, content)
-    holder:SetHeight(rows * CARD_H + (rows - 1) * CARD_GAP + 4)
+    holder:SetHeight(rows * CARD_H + (rows - 1) * CARD_GAP + 2 * RING_OUT + 4)
     holder.fsCards = {}
-    for _, id in ipairs(Tokens.ORDER) do
+    for _, id in ipairs(ids) do
         holder.fsCards[#holder.fsCards + 1] = BuildCard(holder, id)
     end
     holder.fsOnResize = function() LayCards(holder) end
     UI.Stack(content, holder)
     holder:SetScript("OnSizeChanged", function() LayCards(holder) end)
     LayCards(holder)
+    CW.ThemeCards = holder.fsCards   -- the release check clicks one
     I.Track(function()
-        local picked = Tokens.Picked()
         for _, card in ipairs(holder.fsCards) do
-            local on = card.fsSpec.id == picked
-            local c = card.fsSpec.line
-            card.fsEdge:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.45)
+            if card.fsSpec.id == "custom" then PaintCard(card, Tokens.Preview("custom")) end
+            PaintPicked(card)
         end
     end)
     return holder
+end
+
+-- What the picked theme is, in its own words, wrapped over two lines.
+local function BuildWords(content)
+    local line = CreateFrame("Frame", nil, content)
+    line:SetHeight(40)
+    local fs = I.Label(line, "", S.TEXT, C.muted)
+    fs:SetPoint("TOPLEFT", line, "TOPLEFT", RING_OUT, -4)
+    fs:SetPoint("BOTTOMRIGHT", line, "BOTTOMRIGHT", -RING_OUT, 0)
+    fs:SetJustifyH("LEFT")
+    if fs.SetJustifyV then fs:SetJustifyV("TOP") end
+    if fs.SetWordWrap then fs:SetWordWrap(true) end
+    I.Track(function()
+        local theme = Tokens.THEMES[Tokens.Picked()]
+        fs:SetText(theme and theme.short or "")
+    end)
+    line.fsWords = fs
+    return UI.Stack(content, line)
 end
 
 -- Synthwave's Neon: a slider (theme.neon, 0 to 100) and a card under it that repaints as the slider moves, so the value can be
@@ -304,15 +355,8 @@ local function BuildPick(content)
         tip = "A theme sets the colors of the bars, frames, cast bar, data bar and panels, and which of the glow, scanlines and motion it keeps. Sizes, positions, text and fonts never change. It applies at the next Reload UI.",
         meta = function() return Tokens.Name() end,
     })
-    UI.Segmented(content, {
-        label = "Theme", options = PickOptions(),
-        get = Tokens.Picked,
-        set = function(id)
-            Tokens.Pick(id)
-            return true
-        end,
-    })
     BuildCards(content)
+    BuildWords(content)
     UI.Slider(content, {
         label = "Neon", min = 0, max = 100, step = 5, fmt = "%d %%",
         when = function() return Tokens.Picked() == "synth" end,
@@ -331,14 +375,14 @@ local function BuildPick(content)
         label = "Colors", tip = "The five colors of the picked theme: accent, health, power, chrome, background.",
         value = function() return Tokens.Chips(Tokens.Picked()) end,
     })
-    UI.Value(content, function()
-        local theme = Tokens.THEMES[Tokens.Picked()]
-        return theme and theme.short or ""
-    end)
     UI.Note(content, {
         text = "Your pick applies at the next Reload UI. Use Reload UI at the bottom of this window.",
         when = function() return Tokens.Pending() end,
     })
+end
+
+local function BuildEffects(content)
+    UI.Section(content, { title = "Bars" })
     local looks = {}
     for _, l in ipairs(Tokens.BAR_LOOKS) do looks[#looks + 1] = { value = l[1], text = l[2] } end
     UI.Segmented(content, {
@@ -453,6 +497,7 @@ CW.RegisterCategory({
     key = "theme", label = "Theme", group = "LOOK", order = 0,
     tabs = {
         { key = "pick", label = "Pick", build = BuildPick },
+        { key = "effects", label = "Effects", build = BuildEffects },
         { key = "colors", label = "Colors", build = BuildColors },
     },
 })

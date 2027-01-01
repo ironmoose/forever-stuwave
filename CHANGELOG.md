@@ -49,6 +49,7 @@
 - Two more themes: Keep and Tome. Keep is dark oak boards in an iron strap with riveted corners, over flagstones with a crimson runner. Tome is oxblood leather in a gold double line with scooped corners and gold fittings, over a gold lattice. Pick them on the Theme page.
 - Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone, Classic, Keep and Tome.
 - A collapsed meter line at the edge of a joined panel has room inside the iron frame, so its tab no longer runs into the border.
+- Theme page: smaller theme cards, five to a row, are now the one place to pick a theme, with Your colors among them and a ring on the picked one. The bar look and the glow, scanline, floor and motion switches moved to their own Effects tab.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

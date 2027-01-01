@@ -523,31 +523,33 @@ def load_page(lua) -> None:
 
 
 @check
-def the_page_registers_two_tabs_in_the_look_group_first():
+def the_page_registers_three_tabs_in_the_look_group_first():
     lua = page_world()
     lua.execute("__rows = {}")
     load_page(lua)
     spec = lua.eval("__category")
     assert spec["key"] == "theme" and spec["label"] == "Theme"
-    assert [t["key"] for t in spec["tabs"].values()] == ["pick", "colors"]
+    assert [t["key"] for t in spec["tabs"].values()] == ["pick", "effects", "colors"]
     assert spec["group"] == "LOOK" and spec["order"] == 0
 
 
 @check
-def the_pick_row_offers_seven_and_writes_the_pick():
+def the_cards_are_the_picker_and_the_effects_tab_follows_the_pick():
     lua = page_world()
     load_page(lua)
     lua.execute(
         """
         __rows = {}
         __category.tabs[1].build({})
-        local seg
-        for _, r in ipairs(__rows) do if r.kind == "Segmented" and not seg then seg = r.o end end
-        ok(seg, "a segmented pick row")
-        eq(#seg.options, 10, "nine themes and Your colors: Shades is Synthwave's Neon slider")
-        eq(seg.options[1].text, "Synthwave") eq(seg.options[10].value, "custom")
-        eq(seg.options[2].value, "viking") eq(seg.options[3].value, "runestone") eq(seg.options[4].value, "classic") eq(seg.options[5].value, "keep") eq(seg.options[6].value, "tome") eq(seg.options[9].value, "mini")
-        eq(seg.get(), "viking")
+        for _, r in ipairs(__rows) do ok(r.kind ~= "Segmented" and r.kind ~= "Toggle", "the Pick tab is cards, not a second row of buttons") end
+        local cards, names = __FS.ConfigWindow.ThemeCards, {}
+        for _, c in ipairs(cards) do names[#names + 1] = c.fsSpec.id end
+        eq(table.concat(names, ","), "synth,viking,runestone,classic,keep,tome,ice,fire,mini,custom", "a card per theme and Your colors last")
+        local function click(id)
+            for _, c in ipairs(cards) do if c.fsSpec.id == id then c._scripts.OnClick(c) end end
+        end
+        eq(Tokens.Picked(), "viking")
+        __category.tabs[2].build({})
         local toggles, shown = {}, function(id)
             Tokens.Pick(id)
             local out = {}
@@ -562,12 +564,12 @@ def the_pick_row_offers_seven_and_writes_the_pick():
         eq(shown("viking"), "glow,scan,anim,rune") eq(shown("runestone"), "glow,scan,anim,rune")
         eq(shown("fire"), "glow,scan,anim,ember,flick") eq(shown("mini"), "glow,scan,anim,square")
         eq(shown("shades"), "glow,scan,anim") eq(shown("synth"), "glow,scan,anim")
-        seg.set("ice")
+        click("ice")
         eq(Tokens.Picked(), "ice")
         eq(shown("ice"), "glow,scan,anim,snow,shine")
         Tokens.Pick("ice") Tokens.SetColor("accent", "#ff0000")
         eq(shown("custom"), "glow,scan,anim,snow,shine", "Your colors shows the switches of the theme it started from")
-        seg.set("ice")
+        click("ice")
         local note
         for _, r in ipairs(__rows) do if r.kind == "Note" then note = r.o end end
         eq(note.when(), true, "the reload note shows while the pick is pending")
@@ -583,7 +585,7 @@ def the_colors_tab_has_five_rows_and_the_hex_button_writes_a_swatch():
     lua.execute(
         """
         __rows = {} __buttons = {}
-        __category.tabs[2].build({})
+        __category.tabs[3].build({})
         local infos = 0
         for _, r in ipairs(__rows) do if r.kind == "Info" then infos = infos + 1 end end
         eq(infos, 5)
@@ -792,15 +794,16 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         near(v.hp[1], 0xC2 / 255, "viking health", 1e-9)
         __rows = {}
         __category.tabs[1].build({})
+        __category.tabs[2].build({})
         local seg = {}
         for _, r in ipairs(__rows) do if r.kind == "Segmented" then seg[#seg + 1] = r.o end end
-        eq(#seg, 2, "the theme pick and the bar look")
-        eq(seg[2].label, "Bar look") eq(#seg[2].options, 8) eq(seg[2].options[1].value, "theme")
-        ok(seg[2].tip, "an explanation in a tooltip")
-        eq(seg[2].get(), "theme") seg[2].set("slant") eq(Config.Get("theme.barlook"), "slant")
+        eq(#seg, 1, "the bar look")
+        eq(seg[1].label, "Bar look") eq(#seg[1].options, 8) eq(seg[1].options[1].value, "theme")
+        ok(seg[1].tip, "an explanation in a tooltip")
+        eq(seg[1].get(), "theme") seg[1].set("slant") eq(Config.Get("theme.barlook"), "slant")
         local stacked = 0
         for _, r in ipairs(__rows) do if r.kind == "Stack" then stacked = stacked + 1 end end
-        eq(stacked, 2, "one block of cards and the Neon card")
+        eq(stacked, 3, "the cards, the words under them and the Neon card")
         local neon
         for _, r in ipairs(__rows) do if r.kind == "Slider" then neon = r.o end end
         ok(neon and neon.label == "Neon", "a Neon slider")
