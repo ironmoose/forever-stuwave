@@ -184,6 +184,7 @@ function Obj:StopMovingOrSizing()
         local d = __drag or { 0, 0 }
         self.pts = { { point = "TOPLEFT", rel = UIParent, relPoint = "BOTTOMLEFT", x = left + d[1], y = top + d[2] } }
     end
+    if __holdbounds and self.moving and self.bounds then self.h = math.max(self.bounds[2], self.h) end
     if self.sizing then
         local g = __grow or { 0, 0 }
         local b = self.bounds or { 0, 0, 99999, 99999 }
@@ -2505,6 +2506,17 @@ case("threat_follows_what_a_friendly_target_is_fighting_and_says_when_there_is_n
     eq(D.Read("threat", "current").note, "No threat yet")
 """)
 
+case("threat_names_carry_the_surname_and_fall_back_to_the_first_name", THREAT_WORLD + """
+    World({})
+    local function named(text)
+        for _, r in ipairs(D.Read("threat", "current").rows) do if r.name == text then return true end end
+    end
+    FS.GetFullUnitName = function(u) return u == "player" and "Father Stu" or nil end
+    yes(named("Father Stu")); yes(named("Vexa"), "no full name")
+    FS.GetFullUnitName = function() return Secret() end
+    yes(named("Vexa"), "a hidden full name")
+""")
+
 case("threat_a_secret_answer_drops_that_unit_and_is_never_computed_on", THREAT_WORLD + """
     World({})
     __threat.party2 = { Secret(), Secret(), Secret(), Secret(), Secret() }
@@ -2679,6 +2691,29 @@ case("snap_a_window_dropped_under_another_joins_it_into_one_panel", SNAP_WORLD +
     eq(A.cfg.w, 302); eq(C.cfg.w, 302); eq(B.cfg.h, 130); eq(A.cfg.h, 208)
     At(B, 100, -308, "sized in place")
     eq(W.panels[A.cfg.group].w, 302)
+""")
+
+case("snap_three_minimized_windows_stay_on_their_panel_after_a_drag", SNAP_WORLD + """
+    local B, C = W.Add({ h = 100 }), W.Add({ h = 100 })
+    DropAt(B, 100, -308); DropAt(C, 100, -408)
+    for _, w in ipairs({ A, B, C }) do w:SetMinLook("plate"); w:SetMinimized(true) end
+    local h = A:Height()
+    local function Flush(x, y, what)
+        At(A, x, y, what); At(B, x, y - h, what); At(C, x, y - 2 * h, what)
+        eq(W.panels[A.cfg.group].h, 3 * h, what)
+    end
+    Flush(100, -100, "minimized")
+    -- an engine that holds a dragged frame to its resize bounds
+    __holdbounds = true
+    DropAt(C, 300, -300 - 2 * h)
+    __holdbounds = nil
+    eq(A.frame:GetHeight(), h, "the first window keeps its height")
+    Flush(300, -300, "dragged")
+    -- and a first frame left at another height does not push the others off the panel
+    A.frame:SetHeight(h + 65)
+    Flush(300, -300, "a stale frame")
+    A:SetMinimized(false)
+    At(B, 300, -300 - 208, "opened again")
 """)
 
 case("snap_a_row_side_by_side_shares_its_height_and_rows_and_stacks_do_not_mix", SNAP_WORLD + """

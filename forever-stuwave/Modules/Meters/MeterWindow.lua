@@ -722,6 +722,7 @@ function Win:StopDrag()
     if not head then return end
     self.moving = nil
     head.frame:StopMovingOrSizing()
+    head:Layout()
     W.WatchSnap(nil)
     local target, side = W.FindSnap(head)
     head:SavePosition()
@@ -758,8 +759,12 @@ end
 function Win:Seat()
     local f, cfg = self.frame, self.cfg
     f:ClearAllPoints()
-    if self.prev then
-        f:SetPoint("TOPLEFT", self.prev.frame, cfg.axis == "h" and "TOPRIGHT" or "BOTTOMLEFT", 0, 0)
+    -- a joined window hangs from the top left of the one before it, at the size that one is laid out to: the group's panel adds up
+    -- the same numbers, so the windows cannot drift off it when a frame stands at another size
+    local prev = self.prev
+    if prev then
+        local row = cfg.axis == "h"
+        f:SetPoint("TOPLEFT", prev.frame, "TOPLEFT", row and Kit.U(f, prev.cfg.w) or 0, row and 0 or -Kit.U(f, prev:Height()))
         return
     end
     if type(cfg.x) == "number" and type(cfg.y) == "number" then
@@ -820,10 +825,11 @@ function Win:Layout(skipSize)
     local tbh = self:TitleHeight()
     local mini = self:IsMini()
     local w, h = cfg.w, self:Height()
-    if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
+    -- a minimized look is lower than the smallest full window, and the engine may hold a frame to its bounds after a drag
     if f.SetResizeBounds then
-        f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, LAY.MIN_H), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
+        f:SetResizeBounds(Kit.U(f, LAY.MIN_W), Kit.U(f, math.min(LAY.MIN_H, h)), Kit.U(f, LAY.MAX_W), Kit.U(f, LAY.MAX_H))
     end
+    if not skipSize then f:SetSize(Kit.U(f, w), Kit.U(f, h)) end
     local c, wash = ui.cut, ui.wash
     self:SizeTitle()
     self:PaintGround()
@@ -1647,6 +1653,9 @@ function W.LayPanel(group)
     p:ClearAllPoints()
     p:SetPoint("TOPLEFT", head, "TOPLEFT", 0, 0)
     p:SetSize(Kit.U(p, w), Kit.U(p, h))
+    for _, win in ipairs(list) do
+        if win.prev then win:Seat() end
+    end
     if p.fill and p.fill.SetVertexColor then p.fill:SetVertexColor(TERM_BG[1], TERM_BG[2], TERM_BG[3], Look().bgOpacity / 100) end
     p:Show()
     -- the whole group stays on the screen, not only the window that moves

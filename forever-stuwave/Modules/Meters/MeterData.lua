@@ -474,6 +474,13 @@ function D.ThreatLook()
     return look
 end
 
+-- The name with the surname, as the game's own meter data gives it (UnitName is the first name only).
+local function ThreatName(unit)
+    local full = FS.GetFullUnitName and PlainText(FS.GetFullUnitName(unit))
+    if full and full ~= "" then return full end
+    return PlainText(Call("UnitName", unit)) or "?"
+end
+
 function D.ReadThreat(info)
     info = info or D.TypeInfo("threat")
     local out = { type = info, segment = "threat", rows = {}, ok = true, secret = false, max = 100, total = 0 }
@@ -499,7 +506,7 @@ function D.ReadThreat(info)
                 hidden = true
             elseif type(raw) == "number" and raw > 0 then
                 local _, class = Call("UnitClass", owner or unit)
-                local row = { engine = i, unit = unit, name = PlainText(Call("UnitName", unit)) or "?", class = PlainText(class),
+                local row = { engine = i, unit = unit, name = ThreatName(unit), class = PlainText(class),
                     mine = unit == "player" or Yes(Call("UnitIsUnit", unit, "player")), tanking = tanking == true, raw = raw,
                     scaled = type(scaled) == "number" and scaled or 0, pet = owner ~= nil, per = 0 }
                 rows[#rows + 1] = row
