@@ -401,17 +401,18 @@ def a_bad_hex_is_refused_and_a_swatch_edit_makes_your_colors():
 
 
 @check
-def start_from_reset_and_the_code_round_trip():
+def undo_and_the_code_round_trip():
     lua = world(profile('{ ["theme.id"] = "synth" }'))
     lua.execute(
         """
-        ok(Tokens.StartFrom("fire"))
-        eq(Tokens.Picked(), "custom") eq(Config.Get("theme.base"), "fire")
+        Tokens.Pick("fire")
         ok(Tokens.SetColor("power", "#123456"))
+        eq(Tokens.Picked(), "custom") eq(Config.Get("theme.base"), "fire")
         local code = Tokens.Code()
         eq(code, "STU1:ffb648-ff3d1f-123456-ff6a1f-120503:fire")
-        Tokens.ResetColors()
-        eq(Tokens.CustomColors().power, "#ffd23f")
+        ok(Tokens.Changed())
+        Tokens.Undo()
+        eq(Tokens.Picked(), "fire") eq(Tokens.Changed(), false) eq(Tokens.CustomColors().power, "#ffd23f")
         ok(Tokens.ApplyCode(code))
         eq(Tokens.CustomColors().power, "#123456")
         eq(Tokens.Code(), code)
@@ -475,12 +476,12 @@ PAGE_MOCK = r"""
 __rows = {}
 local function rec(kind) return function(content, o) local r = { kind = kind, o = o } __rows[#__rows + 1] = r return r end end
 local CW = { UI = {}, I = {}, Spec = { BTN_H = 24, BTN_PAD_X = 12, TEXT = 12, CTL_GAP = 8, Snap = function(v) return v end }, C = { violet = {}, cyan = {} } }
-CW.RefreshAll = function() __refreshed = (__refreshed or 0) + 1 end
+CW.RefreshAll = function() __refreshed = (__refreshed or 0) + 1 for _, fn in ipairs(__tracks or {}) do fn() end end
 CW.AddReloadSource = function(fn) __source = fn return true end
 CW.RegisterCategory = function(spec) __category = spec return true end
 for _, k in ipairs({ "Section", "Segmented", "Info", "Value", "Note", "Toggle", "Dropdown", "Acts", "Stack", "Slider" }) do CW.UI[k] = rec(k) end
 CW.I.Label = function() return setmetatable({}, { __index = function() return function() end end }) end
-CW.I.Track = function(fn) __tracked = (__tracked or 0) + 1 __trackfn = fn end
+CW.I.Track = function(fn) __tracked = (__tracked or 0) + 1 __trackfn = fn __tracks = __tracks or {} __tracks[#__tracks + 1] = fn end
 CW.UI.Info = function(content, o)
     local r = { kind = "Info", o = o }
     r.fsValue = setmetatable({}, { __index = function() return function() end end })
@@ -488,9 +489,11 @@ CW.UI.Info = function(content, o)
     return r
 end
 CW.UI.Prompt = function(text, initial, onAccept) __prompt = { text = text, initial = initial, accept = onAccept } end
+CW.UI.Confirm = function(text, onAccept) __confirm = { text = text, accept = onAccept } end
+CW.I.Reflow = function() __reflowed = (__reflowed or 0) + 1 end
 CW.I.Say = function(t) __said = t end
 CW.I.MakeButton = function(parent, o)
-    local b = { text = o.text, fsLabel = { GetStringWidth = function() return 30 end } }
+    local b = { text = o.text, fsLabel = { GetStringWidth = function() return 30 end, SetText = function(l, t) l.text = t end } }
     function b:SetWidth() end
     function b:SetPoint() end
     function b:SetScript(k, fn) self[k] = fn end
@@ -523,33 +526,31 @@ def load_page(lua) -> None:
 
 
 @check
-def the_page_registers_three_tabs_in_the_look_group_first():
+def the_page_registers_one_page_in_the_look_group_first():
     lua = page_world()
     lua.execute("__rows = {}")
     load_page(lua)
     spec = lua.eval("__category")
     assert spec["key"] == "theme" and spec["label"] == "Theme"
-    assert [t["key"] for t in spec["tabs"].values()] == ["pick", "effects", "colors"]
+    assert [t["key"] for t in spec["tabs"].values()] == ["pick"]
     assert spec["group"] == "LOOK" and spec["order"] == 0
 
 
 @check
-def the_cards_are_the_picker_and_the_effects_tab_follows_the_pick():
+def the_cards_are_the_picker_and_the_effects_follow_the_pick():
     lua = page_world()
     load_page(lua)
     lua.execute(
         """
         __rows = {}
         __category.tabs[1].build({})
-        for _, r in ipairs(__rows) do ok(r.kind ~= "Segmented" and r.kind ~= "Toggle", "the Pick tab is cards, not a second row of buttons") end
         local cards, names = __FS.ConfigWindow.ThemeCards, {}
-        for _, c in ipairs(cards) do names[#names + 1] = c.fsSpec.id end
-        eq(table.concat(names, ","), "synth,viking,runestone,classic,keep,tome,ice,fire,mini,custom", "a card per theme and Your colors last")
+        for _, c in ipairs(cards) do names[#names + 1] = c.fsKey end
+        eq(table.concat(names, ","), "synth,viking,runestone,classic,keep,tome,ice,fire,mini", "a card per theme")
         local function click(id)
-            for _, c in ipairs(cards) do if c.fsSpec.id == id then c._scripts.OnClick(c) end end
+            for _, c in ipairs(cards) do if c.fsKey == id then c._scripts.OnClick(c) end end
         end
         eq(Tokens.Picked(), "viking")
-        __category.tabs[2].build({})
         local toggles, shown = {}, function(id)
             Tokens.Pick(id)
             local out = {}
@@ -569,9 +570,12 @@ def the_cards_are_the_picker_and_the_effects_tab_follows_the_pick():
         eq(shown("ice"), "glow,scan,anim,snow,shine")
         Tokens.Pick("ice") Tokens.SetColor("accent", "#ff0000")
         eq(shown("custom"), "glow,scan,anim,snow,shine", "Your colors shows the switches of the theme it started from")
-        click("ice")
+        -- a card clicked over unsaved changes asks first, and its own card does nothing
+        __confirm = nil click("ice") eq(__confirm, nil) eq(Tokens.Picked(), "custom")
+        click("fire") ok(__confirm, "asks") eq(Tokens.Picked(), "custom", "nothing is lost until the answer")
+        __confirm.accept() eq(Tokens.Picked(), "fire") eq(Config.IsStored("theme.accent"), false)
         local note
-        for _, r in ipairs(__rows) do if r.kind == "Note" then note = r.o end end
+        for _, r in ipairs(__rows) do if r.kind == "Note" and type(r.o.text) == "string" then note = r.o end end
         eq(note.when(), true, "the reload note shows while the pick is pending")
         eq(__source()[1][1], "Theme", "the footer counts it")
         """
@@ -579,29 +583,83 @@ def the_cards_are_the_picker_and_the_effects_tab_follows_the_pick():
 
 
 @check
-def the_colors_tab_has_five_rows_and_the_hex_button_writes_a_swatch():
+def customize_sits_on_the_page_and_its_hex_button_writes_a_color():
     lua = page_world()
     load_page(lua)
     lua.execute(
         """
         __rows = {} __buttons = {}
-        __category.tabs[3].build({})
+        __category.tabs[1].build({})
         local infos = 0
         for _, r in ipairs(__rows) do if r.kind == "Info" then infos = infos + 1 end end
-        eq(infos, 5)
-        eq(#__buttons, 10, "PICK and HEX on each row")
-        -- the first row's HEX button is the first one built
+        eq(infos, 5, "a row per color")
+        eq(#__buttons, 5, "a hex button on each")
         local hex = __buttons[1]
-        eq(hex.text, "HEX")
+        __FS.ConfigWindow.RefreshAll()
+        eq(hex.fsLabel.text, "#CAA06A")
         hex.OnClick(hex)
-        ok(__prompt, "HEX asks for the hex")
+        ok(__prompt, "the hex asks for a typed one")
         eq(__prompt.initial, "#caa06a")
         local good, why = __prompt.accept("#112233")
         ok(good == nil or good == true)
         eq(Tokens.CustomColors().accent, "#112233")
-        eq(Tokens.Picked(), "custom")
+        eq(Tokens.Picked(), "custom") eq(Tokens.Card(), "viking", "the edit stays on the card it began from")
+        eq(hex.fsLabel.text, "#112233")
         local no, reason = __prompt.accept("zzz")
         eq(no, false) ok(reason)
+        """
+    )
+
+
+@check
+def a_changed_theme_is_saved_as_a_new_card_then_updated_undone_and_deleted():
+    lua = page_world()
+    load_page(lua)
+    lua.execute(
+        """
+        __rows = {}
+        __category.tabs[1].build({})
+        local CW = __FS.ConfigWindow
+        local act = {}
+        for _, r in ipairs(__rows) do if r.kind == "Acts" then for _, b in ipairs(r.o.buttons) do act[b.text] = b end end end
+        eq(act.SAVE.enabled(), false) eq(act.UNDO.enabled(), false) eq(act.DELETE.enabled(), false)
+        Tokens.SetColor("health", "#00ff00")
+        eq(act.SAVE.enabled(), false, "a built in theme is never overwritten") eq(act.UNDO.enabled(), true)
+        act["SAVE AS NEW THEME"].onClick()
+        for _, bad in ipairs({ "", "   ", "viking", ("x"):rep(17) }) do eq((__prompt.accept(bad)), false, "refused: " .. bad) end
+        eq(#Tokens.Saved(), 0)
+        local r = __prompt.accept("  Moss |cff ") ok(r == nil or r == true)
+        eq(#CW.ThemeCards, 10, "its own card") eq(CW.ThemeCards[10].fsKey, "saved:Moss cff")
+        eq(Tokens.Card(), "saved:Moss cff") eq(Tokens.Changed(), false)
+        eq(__reflowed, 1, "the rows under the cards move")
+        eq((Tokens.SaveAs("moss CFF")), false, "one of each name")
+        -- it is a theme like any other: leave it and come back
+        Tokens.Pick("ice") eq(Tokens.CustomColors().health ~= "#00ff00", true)
+        CW.ThemeCards[10]._scripts.OnClick(CW.ThemeCards[10])
+        eq(Tokens.CustomColors().health, "#00ff00") eq(Config.Get("theme.base"), "viking")
+        -- an edit waits for SAVE, UNDO drops it
+        Tokens.SetColor("health", "#0000ff") eq(act.SAVE.enabled(), true)
+        act.UNDO.onClick() eq(Tokens.CustomColors().health, "#00ff00") eq(Tokens.Card(), "saved:Moss cff")
+        Tokens.SetColor("health", "#0000ff") act.SAVE.onClick() eq(Tokens.Changed(), false)
+        Tokens.Pick("ice") Tokens.PickSaved("Moss cff") eq(Tokens.CustomColors().health, "#0000ff")
+        -- deleted: its base takes its place and the card goes
+        act.DELETE.onClick() CW.RefreshAll()
+        eq(#Tokens.Saved(), 0) eq(Tokens.Picked(), "viking") eq(#CW.ThemeCards, 9)
+        """
+    )
+
+
+@check
+def a_profile_keeps_a_saved_look_without_the_list_and_junk_entries_are_skipped():
+    lua = world(profile('{ ["theme.id"] = "custom", ["theme.base"] = "ice", ["theme.accent"] = "#ff0000", ["theme.saved"] = "Gone" }'))
+    lua.execute(
+        """
+        eq(Tokens.CustomColors().accent, "#ff0000") eq(Tokens.Card(), "ice") eq(Tokens.Changed(), true)
+        ForeverSTUwaveDB.themes = { 5, { name = "x" }, { name = "y", colors = { accent = "red" } } }
+        eq(#Tokens.Saved(), 0)
+        ForeverSTUwaveDB.themes = nil
+        for i = 1, Tokens.SAVED_MAX do ok(Tokens.SaveAs("t" .. i)) end
+        local no, why = Tokens.SaveAs("one more") eq(no, false) ok(why:find("Delete one", 1, true))
         """
     )
 
@@ -794,7 +852,6 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         near(v.hp[1], 0xC2 / 255, "viking health", 1e-9)
         __rows = {}
         __category.tabs[1].build({})
-        __category.tabs[2].build({})
         local seg = {}
         for _, r in ipairs(__rows) do if r.kind == "Segmented" then seg[#seg + 1] = r.o end end
         eq(#seg, 1, "the bar look")
@@ -803,7 +860,7 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         eq(seg[1].get(), "theme") seg[1].set("slant") eq(Config.Get("theme.barlook"), "slant")
         local stacked = 0
         for _, r in ipairs(__rows) do if r.kind == "Stack" then stacked = stacked + 1 end end
-        eq(stacked, 3, "the cards, the words under them and the Neon card")
+        eq(stacked, 2, "the cards and the words under them")
         local neon
         for _, r in ipairs(__rows) do if r.kind == "Slider" then neon = r.o end end
         ok(neon and neon.label == "Neon", "a Neon slider")

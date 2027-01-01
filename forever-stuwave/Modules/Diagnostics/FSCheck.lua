@@ -4091,7 +4091,8 @@ end
 function RD.ReleaseTheme(run, Raw, Put)
     local FS = RD.NS
     local Tokens, CW = FS.ThemeTokens, FS.ConfigWindow
-    local keys = { "theme.id", "theme.base", "theme.neon" }
+    local keys = { "theme.id", "theme.base", "theme.neon", "theme.saved" }
+    for _, c in ipairs(Tokens.COLORS) do keys[#keys + 1] = Tokens.KEYS[c[1]] end
     local was = {}
     for _, key in ipairs(keys) do was[key] = Raw(key) end
     local function Finish(text)

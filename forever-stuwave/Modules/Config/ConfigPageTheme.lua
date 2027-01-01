@@ -1,9 +1,8 @@
 -- Forever STUwave: Config page, Theme
--- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: one card per theme and one for
--- "Your colors", five to a row; the cards are the only picker. Tab Effects: the bar look and what the pick keeps lit (glow,
--- scanlines, animation, and the switches of each theme's own materials: embers, snow, rune glow, square corners). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
--- theme you start from. A pick applies at the next Reload UI (the footer counts it and names it); it never changes the
--- window you are looking at. Every row is built from the shared builders; the words are the mockup's
+-- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). One page: a card per theme, the built in ones and the
+-- player's own, five to a row; under them Customize, the picked theme's five colours, each a swatch and a hex, and the buttons
+-- that keep them as a new theme; then the bar look and what every theme keeps lit, folded. A pick applies at the next Reload UI
+-- (the footer counts it and names it); until then only its card shows it. Every row is built from the shared builders
 -- (mockups/ui-themes-2026-11-25.html).
 
 local _, FS = ...
@@ -47,12 +46,6 @@ local function ForThemes(...)
     end
 end
 
-local function BaseItems()
-    local items = {}
-    for _, id in ipairs(Tokens.ORDER) do items[#items + 1] = { value = id, text = Tokens.THEMES[id].name } end
-    return items
-end
-
 local function TextOf(row, fs)
     return (fs and fs.GetStringWidth and fs:GetStringWidth()) or 0
 end
@@ -92,37 +85,51 @@ local function OpenPicker(key)
     end)
 end
 
--- One colour row: the label, its current chip and hex, then a PICK and a HEX button at the right.
-local function ColorRow(content, color)
-    local key, label, tip = color[1], color[2], color[3]
-    local row = UI.Info(content, {
-        label = label, tip = tip,
-        value = function() return Tokens.Chip(Tokens.CustomColors()[key]) end,
-    })
-    local function Button(text, onClick)
-        local b = I.MakeButton(row, { height = S.BTN_H, ring = C.violet, textColor = C.cyan, chamfer = 6, size = S.TEXT, text = text })
-        b:SetWidth(S.Snap(TextOf(row, b.fsLabel) + 2 * S.BTN_PAD_X))
-        I.HoverStyle(b, C.violet)
-        b:SetScript("OnClick", function(self)
-            if self:IsEnabled() then onClick() end
-        end)
-        return b
-    end
-    local hexBtn = Button("HEX", function()
-        UI.Prompt(("Type the %s color as six hex digits, like #22e0ff."):format(label:lower()),
-            Tokens.CustomColors()[key], function(text)
-                local ok, reason = Tokens.SetColor(key, text or "")
-                if not ok then return false, reason end
-                Refresh()
-            end)
+-- A filled block of the colour; a click opens the picker.
+local SWATCH_W, SWATCH_H = 48, 20
+local function NewSwatch(row, key)
+    local b = CreateFrame("Button", nil, row)
+    b:SetSize(SWATCH_W, SWATCH_H)
+    local ring = b:CreateTexture(nil, "BORDER")
+    ring:SetAllPoints(b)
+    local fill = b:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    fill:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    local function Ring(c) ring:SetColorTexture(c[1], c[2], c[3], 1) end
+    Ring(C.violet)
+    b:SetScript("OnEnter", function(self)
+        Ring(C.cyan)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Click to pick a color.", 1, 1, 1, 1, true)
+        GameTooltip:Show()
     end)
-    hexBtn:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    local pickBtn = Button("PICK", function() OpenPicker(key) end)
-    pickBtn:SetPoint("RIGHT", hexBtn, "LEFT", -S.CTL_GAP, 0)
-    if row.fsValue then
-        row.fsValue:ClearAllPoints()
-        row.fsValue:SetPoint("RIGHT", pickBtn, "LEFT", -S.CTL_GAP, 0)
-    end
+    b:SetScript("OnLeave", function() Ring(C.violet) GameTooltip:Hide() end)
+    b:SetScript("OnClick", function() OpenPicker(key) end)
+    I.Track(function()
+        local hex = Tokens.CustomColors()[key]
+        fill:SetColorTexture(tonumber(hex:sub(2, 3), 16) / 255, tonumber(hex:sub(4, 5), 16) / 255, tonumber(hex:sub(6, 7), 16) / 255, 1)
+    end)
+    return b
+end
+
+-- One colour: what it paints, its swatch, and its hex on a button that takes a typed one.
+local function ColorRow(content, color, half)
+    local key, label, tip = color[1], color[2], color[3]
+    local row = UI.Info(content, { label = label, tip = tip, value = "", half = half })
+    local b = I.MakeButton(row, { height = S.BTN_H, ring = C.violet, textColor = C.cyan, chamfer = 6, size = S.TEXT, text = "#000000" })
+    b:SetWidth(S.Snap(TextOf(row, b.fsLabel) + 2 * S.BTN_PAD_X))
+    I.HoverStyle(b, C.violet)
+    b:SetScript("OnClick", function(self)
+        if not self:IsEnabled() then return end
+        UI.Prompt(("%s: type the color as six hex digits, like #22e0ff."):format(label), Tokens.CustomColors()[key], function(text)
+            local ok, reason = Tokens.SetColor(key, text or "")
+            if not ok then return false, reason end
+            Refresh()
+        end)
+    end)
+    b:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    I.Track(function() b.fsLabel:SetText(Tokens.CustomColors()[key]:upper()) end)
+    NewSwatch(row, key):SetPoint("RIGHT", b, "LEFT", -S.CTL_GAP, 0)
     return row
 end
 
@@ -166,12 +173,13 @@ local function CardBar(parent, spec, color, y, h, fillTex, tile, fraction)
     return track
 end
 
--- Puts `spec` on a card: its textures and colours. "Your colors" is painted again on every refresh, its five can change.
+-- Puts `spec` on a card: its textures and colours. A card is painted on every refresh: the picked one shows an edit as it is made.
 local function PaintCard(card, spec)
     card.fsSpec = spec
     card.fsPlate:SetTexture(spec.fill)
     card.fsPlate:SetVertexColor(spec.plate[1], spec.plate[2], spec.plate[3], spec.plateAlpha or 1)
     card.fsEdge:SetTexture(spec.border)
+    card.fsName:SetText(spec.name:upper())
     card.fsName:SetTextColor(spec.acc[1], spec.acc[2], spec.acc[3], 1)
     for i, key in ipairs({ "hp", "mp", "cast" }) do
         local bar, c = card.fsFills[i], spec[key]
@@ -186,19 +194,65 @@ end
 
 -- The edge is full on the picked card, near full under the mouse, dim on the rest; the ring is the picked card's alone.
 local function PaintPicked(card)
-    local on, c = card.fsSpec.id == Tokens.Picked(), card.fsSpec.line
+    local on, c = card.fsKey == Tokens.Card(), card.fsSpec.line
     card.fsEdge:SetVertexColor(c[1], c[2], c[3], (on and 1) or (card.fsHover and 0.85) or 0.45)
     for _, t in ipairs(card.fsRing) do t:SetShown(on) end
 end
 
-local function BuildCard(holder, id)
-    local spec = Tokens.Preview(id)
+-- What the page calls the pick: the theme's name, or the saved one's.
+local function PickName()
+    local own = Tokens.CurrentSaved()
+    if own then return own.name end
+    return Tokens.Picked() == "custom" and Tokens.THEMES[Tokens.Card()].name or Tokens.Name()
+end
+
+-- Picks a card. Colours changed and not saved would be lost, so that asks first.
+local function PickCard(entry)
+    local changed = Tokens.Changed()
+    if changed and entry.key == Tokens.Card() then return end
+    local function Go()
+        if entry.own then Tokens.PickSaved(entry.own.name) else Tokens.Pick(entry.key) end
+        Refresh()
+    end
+    if not changed then return Go() end
+    UI.Confirm(("Your changes to %s are not saved. Switch and lose them?"):format(PickName()), Go)
+end
+
+-- Every card there is now: the built in themes, then the player's own.
+local function CardList()
+    local list = {}
+    for _, id in ipairs(Tokens.ORDER) do list[#list + 1] = { key = id } end
+    for _, own in ipairs(Tokens.Saved()) do list[#list + 1] = { key = "saved:" .. own.name, own = own } end
+    return list
+end
+
+-- What a card draws: its theme, or the edit in progress on it.
+local function SpecOf(entry)
+    if entry.key == Tokens.Card() and Tokens.Changed() then
+        local spec = Tokens.Preview("custom")
+        spec.name = PickName() .. " *"
+        return spec
+    end
+    if entry.own then return Tokens.Preview("custom", entry.own) end
+    if entry.key == "synth" and (Tokens.Neon() or 100) < 100 then   -- the card follows the Neon slider
+        local spec = Tokens.PreviewNeon(Tokens.Neon())
+        spec.name = Tokens.THEMES.synth.name
+        return spec
+    end
+    return Tokens.Preview(entry.key)
+end
+
+local function BuildCard(holder)
+    local spec = Tokens.Preview("synth")
     local card = CreateFrame("Button", nil, holder)
     card:SetHeight(CARD_H)
     card.fsPlate = CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
     card.fsEdge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
     card.fsName = I.Label(card, spec.name:upper(), S.TEXT, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
     card.fsName:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -6)
+    card.fsName:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -6)
+    card.fsName:SetJustifyH("LEFT")
+    if card.fsName.SetWordWrap then card.fsName:SetWordWrap(false) end
     CardBar(card, spec, spec.hp, 23, 8, spec.barFill, spec.barTile, 0.72)
     CardBar(card, spec, spec.mp, 33, 4, spec.barFill, spec.barTile, 0.45)
     CardBar(card, spec, spec.cast, 39, 10, Theme.FLAT_TEXTURE, false, 0.6)
@@ -212,13 +266,9 @@ local function BuildCard(holder, id)
         if i <= 2 then t:SetHeight(RING_W) else t:SetWidth(RING_W) end
         card.fsRing[i] = t
     end
-    PaintCard(card, spec)
     card:SetScript("OnEnter", function(self) self.fsHover = true PaintPicked(self) end)
     card:SetScript("OnLeave", function(self) self.fsHover = nil PaintPicked(self) end)
-    card:SetScript("OnClick", function()
-        Tokens.Pick(id)
-        Refresh()
-    end)
+    card:SetScript("OnClick", function(self) PickCard(self.fsEntry) end)
     return card
 end
 
@@ -238,27 +288,44 @@ local function LayCards(holder)
 end
 
 local function BuildCards(content)
-    local ids = {}
-    for _, id in ipairs(Tokens.ORDER) do ids[#ids + 1] = id end
-    ids[#ids + 1] = "custom"
-    local rows = math.ceil(#ids / CARD_COLS)
     local holder = CreateFrame("Frame", nil, content)
-    holder:SetHeight(rows * CARD_H + (rows - 1) * CARD_GAP + 2 * RING_OUT + 4)
     holder.fsCards = {}
-    for _, id in ipairs(ids) do
-        holder.fsCards[#holder.fsCards + 1] = BuildCard(holder, id)
+    CW.ThemeCards = holder.fsCards   -- the release check clicks one
+    local spare = {}
+    local function Sync()
+        local list = CardList()
+        local count = #holder.fsCards
+        for i, entry in ipairs(list) do
+            local card = holder.fsCards[i]
+            if not card then
+                card = table.remove(spare) or BuildCard(holder)
+                card:Show()
+                holder.fsCards[i] = card
+            end
+            card.fsEntry, card.fsKey = entry, entry.key
+            PaintCard(card, SpecOf(entry))
+            PaintPicked(card)
+        end
+        for i = #holder.fsCards, #list + 1, -1 do
+            local card = table.remove(holder.fsCards, i)
+            card:Hide()
+            spare[#spare + 1] = card
+        end
+        if count == #list then return end
+        local rows = math.ceil(#list / CARD_COLS)
+        holder:SetHeight(rows * CARD_H + (rows - 1) * CARD_GAP + 2 * RING_OUT + 4)
+        LayCards(holder)
+        if count > 0 then   -- a theme was saved or deleted: the rows under the cards move
+            I.Reflow(content)
+            if CW.RefreshScroll then CW.RefreshScroll() end
+        end
     end
+    Sync()
     holder.fsOnResize = function() LayCards(holder) end
     UI.Stack(content, holder)
     holder:SetScript("OnSizeChanged", function() LayCards(holder) end)
     LayCards(holder)
-    CW.ThemeCards = holder.fsCards   -- the release check clicks one
-    I.Track(function()
-        for _, card in ipairs(holder.fsCards) do
-            if card.fsSpec.id == "custom" then PaintCard(card, Tokens.Preview("custom")) end
-            PaintPicked(card)
-        end
-    end)
+    I.Track(Sync)
     return holder
 end
 
@@ -273,94 +340,79 @@ local function BuildWords(content)
     if fs.SetJustifyV then fs:SetJustifyV("TOP") end
     if fs.SetWordWrap then fs:SetWordWrap(true) end
     I.Track(function()
-        local theme = Tokens.THEMES[Tokens.Picked()]
-        fs:SetText(theme and theme.short or "")
+        local own = Tokens.CurrentSaved()
+        local theme = Tokens.THEMES[own and own.base or Tokens.Card()]
+        fs:SetText(own and ("Your own theme, built on %s."):format(theme.name) or theme.short)
     end)
     line.fsWords = fs
     return UI.Stack(content, line)
 end
 
--- Synthwave's Neon: a slider (theme.neon, 0 to 100) and a card under it that repaints as the slider moves, so the value can be
--- judged before the one Reload UI that applies it. The card is Synthwave's preview card with the colours, the glow and the
--- scanlines at the slider's value (Tokens.PreviewNeon); shown while Synthwave is the pick.
-local NEON_CARD_H = 92
-
-local function NeonCard(content)
-    local holder = CreateFrame("Frame", nil, content)
-    holder:SetHeight(NEON_CARD_H + 12)
-    holder.fsWhen = function() return Tokens.Picked() == "synth" end
-    local card = CreateFrame("Frame", nil, holder)
-    card:SetPoint("TOPLEFT", holder, "TOPLEFT", 6, -6)
-    card:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -6, 6)
-    local spec = Tokens.PreviewNeon(Tokens.Neon() or 100)
-    local glow = card:CreateTexture(nil, "BACKGROUND", nil, -1)
-    local pad = Theme.SLICE_CUT2_GLOW_PAD or 4
-    glow:SetPoint("TOPLEFT", card, "TOPLEFT", -pad, pad)
-    glow:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", pad, -pad)
-    glow:SetTexture(Theme.SLICE_CUT2_GLOW_TEXTURE)
-    if glow.SetTextureSliceMargins then
-        local m = Theme.SLICE_CUT2_GLOW_MARGIN or 10
-        glow:SetTextureSliceMargins(m, m, m, m)
-        if glow.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
-            glow:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-        end
+local FAINT = { "Health bars are", "Power bars are", "Text is" }
+local function Faint()
+    if Tokens.Picked() ~= "custom" then return nil end
+    for i, check in ipairs(Tokens.Checks()) do
+        if check[2] < check[3] then return FAINT[i] end
     end
-    local plate = CardTexture(card, "BACKGROUND", spec.fill, spec.plate, spec.plateAlpha)
-    local edge = CardTexture(card, "BORDER", spec.border, spec.line, 1)
-    local scan = card:CreateTexture(nil, "OVERLAY", nil, 7)
-    scan:SetTexture(Theme.SCANLINE_TEXTURE, "REPEAT", "REPEAT")
-    if scan.SetHorizTile then scan:SetHorizTile(true) scan:SetVertTile(true) end
-    scan:SetPoint("TOPLEFT", card, "TOPLEFT", 3, -3)
-    scan:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -3, 3)
-    local name = I.Label(card, "", S.SMALL, { spec.acc[1], spec.acc[2], spec.acc[3], 1 })
-    name:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -8)
-    local bars = {
-        { CardBar(card, spec, spec.hp, 26, 12, spec.barFill, spec.barTile, 0.72), "hp" },
-        { CardBar(card, spec, spec.mp, 44, 8, spec.barFill, spec.barTile, 0.45), "mp" },
-        { CardBar(card, spec, spec.cast, 60, 14, Theme.FLAT_TEXTURE, false, 0.6), "cast" },
-    }
-    local function Lay()
-        local w = card:GetWidth()
-        if type(w) ~= "number" or w <= 0 then return end
-        for _, bar in ipairs(rawget(card, "fsFills") or {}) do
-            bar.fill:SetWidth(math.max(1, math.floor((w - 16) * bar.fraction)))
-        end
-    end
-    card:SetScript("OnSizeChanged", Lay)
-    holder.fsOnResize = Lay
-    local function Paint()
-        local v = Tokens.PreviewNeon(Tokens.Neon() or 100)
-        plate:SetVertexColor(v.plate[1], v.plate[2], v.plate[3], v.plateAlpha)
-        edge:SetVertexColor(v.line[1], v.line[2], v.line[3], 1)
-        glow:SetVertexColor(v.glow[1], v.glow[2], v.glow[3], v.glow[4])
-        scan:SetAlpha(v.scan)
-        name:SetText(v.name:upper())
-        name:SetTextColor(v.acc[1], v.acc[2], v.acc[3], 1)
-        for i, entry in ipairs(bars) do
-            local c = v[entry[2]]
-            entry[1]:SetColorTexture(v.track[1], v.track[2], v.track[3], 1)
-            local fill = card.fsFills[i] and card.fsFills[i].fill
-            if fill then fill:SetVertexColor(c[1], c[2], c[3], 1) end
-        end
-    end
-    UI.Stack(content, holder)
-    Lay()
-    I.Track(Paint)
-    return holder
 end
+
+local function AskName()
+    UI.Prompt("Name your new theme.", "", function(text)
+        local ok, reason = Tokens.SaveAs(text)
+        if not ok then return false, reason end
+        Refresh()
+    end)
+end
+
+-- The picked theme's five colours and the buttons that keep them.
+local function BuildCustomize(content)
+    UI.Section(content, {
+        title = "Customize",
+        tip = "Change any of the picked theme's five colors, then save them as a new theme with its own card above. The shapes, textures and motion stay those of the theme you started from.",
+        meta = function() return PickName() .. (Tokens.Changed() and ", changed" or "") end,
+    })
+    for i, color in ipairs(Tokens.COLORS) do ColorRow(content, color, i % 2 == 1 and "left" or "right") end
+    UI.Note(content, {
+        text = function() return (Faint() or "Text is") .. " hard to see on that background." end,
+        when = function() return Faint() ~= nil end,
+    })
+    UI.Acts(content, {
+        label = "Save",
+        buttons = {
+            { text = "SAVE AS NEW THEME", onClick = AskName },
+            { text = "SAVE", onClick = function() Tokens.Save() end,
+              enabled = function() return Tokens.CurrentSaved() ~= nil and Tokens.Changed() end,
+              reason = "Updates a theme of your own after you change it. The built in ones stay as they are." },
+            { text = "UNDO", onClick = function() Tokens.Undo() end, enabled = Tokens.Changed, reason = "Nothing has changed." },
+            { text = "DELETE", warn = true, onClick = function() Tokens.DeleteSaved() end,
+              enabled = function() return Tokens.CurrentSaved() ~= nil end, reason = "Only a theme you saved can be deleted.",
+              confirm = function() return ("Delete your theme %s?"):format(PickName()) end },
+            { text = "CODE", onClick = function()
+                UI.Prompt("Copy this code to share these colors, or paste one here to use it.", Tokens.Code(), function(text)
+                    if text == Tokens.Code() then return end
+                    local ok, reason = Tokens.ApplyCode(text)
+                    if not ok then return false, reason end
+                    Refresh()
+                end)
+            end },
+        },
+    })
+end
+
+local BuildEffects
 
 local function BuildPick(content)
     UI.Section(content, {
         title = "Theme",
         tip = "A theme sets the colors of the bars, frames, cast bar, data bar and panels, and which of the glow, scanlines and motion it keeps. Sizes, positions, text and fonts never change. It applies at the next Reload UI.",
-        meta = function() return Tokens.Name() end,
+        meta = PickName,
     })
     BuildCards(content)
     BuildWords(content)
     UI.Slider(content, {
         label = "Neon", min = 0, max = 100, step = 5, fmt = "%d %%",
         when = function() return Tokens.Picked() == "synth" end,
-        tip = "How loud Synthwave is. 100 is the look STUwave ships; lower mutes the colors, the glow and the scanlines, down to a quiet violet at 0. The card below shows it as you slide. It applies at the next Reload UI.",
+        tip = "How loud Synthwave is. 100 is the look STUwave ships; lower mutes the colors, the glow and the scanlines, down to a quiet violet at 0. Its card shows it as you slide. It applies at the next Reload UI.",
         get = function() return Tokens.Neon() or 100 end,
         set = function(value)
             -- SetNeon also makes Synthwave the pick, so a late write from this row (its box saving as the row hides
@@ -370,19 +422,17 @@ local function BuildPick(content)
             return true
         end,
     })
-    NeonCard(content)
-    UI.Info(content, {
-        label = "Colors", tip = "The five colors of the picked theme: accent, health, power, chrome, background.",
-        value = function() return Tokens.Chips(Tokens.Picked()) end,
-    })
     UI.Note(content, {
         text = "Your pick applies at the next Reload UI. Use Reload UI at the bottom of this window.",
         when = function() return Tokens.Pending() end,
     })
+    BuildCustomize(content)
+    BuildEffects(content)
 end
 
-local function BuildEffects(content)
-    UI.Section(content, { title = "Bars" })
+function BuildEffects(content)
+    UI.Section(content, { title = "Bars and effects", fold = true,
+        tip = "How bars are filled and what stays lit and moving, under every theme." })
     local looks = {}
     for _, l in ipairs(Tokens.BAR_LOOKS) do looks[#looks + 1] = { value = l[1], text = l[2] } end
     UI.Segmented(content, {
@@ -394,7 +444,6 @@ local function BuildEffects(content)
             return true
         end,
     })
-    UI.Section(content, { title = "Keep from theme" })
     UI.Toggle(content, {
         label = "Glow", key = Tokens.KEYS.glow,
         tip = "Off removes every outer glow and text glow the theme draws. Borders and fills stay.",
@@ -441,50 +490,6 @@ local function BuildEffects(content)
     })
 end
 
-local function BuildColors(content)
-    UI.Section(content, {
-        title = "Your own colors",
-        tip = "Touching any swatch makes a theme of your own, Your colors, on the shapes of the theme you started from. Panel fill, bar track and edges come from these five, so a set cannot come out unreadable by accident.",
-        meta = function()
-            local _, base = Tokens.CustomColors()
-            return "based on " .. Tokens.THEMES[base].name
-        end,
-    })
-    UI.Dropdown(content, {
-        label = "Start from",
-        tip = "Copies that theme's five colors into the swatches. Shapes, textures and animations stay the theme's.",
-        get = function() local _, base = Tokens.CustomColors() return base end,
-        text = function(value) return Tokens.THEMES[value] and Tokens.THEMES[value].name or tostring(value) end,
-        items = BaseItems,
-        set = function(base) Tokens.StartFrom(base) end,
-    })
-    for _, color in ipairs(Tokens.COLORS) do ColorRow(content, color) end
-    UI.Value(content, function()
-        local parts = {}
-        for _, check in ipairs(Tokens.Checks()) do
-            local ok = check[2] >= check[3]
-            parts[#parts + 1] = ("%s |cff%s%.1f:1 %s|r"):format(check[1], ok and "39ff14" or "ff2e97", check[2],
-                ok and "ok" or "too faint, raise it")
-        end
-        return table.concat(parts, "   ")
-    end)
-    UI.Acts(content, {
-        label = "Your colors",
-        buttons = {
-            { text = "RESET COLORS", onClick = function() Tokens.ResetColors() end,
-              confirm = "Put the five colors back to the theme you started from?" },
-            { text = "THEME CODE...", onClick = function()
-                UI.Prompt("Your theme code. Keep it, or paste another to use it.", Tokens.Code(), function(text)
-                    if text == Tokens.Code() then return end
-                    local ok, reason = Tokens.ApplyCode(text)
-                    if not ok then return false, reason end
-                    Refresh()
-                end)
-            end },
-        },
-    })
-end
-
 -- The footer's Reload UI count names a theme pick that has not been applied yet.
 if CW.AddReloadSource then
     CW.AddReloadSource(function()
@@ -497,7 +502,5 @@ CW.RegisterCategory({
     key = "theme", label = "Theme", group = "LOOK", order = 0,
     tabs = {
         { key = "pick", label = "Pick", build = BuildPick },
-        { key = "effects", label = "Effects", build = BuildEffects },
-        { key = "colors", label = "Colors", build = BuildColors },
     },
 })

@@ -231,17 +231,17 @@ local KEYS = {
     id = "theme.id", base = "theme.base", glow = "theme.glow", scan = "theme.scan", anim = "theme.anim",
     barlook = "theme.barlook", accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
     square = "theme.square", ember = "theme.ember", snow = "theme.snow", flick = "theme.flick", shine = "theme.shine",
-    rune = "theme.rune", neon = "theme.neon",
+    rune = "theme.rune", neon = "theme.neon", saved = "theme.saved",
 }
 Tokens.KEYS = KEYS
--- The five colours of "Your colors", in the order the page lists them: key, label, tip, and the palette slot a base theme
+-- The five colours of "Your colors", in the order the page lists them: key, label (what it paints), tip, and the palette slot a base theme
 -- gives it when the box is empty.
 Tokens.COLORS = {
-    { "accent", "Accent", "Labels, highlights and the cast bar.", "acc" },
-    { "health", "Health", "Health bars.", "hp" },
-    { "power", "Power", "Mana, rage and energy bars.", "mp" },
-    { "chrome", "Chrome", "Panel borders.", "line" },
-    { "bg", "Background", "Panels and bar tracks.", "track" },
+    { "accent", "Highlights", "Headings, lit labels and the cast bar.", "acc" },
+    { "health", "Health bars", "The health bar on every frame.", "hp" },
+    { "power", "Power bars", "Mana, rage and energy bars.", "mp" },
+    { "chrome", "Borders", "The line around every panel and frame.", "line" },
+    { "bg", "Backgrounds", "Panels, and the empty part of every bar.", "track" },
 }
 
 Config.RegisterDefault(KEYS.id, "synth")
@@ -583,11 +583,12 @@ end
 local SYNTH_FILES = {
     fill = "slice_cut2_fill.tga", border = "slice_cut2_border_c6.tga",
 }
-function Tokens.Preview(id)
+-- `own` ({ name, base, colors }) draws a theme the player saved.
+function Tokens.Preview(id, own)
     id = THEMES[id] and id or "synth"
     local key = id
-    if id == "custom" then key = CleanBase(Setting("base")) end
-    local colors = id == "custom" and Tokens.CustomColors() or nil
+    if id == "custom" then key = CleanBase(own and own.base or Setting("base")) end
+    local colors = id == "custom" and (own and own.colors or Tokens.CustomColors()) or nil
     local function rgb(hex)
         local r, g, b = Hex2(hex)
         return { r / 255, g / 255, b / 255 }
@@ -604,7 +605,12 @@ function Tokens.Preview(id)
         fill = MEDIA .. SYNTH_FILES.fill, border = MEDIA .. SYNTH_FILES.border,
         barFill = Theme.FLAT_TEXTURE, barTile = false,
     }
-    if colors then out.cast = out.acc end
+    if colors then   -- the grounds follow the background colour, as they do once it is applied
+        local hex = CustomHex(colors)
+        out.cast, out.track = out.acc, rgb(hex.track)
+        out.plate, out.plateAlpha = rgb(hex.plate[1]), hex.plate[2]
+        if own then out.name = own.name end
+    end
     if key ~= "synth" then
         out.fill = Tokens.TexOf(key, SYNTH_FILES.fill) or out.fill
         out.border = Tokens.TexOf(key, SYNTH_FILES.border) or out.border
@@ -708,6 +714,7 @@ end)
 
 local function ClearColors()
     for _, c in ipairs(Tokens.COLORS) do Config.Set(KEYS[c[1]], nil) end
+    Config.Set(KEYS.saved, nil)
 end
 
 -- The name shown for a pick (the saved one without an id).
@@ -763,17 +770,114 @@ function Tokens.SetColor(key, hex)
     return Config.Set(KEYS[key], NormHex(hex))
 end
 
--- "Start from": copies a theme's five colours into the swatches.
-function Tokens.StartFrom(base)
-    if not THEMES[base] or base == "custom" then return false end
+-------------------------------------------------------------------------------
+-- Themes the player saved
+-------------------------------------------------------------------------------
+-- ForeverSTUwaveDB.themes is a list of { name, base, colors = { accent, health, ... } }, account wide. Wearing one writes its base
+-- and five colours into the profile like any edit does (theme.id "custom"), with its name in theme.saved, so a profile carries its
+-- look even where the list does not have that theme.
+Tokens.SAVED_MAX, Tokens.NAME_MAX = 20, 16
+
+function Tokens.Saved()
+    local out = {}
+    local list = ForeverSTUwaveDB and ForeverSTUwaveDB.themes
+    if type(list) ~= "table" then return out end
+    for _, e in ipairs(list) do
+        local ok = type(e) == "table" and type(e.name) == "string" and type(e.colors) == "table"
+        if ok then
+            for _, c in ipairs(Tokens.COLORS) do ok = ok and ValidHex(e.colors[c[1]]) end
+        end
+        if ok then out[#out + 1] = e end
+    end
+    return out
+end
+
+local function FindSaved(name)
+    if type(name) ~= "string" then return nil end
+    for _, e in ipairs(Tokens.Saved()) do
+        if e.name:lower() == name:lower() then return e end
+    end
+end
+
+-- The saved theme being worn or edited, else nil.
+function Tokens.CurrentSaved()
+    return CleanId(Setting("id")) == "custom" and FindSaved(Setting("saved")) or nil
+end
+
+-- The card the pick belongs to: a theme's id, or "saved:" and a name. Editing a colour stays on the card it began from.
+function Tokens.Card()
+    local id = Tokens.Picked()
+    if id ~= "custom" then return id end
+    local own = Tokens.CurrentSaved()
+    return own and ("saved:" .. own.name) or CleanBase(Setting("base"))
+end
+
+-- True while the five colours differ from the card's own.
+function Tokens.Changed()
+    if Tokens.Picked() ~= "custom" then return false end
+    local now, base = Tokens.CustomColors()
+    local own = Tokens.CurrentSaved()
+    if own and CleanBase(own.base) ~= base then return true end
+    for _, c in ipairs(Tokens.COLORS) do
+        local was = own and NormHex(own.colors[c[1]]) or SlotHex(base, c[4])
+        if NormHex(now[c[1]]) ~= NormHex(was) then return true end
+    end
+    return false
+end
+
+function Tokens.PickSaved(name)
+    local own = FindSaved(name)
+    if not own then return false end
     ClearColors()
-    Config.Set(KEYS.base, base)
+    Config.Set(KEYS.base, CleanBase(own.base))
+    for _, c in ipairs(Tokens.COLORS) do Config.Set(KEYS[c[1]], NormHex(own.colors[c[1]])) end
+    Config.Set(KEYS.saved, own.name)
     return Config.Set(KEYS.id, "custom")
 end
 
-function Tokens.ResetColors()
-    ClearColors()
+-- Puts the card's own colours back.
+function Tokens.Undo()
+    local own = Tokens.CurrentSaved()
+    if own then return Tokens.PickSaved(own.name) end
+    return Tokens.Pick(Tokens.Card())
+end
+
+-- Writes the colours into the saved theme they came from.
+function Tokens.Save()
+    local own = Tokens.CurrentSaved()
+    if not own or (Config.IsReadOnly and Config.IsReadOnly()) then return false end
+    local now, base = Tokens.CustomColors()
+    own.base, own.colors = base, now
     return true
+end
+
+-- Keeps the five colours as a new theme called `name` and wears it. False and a reason when it cannot.
+function Tokens.SaveAs(name)
+    name = tostring(name or ""):gsub("[|%c]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return false, "Give it a name." end
+    if #name > Tokens.NAME_MAX then return false, ("Keep the name to %d letters."):format(Tokens.NAME_MAX) end
+    for _, theme in pairs(THEMES) do
+        if theme.name:lower() == name:lower() then return false, "That name belongs to a built in theme." end
+    end
+    if FindSaved(name) then return false, "You already have a theme with that name." end
+    if #Tokens.Saved() >= Tokens.SAVED_MAX then return false, ("You can keep %d themes. Delete one first."):format(Tokens.SAVED_MAX) end
+    if Config.IsReadOnly and Config.IsReadOnly() then return false, "Settings cannot be saved right now." end
+    local now, base = Tokens.CustomColors()
+    ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+    if type(ForeverSTUwaveDB.themes) ~= "table" then ForeverSTUwaveDB.themes = {} end
+    table.insert(ForeverSTUwaveDB.themes, { name = name, base = base, colors = now })
+    return Tokens.PickSaved(name)
+end
+
+-- Deletes the saved theme being worn; the theme it was built on takes its place.
+function Tokens.DeleteSaved()
+    local own = Tokens.CurrentSaved()
+    if not own then return false end
+    local list = ForeverSTUwaveDB.themes
+    for i = #list, 1, -1 do
+        if list[i] == own then table.remove(list, i) end
+    end
+    return Tokens.Pick(CleanBase(own.base))
 end
 
 -- "STU1:" and the five hexes (without the #) joined by dashes, then the base theme: a code to keep or paste elsewhere.
