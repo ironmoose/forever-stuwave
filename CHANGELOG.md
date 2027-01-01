@@ -47,6 +47,7 @@
 - Damage meters: linked windows stay on their shared panel when they are minimized, and the threat meter shows full names.
 - New theme: Classic. Bronze frames with small cut corners, dark leather, gold text, red buttons and shiny bars, over a stone hall floor, like the game's own windows. Pick it on the Theme page.
 - Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone and Classic.
+- A collapsed meter line at the edge of a joined panel has room inside the iron frame, so its tab no longer runs into the border.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

@@ -1024,8 +1024,15 @@ local function PlaceContent()
     ui.content:SetPoint("BOTTOMRIGHT", ui.well, "BOTTOMRIGHT", -S.CONTENT_R, S.CONTENT_B)
 end
 
+-- The accent as a colour escape: cyan under Synthwave, the picked theme's own elsewhere.
+local function Hot()
+    local c = FS.Theme.COLOR_MENU_TEXT or FS.Theme.COLOR_POWER
+    if not c or not FS.Theme.themeId or FS.Theme.themeId == "synth" then return "|cff22e0ff" end
+    return ("|cff%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
 local function UpdateCrumb(cat, tab)
-    local text = "|cff22e0ff" .. cat.label:upper() .. "|r"
+    local text = Hot() .. cat.label:upper() .. "|r"
     if tab and #cat.tabs > 1 then text = text .. " / " .. tab.label:upper() end
     ui.crumb:SetText(text)
 end
@@ -1344,7 +1351,7 @@ local function BuildChrome(frame)
     local sub = Label(frame, "", S.TEXT, C.muted)
     sub:SetPoint("TOPLEFT", frame, "TOPLEFT", S.PAD, -D.VER_Y)
     local version = Version()
-    sub:SetText((version and ("v" .. version .. "  \194\183  ") or "") .. "|cff22e0ff/fsconfig|r")
+    sub:SetText((version and ("v" .. version .. "  \194\183  ") or "") .. Hot() .. "/fsconfig|r")
     ui.version = sub
 
     local icon = UI.HelpIcon(frame,

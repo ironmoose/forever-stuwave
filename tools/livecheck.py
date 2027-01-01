@@ -122,9 +122,15 @@ def changed(before: Image.Image, after: Image.Image) -> float:
 
 
 def menu_visible(strip: Image.Image) -> bool:
-    """The game menu's first button: a cyan ring and label where the world is otherwise."""
+    """The game menu's first button: a cyan ring and label where the world is otherwise (Classic: gold on red)."""
     px = strip.tobytes()
-    return sum(1 for i in range(0, len(px), 3) if px[i] < 90 and px[i + 1] > 150 and px[i + 2] > 170) > 60
+    cyan = gold = red = 0
+    for i in range(0, len(px), 3):
+        r, g, b = px[i], px[i + 1], px[i + 2]
+        cyan += r < 90 and g > 150 and b > 170
+        gold += r > 200 and 150 < g < 225 and b < 70
+        red += 70 < r < 160 and g < 40 and b < 40
+    return cyan > 60 or (gold > 60 and red > 1500)
 
 
 def logged_errors(text: str) -> dict[str, int] | None:

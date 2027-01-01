@@ -674,7 +674,7 @@ end
 function Win:Under() return self.prev ~= nil and self.cfg.axis ~= "h" end
 
 -- The height the window stands at now, in pixels.
-function Win:Height() return self:IsMini() and Mini().Height(self:MinLook()) or self.cfg.h end
+function Win:Height() return self:IsMini() and Mini().Height(self:MinLook(), self) or self.cfg.h end
 
 -- The height of the part of the window under the title bar, in pixels.
 function Win:BodyHeight() return self.cfg.h - self:TitleHeight() end

@@ -487,7 +487,7 @@ def _theme_materials_dims() -> dict[str, tuple[int, int]]:
               "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
     classic = {"m_frame2": (32, 32), "m_corner": (32, 32), "m_corner_hi": (32, 32), "m_key_corner": (32, 32),
                "m_slant_line": (64, 64), "m_slant_hi": (64, 64), "m_slant_edge": (64, 64), "m_speckle": (128, 128),
-               "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
+               "m_button": (32, 64), "m_button_s": (16, 32), "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
     sets = {"classic": classic, "fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
             "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)},
             "neon25": {"console_tab_foot": (128, 128)}, "neon50": {"console_tab_foot": (128, 128)},

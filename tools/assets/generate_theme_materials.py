@@ -57,7 +57,7 @@ NAMES = {
                   "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle", "cell_slant", "deck_key_slant_outline",
                   "mask_minimap_tl", "m_key_corner", "m_key_corner_hi"],
     "classic": ["m_corner", "m_corner_hi", "m_frame2", "m_key_corner", "m_speckle", "m_slant_line", "m_slant_hi", "m_slant_edge",
-                "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
+                "m_button", "m_button_s", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -681,6 +681,45 @@ def classic_stone():
     return out
 
 
+BUTTON_REST = 0.8     # M.BUTTON_LOOK.normal: the resting face is drawn this bright, the hover in full
+
+
+def classic_button(w, h, cut, rim):
+    """A red button's whole face in full colour, nine-sliced by the runtime (Core/ThemeMaterials.lua, M.BUTTON_ART): a bronze
+    bevel `rim` texels wide with its bright ridge inside, a black line, a lit edge along the top and left with its shadow along
+    the bottom and right, and a face that glows a little in the middle."""
+    ss = 8
+    y, x = (np.mgrid[0:h * ss, 0:w * ss] + 0.5) / ss
+    nx, ny = np.minimum(x, w - x), np.minimum(y, h - y)
+    slope = (nx + ny - cut) / np.sqrt(2.0)
+    t = np.minimum(np.minimum(nx, ny), slope)
+    # how much the nearest edge faces the light (top left): 1 top, 0.7 left, 0.3 right, 0 bottom, the corners between
+    top, left = y < h / 2, x < w / 2
+    vertical, flank = np.where(top, 1.0, 0.0), np.where(left, 0.7, 0.3)
+    light = np.where(slope < np.minimum(nx, ny), (vertical + flank) / 2, np.where(ny <= nx, vertical, flank))[:, :, None]
+
+    def mix(a, b, k):
+        return np.array(hexrgb(a)) * (1 - k) + np.array(hexrgb(b)) * k
+
+    outer, ridge = mix("#4c3315", "#80603a", light), mix("#8a6a42", "#dcc8a6", light)
+    bevel = mix("#260201", "#a8120d", light ** 1.5)
+    across = np.clip((y - rim) / (h - 2 * rim), 0, 1)[:, :, None]
+    glow = np.exp(-((across - 0.45) / 0.3) ** 2)
+    face = mix("#4a0201", "#7c0502", glow)
+    t = t[:, :, None]
+    lit = 2 if rim > 2 else 1
+    colour = np.where(t < rim - 1, outer, np.where(t < rim, ridge, np.where(t < rim + 1, np.array([8.0, 2, 2]),
+                      np.where(t < rim + 1 + lit, bevel, face))))
+    inside = (t >= 0).astype(float)
+    cover = inside.reshape(h, ss, w, ss).mean(axis=(1, 3))
+    total = (colour * inside).reshape(h, ss, w, ss, 3).mean(axis=(1, 3))
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    shown = total / np.maximum(cover, 1e-9)[:, :, None] * (cover > 0)[:, :, None]
+    out[:, :, :3] = np.round(np.minimum(shown / BUTTON_REST, 255))
+    out[:, :, 3] = np.round(cover * 255)
+    return out
+
+
 def classic_mask_minimap():
     """White square with the top two corners cut a little past the body stroke's own, so the map's edge hides under it."""
     size, c = 256, 9
@@ -779,6 +818,7 @@ MAKERS = {
     "m_runes_glow_a": lambda: rune_strip("glow_0"), "m_runes_glow_b": lambda: rune_strip("glow_1"),
     "m_runes_glow_c": lambda: rune_strip("glow_2"),
     "console_tab_foot": shades_foot,
+    "m_button": lambda: classic_button(32, 64, 6, 3), "m_button_s": lambda: classic_button(16, 32, 3, 2),
     "m_slant_line": lambda: classic_slant((0, 2)), "m_slant_hi": lambda: classic_slant((1,)), "m_slant_edge": lambda: classic_slant((3,), CLASSIC_LIP),
 }
 

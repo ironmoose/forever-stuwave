@@ -1358,6 +1358,35 @@ function M.ButtonInk()
     return Theme.materialsId == "classic" and CLASSIC_BUTTON or Theme.COLOR_BUTTON_INK
 end
 
+-- Classic's red buttons wear a baked face over the plate: the bronze bevel, the black line and the glossy red, in full colour
+-- (tools/assets/generate_theme_materials.py, classic_button). `margin` is its nine-slice margin; a plate `short` pixels tall or
+-- less takes the small one.
+M.BUTTON_ART = { big = { file = "m_button", margin = 12 }, small = { file = "m_button_s", margin = 6 }, short = 25 }
+
+-- That face on `button`; nil under every other theme.
+function M.ButtonArt(button)
+    if Theme.materialsId ~= "classic" or not Theme.ApplyNineSlice then return nil end
+    return { face = button:CreateTexture(nil, "ARTWORK", nil, -8) }
+end
+
+-- Points the face at the big or the small art for a plate `px` physical pixels tall.
+function M.SizeButtonArt(art, px)
+    local want = px <= M.BUTTON_ART.short and M.BUTTON_ART.small or M.BUTTON_ART.big
+    if art.want == want then return end
+    art.want = want
+    art.face:SetTexture(Theme.Tex(MEDIA .. want.file .. ".tga"))
+    Theme.ApplyNineSlice(art.face, want.margin)
+end
+
+-- `state` is the button's: normal, hover, pressed or disabled; each is how bright the art is drawn (it is baked at the hover's
+-- brightness, so the resting face is a step under it) and its alpha.
+M.BUTTON_LOOK = { normal = { 0.8, 1 }, hover = { 1, 1 }, pressed = { 0.55, 1 }, disabled = { 0.5, 0.75 } }
+function M.PaintButtonArt(art, state)
+    local look = M.BUTTON_LOOK[state] or M.BUTTON_LOOK.normal
+    art.face:SetVertexColor(look[1], look[1], look[1], look[2])
+    if art.face.SetDesaturation then art.face:SetDesaturation(state == "disabled" and 0.5 or 0) end
+end
+
 local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole, classic = ClassicConsole }
 
 -- The halo of a block that wears the Console's chassis look (the class shoulders, ClassShoulder.lua) flickers with the Console's

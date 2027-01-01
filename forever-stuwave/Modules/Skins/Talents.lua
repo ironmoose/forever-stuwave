@@ -318,6 +318,12 @@ local EDGE_LOOK = {
     yellow = { color = C.cyan, px = EDGE.LIT_PX },
     red = { color = C.pink, px = EDGE.LIT_PX },
 }
+if Theme.OnRebind then   -- the two mixed looks follow the picked theme
+    Theme.OnRebind(function()
+        EDGE_LOOK.gray.color = Kit.Mix(Theme.COLOR_BORDER, Theme.COLOR_BAR_TRACK, 0.25)
+        EDGE_LOOK.locked.color = Kit.Mix(Theme.COLOR_BAR_BORDER, Theme.COLOR_BORDER, 0.35)
+    end)
+end
 local EDGE_PARTS = { "Line", "ArrowHead" }
 
 local function PaintEdge(edge)

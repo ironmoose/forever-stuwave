@@ -219,10 +219,21 @@ local function SeatPlate(button, p, es)
     Place(p.face, button, inset)
     Place(p.ring, button, inset)
     Place(p.halo, button, inset - HALO_PX / es)
+    if p.art then
+        Place(p.art.face, button, inset)
+        FS.ThemeMaterials.SizeButtonArt(p.art, (button:GetHeight() or 0) * es - 2 * p.inset)
+    end
     p.plateEs = es
 end
 
 local function PaintPlate(p, accent, S)
+    if p.art then   -- the baked face (Classic) stands in for the plate's fill and ring
+        local state = "normal"
+        for name, look in pairs(STATES) do if look == S then state = name end end
+        FS.ThemeMaterials.PaintButtonArt(p.art, state)
+        p.face:SetAlpha(0)
+        p.ring:SetAlpha(0)
+    end
     local face = Mix(FaceInk(), accent, S.wash)
     if p.flat then
         p.face:SetColorTexture(face[1], face[2], face[3], S.al)
@@ -325,6 +336,7 @@ function ButtonSkins.SkinCloseButton(button, opts)
 
     local skin, face, flat = BuildPlate(button, opts.accent or Theme.COLOR_HEALTH, X.CHAMFER)
     p.face, p.flat, p.halo, p.ring = face, flat, skin.glow, skin.border.ring
+    p.art = materials and materials.ButtonArt and materials.ButtonArt(button) or nil
 
     p.disc = button:CreateTexture(nil, "OVERLAY", nil, 2)
     p.disc:SetTexture(GLOW_ROUND_TEXTURE)
@@ -523,6 +535,7 @@ function ButtonSkins.SkinTextButton(button, opts)
     local skin, face, flat = BuildPlate(button, ring, chamfer)
     p.face, p.flat, p.halo = face, flat, skin.glow
     p.ring = skin.border.ring
+    p.art = materials and materials.ButtonArt and materials.ButtonArt(button) or nil
     SetLabelFonts(button, p)
     p.inset = 0
     PaintAndSeatText(button)

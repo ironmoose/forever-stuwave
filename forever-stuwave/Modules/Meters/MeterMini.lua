@@ -54,7 +54,7 @@ local K = {
     SB_H = 42, SB_PAD = 10, BADGE_H = 20, BADGE_W = 24, BADGE_PAD = 4, BADGE_CUT = 4, BADGE_TEXT = 12, BIG = 17, CAPTION = 9,
     PIP_W = 14, PIP_H = 5, PIP_GAP = 3, PIPS = 12, RIGHT_W = 70, LABEL_H = 13,
     CH_HEAD = 16, CH_ROW = 15, CH_GAP = 2, CH_PAD = 4, CH_TEXT = 10, GLYPH = 13,
-    HUD_H = 24, HUD_EDGE = 2, HUD_RIM = 6, HUD_PAD = 4, HUD_LABEL_W = 58, HUD_RANK_W = 22, HUD_GAP = 8, HUD_BAR_H = 4, HUD_RANK = 12,
+    HUD_H = 24, HUD_EDGE = 2, HUD_RIM = 6, HUD_ROOM = 5, HUD_PAD = 4, HUD_LABEL_W = 58, HUD_RANK_W = 22, HUD_GAP = 8, HUD_BAR_H = 4, HUD_RANK = 12,
     HUD_BIG = 13, HUD_FADE = 0.35 / 0.85, FADE_BASE = Bind({ 0.027, 0.012, 0.102 }, "COLOR_BAR_TRACK"),
     FADED = 0.55,
 }
@@ -66,11 +66,25 @@ local CHASE_O = { rank = true, icon = false, mark = "", single = true }
 
 local Build, Lay, Paint = {}, {}, {}
 
+-- The extra room a HUD line needs over and under it: in a group under an iron theme the first line meets the group's top rim and
+-- the last its bottom one (side by side, every line meets both). 0 anywhere else, and in every other theme.
+function M.RimRoom(win)
+    local mats = FS.ThemeMaterials
+    if not (win and win.cfg.group and mats and mats.IsIron and mats.IsIron()) then return 0, 0 end
+    if win.cfg.axis == "h" then return K.HUD_ROOM, K.HUD_ROOM end
+    local list = W.Members(win)
+    return list[1] == win and K.HUD_ROOM or 0, list[#list] == win and K.HUD_ROOM or 0
+end
+
 -- The height of a look, in pixels. The plate is the full window's row (so it follows the row height) in its padding.
-function M.Height(look)
+-- (With a window, a HUD line that meets the iron rim of its group is taller by that room: RimRoom.)
+function M.Height(look, win)
     if look == "scoreboard" then return K.SB_H end
     if look == "chase" then return K.CH_H end
-    if look == "hud" then return K.HUD_H end
+    if look == "hud" then
+        local top, foot = M.RimRoom(win)
+        return K.HUD_H + top + foot
+    end
     return S.Look().rowHeight + 2 * (K.PLATE_PAD + K.EDGE)
 end
 
@@ -430,21 +444,23 @@ Lay.hud = function(win, L)
     local mats = FS.ThemeMaterials
     local rim = win.cfg.group and mats and mats.IsIron and mats.IsIron() and K.HUD_RIM or 0
     L.fade:SetShown(rim == 0)   -- the group's own ground is enough; the fade would dim its rim
-    Kit.Place(L.edge, root, rim, rim > 0 and 3 or 0, K.HUD_EDGE, rim > 0 and h - 6 or h)
+    local top, foot = M.RimRoom(win)
+    local mid = (foot - top) / 2
+    Kit.Place(L.edge, root, rim, rim > 0 and top + 4 or 0, K.HUD_EDGE, rim > 0 and h - 8 or h)
     L.label:SetText(D.TypeInfo(L.meter).short)
     local labelW = math.max(K.HUD_LABEL_W, S.Round(S.TextWidth(L.label, root)) + 4)
     local x = rim + K.HUD_EDGE + K.HUD_PAD
-    Kit.Place(L.label, root, x, math.floor((h - K.LABEL) / 2), labelW, K.LABEL + 2)
+    Kit.Place(L.label, root, x, top + math.floor((h - K.LABEL) / 2), labelW, K.LABEL + 2)
     x = x + labelW + K.HUD_GAP
-    Kit.Place(L.rank, root, x, math.floor((h - K.HUD_RANK) / 2), K.HUD_RANK_W, K.HUD_RANK + 2)
+    Kit.Place(L.rank, root, x, top + math.floor((h - K.HUD_RANK) / 2), K.HUD_RANK_W, K.HUD_RANK + 2)
     x = x + K.HUD_RANK_W + K.HUD_GAP
     -- the figure takes the width its text needs at the right, the line the room between
     local k = Kit.U(root, 1)
     L.big:ClearAllPoints()
-    L.big:SetPoint("RIGHT", root, "RIGHT", -(rim + K.HUD_PAD) * k, 0)
+    L.big:SetPoint("RIGHT", root, "RIGHT", -(rim + K.HUD_PAD) * k, mid * k)
     if L.big.SetWidth then L.big:SetWidth(0) end
     L.bar:ClearAllPoints()
-    L.bar:SetPoint("LEFT", root, "LEFT", x * k, 0)
+    L.bar:SetPoint("LEFT", root, "LEFT", x * k, mid * k)
     L.bar:SetPoint("RIGHT", L.big, "LEFT", -K.HUD_GAP * k, 0)
     L.bar:SetHeight(K.HUD_BAR_H * k)
     L.track:ClearAllPoints()

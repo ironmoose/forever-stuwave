@@ -79,7 +79,8 @@ local _, FS = ...
 local SkinPanel = FS.Theme.SkinPanel
 local COLOR_BG = FS.Theme.COLOR_BG
 local COLOR_BORDER = FS.Theme.COLOR_BORDER
-local COLOR_MENU_TEXT = FS.Theme.COLOR_MENU_TEXT
+local COLOR_MENU_TEXT = { unpack(FS.Theme.COLOR_MENU_TEXT) }   -- a copy: the token starts as the power colour's own table
+if FS.Theme.Bind then FS.Theme.Bind(COLOR_MENU_TEXT, "COLOR_MENU_TEXT") end
 
 if not FS.PanelSkins.RequireExport(SkinPanel, "Menus.lua disabled: FS.Theme.SkinPanel missing") then return end
 

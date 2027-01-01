@@ -145,7 +145,7 @@ local THEMES = {
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, march = true, marchT = 1.4 },
         look = { shape = { kind = "bevel", p = 6, b = 2, k = 4, bw = 2 }, cast = "solid", fill = "gloss",
             xpRamp = { { 0.34, 0, 0.33 }, { 0.58, 0, 0.55 }, { 0.80, 0.28, 0.77 } },
-            xpRested = { { 0.05, 0.22, 0.78 }, { 0.10, 0.32, 0.92 }, { 0.32, 0.54, 1 } }, xpReserve = { 0.07, 0.11, 0.24, 0.7 } },
+            xpRested = { { 0.05, 0.22, 0.78 }, { 0.10, 0.32, 0.92 }, { 0.32, 0.54, 1 } }, xpReserve = { 0.24, 0.04, 0.27, 0.85 } },
     },
     shades = {
         name = "Shades", short = "Synthwave with the volume turned down: the same shapes, glow and motion in muted colors.",
