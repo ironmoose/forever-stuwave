@@ -54,7 +54,7 @@ local K = {
     SB_H = 42, SB_PAD = 10, BADGE_H = 20, BADGE_W = 24, BADGE_PAD = 4, BADGE_CUT = 4, BADGE_TEXT = 12, BIG = 17, CAPTION = 9,
     PIP_W = 14, PIP_H = 5, PIP_GAP = 3, PIPS = 12, RIGHT_W = 70, LABEL_H = 13,
     CH_HEAD = 16, CH_ROW = 15, CH_GAP = 2, CH_PAD = 4, CH_TEXT = 10, GLYPH = 13,
-    HUD_H = 24, HUD_EDGE = 2, HUD_PAD = 4, HUD_LABEL_W = 58, HUD_RANK_W = 22, HUD_GAP = 8, HUD_BAR_H = 4, HUD_RANK = 12,
+    HUD_H = 24, HUD_EDGE = 2, HUD_RIM = 6, HUD_PAD = 4, HUD_LABEL_W = 58, HUD_RANK_W = 22, HUD_GAP = 8, HUD_BAR_H = 4, HUD_RANK = 12,
     HUD_BIG = 13, HUD_FADE = 0.35 / 0.85, FADE_BASE = Bind({ 0.027, 0.012, 0.102 }, "COLOR_BAR_TRACK"),
     FADED = 0.55,
 }
@@ -424,10 +424,13 @@ Lay.hud = function(win, L)
     else
         L.fade:SetVertexColor(base[1], base[2], base[3], a1 * (1 + K.HUD_FADE) / 2)
     end
-    Kit.Place(L.edge, root, 0, 0, K.HUD_EDGE, h)
+    -- in a group under the iron themes the line stands inside the group's rim, not on it
+    local mats = FS.ThemeMaterials
+    local rim = win.cfg.group and mats and mats.IsIron and mats.IsIron() and K.HUD_RIM or 0
+    Kit.Place(L.edge, root, rim, rim > 0 and 3 or 0, K.HUD_EDGE, rim > 0 and h - 6 or h)
     L.label:SetText(D.TypeInfo(L.meter).short)
     local labelW = math.max(K.HUD_LABEL_W, S.Round(S.TextWidth(L.label, root)) + 4)
-    local x = K.HUD_EDGE + K.HUD_PAD
+    local x = rim + K.HUD_EDGE + K.HUD_PAD
     Kit.Place(L.label, root, x, math.floor((h - K.LABEL) / 2), labelW, K.LABEL + 2)
     x = x + labelW + K.HUD_GAP
     Kit.Place(L.rank, root, x, math.floor((h - K.HUD_RANK) / 2), K.HUD_RANK_W, K.HUD_RANK + 2)
@@ -435,7 +438,7 @@ Lay.hud = function(win, L)
     -- the figure takes the width its text needs at the right, the line the room between
     local k = Kit.U(root, 1)
     L.big:ClearAllPoints()
-    L.big:SetPoint("RIGHT", root, "RIGHT", -K.HUD_PAD * k, 0)
+    L.big:SetPoint("RIGHT", root, "RIGHT", -(rim + K.HUD_PAD) * k, 0)
     if L.big.SetWidth then L.big:SetWidth(0) end
     L.bar:ClearAllPoints()
     L.bar:SetPoint("LEFT", root, "LEFT", x * k, 0)

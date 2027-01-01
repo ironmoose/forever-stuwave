@@ -194,6 +194,7 @@ function Obj:StopMovingOrSizing()
     self.moving, self.sizing = nil, nil
 end
 
+function Obj:GetRegions() return unpack(self.regions) end
 function Obj:CreateTexture(name, layer, template, sub)
     local t = Make("Texture", self)
     t.layer, t.sub = layer, sub
@@ -418,6 +419,7 @@ local function ThemeStub()
         local fill, glow, border = frame:CreateTexture(nil, "BACKGROUND"), frame:CreateTexture(nil, "BACKGROUND"), frame:CreateTexture(nil, "BORDER")
         local c = opts and opts.fillColor
         if c then fill:SetVertexColor(c[1], c[2], c[3], c[4] or 0.92) end
+        if __iron then frame.ironRim = frame:CreateTexture(nil, "BORDER") end   -- an iron plate lays its rim over the three
         return fill, glow, border
     end
     function T.FxA(_, a) return a end
@@ -504,6 +506,10 @@ function World(opts)
         IsSecret = function(v) return issecretvalue(v) end,
         DamageMeterSkin = { RAMPS = { SHAMAN = { { 0.125, 0.25, 1 }, { 0.25, 0.91, 1 } }, WARRIOR = { { 0.69, 0.38, 0.11 }, { 1, 0.88, 0.63 } } } },
     }
+    __iron = opts.iron
+    if opts.iron then
+        FS.ThemeMaterials = { IsIron = function() return true end, IronPad = function(_, pad, px) return math.max(pad, px or 4) end }
+    end
     local toneOf = {}
     function FS.DamageMeterSkin.Tones(ramp)
         if not toneOf[ramp] then
@@ -1026,6 +1032,21 @@ case("test_fight_fills_every_meter_moves_reads_as_test_and_leaves_nothing_behind
     eq(win.cfg.segment, "current")
     T.Start(false)
     no(T.Running(), "started in a fight")
+""")
+
+case("iron_plate_pieces_go_down_with_the_box_in_a_group_and_in_the_hud_line", """
+    World({ iron = true })
+    local a = W.Get(1)
+    yes(a.frame.ironRim:IsShown(), "a window on its own wears its rim")
+    local b = W.Add({ meter = "threat" })
+    W.Link(b, a, "below")
+    no(a.frame.ironRim:IsShown() or b.frame.ironRim:IsShown(), "a rim inside the group's panel")
+    b.cfg.minLook = "hud"; b:SetMinimized(true)
+    no(b.frame.ironRim:IsShown(), "no rim round a HUD line in a group")
+    W.Unlink(b); b:Layout()
+    no(b.frame.ironRim:IsShown(), "nor round one on its own")
+    b:SetMinimized(false)
+    yes(a.frame.ironRim:IsShown() and b.frame.ironRim:IsShown(), "both rims are back")
 """)
 
 case("gear_joins_splits_tests_hides_and_a_joined_window_has_one_too", """

@@ -46,6 +46,7 @@
 - Gear durability, Equalizer look: the worst piece is named in readable text in place of nine tiny letters, and pointing at any durability look lists every piece with its percent. A worn wand or bracers is named as itself.
 - Damage meters: linked windows stay on their shared panel when they are minimized, and the threat meter shows full names.
 - New theme: Classic. Bronze frames with small cut corners, dark leather, gold text, red buttons and shiny bars, over a stone hall floor, like the game's own windows. Pick it on the Theme page.
+- Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone and Classic.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

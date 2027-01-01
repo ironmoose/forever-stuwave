@@ -1026,6 +1026,8 @@ local function ThemeColours()
     if type(ramp) == "table" and type(ramp[1]) == "table" then
         -- a theme that names three colours of its own (Classic: the game's purple, and its blue while rested)
         SetStops(ramp)
+        local c = T.look.xpReserve   -- the rested stretch ahead of the run: a faint shade, never the run's own blue
+        if c then RESTED_COLOR[1], RESTED_COLOR[2], RESTED_COLOR[3], RESTED_COLOR[4] = c[1], c[2], c[3], c[4] end
     elseif type(ramp) == "table" and #ramp == 3 and T[ramp[1]] and T[ramp[2]] and T[ramp[3]] then
         -- a theme that names its own three tokens (Fire: ember red, red, orange, so the gold rested run stays apart); the first is darkened as the cool end
         for i = 1, 3 do

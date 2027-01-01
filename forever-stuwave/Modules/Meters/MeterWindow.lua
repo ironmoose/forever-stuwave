@@ -446,6 +446,10 @@ function Win:Build()
     local fill, glow, border = Theme.AddPanelChrome(f, { fillColor = TERM_BG, accent = Kit.HOT, glowAlpha = Iron() and 0 or nil })
     ui.fill = fill
     ui.chrome = { fill, glow, border }   -- the box: the HUD line look puts it down
+    if Iron() and f.GetRegions then      -- the iron plates lay more pieces over it (rim, frame line, corners): they go with the box
+        ui.chrome = {}
+        for _, r in ipairs({ f:GetRegions() }) do if r:IsShown() then ui.chrome[#ui.chrome + 1] = r end end
+    end
     ui.titleSize = LAY.TEXT
     local c, tri = CutCorner()
     ui.cut = c
@@ -662,7 +666,8 @@ end
 function Win:TitleHeight()
     local size = Look().titleSize
     if self:Under() then return size + LAY.SUB_H - LAY.TEXT end
-    return TitleH(size)
+    local mats = FS.ThemeMaterials
+    return TitleH(size) + (mats and mats.IsIron and Theme.materialsId == "classic" and 4 or 0)   -- Classic's rim is the widest: the title clears it
 end
 
 -- The window hangs under another one of its group.
