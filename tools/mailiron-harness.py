@@ -58,7 +58,7 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone")
+IRON = ("viking", "runestone", "classic")
 KINDS = ("inbox", "letter", "send")
 EPS = 0.002
 

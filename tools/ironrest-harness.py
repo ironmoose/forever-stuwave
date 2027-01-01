@@ -64,7 +64,7 @@ def check(fn):
 
 
 IRON = R.IRON
-GLOW_OFF = ("viking", "runestone", "mini", "minisq")
+GLOW_OFF = ("viking", "runestone", "classic", "mini", "minisq")
 GLOW_ON = ("synth", "shades", "ice", "fire")
 INSET = 4          # ThemeMaterials.IRON_INSET_PX: the inner frame line's distance from the plate's edge
 EPS = 1e-3
@@ -115,6 +115,7 @@ PICK_PINS = {
     "minimap": {
         "viking": "e5372555435599e832c2bd3f501a54a3d73f53f7d259ce08c59e473f600fe192",
         "runestone": "7b8d89dd3afd6198b0ec9876483df2b69a94caea3686e1a52b31182ece1a78e0",
+        "classic": "c0e21aff2232d8c612378065676b96cbfd5071ee4b0ac02d3c251646cb3dee80",
         "shades": "6861f7e301782c9028dc4922d08542305536a2398ed718239197493ba4617e1b",
         "ice": "86e8cdba086f405958bcf613f83314b9bbbe36fd3389ad7d984f0724345a014c",
         "fire": "b626cd359a1fb1b970da10b30e950ece32c4d94139522f645170d15acea4a7bf",
@@ -124,6 +125,7 @@ PICK_PINS = {
     "bars": {
         "viking": "9b861f9c1b3df20cdec6b764e0686a124882160703bfb64ebd267564092ee85d",
         "runestone": "07037018cb9b29163e64cf0c5a17b9bdb89c1fb8695ea243cba412bc97658fde",
+        "classic": "59bfb94d52a670c9a241958063327ba78c80ff4090717a271c3f45ea20c91b83",
         "shades": "a79993db8ac4a0cb21b2c0cfcf5d876fd3376f026eb506866794f411c448f10c",
         "ice": "912495a2eb776b5204091299a1cea8ab03243311f67d8ad090cd41c645f391a3",
         "fire": "41fb908791761d7d35da6b34700e23680100d52f0d70b5539f37905e1675809e",
@@ -133,6 +135,7 @@ PICK_PINS = {
     "aura": {
         "viking": "ba3b72fa363cc81f4bf2d47d98d745a9a1c169f444a40fd5102ec0feb9a55a8a",
         "runestone": "46162261eba6c91151262e45282c828f8fd5d9451d1d823405b171be9de94043",
+        "classic": "3298c3ab8ca597cef1320b5bbd07d8321ef8c768de3d9b354c78b838f8ae7d86",
         "shades": "ec84798ee93539f5a4ac198b6117b5d5c3c0a0375117476952cd77c097738d72",
         "ice": "4ad6bbdfb855ffe7acd423156f823319748043d5d75caeea7441a2ee0388486e",
         "fire": "bd8e7737136317abfd6e11ae2d95a1ec55066f93a11d2246d283d8dbfbb5998a",
@@ -142,6 +145,7 @@ PICK_PINS = {
     "pet": {
         "viking": "ac62386dadf135f5f182edb90f86ac6df133e3f3e7fe1dbe61d98bde0f58089a",
         "runestone": "aa79a3dd7c9f724d7240851906f915adcdbf565263dfd33712cff8c8c5f16ed5",
+        "classic": "47fb5a03fd74baf734029d318f268e2a4da76e9390c613338d8a62c56757766c",
         "shades": "ef78f1778a702b945d1fc6e959ac9f26e64a47d50dd3b8b1ae1cb9a5ef6cfbb5",
         "ice": "41b2195c995de3f05c9359973ee60597b5fc9da2a8e5d9ca5618499ebf8fbef4",
         "fire": "5207bb67e77de6973d21a29867a720dc0f847216a4814f9e3e931ef4f8a137bf",
@@ -151,6 +155,7 @@ PICK_PINS = {
     "bugreport": {
         "viking": "3d46c6cf9966f333ccbabf390b64c754ec7fa93fffb9a036b1a9f8e941675dae",
         "runestone": "49b7d01aa609e0975bcf1722c97183ed6f6e49b2cca5374a98a3f3e59445504e",
+        "classic": "45f91f8840bcf160f60940176309d12fc9b74f4e4c5e438c66bad215d02fb8ff",
         "shades": "8db306ef60d1a1e76b0479df5d7dd42482189c3e50fd39782cd7231e1d04ee9f",
         "ice": "975f2a53eb7ecc2ac247351e248653fb9c6da6e3c5406b91f88680a0e64f6d91",
         "fire": "b5b358e959e9d825dfa62e1a674d10ee42cbb8cfea63a13a928758e2ae206ff5",
@@ -160,6 +165,7 @@ PICK_PINS = {
     "combo": {
         "viking": "6ae28316731be89ea846bcf0340855f6f6897cd93bb5d2a234bff2236d17aa6c",
         "runestone": "adbdfd5d06af8f41d4b422e40eb35c690e422fed33cc16200c5a1d73f70c8a2b",
+        "classic": "5101625811f556ac7b68a26ed3b27cea63b79cdcb50cc2bf2d338ce66c4ea88e",
         "shades": "6a2e250f2bc6bd82ce31ee1b7b2a16033786e5e9106d4fcca482e5cf97942f9c",
         "ice": "4b54cff9668cee94c9a91bc6c0b2ba715e64d7e49a60fa81553d3d67a8cc3b83",
         "fire": "166926395be26d09f9681bf3cb08364d824272e71930dd9f238b28ce33fc43ee",
@@ -169,6 +175,7 @@ PICK_PINS = {
     "plates": {
         "viking": "3142db3872ad2db15d2e7f7c9588822cab21cf68bf203363481657e307025f80",
         "runestone": "2095395ac827da51d05a42a1944b96d0ae46bc9d8298ae5155399bb6a119afaa",
+        "classic": "12487fed42e1a1bba3c401bfd4d19ed5e2303fceab21fdef129a410d1e466878",
         "shades": "e046abc086398dcb7ffa80adb866aa2d8953b81570de5db929bef50be9059280",
         "ice": "19937db1336566267a528626aeb47994432f2d66fab77e50a3af5858c37195b3",
         "fire": "1e12b6a41e9a0f2e5dbbedd354ae21a23121a6ae738fd14d269ed3a9e5e12fe3",

@@ -61,7 +61,7 @@ def _load(name: str, file: str):
 TT = _load("themetokens_harness", "themetokens-harness.py")
 
 # the themes the Theme page offers, and the pick each preview and each check is made under
-THEMES = ["synth", "viking", "runestone", "shades", "ice", "fire", "mini"]
+THEMES = ["synth", "viking", "runestone", "classic", "shades", "ice", "fire", "mini"]
 EXTRA_PICKS = {"minisq": ["mini", {"square": True}]}   # Minimalist with its square corners option
 
 CHECKS: list = []
@@ -493,7 +493,7 @@ def the_theme_entries_are_viking_and_runestone_not_one_with_a_variant():
     lua = mat_world("synth")
     order = list(py(lua.eval("Tokens.ORDER")))
     # Shades left the picker: it is the 0 % end of Synthwave's Neon slider
-    assert order == ["synth", "viking", "runestone", "ice", "fire", "mini"], order
+    assert order == ["synth", "viking", "runestone", "classic", "ice", "fire", "mini"], order
     for pick in ("viking", "runestone"):
         w = mat_world(pick)
         assert w.eval("Theme.materialsId") == pick and w.eval("Theme.chromeKey") == pick, pick

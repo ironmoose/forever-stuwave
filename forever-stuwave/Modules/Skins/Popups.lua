@@ -116,6 +116,11 @@ local function GlowAlpha(a)
 end
 
 local IRON_LABEL = { violet = "COLOR_MENU_TEXT", cyan = "COLOR_GOLD", pink = "COLOR_HEALTH" }
+-- The token a button's label wears. Classic's health colour is green, which is unreadable on its red button: gold like the rest.
+local function LabelToken(kind)
+    if kind == "pink" and FS.Theme.materialsId == "classic" then return "COLOR_MENU_TEXT" end
+    return IRON_LABEL[kind] or "COLOR_MENU_TEXT"
+end
 local IRON_LIFT = { hover = 0.12 }              -- the label lift of the hover state (Core/ButtonSkins.lua STATES)
 local ironFonts = {}
 
@@ -128,7 +133,7 @@ local function IronFonts(kind, size)
     local key = kind .. ":" .. size
     if ironFonts[key] then return ironFonts[key] end
     local Theme = FS.Theme
-    local base = Theme[IRON_LABEL[kind] or "COLOR_MENU_TEXT"] or Theme.COLOR_MENU_TEXT
+    local base = Theme[LabelToken(kind)] or Theme.COLOR_MENU_TEXT
     local function make(suffix, lift, alpha)
         if type(CreateFont) ~= "function" then return nil end
         local ok, object = pcall(CreateFont, "ForeverSTUwaveIronText" .. kind .. size .. suffix)
@@ -149,10 +154,17 @@ local function RingOf(p)
     return p.accentColor or (p.iron and p.iron.ring) or p.accent or FS.Theme.COLOR_HEALTH
 end
 
+-- The ink Core paints a face from, and the ground it is moved to here: the bar track, or the theme's own button colour (Classic).
+local function FaceInks()
+    local Theme, mats = FS.Theme, FS.ThemeMaterials
+    local ink = mats and mats.ButtonInk and mats.ButtonInk() or Theme.COLOR_BUTTON_INK
+    return ink, ink ~= Theme.COLOR_BUTTON_INK and ink or Theme.COLOR_BAR_TRACK
+end
+
 -- The face colour Core paints is the ink mixed toward the ring by the state's wash: that wash, recovered, applied to the ground.
 local function Grounded(p, r, g, b)
-    local Theme = FS.Theme
-    local ink, ring, ground = Theme.COLOR_BUTTON_INK, RingOf(p), Theme.COLOR_BAR_TRACK
+    local ink, ground = FaceInks()
+    local ring = RingOf(p)
     local wash, best = 0, 0
     for i, v in ipairs({ r, g, b }) do
         local d = ring[i] - ink[i]
@@ -176,7 +188,7 @@ local function GroundFace(p)
         end
     end
     if not (p.hover or p.pressed) then
-        local ink = FS.Theme.COLOR_BUTTON_INK
+        local ink = FaceInks()
         p.face[p.flat and "SetColorTexture" or "SetVertexColor"](p.face, ink[1], ink[2], ink[3], 1)
     end
 end
@@ -185,7 +197,7 @@ local function IronText(button, p)
     local Theme = FS.Theme
     local kind = IRON_LABEL[p.accent] and p.accent or "violet"
     p.accentColor = Theme.COLOR_BORDER
-    p.label = Theme[IRON_LABEL[kind]]
+    p.label = Theme[LabelToken(kind)]
     local size = p.size or 11
     if p.ironKind ~= kind or p.ironSize ~= size then
         p.ironKind, p.ironSize = kind, size

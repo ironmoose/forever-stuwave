@@ -55,10 +55,11 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone")
+IRON = ("viking", "runestone", "classic")
+STAIR_IRON = ("viking", "runestone")   # the two that step their corners in a stair; Classic has its own (themeclassic-harness.py)
 EPS = 1e-6
 # every picked theme (the iron two first): Synthwave alone stays byte identical, the others follow their tokens
-PICKED = {"viking": ("viking", None), "runestone": ("runestone", None), "shades": ("shades", None), "ice": ("ice", None),
+PICKED = {"viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "shades": ("shades", None), "ice": ("ice", None),
           "fire": ("fire", None), "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 
 # Every scene is a function (pick, toggles) -> (lua, entries, ...): the module file built over the Blizzard frames it restyles.
@@ -413,7 +414,7 @@ def button_parts(entries, i):
 def every_game_menu_button_is_an_iron_plate_with_its_own_text_colour():
     # Support, Store, Options, Keybindings, Macros, AddOns, Edit Mode, Log Out, Exit Game, Return to Game
     danger, primary = (8, 9), (10,)
-    for pick in IRON:
+    for pick in STAIR_IRON:
         lua, entries = H.menu_scene(pick)
         border, track = token(lua, "COLOR_BORDER"), token(lua, "COLOR_BAR_TRACK")
         assert not glows(entries), (pick, "no halo on any button")
@@ -428,7 +429,7 @@ def every_game_menu_button_is_an_iron_plate_with_its_own_text_colour():
 
 @check
 def a_game_menu_button_lights_in_iron_tones_when_hovered_and_pressed():
-    for pick in IRON:
+    for pick in STAIR_IRON:
         lua0, normal = H.menu_scene(pick)
         lua, entries = H.menu_scene(pick, None, None, "hover")
         border, track = token(lua, "COLOR_BORDER"), token(lua, "COLOR_BAR_TRACK")
@@ -483,7 +484,7 @@ def the_thunder_clap_tab_has_no_glow_ring_or_neon_under_iron():
 
 # ---- checks: no glow on a surface of a theme that draws none ---------------------------------------------------------------------
 
-GLOWLESS = ("viking", "runestone", "mini")
+GLOWLESS = ("viking", "runestone", "classic", "mini")
 SOFT_FILES = ("glow", "loc_tick.tga", "soft", "halo", "bloom", "flash")     # baked blurs: a file with one of these in its name is a glow
 
 

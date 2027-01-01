@@ -184,12 +184,18 @@ local function OwnPieces(button)
     return keep
 end
 
+-- The colour a button's face starts from: the theme's own (Core/ThemeMaterials.lua), else the shared button ink.
+local function FaceInk()
+    local materials = FS.ThemeMaterials
+    return materials and materials.ButtonInk and materials.ButtonInk() or Theme.COLOR_BUTTON_INK
+end
+
 -- Ring, halo and face of a button at chamfer `c`: the Theme.SkinButton ring and glow (reused when an earlier
 -- call drew them) plus a cut slice fill under them. Returns skin, face, flatFace.
 local function BuildPlate(button, accent, chamfer)
     local skin = Theme.SkinButton(button, { borderColor = accent, chamfer = chamfer, glowAlpha = STATES.normal.halo })
     skin.managed = true -- SeatPlate seats the halo (inset and pixels), not Theme's own re-seat
-    local face = Theme.AddCutSliceFill(button, Theme.COLOR_BUTTON_INK, chamfer)
+    local face = Theme.AddCutSliceFill(button, FaceInk(), chamfer)
     local flat = false
     if not face then
         -- "round" corners, or a client that cannot slice a texture: a flat fill is what is left
@@ -217,7 +223,7 @@ local function SeatPlate(button, p, es)
 end
 
 local function PaintPlate(p, accent, S)
-    local face = Mix(Theme.COLOR_BUTTON_INK, accent, S.wash)
+    local face = Mix(FaceInk(), accent, S.wash)
     if p.flat then
         p.face:SetColorTexture(face[1], face[2], face[3], S.al)
     else
@@ -509,7 +515,8 @@ function ButtonSkins.SkinTextButton(button, opts)
     -- the stair themes (Viking, Runestone, Ice) step every corner 6 pixels and a little past: on a button this short (the layout
     -- editor's DONE, 18 to 24 tall) that is a notch the size of the button's corner, so it wears the small step plate they use for
     -- every other short plate. Every other theme, and a caller that names its own chamfer, keeps what it had.
-    if not opts.chamfer and Theme.shapeKind == "stair" and height > 0 and height <= X.SHORT_STAIR_H and materials and materials.PLATE_CHAMFER then
+    local steps = Theme.shapeKind == "stair" or Theme.shapeKind == "bevel"   -- (Classic's short buttons are nearly square too)
+    if not opts.chamfer and steps and height > 0 and height <= X.SHORT_STAIR_H and materials and materials.PLATE_CHAMFER then
         chamfer = materials.PLATE_CHAMFER
     end
     if chamfer < 2 then chamfer = Theme.CUT_SIZES[1] end

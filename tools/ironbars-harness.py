@@ -63,6 +63,7 @@ def check(fn):
 
 
 IRON = B.IRON
+STAIR_IRON = ("viking", "runestone")   # the two that step their corners in a stair; Classic has its own (themeclassic-harness.py)
 OTHERS = B.OTHERS
 EPS = 1e-6
 name_of = B.name_of
@@ -183,13 +184,13 @@ def key_checks(pick: str, scene: str, spots: tuple, lua_name: str) -> None:
 
 @check
 def an_iron_action_key_wears_the_small_plate_and_the_stepped_corners():
-    for pick in IRON:
+    for pick in STAIR_IRON:
         key_checks(pick, "keys", ACTION_KEYS, "keys lua")
 
 
 @check
 def an_iron_stance_key_wears_the_small_plate_and_the_stepped_corners():
-    for pick in IRON:
+    for pick in STAIR_IRON:
         key_checks(pick, "stance keys and rail", STANCE_KEYS, "stance lua")
 
 
@@ -283,7 +284,7 @@ def overlap(a, b) -> bool:
 
 @check
 def the_iron_console_squares_wear_one_stair_stroke_with_the_lines_and_the_fill_cut_to_it():
-    for pick in IRON:
+    for pick in STAIR_IRON:
         sc = scenes_of(pick)
         con = shown(sc["console"])
         lua = sc["console lua"]
@@ -319,7 +320,7 @@ def only_the_iron_consoles_wear_the_stair_stroke_cells():
 
 @check
 def the_tab_top_line_sits_on_the_tab_top():
-    for pick in IRON + ("mini",):
+    for pick in STAIR_IRON + ("mini",):
         con = shown(scenes_of(pick)["console"])
         lines = [e for e in con if e["layer"] == "BORDER" and flat(e) and abs(e["h"] - 1) < EPS and e["w"] > 100]
         assert lines, (pick, "a tab top line is drawn")
@@ -395,7 +396,7 @@ def the_key_corner_art_is_crisp_mirrored_and_smears_nothing():
         print("      (Pillow missing: no art checks)")
         return
     margin = 8
-    for pick in IRON:
+    for pick in STAIR_IRON:
         d = THEMES_DIR / pick
         corner, hi = (TI.alpha_grid(TI.tga(d / f"{n}.tga")) for n in ("m_key_corner", "m_key_corner_hi"))
         for name, grid in (("m_key_corner", corner), ("m_key_corner_hi", hi)):
@@ -417,7 +418,7 @@ def the_key_corner_art_is_crisp_mirrored_and_smears_nothing():
 @check
 def the_manifest_lists_the_key_corner_art_for_the_iron_themes_only():
     text = (ADDON / "Core/ThemeChromeData.lua").read_text(encoding="utf-8")
-    for pick in IRON:
+    for pick in STAIR_IRON:
         i = text.index(f'    {pick} = {{ dir = "{pick}"')
         block = text[i:text.index("        } },", i)]
         for name in ("m_key_corner.tga", "m_key_corner_hi.tga"):

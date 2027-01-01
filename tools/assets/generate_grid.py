@@ -749,6 +749,124 @@ def floor_fire_lava():
     return c.bgra()
 
 
+def _hash01(i, j, seed):
+    """A steady 0..1 number per integer cell (i, j)."""
+    n = (i.astype(np.int64) * 374761393 + j.astype(np.int64) * 668265263 + seed * 2147483647) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
+
+
+def _soft_noise(x, y, cell, seed):
+    """Smooth value noise, 0..1, one lattice step per `cell` (the unit x and y are in)."""
+    x, y = x / cell, y / cell
+    i, j = np.floor(x), np.floor(y)
+    fx, fy = x - i, y - j
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    a, b = _hash01(i, j, seed), _hash01(i + 1, j, seed)
+    c, d = _hash01(i, j + 1, seed), _hash01(i + 1, j + 1, seed)
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+
+
+CLASSIC_FLARE = 0.6
+
+
+def _torchlight(p):
+    """Pools of warm light along the floor, 0..1: the brightest under the vanishing point, four fainter ones out to the sides."""
+    x = p.sx / p.w
+    light = np.zeros(p.shape)
+    for at, width, strength in ((0.5, 0.17, 1.0), (0.24, 0.09, 0.6), (0.76, 0.09, 0.6), (0.05, 0.07, 0.45), (0.95, 0.07, 0.45)):
+        light = np.maximum(light, strength * np.exp(-((x - at) / width) ** 2))
+    return light * (1 - 0.35 * p.t)
+
+
+def _stone_floor(tile_fn, opacity):
+    """A paved floor: `tile_fn(p, u, v)` answers (stone rgb 0..255 as three arrays, joint coverage, gold coverage). The stones are
+    laid at `opacity`, so the world reads through them, and they thin out toward the horizon and the foot."""
+    c = _Canvas()
+    p = c.p
+    theta = np.radians(ROTATE_X_DEG)
+    scale = 1.0 / (1.0 - p.dv * np.sin(theta) / (PERSPECTIVE_OVER_HEIGHT * p.h))
+    # the knot floors' gentler flare: at the true plane's the slabs out at the sides shear into long slivers
+    u, v = (p.sx - 0.5 * p.w) / scale ** CLASSIC_FLARE / p.px, p.dv / p.px
+    (r, g, b), joint, gold = tile_fn(p, u, v)
+    light = _torchlight(p)
+    lit = 0.85 + 0.75 * light
+    ground = np.where(p.on & p.below, opacity * (0.55 + 0.45 * p.fade), 0.0)
+    for ch, (col, warm) in enumerate(((r, 1.0), (g, 0.88), (b, 0.70))):
+        c.rgb[..., ch] = np.clip(col * lit * (1 - light * (1 - warm)), 0, 255) * ground
+    c.a = ground
+    c.over(joint * p.fade * 0.8, _rgb("#0c0a08"))
+    c.over(gold * p.fade * (0.45 + 0.55 * light), _rgb("#d9a05a"))
+    c.horizon(_rgb("#8a683f"), core=_rgb("#e0b37a"), inner=8, outer=24, ki=0.55, ko=0.3)
+    return c.bgra()
+
+
+def _joint(d, width, p):
+    return np.clip(width * 0.5 + 0.5 / p.px - d, 0, 1.0 / p.px) * p.px
+
+
+def _flagstones(p, u, v):
+    """Castle flags: courses of uneven slabs, a lit top edge on each."""
+    course, slab = 51.0, 74.0
+    row = np.floor(v / course)
+    shift = u + row * 31.0 + _hash01(row, row * 0, 3) * 40
+    col = np.floor(shift / slab)
+    cut = lambda k: (k + 0.30 * (_hash01(k, row, 5) - 0.5)) * slab                                       # noqa: E731
+    col = np.where(shift < cut(col), col - 1, np.where(shift >= cut(col + 1), col + 1, col))
+    dl, dr = shift - cut(col), cut(col + 1) - shift
+    dt, db = v - row * course, (row + 1) * course - v
+    joint = np.maximum(_joint(np.minimum(dl, dr), 2.6, p), _joint(np.minimum(dt, db), 4.5, p))
+    tone = 74 + 46 * _hash01(col, row, 9) + 34 * (_soft_noise(u, v, 15, 2) - 0.5) + 22 * (_soft_noise(u, v, 4, 7) - 0.5)
+    tone = tone + 34 * np.clip(1 - (dt - 2.2) / 5.0, 0, 1) * (dt > 2.2) - 24 * np.clip(1 - (db - 2.2) / 6.0, 0, 1)
+    return (tone * 1.02, tone, tone * 1.0), joint, np.zeros(p.shape)
+
+
+def _cathedral(p, u, v):
+    """Cathedral tiles: light and dark squares set on the point, a gold inlay line between them."""
+    size = 62.0
+    a, b = (u + v * 1.25) / size, (u - v * 1.25) / size
+    ia, ib = np.floor(a), np.floor(b)
+    da = np.minimum(a - ia, ia + 1 - a) * size * 0.75
+    db = np.minimum(b - ib, ib + 1 - b) * size * 0.75
+    near = np.minimum(da, db)
+    dark = (ia + ib) % 2 == 0
+    tone = np.where(dark, 38, 118) + 26 * (_hash01(ia, ib, 4) - 0.5) + 30 * (_soft_noise(u, v, 18, 2) - 0.5) + 12 * (_soft_noise(u, v, 4, 6) - 0.5)
+    return (tone, tone, tone * 1.04), _joint(near, 4.6, p), _joint(near, 1.5, p) * 0.85
+
+
+def _hall(p, u, v):
+    """The great hall: flagstones, and through the middle course a run of gold inlaid lozenges between two gold rails."""
+    (r, g, b), joint, _ = _flagstones(p, u, v)
+    mid, half = 85.0, 34.0
+    inside_band = np.abs(v - mid) < half
+    k = 84.0
+    x = np.mod(u, k) - k / 2
+    diamond = np.abs(x) / (k / 2) + np.abs(v - mid) / half
+    slab = 44 + 26 * (_soft_noise(u, v, 13, 12) - 0.5)
+    inner = np.where(diamond < 0.62, 96 + 30 * (_soft_noise(u, v, 9, 14) - 0.5), slab)
+    red = diamond < 0.34
+    r = np.where(inside_band, np.where(red, 150, inner), r)
+    g = np.where(inside_band, np.where(red, 34, inner), g)
+    b = np.where(inside_band, np.where(red, 26, inner), b)
+    joint = np.where(inside_band, 0, joint)
+    rail = np.maximum(_joint(np.abs(v - mid - half), 3.6, p), _joint(np.abs(v - mid + half), 3.6, p))
+    slope = 25.0
+    line = np.maximum(_joint(np.abs(diamond - 0.98) * slope, 1.8, p), _joint(np.abs(diamond - 0.62) * slope, 1.3, p)) * inside_band
+    return (r, g, b), joint, np.maximum(rail, line)
+
+
+CLASSIC_FLOORS = {
+    "flags": lambda: _stone_floor(_flagstones, 0.62), "cathedral": lambda: _stone_floor(_cathedral, 0.6),
+    "hall": lambda: _stone_floor(_hall, 0.62),
+}
+CLASSIC_FLOOR = "hall"        # the one Classic wears; the others stay selectable here
+
+
+def floor_classic(variant=None):
+    """Castle stone in torchlight, see through like every other floor."""
+    return CLASSIC_FLOORS[variant or CLASSIC_FLOOR]()
+
+
 # Minimalist hairline is the Tokyo Night line colour of its palette (#565f89, Core/ThemeTokens.lua THEMES.mini.hex.line). It was
 # #3b4261 until that palette landed.
 MINI_LINE = "#565f89"
@@ -767,6 +885,7 @@ def floor_mini_line():
 FLOORS = {
     "viking": {"grid.tga": lambda: floor_viking_runes(RUNES_GOLD)},        # Hearth
     "runestone": {"grid.tga": lambda: floor_viking_runes(RUNES_RED)},      # Runestone
+    "classic": {"grid.tga": floor_classic},
     "shades": {"grid.tga": floor_shades_quiet},
     # Synthwave's Neon steps (generate_theme_chrome.py NEON_STEPS): Synthwave's floor faded toward the Shades floor
     "neon25": {"grid.tga": lambda: floor_neon(25)},

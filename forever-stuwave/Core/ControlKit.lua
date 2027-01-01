@@ -230,7 +230,7 @@ Kit.ON = { Theme.COLOR_HEALTH[1], Theme.COLOR_HEALTH[2], Theme.COLOR_HEALTH[3], 
 -- tokens a picked theme writes, so under every other theme each control face, edge, band, well and label drawn from them stayed
 -- violet and lavender on a plate of another colour. Each is derived here from the palette the theme did write (plate, line,
 -- track, edge, accent, muted, health): { ink, token, other, amount } is that token's rgb mixed toward `other` (a token name or
--- an { r, g, b }) by `amount`; the `iron` recipe replaces it under Viking and Runestone, whose selected face reads as bronze or
+-- an { r, g, b }) by `amount`; the `iron` recipe (or the theme's own, ThemeMaterials.INKS) replaces it under the iron themes, whose selected face reads as bronze or
 -- stone and not as the health colour. Run on Synthwave's own palette the recipes land within a few steps of its violets, so a
 -- theme gets the same relationships in its own hues. The tables are written IN PLACE, so every skin that holds one by reference
 -- follows. The derivation runs from Theme.OnRebind, which only a picked theme triggers: Synthwave keeps Theme.lua's values.
@@ -289,7 +289,7 @@ local function Rebind()
     Kit.ON[1], Kit.ON[2], Kit.ON[3] = on[1], on[2], on[3]
     rebound = true
     for _, ink in ipairs(INKS) do
-        local recipe = iron and ink.iron
+        local recipe = iron and ((mats.INKS and mats.INKS[Theme.materialsId] or {})[ink[1]] or ink.iron)
         if recipe then
             Write(Theme[ink[1]], recipe[1], recipe[2], recipe[3])
         else

@@ -10,6 +10,7 @@ swap a path for the themed one (Theme.Tex) and every nine-slice caller keeps its
                                    folder viking and Runestone, its stone colourway, the folder runestone (own button faces)
               Ice         stair    the same steps in 1 px pixel art (crisp frost on navy)
               Fire        blade    top right and bottom left cut (the mirror of the Synthwave cut)
+              Classic     bevel    all four corners cut at 45 degrees
               Minimalist  cut      Synthwave's cut; only the flat button face and a solid cast bar are baked (folder mini)
               Minimalist  none     the square option: square, 1 px flat edge (folder minisq)
 
@@ -65,6 +66,8 @@ THEMES = {
     "runestone": dict(VIKING, grad=((0x2a, 0x2c, 0x32), (0x1d, 0x1e, 0x22))),
     "ice": {"shape": "stair", "grad": ((0x12, 0x31, 0x5a), (0x0a, 0x1a, 0x33)), "cast": "diamond", "fill": "shards"},
     "fire": {"shape": "blade", "grad": ((0x3a, 0x13, 0x08), (0x1c, 0x0a, 0x06)), "cast": "flame", "fill": "heat"},
+    # Classic: four small cut corners, the glossy fill and a plain cast bar (the bronze frame is in generate_theme_materials.py)
+    "classic": {"shape": "bevel", "grad": ((0x33, 0x24, 0x18), (0x17, 0x0e, 0x08)), "cast": "solid", "fill": "gloss"},
     # Minimalist is the Synthwave cut with a flat Tokyo Night key face; "minisq" is the square option (the old full set)
     "mini": {"shape": "cut", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None, "only_button": True},
     "minisq": {"shape": "none", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None},
@@ -102,7 +105,7 @@ def polygon(kind, x0, y0, x1, y1, c):
             (x1, y1 - d), (x1 - u, y1 - d), (x1 - u, y1 - u), (x1 - d, y1 - u), (x1 - d, y1),
             (x0 + d, y1), (x0 + d, y1 - u), (x0 + u, y1 - u), (x0 + u, y1 - d), (x0, y1 - d),
         ]
-    cuts = {"cut": (c, 0, c, 0), "blade": (0, c, 0, c)}.get(kind)
+    cuts = {"cut": (c, 0, c, 0), "blade": (0, c, 0, c), "bevel": (c, c, c, c)}.get(kind)
     if kind == "crystal":
         h = max(1.0, c / 2.0)
         cuts = (c, h, c, h)
@@ -118,7 +121,7 @@ def polygon(kind, x0, y0, x1, y1, c):
 def inner_polygon(kind, t, size, c):
     """The same plate on the rect inset by t. A diagonal cut shrinks by t * (2 - sqrt 2) so the stroke stays t wide across
     it; a step keeps its size (the chain moves by (t, t), so every edge is t thick)."""
-    if kind in ("cut", "blade", "crystal"):
+    if kind in ("cut", "blade", "bevel", "crystal"):
         c = max(c - t * (2.0 - math.sqrt(2.0)), 0.0)
     return polygon(kind, t, t, size - t, size - t, c)
 
@@ -329,6 +332,10 @@ def bar_fill(kind):
             for x in range(8):
                 rows += grey(1.0 - 0.34 * y / 15.0)
         return rows, 8, 16, False
+    if kind == "gloss":       # 8 x 16 stretched, the game's own bar shine: a bright band above the middle, an even body, a dark foot
+        for v in (0.55, 0.84, 1.0, 1.0, 0.94, 0.80, 0.70, 0.66, 0.66, 0.66, 0.66, 0.66, 0.65, 0.62, 0.54, 0.42):
+            rows += grey(v) * 8
+        return rows, 8, 16, False
     if kind == "shards":      # 16 x 16, diagonal light strokes over a slightly darker body
         for y in range(16):
             for x in range(16):
@@ -349,7 +356,7 @@ def bar_fill(kind):
 # ---- corner pieces -------------------------------------------------------------------------------------------------------
 # The 16x16 TOP-LEFT pieces the bar and panel code places at a corner and flips for the others (fill_cut, anti_cut,
 # anti_cut_br, border_cut, glow_corner_cut: the same names and canvas as generate_cut_pieces.py). A diagonal cut flips to any
-# corner, so Blade and Crystal use Synthwave's files; only the stair needs its own pieces.
+# corner, so Blade, Bevel and Crystal use Synthwave's files; only the stair needs its own pieces.
 
 PIECE = 16
 BIG = 64.0

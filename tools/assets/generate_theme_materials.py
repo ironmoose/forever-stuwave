@@ -56,6 +56,8 @@ NAMES = {
     "runestone": ["m_bracket", "m_bracket_hi", "m_corner", "m_corner_hi", "m_frame2", "m_runes", "m_runes_cut", "m_runes_glow_a",
                   "m_runes_glow_b", "m_runes_glow_c", "m_diag", "m_speckle", "cell_slant", "deck_key_slant_outline",
                   "mask_minimap_tl", "m_key_corner", "m_key_corner_hi"],
+    "classic": ["m_corner", "m_corner_hi", "m_frame2", "m_key_corner", "m_speckle", "m_slant_line", "m_slant_hi", "m_slant_edge",
+                "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -611,7 +613,93 @@ def neon_foot(neon):
 
 
 # A piece a theme bakes its own way under a shared name: { (theme, name): build() }.
+# ---- Classic: the bronze frame ----------------------------------------------------------------------------------------------
+# The cross section of the game's own window frame: bronze, a lit ridge, bronze, a dark inner lip. Four rings, one texel each,
+# on one 45 degree corner: the plate's own stroke (slice_cut2_border_c6) and, inside it, m_corner_hi, m_corner and m_frame2. Each
+# is a whole ring, so a side runs into its corner with nothing to line up. The names are the iron plate's, whose code lays them
+# (Core/ThemeMaterials.lua).
+CLASSIC_CUT = 6
+CLASSIC_LIP = 90     # the grey the dark lip is baked at; the theme's edge colour tints it
+
+
+def classic_ring(inset, cut=CLASSIC_CUT, size=32, shade=255, side=1.0):
+    """The ring one texel wide, `inset` texels in from the edge of a plate of chamfer `cut`. `side` dims the straight runs, so
+    the corner is the brightest part of the lit ridge."""
+    ss = 8
+    n = size * ss
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / ss
+    near = np.minimum(x, size - x), np.minimum(y, size - y)
+
+    def plate(t):
+        c = max(cut - t * (2 - np.sqrt(2)), 0.0)
+        return (near[0] >= t) & (near[1] >= t) & (near[0] + near[1] >= 2 * t + c)
+
+    cover = (plate(inset) & ~plate(inset + 1)).reshape(size, ss, size, ss).mean(axis=(1, 3))
+    at = np.arange(size) + 0.5
+    at = np.minimum(at, size - at)
+    corner = (at[:, None] < cut + 1) & (at[None, :] < cut + 1)
+    out = np.zeros((size, size, 4), dtype=np.uint8)
+    out[:, :, :3] = np.round(shade * np.where(corner, 1.0, side))[:, :, None]
+    out[:, :, 3] = np.round(cover * 255)
+    return out
+
+
+def classic_slant(rings, shade=255):
+    """64 x 64, the console tab's 45 degree edge out of the bottom left corner: the same rings, measured across the slant. The
+    runtime seats the corner 4 px left of and 4 px under the point where the slant leaves the top line."""
+    ss = 8
+    n = 64 * ss
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / ss
+    across = (x - (64 - y)) / np.sqrt(2.0)
+    hit = np.zeros((n, n), dtype=bool)
+    for k in rings:
+        hit |= (across >= k) & (across < k + 1)
+    out = np.zeros((64, 64, 4), dtype=np.uint8)
+    out[:, :, :3] = shade
+    out[:, :, 3] = np.round(hit.reshape(64, ss, 64, ss).mean(axis=(1, 3)) * 255)
+    return out
+
+
+def classic_stone():
+    """128 x 128 dark leather that tiles: faint mottling and a fine grain."""
+    rng = np.random.default_rng(1104)
+    total = np.zeros((128, 128))
+    for cell, weight in ((32, 0.35), (8, 0.25), (2, 0.4)):
+        k = 128 // cell
+        grid = rng.random((k, k))
+        at = np.arange(128) / cell
+        i = at.astype(int)
+        f = at - i
+        f = f * f * (3 - 2 * f)
+        a, b = grid[i % k], grid[(i + 1) % k]
+        rows = a * (1 - f[:, None]) + b * f[:, None]
+        total += weight * (rows[:, i % k] * (1 - f) + rows[:, (i + 1) % k] * f)
+    total = (total - total.mean()) / np.abs(total - total.mean()).max()
+    out = np.zeros((128, 128, 4), dtype=np.uint8)
+    out[:, :, :3] = np.where(total > 0, 255, 0)[:, :, None]
+    out[:, :, 3] = np.round(np.abs(total) * np.where(total > 0, 0.05, 0.22) * 255)
+    return out
+
+
+def classic_mask_minimap():
+    """White square with the top two corners cut a little past the body stroke's own, so the map's edge hides under it."""
+    size, c = 256, 9
+    out = np.full((size, size, 4), 255, dtype=np.uint8)
+    y, x = np.mgrid[0:c, 0:c] + 0.5
+    cut = x + y < c
+    out[:c, :c, 3][cut] = 0
+    out[:c, size - c:, 3][cut[:, ::-1]] = 0
+    return out
+
+
 THEME_MAKERS = {(f"neon{n}", "console_tab_foot"): neon_foot(n) for n in (25, 50, 75)}
+THEME_MAKERS.update({
+    ("classic", "m_corner_hi"): lambda: classic_ring(1, side=0.84), ("classic", "m_corner"): lambda: classic_ring(2),
+    ("classic", "m_frame2"): lambda: classic_ring(3, shade=CLASSIC_LIP), ("classic", "m_speckle"): classic_stone,
+    # a key's stroke is one texel at chamfer 2: a dark line inside it seats the icon in the frame
+    ("classic", "m_key_corner"): lambda: classic_ring(1, 2, 32, 70),
+    ("classic", "mask_minimap_tl"): classic_mask_minimap,
+})
 
 
 # ---- the micro menu keys and the map face under the iron themes --------------------------------------------------------------
@@ -691,6 +779,7 @@ MAKERS = {
     "m_runes_glow_a": lambda: rune_strip("glow_0"), "m_runes_glow_b": lambda: rune_strip("glow_1"),
     "m_runes_glow_c": lambda: rune_strip("glow_2"),
     "console_tab_foot": shades_foot,
+    "m_slant_line": lambda: classic_slant((0, 2)), "m_slant_hi": lambda: classic_slant((1,)), "m_slant_edge": lambda: classic_slant((3,), CLASSIC_LIP),
 }
 
 

@@ -1,5 +1,5 @@
 -- Forever STUwave: Theme tokens
--- The seven palettes (Synthwave, Viking, Runestone, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
+-- The eight palettes (Synthwave, Viking, Runestone, Classic, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
 -- picked one. Loads right after Config.lua and before every module, so the palette tokens in FS.Theme hold the picked values
 -- by the time anything builds. A pick is saved in the profile (theme.id) and applies at the next Reload UI: the swap writes
 -- the colour tables IN PLACE (every alias and every module that kept a reference sees the new value) and is never run twice.
@@ -102,7 +102,7 @@ end
 -- below, so the default is exactly today's look to the last digit.
 -- Shades is not in the picker: it is the 0 % end of Synthwave's Neon slider (theme.neon), kept as a palette so the slider has
 -- somewhere to blend to and a saved "shades" pick still resolves exactly as before (Tokens.Neon reads it as Synthwave at 0).
-local ORDER = { "synth", "viking", "runestone", "ice", "fire", "mini" }
+local ORDER = { "synth", "viking", "runestone", "classic", "ice", "fire", "mini" }
 -- console: the top and bottom stops of the Console's chassis fill, where the theme's own fill is not the plate mixed toward the
 -- line (Shades, Ice, Fire and the flat Viking, Runestone and Minimalist plates). runeBand: design px of the tier the Console
 -- tab grows by to hold a row of runes (Core/ThemeMaterials.lua draws it).
@@ -135,6 +135,15 @@ local THEMES = {
         fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, rune = true, march = true,
             marchT = 1.4 },
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
+    },
+    classic = {
+        name = "Classic", short = "The game's own bronze frames, dark leather, gold text, red buttons and shiny bars, over a stone hall.",
+        hex = { plate = { "#1b1817", 0.94 }, line = "#8a683f", track = "#0d0906", edge = "#6b5133", acc = "#ffd100",
+            hp = "#4cb02c", mp = "#2b62d9", caretH = "#e6ffd9", caretP = "#dce6ff", tgt = "#b3170c", gold = "#ffd100",
+            mut = "#a8977f", cast = "#ffb300", friend = "#1eff00" },
+        console = { top = "#241910", bottom = "#120b07" },
+        fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, march = true, marchT = 1.4 },
+        look = { shape = { kind = "bevel", p = 6, b = 2, k = 4, bw = 2 }, cast = "solid", fill = "gloss" },
     },
     shades = {
         name = "Shades", short = "Synthwave with the volume turned down: the same shapes, glow and motion in muted colors.",
@@ -237,7 +246,7 @@ local function Setting(key)
     return value
 end
 
--- A pick that is not one of the seven falls back to Synthwave (a hand edited or newer saved file).
+-- A pick that is not one of the themes falls back to Synthwave (a hand edited or newer saved file).
 local function CleanId(id)
     if THEMES[id] then return id end
     return "synth"
@@ -694,7 +703,7 @@ function Tokens.Picked()
     return id
 end
 
--- Picks a theme. A pick of the six also becomes the base "Your colors" starts from.
+-- Picks a theme. A picked theme also becomes the base "Your colors" starts from.
 function Tokens.Pick(id)
     if id == "shades" then
         ClearColors()

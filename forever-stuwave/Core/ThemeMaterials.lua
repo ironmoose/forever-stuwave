@@ -223,11 +223,17 @@ local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
 end
 
--- Whether the picked theme is one of the two iron ones (Viking, Runestone): the plates with the double frame line, which
+-- Whether the picked theme is one of the iron ones (Viking, Runestone and Classic): the plates with an inner frame line, which
 -- anything that seats content inside a plate (the chat's title row, tab strip and prompt) has to clear.
 function M.IsIron()
     local id = Theme.materialsId
-    return id == "viking" or id == "runestone"
+    return id == "viking" or id == "runestone" or id == "classic"
+end
+
+-- The lit ridge of Classic's bronze frame: its line colour, half as bright again.
+local function FrameLight()
+    local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
+    return { math.min(1, r * 1.5), math.min(1, g * 1.5), math.min(1, b * 1.5) }
 end
 
 -- A small decorative bloom (an LED's soft copy, a heal tip, a tick halo) the iron plates draw none of: muted under Viking and
@@ -453,11 +459,14 @@ local function IronPlate(frame, kind, part)
     local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
     local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }
     local edge = { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }
+    local classic = Theme.materialsId == "classic"
+    if classic then hi = FrameLight() end
     local speckle = File("m_speckle")
     if speckle then
         local t = Fill(part, Tex(frame, "BACKGROUND", 0))
         Tile(t, speckle, true, true)
-        Anchor2(t, frame, 1, 1, 1, 1)
+        local inset = classic and 2 or 1   -- (a square tile's corner clears a cut one from 2 pixels in)
+        Anchor2(t, frame, inset, inset, inset, inset)
     end
     -- A nameplate (Theme.AddPanelChrome, chamfer) is a bar a pixel inside its stroke: the frame line and its corners would sit under
     -- the bars, and show only as bright blocks through the one pixel gap between the health bar and the power strip.
@@ -722,7 +731,7 @@ local function IcePlate(frame, kind, part)
     return pool
 end
 
-local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate }
+local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate, classic = IronPlate }
 
 -- Draws the picked theme's materials on a plate (a frame with the panel chrome on it). kind: "chat", "unit" or "panel".
 -- `part` is the Backgrounds part the plate's fill belongs to (false: its fill ignores the setting, so do the pieces of it); nil
@@ -749,7 +758,8 @@ M.state = state
 
 -- The Console's pieces that are its fill (they follow the Console part of the Background opacity setting).
 local FILL_PIECES = { char = true, charTab = true, heat = true, heatSide = true, cracks = true, mist = true, speckleBody = true,
-    speckleTab = true, fillTRs = true, fillTRc = true, fillBLs = true, fillBLc = true, speckleTRs = true }
+    speckleTab = true, cornerTL = true, cornerTR = true, cornerBL = true, cornerBR = true, sideTL = true, sideTR = true, sideBL = true,
+    sideBR = true, underTL = true, underTR = true, underBL = true, underBR = true, fillTRs = true, fillTRc = true, fillBLs = true, fillBLc = true, speckleTRs = true }
 
 local function Piece(art, key, layer, sub)
     local p = state.pieces[key]
@@ -773,7 +783,11 @@ end
 local RUNES = {
     viking = { body = { 0.847, 0.698, 0.353, 0.56 }, glow = { 1, 0.812, 0.353 } },
     runestone = { body = { 0.824, 0.227, 0.259, 1 }, glow = { 1, 0.290, 0.322 } },
+    -- Classic carves no runes: only its lit accent, the gold of its text
+    classic = { glow = { 1, 0.820, 0 } },
 }
+-- A theme's own recipes for the control inks (Core/ControlKit.lua INKS): Classic's selected face is the red of the game's buttons.
+M.INKS = { classic = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.62 } } }
 M.RUNES = RUNES
 M.RUNE_X = 10      -- design px from the diagonal's top end to the first rune
 M.RUNE_END = 24    -- design px from the right edge to the last rune
@@ -1227,7 +1241,124 @@ local function IceConsole(art, parts, L, top)
     end
 end
 
-local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole }
+-- Classic: the plate's own bronze frame (four 1 px rings on one cut corner, see IronPlate) carried round the whole Console,
+-- the tab's slant included. The Console's own thin outline, its two cut corners and its screws give way to it. The frame is
+-- unbroken along the chassis top: a tab docked there stands on the rail.
+local CLASSIC_SIDE, CLASSIC_LIP = 0.84, 90 / 255
+local function ClassicConsole(art, parts, L, top)
+    local W, H, cut, tx = L.w, L.h, L.cut, L.tx
+    for _, s in ipairs(parts.screws or {}) do
+        s.disc:Hide()
+        s.slash:Hide()
+    end
+    for _, key in ipairs({ "cornerTL", "cornerBR", "lineTop", "lineTop2", "gapLine", "lineLeft", "lineBottom", "lineRight", "lineTabTop",
+        "foot", "fillTL", "fillBR" }) do
+        if parts[key] then parts[key]:Hide() end
+    end
+    local line, edge, light = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }, { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }, FrameLight()
+    -- the greys the baked corners carry: the ridge dims along a straight side, the lip is dark all round
+    local ridge = { light[1] * CLASSIC_SIDE, light[2] * CLASSIC_SIDE, light[3] * CLASSIC_SIDE }
+    local lip = { edge[1] * CLASSIC_LIP, edge[2] * CLASSIC_LIP, edge[3] * CLASSIC_LIP }
+    local n = M.CORNER_MARGIN
+    local c = n / 32
+    local shoulder = L.hasTab and top or 0
+    local rings = {
+        { file = "slice_cut2_border_c6", color = line }, { file = "m_corner_hi", color = light, run = ridge },
+        { file = "m_corner", color = line }, { file = "m_frame2", color = edge, run = lip },
+    }
+    local function bar(key, color, x, y, w, h)
+        local t = Piece(art, key, "ARTWORK", 3)
+        t:SetColorTexture(color[1], color[2], color[3], 1)
+        PutOn(art, t, x, y, w, h)
+    end
+    -- the four cut corners: { name, left, top, which way the art faces }
+    local corners = { { "TL", 0, 0, 1, 1 }, { "TR", W, -shoulder, -1, 1 }, { "BL", 0, H, 1, -1 }, { "BR", W, H, -1, -1 } }
+    for i, ring in ipairs(rings) do
+        local k = i - 1
+        for _, at in ipairs(corners) do
+            local t = Piece(art, "ring" .. i .. at[1], "ARTWORK", 3)
+            t:SetTexture(File(ring.file), "CLAMP", "CLAMP", "NEAREST")
+            t:SetTexCoord(at[4] > 0 and 0 or c, at[4] > 0 and c or 0, at[5] > 0 and 0 or c, at[5] > 0 and c or 0)
+            t:SetVertexColor(ring.color[1], ring.color[2], ring.color[3], 1)
+            PutOn(art, t, at[4] > 0 and at[2] or at[2] - n, at[5] > 0 and at[3] or at[3] - n, n, n)
+        end
+        local slide = L.hasTab and k * (math.sqrt(2) - 1) or 0   -- where this ring turns onto the slant and off it again
+        bar("runTop" .. i, ring.run or ring.color, n, k, (L.hasTab and tx + slide or W - n) - n, 1)
+        if L.hasTab then bar("runTab" .. i, ring.run or ring.color, tx + top + slide, -top + k, W - n - (tx + top + slide), 1) end
+        bar("runLeft" .. i, ring.run or ring.color, k, n, 1, H - 2 * n)
+        bar("runRight" .. i, ring.run or ring.color, W - 1 - k, -shoulder + n, 1, H + shoulder - 2 * n)
+        bar("runBottom" .. i, ring.run or ring.color, n, H - 1 - k, W - 2 * n, 1)
+    end
+    if L.hasTab then
+        -- under the straight runs, which cover its two ends
+        for _, s in ipairs({ { "m_slant_line", line }, { "m_slant_hi", ridge }, { "m_slant_edge", edge } }) do
+            local t = Piece(art, s[1], "ARTWORK", 2)
+            local size = top + 4
+            t:SetTexture(File(s[1]), "CLAMP", "CLAMP")
+            t:SetTexCoord(0, (size + 4) / 64, 1 - size / 64, 1)
+            t:SetVertexColor(s[2][1], s[2][2], s[2][3], 1)
+            PutOn(art, t, tx - 4, -top, size + 4, size)
+        end
+    end
+    -- The fill: the Console's own pieces stop at the four corners, a cut cell and two plain strips fill each.
+    local con = FS.Console
+    local from, to = con and con.FILL_TOP, con and con.FILL_BOT
+    local shape = File("slice_cut2_fill")
+    if from and to and shape then
+        local r = M.BORDER_MARGIN
+        local rc = r / 32
+        for _, at in ipairs(corners) do
+            local name, sx, sy = at[1], at[4], at[5]
+            local f = sy > 0 and (name == "TR" and L.hasTab and 0 or cut / 2 / H) or 1 - cut / 2 / H
+            local function piece(key, x, y, w, h)
+                local t = Piece(art, key .. name, "BACKGROUND", -7)
+                PutOn(art, t, sx > 0 and at[2] + x or at[2] - x - w, sy > 0 and at[3] + y or at[3] - y - h, w, h)
+                return t
+            end
+            local R, G, B, A = from[1] + (to[1] - from[1]) * f, from[2] + (to[2] - from[2]) * f, from[3] + (to[3] - from[3]) * f, from[4] + (to[4] - from[4]) * f
+            local cell = piece("corner", 0, 0, r, r)
+            cell:SetTexture(shape, "CLAMP", "CLAMP", "NEAREST")
+            cell:SetTexCoord(sx > 0 and 0 or rc, sx > 0 and rc or 0, sy > 0 and 0 or rc, sy > 0 and rc or 0)
+            cell:SetVertexColor(R, G, B, A)
+            piece("side", r, 0, cut - r, r):SetColorTexture(R, G, B, A)
+            piece("under", 0, r, cut, cut - r):SetColorTexture(R, G, B, A)
+        end
+        local function seat(part, x, y, w, h)
+            if not part then return end
+            part:ClearAllPoints()
+            part:SetPoint("TOPLEFT", art, "TOPLEFT", x, -y)
+            part:SetSize(w, h)
+        end
+        seat(parts.fillBottom, cut, H - cut, W - 2 * cut, cut)
+        if L.hasTab then
+            seat(parts.tabFill, tx + top, -top, W - cut - tx - top, top)
+            local strip = Piece(art, "fillTRs", "BACKGROUND", -7)
+            strip:SetColorTexture(from[1], from[2], from[3], from[4])
+            PutOn(art, strip, W - cut, -top + cut, cut, top - cut)
+        else
+            seat(parts.fillTop, cut, 0, W - 2 * cut, cut)
+        end
+    end
+    local stone = File("m_speckle")
+    if stone then
+        local body = Piece(art, "speckleBody", "BACKGROUND", -6)
+        Tile(body, stone, true, true)
+        PutOn(art, body, 2, 2, W - 4, H - 4)
+        if L.hasTab then
+            local tab = Piece(art, "speckleTab", "BACKGROUND", -6)
+            Tile(tab, stone, true, true)
+            PutOn(art, tab, tx + top, -top + 2, W - 2 - tx - top, top)
+        end
+    end
+end
+
+-- The face of a text or close button: the shared button ink, or the game's own button red under Classic.
+local CLASSIC_BUTTON = { 0.43, 0.035, 0.02, 1 }
+function M.ButtonInk()
+    return Theme.materialsId == "classic" and CLASSIC_BUTTON or Theme.COLOR_BUTTON_INK
+end
+
+local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole, classic = ClassicConsole }
 
 -- The halo of a block that wears the Console's chassis look (the class shoulders, ClassShoulder.lua) flickers with the Console's
 -- rim on a theme whose rim flickers (Fire), on the same steps and in phase: every rim loop restarts with it. The loop moves the region's alpha, which multiplies the vertex

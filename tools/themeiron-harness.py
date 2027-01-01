@@ -65,7 +65,8 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone")
+IRON = ("viking", "runestone", "classic")
+STAIR_IRON = ("viking", "runestone")   # the two that step their corners in a stair; Classic has its own (themeclassic-harness.py)
 EPS = 1e-6
 
 # What each other theme's chat and nameplate chrome drew before the iron work (themeiron_support.scene_sha of the recorded
@@ -440,7 +441,7 @@ def the_baked_frame_and_corner_art_is_crisp_mirrored_and_one_set_of_pixels():
     except ImportError:
         print("      (Pillow missing: no art checks)")
         return
-    for pick in IRON:
+    for pick in STAIR_IRON:
         d = THEMES_DIR / pick
         frame, corner, hi = (alpha_grid(tga(d / f"{n}.tga")) for n in ("m_frame2", "m_corner", "m_corner_hi"))
         for name, grid in (("m_frame2", frame), ("m_corner", corner), ("m_corner_hi", hi)):
@@ -754,7 +755,7 @@ def an_iron_panel_wears_the_iron_line_colour_and_seats_its_band_clear_of_the_fra
 
 @check
 def the_iron_console_wears_the_chats_corner_cells_on_its_square_corners():
-    for pick in IRON:
+    for pick in STAIR_IRON:
         lua, entries = S.console_scene(pick)
         shown = [e for e in entries if e["shown"]]
         names = [name_of(e) for e in shown]
@@ -880,7 +881,7 @@ def an_iron_character_well_is_the_plate_with_its_scene_clear_of_the_line_and_the
 @check
 def the_iron_key_art_and_map_mask_are_baked_crisp_on_the_synthwave_canvases():
     import numpy as np
-    for pick in IRON:
+    for pick in STAIR_IRON:
         plate = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "cell_slant.tga"))
         ring = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "deck_key_slant_outline.tga"))
         mask = np.asarray(S.read_tga_rgba(THEMES_DIR / pick / "mask_minimap_tl.tga"))

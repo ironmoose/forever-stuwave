@@ -1,5 +1,5 @@
 -- Forever STUwave: Config page, Theme
--- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: the seven themes, what the pick keeps lit
+-- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). Tab Pick: the themes, what the pick keeps lit
 -- (glow, scanlines, animation, and the switches of each theme's own materials: embers, snow, rune glow, square corners). Tab Colors: "Your colors", five swatches with a color picker and a hex box, seeded from the
 -- theme you start from. A pick applies at the next Reload UI (the footer counts it and names it); it never changes the
 -- window you are looking at. Every row is built from the shared builders; the words are the mockup's
@@ -400,7 +400,7 @@ end
 local function BuildColors(content)
     UI.Section(content, {
         title = "Your own colors",
-        tip = "Touching any swatch makes an eighth theme, Your colors, on the shapes of the theme you started from. Panel fill, bar track and edges come from these five, so a set cannot come out unreadable by accident.",
+        tip = "Touching any swatch makes a theme of your own, Your colors, on the shapes of the theme you started from. Panel fill, bar track and edges come from these five, so a set cannot come out unreadable by accident.",
         meta = function()
             local _, base = Tokens.CustomColors()
             return "based on " .. Tokens.THEMES[base].name
