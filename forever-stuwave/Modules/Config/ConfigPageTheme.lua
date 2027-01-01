@@ -1,7 +1,7 @@
 -- Forever STUwave: Config page, Theme
 -- One saved pick restyles the HUD's colours (Core/ThemeTokens.lua). One page: a card per theme, the built in ones and the
--- player's own, five to a row; under them Customize, the picked theme's five colours, each a swatch and a hex, and the buttons
--- that keep them as a new theme; then the bar look and what every theme keeps lit, folded. A pick applies at the next Reload UI
+-- player's own, five to a row; under them Customize (whose frames, bars and floor, how
+-- solid and how bright, and the buttons that keep it as a new theme), Colors, each a swatch and a hex, and Effects, folded. A pick applies at the next Reload UI
 -- (the footer counts it and names it); until then only its card shows it. Every row is built from the shared builders
 -- (mockups/ui-themes-2026-11-25.html).
 
@@ -58,7 +58,7 @@ local function OpenPicker(key)
         Say("the color picker is not available here; type the hex instead.")
         return
     end
-    local before = Tokens.CustomColors()[key]
+    local before, own = Tokens.CustomColors()[key], Tokens.OwnColor(key)
     local r, g, b = tonumber(before:sub(2, 3), 16) / 255, tonumber(before:sub(4, 5), 16) / 255, tonumber(before:sub(6, 7), 16) / 255
     local function Take(nr, ng, nb)
         local hex = ("#%02x%02x%02x"):format(math.floor(nr * 255 + 0.5), math.floor(ng * 255 + 0.5), math.floor(nb * 255 + 0.5))
@@ -71,7 +71,7 @@ local function OpenPicker(key)
             local nr, ng, nb = picker:GetColorRGB()
             Take(nr, ng, nb)
         end,
-        cancelFunc = function() Tokens.SetColor(key, before) Refresh() end,
+        cancelFunc = function() Tokens.SetColor(key, own) Refresh() end,
     })
     if not ok then
         if FS.Layout and FS.Layout.ForwardError then FS.Layout.ForwardError(err) end
@@ -85,7 +85,7 @@ local function OpenPicker(key)
     end)
 end
 
--- A filled block of the colour; a click opens the picker.
+-- A filled block of the colour; a click opens the picker, a right click puts the theme's own colour back.
 local SWATCH_W, SWATCH_H = 48, 20
 local function NewSwatch(row, key)
     local b = CreateFrame("Button", nil, row)
@@ -100,11 +100,16 @@ local function NewSwatch(row, key)
     b:SetScript("OnEnter", function(self)
         Ring(C.cyan)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Click to pick a color.", 1, 1, 1, 1, true)
+        GameTooltip:SetText("Click to pick a color. Right click puts the theme's own back.", 1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() Ring(C.violet) GameTooltip:Hide() end)
-    b:SetScript("OnClick", function() OpenPicker(key) end)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:SetScript("OnClick", function(_, button)
+        if button ~= "RightButton" then return OpenPicker(key) end
+        Tokens.SetColor(key, nil)
+        Refresh()
+    end)
     I.Track(function()
         local hex = Tokens.CustomColors()[key]
         fill:SetColorTexture(tonumber(hex:sub(2, 3), 16) / 255, tonumber(hex:sub(4, 5), 16) / 255, tonumber(hex:sub(6, 7), 16) / 255, 1)
@@ -127,6 +132,12 @@ local function ColorRow(content, color, half)
             Refresh()
         end)
     end)
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Type or paste a hex color.", 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     b:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     I.Track(function() b.fsLabel:SetText(Tokens.CustomColors()[key]:upper()) end)
     NewSwatch(row, key):SetPoint("RIGHT", b, "LEFT", -S.CTL_GAP, 0)
@@ -341,7 +352,7 @@ local function BuildWords(content)
     if fs.SetWordWrap then fs:SetWordWrap(true) end
     I.Track(function()
         local own = Tokens.CurrentSaved()
-        local theme = Tokens.THEMES[own and own.base or Tokens.Card()]
+        local theme = Tokens.THEMES[own and (own.from or own.base) or Tokens.Card()]
         fs:SetText(own and ("Your own theme, built on %s."):format(theme.name) or theme.short)
     end)
     line.fsWords = fs
@@ -364,31 +375,102 @@ local function AskName()
     end)
 end
 
--- The picked theme's five colours and the buttons that keep them.
+local FLOOR_H = 88
+
+-- The picture behind the action bars, as it would be: a strip of it the width of the page.
+local function FloorStrip(content)
+    local holder = CreateFrame("Frame", nil, content)
+    holder:SetHeight(FLOOR_H + 8)
+    local ring = holder:CreateTexture(nil, "BACKGROUND")
+    ring:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -4)
+    ring:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 4)
+    local back = holder:CreateTexture(nil, "BORDER")
+    back:SetPoint("TOPLEFT", ring, "TOPLEFT", 1, -1)
+    back:SetPoint("BOTTOMRIGHT", ring, "BOTTOMRIGHT", -1, 1)
+    back:SetColorTexture(0, 0, 0, 1)
+    ring:SetColorTexture(C.violet[1], C.violet[2], C.violet[3], 0.5)
+    local art = holder:CreateTexture(nil, "ARTWORK")
+    art:SetAllPoints(back)
+    I.Track(function()
+        local d = Tokens.Design()
+        art:SetTexture(Tokens.FloorOf(d.floor ~= "" and d.floor or d.base))
+    end)
+    holder.fsStretch = true
+    return UI.Stack(content, holder)
+end
+
+local function ThemeItems(own, keep)
+    return function()
+        local items = {}
+        if own then items[1] = { value = "", text = own } end
+        for _, id in ipairs(Tokens.ORDER) do
+            if not keep or keep(id) then items[#items + 1] = { value = id, text = Tokens.THEMES[id].name } end
+        end
+        return items
+    end
+end
+
+local function BarItems()
+    local items = ThemeItems("Same as frames", function(id) return Tokens.BarStyle(id) ~= "" end)()
+    for _, l in ipairs(Tokens.BAR_LOOKS) do
+        if l[1] ~= "theme" then items[#items + 1] = { value = l[1], text = l[2] } end
+    end
+    return items
+end
+
+local function PartText(own)
+    return function(value)
+        if value == "" then return own end
+        if Tokens.THEMES[value] then return Tokens.THEMES[value].name end
+        for _, l in ipairs(Tokens.BAR_LOOKS) do
+            if l[1] == value then return l[2] end
+        end
+        return tostring(value)
+    end
+end
+
+local function PartRow(content, o)
+    UI.Dropdown(content, {
+        label = o.label, tip = o.tip, items = o.items, text = PartText(o.own),
+        get = function() return Tokens.Design()[o.part] end,
+        set = function(value) Tokens.SetPart(o.part, value) Refresh() end,
+    })
+end
+
+local function AmountRow(content, o)
+    UI.Slider(content, {
+        label = o.label, tip = o.tip, min = o.min or 0, max = o.max or 100, step = 5, fmt = "%d %%", when = o.when,
+        get = function() return Tokens.Part(o.part) end,
+        set = function(value)
+            -- a row hidden by another pick may still save its box as it goes; that, and a value already in force, is no edit
+            if o.when and not o.when() then return true end
+            if value == Tokens.Part(o.part) then return true end
+            return Tokens.SetPart(o.part, value)
+        end,
+    })
+end
+
+-- Everything that makes the picked theme, and the buttons that keep a changed one.
 local function BuildCustomize(content)
     UI.Section(content, {
         title = "Customize",
-        tip = "Change any of the picked theme's five colors, then save them as a new theme with its own card above. The shapes, textures and motion stay those of the theme you started from.",
+        tip = "Change anything here or in Colors, then save it as a new theme with its own card above. The card shows your changes as you make them; the rest of the screen follows at the next Reload UI.",
         meta = function() return PickName() .. (Tokens.Changed() and ", changed" or "") end,
     })
-    for i, color in ipairs(Tokens.COLORS) do ColorRow(content, color, i % 2 == 1 and "left" or "right") end
-    UI.Note(content, {
-        text = function() return (Faint() or "Text is") .. " hard to see on that background." end,
-        when = function() return Faint() ~= nil end,
-    })
     UI.Acts(content, {
-        label = "Save",
+        label = "Your theme",
         buttons = {
-            { text = "SAVE AS NEW THEME", onClick = AskName },
-            { text = "SAVE", onClick = function() Tokens.Save() end,
+            { text = "SAVE AS NEW THEME", onClick = AskName, tip = "Names this look and gives it its own card, on all your characters." },
+            { text = "SAVE", onClick = function() Tokens.Save() end, tip = "Saves your changes into this theme of yours.",
               enabled = function() return Tokens.CurrentSaved() ~= nil and Tokens.Changed() end,
-              reason = "Updates a theme of your own after you change it. The built in ones stay as they are." },
-            { text = "UNDO", onClick = function() Tokens.Undo() end, enabled = Tokens.Changed, reason = "Nothing has changed." },
-            { text = "DELETE", warn = true, onClick = function() Tokens.DeleteSaved() end,
+              reason = "Only for a theme of your own that you have changed. The built in ones stay as they are." },
+            { text = "UNDO", onClick = function() Tokens.Undo() end, tip = "Drops every change since the theme was last saved.",
+              enabled = Tokens.Changed, reason = "Nothing has changed." },
+            { text = "DELETE", warn = true, onClick = function() Tokens.DeleteSaved() end, tip = "Deletes this theme of yours and its card.",
               enabled = function() return Tokens.CurrentSaved() ~= nil end, reason = "Only a theme you saved can be deleted.",
               confirm = function() return ("Delete your theme %s?"):format(PickName()) end },
-            { text = "CODE", onClick = function()
-                UI.Prompt("Copy this code to share these colors, or paste one here to use it.", Tokens.Code(), function(text)
+            { text = "CODE", tip = "A line of text that holds this look. Copy it to share it, or paste someone else's to use it.", onClick = function()
+                UI.Prompt("Copy this code to share this look, or paste one here to use it.", Tokens.Code(), function(text)
                     if text == Tokens.Code() then return end
                     local ok, reason = Tokens.ApplyCode(text)
                     if not ok then return false, reason end
@@ -396,6 +478,25 @@ local function BuildCustomize(content)
                 end)
             end },
         },
+    })
+    PartRow(content, { part = "base", label = "Frames", items = ThemeItems(),
+        tip = "Whose borders, corners, panels and decorations to wear, in your colors. Snow, embers and runes come with their theme's frames." })
+    PartRow(content, { part = "bars", label = "Bars", own = "Same as frames", items = BarItems,
+        tip = "How bars are filled: another theme's fill, or a plain look." })
+    PartRow(content, { part = "floor", label = "Floor", own = "Same as frames", items = ThemeItems("Same as frames"),
+        tip = "The picture behind the action bars. Turn it off under Effects." })
+    FloorStrip(content)
+    AmountRow(content, { part = "opacity", label = "Panel opacity", min = 30, tip = "How solid panels are. Lower lets the world show through." })
+    AmountRow(content, { part = "glowamt", label = "Glow strength", when = Tokens.HasGlow, tip = "How strong the glow around borders is. Only for frames that glow." })
+    AmountRow(content, { part = "scanamt", label = "Scanline strength", max = 60, when = Tokens.HasScan, tip = "How dark the scanlines are. Only for frames that have them." })
+    UI.Section(content, {
+        title = "Colors",
+        tip = "Click a swatch for the color picker, or the hex to type one. Right click a swatch to put the theme's own color back.",
+    })
+    for i, color in ipairs(Tokens.COLORS) do ColorRow(content, color, i % 2 == 1 and "left" or "right") end
+    UI.Note(content, {
+        text = function() return (Faint() or "Text is") .. " hard to see on that background." end,
+        when = function() return Faint() ~= nil end,
     })
 end
 
@@ -431,13 +532,13 @@ local function BuildPick(content)
 end
 
 function BuildEffects(content)
-    UI.Section(content, { title = "Bars and effects", fold = true,
-        tip = "How bars are filled and what stays lit and moving, under every theme." })
+    UI.Section(content, { title = "Effects", fold = true,
+        tip = "What stays lit and moving, whichever theme you wear." })
     local looks = {}
     for _, l in ipairs(Tokens.BAR_LOOKS) do looks[#looks + 1] = { value = l[1], text = l[2] } end
     UI.Segmented(content, {
         label = "Bar look", options = looks,
-        tip = "Theme means each theme's own fill. Pick one to force it on every bar. A frame that sets its own look in Frames still wins. It applies at the next Reload UI.",
+        tip = "Forces one look on every bar, whichever theme you wear. Theme leaves it to the theme. A frame that sets its own look in Frames still wins. It applies at the next Reload UI.",
         get = Tokens.BarLook,
         set = function(value)
             Tokens.SetBarLook(value)

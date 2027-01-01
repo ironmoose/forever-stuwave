@@ -409,7 +409,7 @@ def undo_and_the_code_round_trip():
         ok(Tokens.SetColor("power", "#123456"))
         eq(Tokens.Picked(), "custom") eq(Config.Get("theme.base"), "fire")
         local code = Tokens.Code()
-        eq(code, "STU1:ffb648-ff3d1f-123456-ff6a1f-120503:fire")
+        eq(code, "STU2:fire:fire:-:-:-:-:-:power=123456")
         ok(Tokens.Changed())
         Tokens.Undo()
         eq(Tokens.Picked(), "fire") eq(Tokens.Changed(), false) eq(Tokens.CustomColors().power, "#ffd23f")
@@ -418,7 +418,11 @@ def undo_and_the_code_round_trip():
         eq(Tokens.Code(), code)
         local bad = { Tokens.ApplyCode("STU1:ffb648-ff3d1f"), Tokens.ApplyCode("hello"), Tokens.ApplyCode(nil) }
         ok(bad[1] == false and bad[2] == false and bad[3] == false)
+        eq(Tokens.ApplyCode("STU2:fire:nope:-:-:-:-:-:"), false)
         eq(Tokens.Code(), code, "a refused code changes nothing")
+        -- a code from before the parts still reads
+        ok(Tokens.ApplyCode("STU1:ffb648-ff3d1f-654321-ff6a1f-120503:fire"))
+        eq(Tokens.CustomColors().power, "#654321") eq(Config.Get("theme.base"), "fire")
         """
     )
 
@@ -498,6 +502,7 @@ CW.I.MakeButton = function(parent, o)
     function b:SetPoint() end
     function b:SetScript(k, fn) self[k] = fn end
     function b:IsEnabled() return true end
+    function b:HookScript() end
     __buttons[#__buttons + 1] = b
     return b
 end
@@ -592,8 +597,8 @@ def customize_sits_on_the_page_and_its_hex_button_writes_a_color():
         __category.tabs[1].build({})
         local infos = 0
         for _, r in ipairs(__rows) do if r.kind == "Info" then infos = infos + 1 end end
-        eq(infos, 5, "a row per color")
-        eq(#__buttons, 5, "a hex button on each")
+        eq(infos, 13, "a row per color")
+        eq(#__buttons, 13, "a hex button on each")
         local hex = __buttons[1]
         __FS.ConfigWindow.RefreshAll()
         eq(hex.fsLabel.text, "#CAA06A")
@@ -625,6 +630,7 @@ def a_changed_theme_is_saved_as_a_new_card_then_updated_undone_and_deleted():
         eq(act.SAVE.enabled(), false) eq(act.UNDO.enabled(), false) eq(act.DELETE.enabled(), false)
         Tokens.SetColor("health", "#00ff00")
         eq(act.SAVE.enabled(), false, "a built in theme is never overwritten") eq(act.UNDO.enabled(), true)
+        for text, b in pairs(act) do ok(b.tip, text .. " says what it does on hover") end
         act["SAVE AS NEW THEME"].onClick()
         for _, bad in ipairs({ "", "   ", "viking", ("x"):rep(17) }) do eq((__prompt.accept(bad)), false, "refused: " .. bad) end
         eq(#Tokens.Saved(), 0)
@@ -645,6 +651,77 @@ def a_changed_theme_is_saved_as_a_new_card_then_updated_undone_and_deleted():
         -- deleted: its base takes its place and the card goes
         act.DELETE.onClick() CW.RefreshAll()
         eq(#Tokens.Saved(), 0) eq(Tokens.Picked(), "viking") eq(#CW.ThemeCards, 9)
+        """
+    )
+
+
+@check
+def a_theme_can_mix_frames_bars_floor_and_strengths_and_only_what_changed_differs():
+    lua = world(profile('{ ["theme.id"] = "viking" }'))
+    lua.execute(
+        """
+        -- an edit changes the one thing it touched: every other color is still Viking's
+        Tokens.SetColor("health", "#00ff00")
+        local d = Tokens.Design()
+        local r, v = Tokens.Resolve("custom", d.base, d, {}), Tokens.Resolve("viking", "viking", {}, {})
+        for name, c in pairs(v.tokens) do
+            if name ~= "COLOR_HEALTH" and name ~= "COLOR_CARET_HEALTH" then
+                for i = 1, 4 do near(r.tokens[name][i], c[i], name, 1e-9) end
+            end
+        end
+        near(r.tokens.COLOR_HEALTH[2], 1, "health", 1e-9)
+        ok(r.consoleFill, "Viking's console ground")
+        -- putting it back is Viking again, not a changed theme
+        Tokens.SetColor("health", nil) eq(Tokens.Picked(), "viking") eq(Tokens.Changed(), false)
+        -- parts from other themes, in Viking's colors
+        Tokens.SetPart("base", "ice") Tokens.SetPart("bars", "fire") Tokens.SetPart("floor", "tome")
+        Tokens.SetPart("opacity", 50) Tokens.SetPart("glowamt", 40) Tokens.SetColor("xp", "#804020")
+        eq(Tokens.Card(), "viking", "still the card it began from") eq(Tokens.Changed(), true)
+        d = Tokens.Design()
+        r = Tokens.Resolve("custom", d.base, d, {})
+        eq(r.chrome, "ice") eq(r.materials, "ice") eq(r.fx.snow, true) near(r.fx.glowScale, 0.4, "glow", 1e-9)
+        near(r.tokens.COLOR_BG[4], 0.5, "opacity", 1e-9) near(r.tokens.COLOR_BORDER[1], 0xa0 / 255, "Viking's line", 1e-9)
+        near(r.look.xpRamp[2][1], 0x80 / 255, "experience", 1e-9) ok(r.look.xpRested and r.look.xpReserve)
+        Tokens.Write(r)
+        ok(Theme.BAR_FILL_TEXTURE:find("themes\\\\fire\\\\bar_fill.tga", 1, true), Theme.BAR_FILL_TEXTURE)
+        local grid = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\grid.tga"
+        ok(Theme.Tex(grid):find("themes\\\\tome\\\\grid.tga", 1, true), Theme.Tex(grid))
+        ok(Theme.SLICE_CUT2_FILL_TEXTURE:find("themes\\\\ice\\\\", 1, true))
+        -- saved, left, and worn again from its code: the same look
+        ok(Tokens.SaveAs("Mixed")) local key, code = Tokens.DesignKey(Tokens.Design()), Tokens.Code()
+        Tokens.Pick("synth") Tokens.PickSaved("Mixed") eq(Tokens.DesignKey(Tokens.Design()), key)
+        Tokens.Pick("synth") ok(Tokens.ApplyCode(code)) eq(Tokens.DesignKey(Tokens.Design()), key)
+        -- a look's name as the bars, and the page's own switch over it
+        Tokens.SetPart("bars", "led") Tokens.Apply() eq(Theme.barLook, "led")
+        Tokens.SetBarLook("flat") Tokens.Apply() eq(Theme.barLook, "flat")
+        Tokens.SetBarLook("theme") Tokens.SetPart("glowamt", 0) Tokens.Apply() eq(Theme.fx.glow, false)
+        """
+    )
+
+
+@check
+def an_edit_under_the_neon_slider_starts_from_what_is_on_screen():
+    lua = world(profile('{ ["theme.id"] = "synth", ["theme.neon"] = 50 }'))
+    lua.execute(
+        """
+        local was = Tokens.CustomColors()
+        ok(was.health ~= "#ff2e97", "the swatches show the muted colors")
+        Tokens.SetColor("accent", "#ffffff")
+        local now = Tokens.CustomColors()
+        eq(now.health, was.health) eq(now.chrome, was.chrome) eq(Tokens.Card(), "synth")
+        Tokens.Undo() eq(Tokens.Picked(), "synth") eq(Tokens.Neon(), 50)
+        """
+    )
+    # Synthwave with one color changed keeps its own values to the last digit everywhere else
+    lua = world(profile('{ ["theme.id"] = "synth" }'))
+    lua.execute(
+        """
+        Tokens.SetColor("gold", "#ffffff")
+        local d = Tokens.Design()
+        local r = Tokens.Resolve("custom", d.base, d, {})
+        for name, c in pairs(Tokens.SYNTH_TOKENS) do
+            if name ~= "COLOR_GOLD" then for i = 1, 4 do eq(r.tokens[name][i], c[i], name) end end
+        end
         """
     )
 
@@ -860,9 +937,9 @@ def preview_cards_read_the_theme_not_the_pick_and_the_page_has_the_bar_look_row(
         eq(seg[1].get(), "theme") seg[1].set("slant") eq(Config.Get("theme.barlook"), "slant")
         local stacked = 0
         for _, r in ipairs(__rows) do if r.kind == "Stack" then stacked = stacked + 1 end end
-        eq(stacked, 2, "the cards and the words under them")
+        eq(stacked, 3, "the cards, the words under them and the floor strip")
         local neon
-        for _, r in ipairs(__rows) do if r.kind == "Slider" then neon = r.o end end
+        for _, r in ipairs(__rows) do if r.kind == "Slider" and r.o.label == "Neon" then neon = r.o end end
         ok(neon and neon.label == "Neon", "a Neon slider")
         eq(neon.min, 0) eq(neon.max, 100) eq(neon.step, 5) eq(neon.get(), 100)
         eq(neon.when(), true, "shown under Synthwave")

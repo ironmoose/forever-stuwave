@@ -232,9 +232,12 @@ local KEYS = {
     barlook = "theme.barlook", accent = "theme.accent", health = "theme.health", power = "theme.power", chrome = "theme.chrome", bg = "theme.bg",
     square = "theme.square", ember = "theme.ember", snow = "theme.snow", flick = "theme.flick", shine = "theme.shine",
     rune = "theme.rune", neon = "theme.neon", saved = "theme.saved",
+    cast = "theme.cast", friend = "theme.friend", target = "theme.target", gold = "theme.gold", muted = "theme.muted", edge = "theme.edge",
+    xp = "theme.xp", rested = "theme.rested",
+    from = "theme.from", bars = "theme.bars", floor = "theme.floor", opacity = "theme.opacity", glowamt = "theme.glowamt", scanamt = "theme.scanamt",
 }
 Tokens.KEYS = KEYS
--- The five colours of "Your colors", in the order the page lists them: key, label (what it paints), tip, and the palette slot a base theme
+-- The colours a player can change, in the order the page lists them: key, label (what it paints), tip, and the palette slot a base theme
 -- gives it when the box is empty.
 Tokens.COLORS = {
     { "accent", "Highlights", "Headings, lit labels and the cast bar.", "acc" },
@@ -242,7 +245,17 @@ Tokens.COLORS = {
     { "power", "Power bars", "Mana, rage and energy bars.", "mp" },
     { "chrome", "Borders", "The line around every panel and frame.", "line" },
     { "bg", "Backgrounds", "Panels, and the empty part of every bar.", "track" },
+    { "cast", "Cast bar", "Your cast bar and casts that can be interrupted. Follows Highlights until you set it.", "cast" },
+    { "friend", "Friendly bars", "Health bars of friendly players and creatures.", "friend" },
+    { "target", "Target marks", "The marks that point out your target.", "tgt" },
+    { "gold", "Gold accents", "Titles and marks drawn in gold.", "gold" },
+    { "muted", "Quiet text", "Small labels and notes.", "mut" },
+    { "edge", "Bar edges", "The thin line around each bar. Follows Borders until you set it.", "edge" },
+    { "xp", "Experience bar", "The experience bar. Follows Health bars when the theme gives it no color of its own.", "xp" },
+    { "rested", "Rested experience", "The experience bar while you are rested, and the rested stretch ahead of it.", "rested" },
 }
+-- What a player can take from another theme or turn up and down, beside the colours ("" is the theme's own).
+local PARTS = { "base", "bars", "floor", "opacity", "glowamt", "scanamt" }
 
 Config.RegisterDefault(KEYS.id, "synth")
 Config.RegisterDefault(KEYS.base, "synth")
@@ -264,6 +277,7 @@ end
 if Config.OnChange then Config.OnChange(Tokens.MOTION.key, Tokens.ApplyMotion) end
 for _, name in ipairs(EFFECT_KEYS) do Config.RegisterDefault(KEYS[name], true) end
 for _, c in ipairs(Tokens.COLORS) do Config.RegisterDefault(KEYS[c[1]], "") end
+for _, name in ipairs({ "from", "bars", "floor", "opacity", "glowamt", "scanamt" }) do Config.RegisterDefault(KEYS[name], "") end
 
 local function Setting(key)
     local value = Config.Get(KEYS[key])
@@ -281,27 +295,46 @@ local function CleanBase(id)
     return "synth"
 end
 
--- The hex of a base theme's slot ("track" is a plain hex, "plate" a { hex, alpha } pair).
+-- The hex of a theme's slot ("track" is a plain hex, "plate" a { hex, alpha } pair; the experience bar's two are in its look).
 local function SlotHex(id, slot)
+    if slot == "xp" or slot == "rested" then
+        local stops = THEMES[id].look[slot == "xp" and "xpRamp" or "xpRested"]
+        local mid = stops and stops[2]
+        if type(mid) == "table" then return ToHex(mid[1] * 255, mid[2] * 255, mid[3] * 255) end
+        slot = slot == "xp" and "hp" or "mp"
+    end
     local v = THEMES[id].hex[slot]
     if type(v) == "table" then return v[1] end
     return v
 end
 
--- The five hexes "Your colors" shows now: the box's own hex when it holds one, else the base theme's.
-function Tokens.CustomColors()
-    local picked = CleanId(Setting("id"))
-    -- a picked theme's own colours show in the swatches; "Your colors" starts from the saved base
-    local base = picked ~= "custom" and picked or CleanBase(Setting("base"))
-    local out = {}
-    for _, c in ipairs(Tokens.COLORS) do
-        local own = Setting(c[1])
-        out[c[1]] = ValidHex(own) and NormHex(own) or SlotHex(base, c[4])
-    end
-    return out, base
+-- A DESIGN is everything a changed theme is made of: { from, base, bars, floor, opacity, glowamt, scanamt, colors }.
+--   from     the theme whose palette it starts from (and the card it belongs to until it is saved)
+--   base     the theme whose frames, shapes and materials it wears
+--   bars     "" the frames' own fill, a theme's id for that theme's, or a bar look's name
+--   floor    "" the frames' own picture behind the action bars, or a theme's id
+--   opacity, glowamt, scanamt   percent, "" the theme's own
+--   colors   only the colours that were set, by the keys of Tokens.COLORS
+local function Percent(v)
+    v = tonumber(v)
+    if not v or v ~= v then return "" end
+    return math.max(0, math.min(100, math.floor(v + 0.5)))
 end
 
--- Everything "Your colors" derives from its five inputs, as a palette in the same shape as a theme's `hex`.
+local function CleanDesign(d)
+    local out = { base = CleanBase(d.base), colors = {} }
+    out.from = THEMES[d.from] and CleanBase(d.from) or out.base
+    out.bars = Tokens.BarStyle(d.bars)
+    out.floor = THEMES[d.floor] and d.floor ~= "custom" and d.floor or ""
+    for _, name in ipairs({ "opacity", "glowamt", "scanamt" }) do out[name] = Percent(d[name]) end
+    for _, c in ipairs(Tokens.COLORS) do
+        local hex = type(d.colors) == "table" and d.colors[c[1]]
+        if ValidHex(hex) then out.colors[c[1]] = NormHex(hex) end
+    end
+    return out
+end
+
+-- Everything "Your colors" derives-- Everything the five main colours derive, as a palette in the same shape as a theme's `hex`.
 local function CustomHex(c)
     local bg = c.bg
     local light = Lum(bg) > 0.5
@@ -318,6 +351,56 @@ local function CustomHex(c)
     return hex
 end
 Tokens.CustomHex = CustomHex
+
+-- A design's whole palette: its theme's own, where each colour that was changed takes the shades drawn from it along, and a
+-- shade with a colour of its own keeps that. Also the set of slots that differ from the theme's.
+local FOLLOW = {
+    accent = { "acc", "cast", "gold", "tgt" }, health = { "hp", "caretH" }, power = { "mp", "caretP" }, chrome = { "line", "edge", "tgt" },
+    bg = { "plate", "track", "edge", "mut" },
+}
+local function PaletteOf(d)
+    local src = THEMES[d.from].hex
+    local main, hex, changed = {}, Copy(src), {}
+    for i = 1, 5 do
+        local c = Tokens.COLORS[i]
+        main[c[1]] = d.colors[c[1]] or SlotHex(d.from, c[4])
+    end
+    local derived = CustomHex(main)
+    for i = 1, 5 do
+        local c = Tokens.COLORS[i]
+        if d.colors[c[1]] and d.colors[c[1]] ~= NormHex(SlotHex(d.from, c[4])) then
+            for _, slot in ipairs(FOLLOW[c[1]]) do hex[slot], changed[slot] = derived[slot], true end
+            if c[1] == "bg" and Lum(main.bg) > 0.5 then hex.friend, changed.friend = derived.friend, true end
+        end
+    end
+    hex.xp, hex.rested = SlotHex(d.from, "xp"), SlotHex(d.from, "rested")
+    if changed.hp and type((THEMES[d.from].look.xpRamp or {})[1]) ~= "table" then hex.xp = hex.hp end
+    if changed.mp and not THEMES[d.from].look.xpRested then hex.rested = hex.mp end
+    for i = 6, #Tokens.COLORS do
+        local c = Tokens.COLORS[i]
+        local own = d.colors[c[1]]
+        if own and own ~= NormHex(hex[c[4]]) then hex[c[4]], changed[c[4]] = own, true end
+    end
+    hex.plate = Copy(hex.plate)
+    if d.opacity ~= "" then hex.plate[2], changed.plate = d.opacity / 100, true end
+    hex.fg = derived.fg
+    return hex, changed, main
+end
+
+-- The colours a design shows in its swatches, every one filled in.
+local function ShownColors(d)
+    local hex, _, main = PaletteOf(d)
+    local out = {}
+    for i, c in ipairs(Tokens.COLORS) do out[c[1]] = NormHex(i <= 5 and main[c[1]] or hex[c[4]]) end
+    return out
+end
+
+-- The experience bar's three stops from one colour.
+local function Ramp(hex)
+    local r, g, b = Hex2(hex)
+    r, g, b = r / 255, g / 255, b / 255
+    return { { r * 0.6, g * 0.6, b * 0.6 }, { r, g, b }, { r + (1 - r) * 0.3, g + (1 - g) * 0.3, b + (1 - b) * 0.3 } }
+end
 
 -- The token values ({ [COLOR_X] = { r, g, b, a } }) of a hex palette.
 local function TokensOf(hex)
@@ -430,13 +513,22 @@ function Tokens.Resolve(id, base, custom, toggles, neon)
     id = CleanId(id)
     base = CleanBase(base)
     toggles = toggles or {}
+    local design = id == "custom" and CleanDesign(custom.colors and custom or { from = base, base = base, colors = custom }) or nil
+    if design then base = design.base end
     local source = id == "custom" and THEMES[base] or THEMES[id]
     local sourceId = id == "custom" and base or id
     local tokens
     if id == "synth" then
         tokens = Copy(SYNTH_TOKENS)
     elseif id == "custom" then
-        tokens = TokensOf(CustomHex(custom))
+        local hex, changed = PaletteOf(design)
+        tokens = TokensOf(hex)
+        if design.from == "synth" then   -- Synthwave's own values to the last digit, where nothing was changed
+            for name, v in pairs(SYNTH_TOKENS) do
+                if not changed[SLOT[name]] then tokens[name] = Copy(v) end
+            end
+        end
+        design.hex, design.changed = hex, changed
     else
         tokens = TokensOf(source.hex)
     end
@@ -457,15 +549,43 @@ function Tokens.Resolve(id, base, custom, toggles, neon)
         if toggles[name] == false then fx[name] = false end
     end
     local look = Copy(source.look)
+    if design then
+        -- the colours a look names belong to the palette, not to the frames
+        local own = THEMES[design.from].look
+        look.xpRamp, look.xpRested, look.xpReserve = Copy(own.xpRamp or {}), Copy(own.xpRested or {}), Copy(own.xpReserve or {})
+        if not own.xpRamp then look.xpRamp = nil end
+        if not own.xpRested then look.xpRested = nil end
+        if not own.xpReserve then look.xpReserve = nil end
+        look.presetColors = own.presetColors
+        if design.changed.xp or design.changed.rested then
+            if design.changed.xp or type((look.xpRamp or {})[1]) ~= "table" then look.xpRamp = Ramp(design.hex.xp) end
+            if design.changed.rested or not look.xpRested then look.xpRested = Ramp(design.hex.rested) end
+            local c = look.xpRested[1]
+            look.xpReserve = { c[1] * 0.6, c[2] * 0.6, c[3] * 0.6, 0.85 }
+        end
+        if design.glowamt ~= "" and fx.glow then
+            local k = design.glowamt / 100
+            fx.glowScale = (fx.glowScale or 1) * k
+            if fx.haloScale then fx.haloScale = fx.haloScale * k end
+            if k == 0 then fx.glow, fx.textGlow = false, false end
+        end
+        if design.scanamt ~= "" and fx.scan then
+            fx.scanAlpha = design.scanamt / 100
+            if design.scanamt == 0 then fx.scan = false end
+        end
+    end
     local square = toggles.square == true and sourceId == "mini"
     if square and look.squareShape then look.shape = Copy(look.squareShape) end
     look.squareShape = nil
     local consoleFill
     if id ~= "custom" and id ~= "synth" and source.console then
         consoleFill = { top = Rgb(source.console.top), bottom = Rgb(source.console.bottom) }
+    elseif design and THEMES[design.from].console and not (design.changed.plate or design.changed.line) then
+        local own = THEMES[design.from].console
+        consoleFill = { top = Rgb(own.top), bottom = Rgb(own.bottom) }
     end
     return { tokens = tokens, fx = fx, look = look, id = id, base = base, chrome = square and "minisq" or sourceId,
-        materials = sourceId, consoleFill = consoleFill }
+        materials = sourceId, consoleFill = consoleFill, bars = design and design.bars or "", floor = design and design.floor or "" }
 end
 
 local applied = { id = "synth", signature = nil }
@@ -482,9 +602,7 @@ function Tokens.Signature()
     parts[#parts + 1] = Tokens.BarLook()
     if id == "synth" then parts[#parts + 1] = tostring(Tokens.Neon()) end
     if id == "custom" then
-        parts[#parts + 1] = CleanBase(Setting("base"))
-        local c = Tokens.CustomColors()
-        for _, col in ipairs(Tokens.COLORS) do parts[#parts + 1] = c[col[1]] end
+        parts[#parts + 1] = Tokens.DesignKey(Tokens.Design())
     end
     return table.concat(parts, "|")
 end
@@ -506,13 +624,27 @@ local function CleanLook(value)
     return "theme"
 end
 function Tokens.BarLook() return CleanLook(Setting("barlook")) end
+-- The fill a design gives its bars: "" (the frames' own), a theme that baked one, or a look's name.
+function Tokens.BarStyle(value)
+    if type(value) ~= "string" then return "" end
+    local spec = THEMES[value] and FS.ThemeChrome and FS.ThemeChrome[value]
+    if spec and spec.barFill ~= nil then return value end
+    return CleanLook(value) ~= "theme" and value or ""
+end
 function Tokens.SetBarLook(value) return Config.Set(KEYS.barlook, CleanLook(value)) end
 
 -- Per theme textures. Every Media path the Theme constants hold is kept the first time (Synthwave's), and a theme that baked
 -- its own files under the same names (Core/ThemeChromeData.lua) gets those paths in their place. Synthwave puts them all back.
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local originals, pieceSets
-function Tokens.ApplyChrome(key)
+local GRID = "grid.tga"
+-- The path of theme `id`'s picture behind the action bars.
+function Tokens.FloorOf(id)
+    return Tokens.TexOf(id, GRID) or (MEDIA .. GRID)
+end
+
+-- `bars` and `floor` (theme ids, "" or nil for the frames' own) take one piece from another theme.
+function Tokens.ApplyChrome(key, bars, floor)
     if not originals then
         originals = {}
         for name, v in pairs(Theme) do
@@ -533,6 +665,10 @@ function Tokens.ApplyChrome(key)
         for file, where in pairs(spec.files) do
             map[file] = type(where) == "string" and (MEDIA .. "themes\\" .. where:gsub("/", "\\")) or (root .. file)
         end
+    end
+    if floor and floor ~= "" then
+        map = map or {}
+        map[GRID] = Tokens.FloorOf(floor)
     end
     Theme.texMap = map
     for name, v in pairs(originals) do
@@ -563,6 +699,11 @@ function Tokens.ApplyChrome(key)
         Theme.BAR_FILL_TEXTURE = Theme.FLAT_TEXTURE
         Theme.BAR_FILL_TILE = false
     end
+    local other = bars and THEMES[bars] and FS.ThemeChrome and FS.ThemeChrome[bars]
+    if other and other.barFill ~= nil then
+        Theme.BAR_FILL_TEXTURE = MEDIA .. "themes\\" .. other.dir .. "\\bar_fill.tga"
+        Theme.BAR_FILL_TILE = other.barFill == true
+    end
 end
 
 -- The path of a theme's baked file (a name under Media/Textures), for the Theme page's preview cards: nil when the theme
@@ -583,12 +724,13 @@ end
 local SYNTH_FILES = {
     fill = "slice_cut2_fill.tga", border = "slice_cut2_border_c6.tga",
 }
--- `own` ({ name, base, colors }) draws a theme the player saved.
+-- `own` (a saved theme: a design and a name) draws that one.
 function Tokens.Preview(id, own)
     id = THEMES[id] and id or "synth"
     local key = id
-    if id == "custom" then key = CleanBase(own and own.base or Setting("base")) end
-    local colors = id == "custom" and (own and own.colors or Tokens.CustomColors()) or nil
+    local d = id == "custom" and (own and CleanDesign(own) or Tokens.Design()) or nil
+    if d then key = d.base end
+    local colors = d and ShownColors(d) or nil
     local function rgb(hex)
         local r, g, b = Hex2(hex)
         return { r / 255, g / 255, b / 255 }
@@ -605,9 +747,9 @@ function Tokens.Preview(id, own)
         fill = MEDIA .. SYNTH_FILES.fill, border = MEDIA .. SYNTH_FILES.border,
         barFill = Theme.FLAT_TEXTURE, barTile = false,
     }
-    if colors then   -- the grounds follow the background colour, as they do once it is applied
-        local hex = CustomHex(colors)
-        out.cast, out.track = out.acc, rgb(hex.track)
+    if d then   -- the grounds follow the background colour, as they do once it is applied
+        local hex = PaletteOf(d)
+        out.cast, out.track = rgb(hex.cast), rgb(hex.track)
         out.plate, out.plateAlpha = rgb(hex.plate[1]), hex.plate[2]
         if own then out.name = own.name end
     end
@@ -619,6 +761,11 @@ function Tokens.Preview(id, own)
             out.barFill = MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga"
             out.barTile = spec.barFill == true
         end
+    end
+    if d and d.bars ~= "" then
+        local spec = THEMES[d.bars] and FS.ThemeChrome and FS.ThemeChrome[d.bars]
+        out.barFill = spec and (MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga") or Theme.FLAT_TEXTURE
+        out.barTile = spec ~= nil and spec.barFill == true
     end
     return out
 end
@@ -670,14 +817,15 @@ function Tokens.Write(resolved)
     Theme.themeId = resolved.id
     Theme.shapeKind = resolved.look and resolved.look.shape and resolved.look.shape.kind or "cut"
     Theme.barLook = CleanLook(Setting("barlook"))
-    Tokens.ApplyChrome(resolved.chrome)
+    if Theme.barLook == "theme" then Theme.barLook = CleanLook(resolved.bars) end   -- the page's own switch wins over the design's
+    Tokens.ApplyChrome(resolved.chrome, resolved.bars, resolved.floor)
     Theme.SCANLINE_ALPHA = resolved.fx.scan and (resolved.id == "synth" and SYNTH_SCAN or resolved.fx.scanAlpha) or 0
 end
 
 -- The swap, once, at load. A failure leaves Synthwave in place.
 local function ApplySaved()
     if Config.EnsureLoaded then Config.EnsureLoaded() end
-    local custom = Tokens.CustomColors()
+    local custom = Tokens.Design()
     local toggles = { glow = Setting("glow"), scan = Setting("scan"), anim = Setting("anim"), square = Setting("square") }
     for _, name in ipairs(EFFECT_KEYS) do toggles[name] = Setting(name) end
     local resolved = Tokens.Resolve(Setting("id"), Setting("base"), custom, toggles, Setting("neon"))
@@ -714,7 +862,63 @@ end)
 
 local function ClearColors()
     for _, c in ipairs(Tokens.COLORS) do Config.Set(KEYS[c[1]], nil) end
+    for _, name in ipairs(PARTS) do
+        if name ~= "base" then Config.Set(KEYS[name], nil) end
+    end
+    Config.Set(KEYS.from, nil)
     Config.Set(KEYS.saved, nil)
+end
+
+-- What is picked now as a design. A built in theme is a design with nothing changed; Synthwave under its Neon slider is one whose
+-- colours and glow are already turned down, so an edit starts from what is on screen.
+function Tokens.Design()
+    local id = CleanId(Setting("id"))
+    if id == "custom" then
+        local d = { colors = {}, from = Setting("from") }
+        for _, name in ipairs(PARTS) do d[name] = Setting(name) end
+        for _, c in ipairs(Tokens.COLORS) do d.colors[c[1]] = Setting(c[1]) end
+        return CleanDesign(d)
+    end
+    local d = { from = id, base = id, colors = {} }
+    local neon = Tokens.Neon()
+    if neon and neon < 100 then
+        d.from, d.base = "synth", "synth"
+        local t = 1 - neon / 100
+        for _, c in ipairs(Tokens.COLORS) do
+            if c[1] ~= "xp" and c[1] ~= "rested" then d.colors[c[1]] = Mix(SlotHex("synth", c[4]), SlotHex("shades", c[4]), t) end
+        end
+        d.glowamt = 100 * Lerp(1, THEMES.shades.fx.glowScale, t)
+        d.scanamt = 100 * Lerp(THEMES.synth.fx.scanAlpha, THEMES.shades.fx.scanAlpha, t)
+    end
+    return CleanDesign(d)
+end
+
+-- One string per look, so "is this the same" is one comparison.
+function Tokens.DesignKey(d)
+    local parts = { d.from }
+    for _, name in ipairs(PARTS) do parts[#parts + 1] = tostring(d[name]) end
+    local c = ShownColors(d)
+    for _, col in ipairs(Tokens.COLORS) do parts[#parts + 1] = c[col[1]] end
+    return table.concat(parts, "|")
+end
+
+-- The colours the swatches show now, every one filled in, and the theme whose frames are worn.
+function Tokens.CustomColors()
+    local d = Tokens.Design()
+    return ShownColors(d), d.base
+end
+
+-- Writes a design into the profile and picks it.
+local function Wear(d, saved)
+    d = CleanDesign(d)
+    ClearColors()
+    Config.Set(KEYS.from, d.from)
+    for _, name in ipairs(PARTS) do
+        if d[name] ~= "" then Config.Set(KEYS[name], d[name]) end
+    end
+    for key, hex in pairs(d.colors) do Config.Set(KEYS[key], hex) end
+    Config.Set(KEYS.saved, saved)
+    return Config.Set(KEYS.id, "custom")
 end
 
 -- The name shown for a pick (the saved one without an id).
@@ -752,30 +956,54 @@ function Tokens.Pick(id)
     return Config.Set(KEYS.id, id)
 end
 
--- Sets one of the five colours. Touching any swatch makes "Your colors", based on the theme that was picked.
-function Tokens.SetColor(key, hex)
-    if not ValidHex(hex) then return false, "A color is six hex digits, like #22e0ff." end
-    local known = false
-    for _, c in ipairs(Tokens.COLORS) do
-        if c[1] == key then known = true end
-    end
-    if not known then return false, "Unknown color." end
-    local id = CleanId(Setting("id"))
-    if id ~= "custom" then
-        -- the five start as the picked theme's, so a swatch edit changes only the one it touched
-        Config.Set(KEYS.base, id)
-        ClearColors()
-        Config.Set(KEYS.id, "custom")
-    end
-    return Config.Set(KEYS[key], NormHex(hex))
+-- Changes the picked theme: `edit` gets its design to alter. An edit that lands back on a built in theme is that theme again.
+local function Edit(edit)
+    local d = Tokens.Design()
+    local saved = Tokens.CurrentSaved()
+    local card = Tokens.Card()
+    edit(d)
+    d = CleanDesign(d)
+    Wear(d, saved and saved.name or nil)
+    if not saved and not Tokens.Changed() then return Tokens.Pick(card) end
+    return true
 end
+
+-- Sets one of the colours; nil puts it back to what the theme gives it.
+function Tokens.SetColor(key, hex)
+    if hex ~= nil and not ValidHex(hex) then return false, "A color is six hex digits, like #22e0ff." end
+    for _, c in ipairs(Tokens.COLORS) do
+        if c[1] == key then return Edit(function(d) d.colors[key] = hex end) end
+    end
+    return false, "Unknown color."
+end
+
+-- The colour as set, nil while the theme gives it.
+function Tokens.OwnColor(key) return Tokens.Design().colors[key] end
+
+-- Sets one of the parts (see CleanDesign); "" is the theme's own.
+function Tokens.SetPart(name, value)
+    return Edit(function(d) d[name] = value end)
+end
+
+-- What a part's row shows: the percent in force where none was set.
+function Tokens.Part(name)
+    local d = Tokens.Design()
+    if d[name] ~= "" then return d[name] end
+    if name == "opacity" then return math.floor(THEMES[d.from].hex.plate[2] * 100 + 0.5) end
+    if name == "glowamt" then return math.floor((THEMES[d.base].fx.glowScale or 1) * 100 + 0.5) end
+    if name == "scanamt" then return math.floor(THEMES[d.base].fx.scanAlpha * 100 + 0.5) end
+    return ""
+end
+
+-- Whether the worn frames draw a glow, or scanlines, to turn up and down.
+function Tokens.HasGlow() return THEMES[Tokens.Design().base].fx.glowSize > 0 end
+function Tokens.HasScan() return THEMES[Tokens.Design().base].fx.scanAlpha > 0 end
 
 -------------------------------------------------------------------------------
 -- Themes the player saved
 -------------------------------------------------------------------------------
--- ForeverSTUwaveDB.themes is a list of { name, base, colors = { accent, health, ... } }, account wide. Wearing one writes its base
--- and five colours into the profile like any edit does (theme.id "custom"), with its name in theme.saved, so a profile carries its
--- look even where the list does not have that theme.
+-- ForeverSTUwaveDB.themes is a list of designs with a name, account wide. Wearing one writes it into the profile like any edit does
+-- (theme.id "custom"), with its name in theme.saved, so a profile carries its look even where the list does not have that theme.
 Tokens.SAVED_MAX, Tokens.NAME_MAX = 20, 16
 
 function Tokens.Saved()
@@ -783,10 +1011,7 @@ function Tokens.Saved()
     local list = ForeverSTUwaveDB and ForeverSTUwaveDB.themes
     if type(list) ~= "table" then return out end
     for _, e in ipairs(list) do
-        local ok = type(e) == "table" and type(e.name) == "string" and type(e.colors) == "table"
-        if ok then
-            for _, c in ipairs(Tokens.COLORS) do ok = ok and ValidHex(e.colors[c[1]]) end
-        end
+        local ok = type(e) == "table" and type(e.name) == "string" and type(e.colors) == "table" and THEMES[e.base] ~= nil
         if ok then out[#out + 1] = e end
     end
     return out
@@ -809,49 +1034,39 @@ function Tokens.Card()
     local id = Tokens.Picked()
     if id ~= "custom" then return id end
     local own = Tokens.CurrentSaved()
-    return own and ("saved:" .. own.name) or CleanBase(Setting("base"))
+    return own and ("saved:" .. own.name) or Tokens.Design().from
 end
 
--- True while the five colours differ from the card's own.
+-- True while the look differs from the card's own.
 function Tokens.Changed()
     if Tokens.Picked() ~= "custom" then return false end
-    local now, base = Tokens.CustomColors()
-    local own = Tokens.CurrentSaved()
-    if own and CleanBase(own.base) ~= base then return true end
-    for _, c in ipairs(Tokens.COLORS) do
-        local was = own and NormHex(own.colors[c[1]]) or SlotHex(base, c[4])
-        if NormHex(now[c[1]]) ~= NormHex(was) then return true end
-    end
-    return false
+    local d = Tokens.Design()
+    local own = Tokens.CurrentSaved() or { from = d.from, base = d.from, colors = {} }
+    return Tokens.DesignKey(d) ~= Tokens.DesignKey(CleanDesign(own))
 end
 
 function Tokens.PickSaved(name)
     local own = FindSaved(name)
     if not own then return false end
-    ClearColors()
-    Config.Set(KEYS.base, CleanBase(own.base))
-    for _, c in ipairs(Tokens.COLORS) do Config.Set(KEYS[c[1]], NormHex(own.colors[c[1]])) end
-    Config.Set(KEYS.saved, own.name)
-    return Config.Set(KEYS.id, "custom")
+    return Wear(own, own.name)
 end
 
--- Puts the card's own colours back.
+-- Puts the card's own look back.
 function Tokens.Undo()
     local own = Tokens.CurrentSaved()
     if own then return Tokens.PickSaved(own.name) end
     return Tokens.Pick(Tokens.Card())
 end
 
--- Writes the colours into the saved theme they came from.
+-- Writes the look into the saved theme they came from.
 function Tokens.Save()
     local own = Tokens.CurrentSaved()
     if not own or (Config.IsReadOnly and Config.IsReadOnly()) then return false end
-    local now, base = Tokens.CustomColors()
-    own.base, own.colors = base, now
+    for name, value in pairs(Tokens.Design()) do own[name] = value end
     return true
 end
 
--- Keeps the five colours as a new theme called `name` and wears it. False and a reason when it cannot.
+-- Keeps the look as a new theme called `name` and wears it. False and a reason when it cannot.
 function Tokens.SaveAs(name)
     name = tostring(name or ""):gsub("[|%c]", ""):gsub("^%s+", ""):gsub("%s+$", "")
     if name == "" then return false, "Give it a name." end
@@ -862,14 +1077,15 @@ function Tokens.SaveAs(name)
     if FindSaved(name) then return false, "You already have a theme with that name." end
     if #Tokens.Saved() >= Tokens.SAVED_MAX then return false, ("You can keep %d themes. Delete one first."):format(Tokens.SAVED_MAX) end
     if Config.IsReadOnly and Config.IsReadOnly() then return false, "Settings cannot be saved right now." end
-    local now, base = Tokens.CustomColors()
+    local design = Tokens.Design()
+    design.name = name
     ForeverSTUwaveDB = ForeverSTUwaveDB or {}
     if type(ForeverSTUwaveDB.themes) ~= "table" then ForeverSTUwaveDB.themes = {} end
-    table.insert(ForeverSTUwaveDB.themes, { name = name, base = base, colors = now })
+    table.insert(ForeverSTUwaveDB.themes, design)
     return Tokens.PickSaved(name)
 end
 
--- Deletes the saved theme being worn; the theme it was built on takes its place.
+-- Deletes the saved theme being worn; the theme it began as takes its place.
 function Tokens.DeleteSaved()
     local own = Tokens.CurrentSaved()
     if not own then return false end
@@ -877,67 +1093,62 @@ function Tokens.DeleteSaved()
     for i = #list, 1, -1 do
         if list[i] == own then table.remove(list, i) end
     end
-    return Tokens.Pick(CleanBase(own.base))
+    return Tokens.Pick(CleanDesign(own).from)
 end
 
--- "STU1:" and the five hexes (without the #) joined by dashes, then the base theme: a code to keep or paste elsewhere.
+-- A code to keep or paste elsewhere: "STU2:", the theme it began as, its parts in PARTS' order ("-" for the theme's own), and the
+-- colours that were set. The older "STU1:" (five colours and a theme) still reads.
 function Tokens.Code()
-    local c, base = Tokens.CustomColors()
-    local parts = {}
-    for _, col in ipairs(Tokens.COLORS) do parts[#parts + 1] = c[col[1]]:sub(2) end
-    return "STU1:" .. table.concat(parts, "-") .. ":" .. base
+    local d = Tokens.Design()
+    local parts = { "STU2", d.from }
+    for _, name in ipairs(PARTS) do parts[#parts + 1] = d[name] == "" and "-" or tostring(d[name]) end
+    local colors = {}
+    for _, col in ipairs(Tokens.COLORS) do
+        local hex = d.colors[col[1]]
+        if hex then colors[#colors + 1] = col[1] .. "=" .. hex:sub(2) end
+    end
+    parts[#parts + 1] = table.concat(colors, ",")
+    return table.concat(parts, ":")
+end
+
+local function ReadCode2(text)
+    local fields = {}
+    for field in (text .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = field end
+    if #fields ~= #PARTS + 3 or not THEMES[fields[2]] or not THEMES[fields[3]] then return nil end
+    local d = { from = fields[2], colors = {} }
+    for i, name in ipairs(PARTS) do d[name] = fields[i + 2] ~= "-" and fields[i + 2] or "" end
+    for key, hex in fields[#fields]:gmatch("(%a+)=(%x+)") do d.colors[key] = hex end
+    return d
 end
 
 function Tokens.ApplyCode(text)
+    if type(text) == "string" and text:match("^%s*STU2:") then
+        local d = ReadCode2((text:gsub("%s+", "")))
+        if not d then return false, "That theme code is damaged." end
+        return Wear(d)
+    end
     local hexes, base
     if type(text) == "string" then hexes, base = text:match("^%s*STU1:([%x%-]+):?(%a*)%s*$") end
     if not hexes then return false, "That is not a theme code." end
     local list = {}
     for h in hexes:gmatch("%x+") do list[#list + 1] = h end
-    local bad = #list ~= #Tokens.COLORS
+    local bad = #list ~= 5
     for _, h in ipairs(list) do
         if #h ~= 6 then bad = true end
     end
     if bad then return false, "A theme code holds five colors." end
     if base == "" or not THEMES[base] or base == "custom" then base = "synth" end
-    ClearColors()
-    Config.Set(KEYS.base, base)
-    for i, col in ipairs(Tokens.COLORS) do Config.Set(KEYS[col[1]], "#" .. list[i]:lower()) end
-    Config.Set(KEYS.id, "custom")
-    return true
+    local d = { from = base, base = base, colors = {} }
+    for i = 1, 5 do d.colors[Tokens.COLORS[i][1]] = list[i] end
+    return Wear(d)
 end
 
 -- The three legibility lines under the swatches: { label, ratio, minimum }.
 function Tokens.Checks()
-    local c = Tokens.CustomColors()
-    local hex = CustomHex(c)
+    local hex = PaletteOf(Tokens.Design())
     return {
-        { "Health on its track", Tokens.Ratio(c.health, hex.track), 3 },
-        { "Power on its track", Tokens.Ratio(c.power, hex.track), 3 },
+        { "Health on its track", Tokens.Ratio(hex.hp, hex.track), 3 },
+        { "Power on its track", Tokens.Ratio(hex.mp, hex.track), 3 },
         { "Text on panel", Tokens.Ratio(hex.fg, hex.plate[1]), 4.5 },
     }
-end
-
--- The five colours of a pick as chips (texture escapes), for one line of the page.
-function Tokens.Chips(id)
-    id = CleanId(id or Setting("id"))
-    local c
-    if id == "custom" then
-        c = Tokens.CustomColors()
-    else
-        c = {}
-        for _, col in ipairs(Tokens.COLORS) do c[col[1]] = SlotHex(id, col[4]) end
-    end
-    local out = {}
-    for _, col in ipairs(Tokens.COLORS) do
-        local r, g, b = Hex2(c[col[1]])
-        out[#out + 1] = ("|TInterface\\Buttons\\WHITE8x8:12:24:0:0:8:8:0:8:0:8:%d:%d:%d|t"):format(r, g, b)
-    end
-    return table.concat(out, " ")
-end
-
--- A colour box's hex as a chip and its text, for the Colors rows.
-function Tokens.Chip(hex)
-    local r, g, b = Hex2(hex)
-    return ("|TInterface\\Buttons\\WHITE8x8:12:24:0:0:8:8:0:8:0:8:%d:%d:%d|t %s"):format(r, g, b, hex:upper())
 end

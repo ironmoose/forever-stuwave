@@ -486,11 +486,14 @@ local function BuildButton(parent, o)
     if o.enabled and not o.reason then
         Forward("button '" .. tostring(o.text) .. "' has enabled() but no reason")
     end
-    if o.reason then
+    if o.reason or o.tip then
+        -- what the button does, and while it is off why
         b:HookScript("OnEnter", function(self)
-            if self:IsEnabled() then return end
+            local off = not self:IsEnabled() and o.reason or nil
+            local text = o.tip and off and (o.tip .. "\n\n" .. off) or off or o.tip
+            if not text then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(o.reason, 1, 1, 1, 1, true)
+            GameTooltip:SetText(text, 1, 1, 1, 1, true)
             GameTooltip:Show()
         end)
         b:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -511,7 +514,7 @@ local function BuildButton(parent, o)
     return b
 end
 
--- {text, big, warn, onClick, confirm}. With `label` (and optional `tip`) the button sits at the right
+-- {text, big, warn, onClick, confirm, tip}: `tip` shows on hover, `reason` with it while the button is off. With `label` (and optional `tip`) the button sits at the right
 -- of a label row. `enabled` is an optional function re-read on refresh. `confirm` may be a function.
 function UI.Button(content, o)
     if o.label then
@@ -538,14 +541,6 @@ function UI.SectionButton(sec, o)
         b.fsLabel:SetText(text)
         b:SetWidth(S.Snap(TextWidth(b.fsLabel) + 2 * S.BTN_PAD_X))
     end
-    if o.tip then
-        b:HookScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(o.tip, 1, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    end
     return b
 end
 
@@ -562,7 +557,7 @@ function UI.ButtonRow(content, list)
     return UI.Stack(content, row)
 end
 
--- {label, tip, buttons = { {text, warn, onClick, confirm, enabled}, ... }}: a labelled row with several buttons at the right.
+-- {label, tip, buttons = { {text, warn, onClick, confirm, enabled, tip}, ... }}: a labelled row with several buttons at the right.
 function UI.Acts(content, o)
     local row = NewRow(content, o, "acts")
     local prev
