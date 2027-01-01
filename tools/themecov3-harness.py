@@ -159,7 +159,8 @@ def the_console_reads_its_palette_again_at_build_time():
     m = re.search(r"local function Build\(g\)\n    if built then return end\n(.*?)\n    local stack", text, re.S)
     assert m, "Build header"
     body = m.group(1)
-    for line in ("VR, VG, VB = Tok(Theme.COLOR_BORDER", "PR, PG, PB = Tok(Theme.COLOR_HEALTH", "MR, MG, MB = Tok(Theme.COLOR_MUTED"):
+    for line in ("VR, VG, VB = Tok(Theme.COLOR_BORDER",
+                 'PR, PG, PB = Tok(Theme.materialsId == "classic" and Theme.COLOR_GOLD or Theme.COLOR_HEALTH', "MR, MG, MB = Tok(Theme.COLOR_MUTED"):
         assert line in body, line
 
 
