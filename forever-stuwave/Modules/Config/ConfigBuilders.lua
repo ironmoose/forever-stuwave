@@ -932,6 +932,10 @@ function UI.Slider(content, o)
             Refresh()
             return
         end
+        if typed == current then   -- left as it was: a value between two steps stays there
+            Refresh()
+            return
+        end
         local clamped = math.min(hi, math.max(lo, typed))
         if clamped ~= typed then Flash() end
         local snapped = SliderValue(lo, hi, step, hi > lo and (clamped - lo) / (hi - lo) or 0)

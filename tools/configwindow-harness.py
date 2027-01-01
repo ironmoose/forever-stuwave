@@ -3259,6 +3259,17 @@ function T.a_typed_value_snaps_to_the_step()
     no(e:HasFocus())
 end
 
+function T.a_value_between_two_steps_stays_when_its_box_is_left_untouched()
+    local d = sliderDemo()
+    FS.Config.Set("demo.coarse", 94)
+    local e = edit("Coarse")
+    e:SetFocus() e:SetText("94") e:ClearFocus()
+    eq(FS.Config.Get("demo.coarse"), 94)
+    e = typeIn("Coarse", "93")
+    e.scripts.OnEnterPressed(e)
+    eq(FS.Config.Get("demo.coarse"), 95, "a typed one still snaps")
+end
+
 function T.a_typed_value_out_of_range_clamps_and_flashes_pink()
     local d = sliderDemo()
     local e = typeIn("Level", "99")
