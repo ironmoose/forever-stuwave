@@ -729,6 +729,10 @@ local function EnsureCellExtras()
     end
 end
 
+local function SetStops(ramp)
+    for i = 1, 3 do FILL_STOPS[i][1], FILL_STOPS[i][2], FILL_STOPS[i][3] = ramp[i][1], ramp[i][2], ramp[i][3] end
+end
+
 -- Colour of one cell. The variant picks the MODEL; the models are shared, so a
 -- new look does not mean a new colour function.
 local function CellColorFor(v, index, litCells, restedCells, _)
@@ -861,6 +865,11 @@ local function Refresh()
     local restedCells = litCells
     if rested > 0 then
         restedCells = math.min(math.ceil((current + rested) / maximum * n), n)
+    end
+
+    local look = FS.Theme and FS.Theme.look
+    if look and look.xpRested then
+        SetStops(rested > 0 and look.xpRested or look.xpRamp)   -- blue while rested, purple once it is used up, as the game's own bar
     end
 
     for index = 1, n do
@@ -1015,8 +1024,8 @@ local function ThemeColours()
     local hp = T.COLOR_HEALTH
     local ramp = T.look and T.look.xpRamp
     if type(ramp) == "table" and type(ramp[1]) == "table" then
-        -- a theme that names three colours of its own (Classic: the game's purple)
-        for i = 1, 3 do FILL_STOPS[i][1], FILL_STOPS[i][2], FILL_STOPS[i][3] = ramp[i][1], ramp[i][2], ramp[i][3] end
+        -- a theme that names three colours of its own (Classic: the game's purple, and its blue while rested)
+        SetStops(ramp)
     elseif type(ramp) == "table" and #ramp == 3 and T[ramp[1]] and T[ramp[2]] and T[ramp[3]] then
         -- a theme that names its own three tokens (Fire: ember red, red, orange, so the gold rested run stays apart); the first is darkened as the cool end
         for i = 1, 3 do

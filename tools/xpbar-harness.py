@@ -620,6 +620,21 @@ def hover_checks() -> None:
     combat_check("hover.hiding_the_bar_under_the_pointer_lets_go", tip.shown is False and bar.scripts.OnUpdate is None)
 
 
+def rested_colour_checks() -> None:
+    """A theme with its own rested colours (Classic) turns the lit run blue while rested and back once it is used up."""
+    rt = LuaRuntime(unpack_returned_tuples=False)
+    rt.eval("function(src, w) assert(loadstring(src))(w) end")(MOCK, SCREEN_W)
+    fs = rt.eval("function(src) return assert(loadstring(src))() end")(THEME)
+    fs["Theme"]["look"] = rt.eval("{ xpRamp = { {0.6,0,0.5}, {0.6,0,0.5}, {0.6,0,0.5} }, xpRested = { {0,0.2,0.8}, {0,0.2,0.8}, {0,0.2,0.8} } }")
+    assert not rt.eval(LOAD_ADDON)(XPBAR.read_text(encoding="utf-8"), "@XPBar.lua", fs)
+    assert not rt.eval(LOGIN)(370, 1000, 120)
+    switch = rt.eval(SWITCH)
+    first = rt.eval('function() local c = ForeverSTUwaveXPBar.cells[1] return string.format("%.1f %.1f %.1f", c.tintR, c.tintG, c.tintB) end')
+    for rested, want in ((120, "0.0 0.2 0.8"), (0, "0.6 0.0 0.5"), (5, "0.0 0.2 0.8")):
+        err = switch(1, 370, 1000, rested)
+        combat_check(f"rested_{rested}_lit_run_colour", not err and first() == want, f"{err} {first()}")
+
+
 def main() -> int:
     rt = LuaRuntime(unpack_returned_tuples=False)
     rt.eval("function(src, w) assert(loadstring(src))(w) end")(MOCK, SCREEN_W)
@@ -673,6 +688,7 @@ def main() -> int:
     saved_variant_login_checks()
     out_of_combat_switch_checks()
     hover_checks()
+    rested_colour_checks()
     print(f"\n{COMBAT_CHECKS} combat checks, {len(COMBAT_FAILS)} failed")
 
     if problems or COMBAT_FAILS:
