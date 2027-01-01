@@ -1,5 +1,5 @@
 -- Forever STUwave: Theme tokens
--- The eight palettes (Synthwave, Viking, Runestone, Classic, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
+-- The ten palettes (Synthwave, Viking, Runestone, Classic, Keep, Tome, Shades, Ice, Fire, Minimalist) and "Your colors", and the one swap that applies the
 -- picked one. Loads right after Config.lua and before every module, so the palette tokens in FS.Theme hold the picked values
 -- by the time anything builds. A pick is saved in the profile (theme.id) and applies at the next Reload UI: the swap writes
 -- the colour tables IN PLACE (every alias and every module that kept a reference sees the new value) and is never run twice.
@@ -102,7 +102,7 @@ end
 -- below, so the default is exactly today's look to the last digit.
 -- Shades is not in the picker: it is the 0 % end of Synthwave's Neon slider (theme.neon), kept as a palette so the slider has
 -- somewhere to blend to and a saved "shades" pick still resolves exactly as before (Tokens.Neon reads it as Synthwave at 0).
-local ORDER = { "synth", "viking", "runestone", "classic", "ice", "fire", "mini" }
+local ORDER = { "synth", "viking", "runestone", "classic", "keep", "tome", "ice", "fire", "mini" }
 -- console: the top and bottom stops of the Console's chassis fill, where the theme's own fill is not the plate mixed toward the
 -- line (Shades, Ice, Fire and the flat Viking, Runestone and Minimalist plates). runeBand: design px of the tier the Console
 -- tab grows by to hold a row of runes (Core/ThemeMaterials.lua draws it).
@@ -146,6 +146,28 @@ local THEMES = {
         look = { shape = { kind = "bevel", p = 6, b = 2, k = 4, bw = 2 }, cast = "solid", fill = "gloss",
             xpRamp = { { 0.34, 0, 0.33 }, { 0.58, 0, 0.55 }, { 0.80, 0.28, 0.77 } },
             xpRested = { { 0.05, 0.22, 0.78 }, { 0.10, 0.32, 0.92 }, { 0.32, 0.54, 1 } }, xpReserve = { 0.24, 0.04, 0.27, 0.85 } },
+    },
+    keep = {
+        name = "Keep", short = "A castle hall: dark oak boards in riveted iron straps, square corners, crimson cloth and a gold edged runner on the flagstones.",
+        hex = { plate = { "#2b1d12", 0.94 }, line = "#757b86", track = "#110b07", edge = "#4a3520", acc = "#e6c98a",
+            hp = "#b3202a", mp = "#4f7fb5", caretH = "#ffd9b0", caretP = "#dcecff", tgt = "#a31c26", gold = "#e0b04a",
+            mut = "#a08a6c", cast = "#e0a03a", friend = "#7fbf5a" },
+        console = { top = "#332315", bottom = "#1a110a" },
+        fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, march = true, marchT = 1.4 },
+        look = { shape = { kind = "none", p = 0, b = 0, k = 0, bw = 2 }, cast = "solid", fill = "gloss",
+            xpRamp = { { 0.45, 0.28, 0.05 }, { 0.70, 0.47, 0.12 }, { 0.90, 0.70, 0.28 } },
+            xpRested = { { 0.10, 0.22, 0.40 }, { 0.20, 0.38, 0.60 }, { 0.42, 0.62, 0.86 } }, xpReserve = { 0.26, 0.12, 0.05, 0.85 } },
+    },
+    tome = {
+        name = "Tome", short = "A bound spellbook: oxblood leather, a gold tooled line, scooped corners with gold fittings, over a gold lattice.",
+        hex = { plate = { "#2a1210", 0.94 }, line = "#c9a04a", track = "#140807", edge = "#8a6a34", acc = "#e8c777",
+            hp = "#a8242c", mp = "#3c6f9c", caretH = "#ffe0c0", caretP = "#d6ecff", tgt = "#9c2a24", gold = "#f0cf7c",
+            mut = "#b0927a", cast = "#d9a441", friend = "#7fbf6a" },
+        console = { top = "#341613", bottom = "#190a09" },
+        fx = { glowSize = 0, glowColor = { 0, 0, 0, 0 }, textGlow = false, scanAlpha = 0, march = true, marchT = 1.4 },
+        look = { shape = { kind = "scoop", p = 6, b = 2, k = 4, bw = 2 }, cast = "solid", fill = "gloss",
+            xpRamp = { { 0.07, 0.22, 0.13 }, { 0.16, 0.42, 0.26 }, { 0.36, 0.69, 0.48 } },
+            xpRested = { { 0.08, 0.22, 0.36 }, { 0.16, 0.38, 0.56 }, { 0.38, 0.62, 0.82 } }, xpReserve = { 0.05, 0.15, 0.10, 0.85 } },
     },
     shades = {
         name = "Shades", short = "Synthwave with the volume turned down: the same shapes, glow and motion in muted colors.",

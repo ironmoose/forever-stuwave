@@ -227,7 +227,7 @@ local function SeatPlate(button, p, es)
 end
 
 local function PaintPlate(p, accent, S)
-    if p.art then   -- the baked face (Classic) stands in for the plate's fill and ring
+    if p.art then   -- the baked face (the framed themes) stands in for the plate's fill and ring
         local state = "normal"
         for name, look in pairs(STATES) do if look == S then state = name end end
         FS.ThemeMaterials.PaintButtonArt(p.art, state)
@@ -527,7 +527,8 @@ function ButtonSkins.SkinTextButton(button, opts)
     -- the stair themes (Viking, Runestone, Ice) step every corner 6 pixels and a little past: on a button this short (the layout
     -- editor's DONE, 18 to 24 tall) that is a notch the size of the button's corner, so it wears the small step plate they use for
     -- every other short plate. Every other theme, and a caller that names its own chamfer, keeps what it had.
-    local steps = Theme.shapeKind == "stair" or Theme.shapeKind == "bevel"   -- (Classic's short buttons are nearly square too)
+    local kind = Theme.shapeKind   -- (the framed themes' short buttons are nearly square too)
+    local steps = kind == "stair" or kind == "bevel" or kind == "scoop"
     if not opts.chamfer and steps and height > 0 and height <= X.SHORT_STAIR_H and materials and materials.PLATE_CHAMFER then
         chamfer = materials.PLATE_CHAMFER
     end

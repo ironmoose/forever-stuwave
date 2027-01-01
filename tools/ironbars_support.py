@@ -31,8 +31,8 @@ TM = S.TM
 TT = S.TT
 LuaError = S.LuaError
 
-PICKS = ("synth", "viking", "runestone", "classic", "shades", "ice", "fire", "mini")
-IRON = ("viking", "runestone", "classic")
+PICKS = ("synth", "viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
 OTHERS = ("shades", "ice", "fire", "mini")
 
 CORE = [("Theme.lua", TT.THEME), ("Layout.lua", TT.LAYOUT), ("Config.lua", TT.CONFIG), ("ThemeChromeData.lua", TT.CHROME),

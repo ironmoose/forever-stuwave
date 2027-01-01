@@ -50,8 +50,8 @@ MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 # Every theme folder that has a floor. runestone is Viking's red colourway (viking is Hearth, gold); the theme registry on main
 # has not got its id yet, so it is resolved below through Tokens.ApplyChrome, which is what a picked id calls.
 # neon25 / neon50 / neon75: the baked steps of Synthwave's Neon slider (Synthwave's floor faded toward the Shades floor)
-THEMES = ["viking", "runestone", "classic", "shades", "ice", "fire", "mini", "neon25", "neon50", "neon75"]
-PICKABLE = ["viking", "classic", "shades", "ice", "fire", "mini"]
+THEMES = ["viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini", "neon25", "neon50", "neon75"]
+PICKABLE = ["viking", "classic", "keep", "tome", "shades", "ice", "fire", "mini"]
 # The SHA-256 of Media/Textures/grid.tga as shipped at main b3c5829 (2026-11-26), before any theme floor existed. A deliberate
 # change to the Synthwave floor updates this line; nothing else may move it.
 SYNTH_SHA256 = "66237dfc97afe7a45631bf26b1f95a2a5716612f205bea2eee3bbd6a5507064c"

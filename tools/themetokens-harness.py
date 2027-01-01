@@ -339,7 +339,7 @@ def each_toggle_drops_only_its_own():
 def each_theme_keeps_the_motion_the_mockup_gives_it():
     kept = {
         "synth": {"caret", "march", "glint", "blink"}, "shades": {"caret", "march", "glint", "blink"},
-        "viking": {"rune", "march"}, "runestone": {"rune", "march"}, "classic": {"march"},
+        "viking": {"rune", "march"}, "runestone": {"rune", "march"}, "classic": {"march"}, "keep": {"march"}, "tome": {"march"},
         "ice": {"snow", "shine", "march"}, "fire": {"ember", "flick", "march"}, "mini": set(),
     }
     names = ["caret", "march", "glint", "blink", "rune", "ember", "snow", "flick", "shine"]
@@ -544,9 +544,9 @@ def the_pick_row_offers_seven_and_writes_the_pick():
         local seg
         for _, r in ipairs(__rows) do if r.kind == "Segmented" and not seg then seg = r.o end end
         ok(seg, "a segmented pick row")
-        eq(#seg.options, 8, "seven themes and Your colors: Shades is Synthwave's Neon slider")
-        eq(seg.options[1].text, "Synthwave") eq(seg.options[8].value, "custom")
-        eq(seg.options[2].value, "viking") eq(seg.options[3].value, "runestone") eq(seg.options[4].value, "classic") eq(seg.options[7].value, "mini")
+        eq(#seg.options, 10, "nine themes and Your colors: Shades is Synthwave's Neon slider")
+        eq(seg.options[1].text, "Synthwave") eq(seg.options[10].value, "custom")
+        eq(seg.options[2].value, "viking") eq(seg.options[3].value, "runestone") eq(seg.options[4].value, "classic") eq(seg.options[5].value, "keep") eq(seg.options[6].value, "tome") eq(seg.options[9].value, "mini")
         eq(seg.get(), "viking")
         local toggles, shown = {}, function(id)
             Tokens.Pick(id)
@@ -714,7 +714,7 @@ def every_manifest_file_exists_and_every_theme_has_the_full_set():
     lua = new_lua()
     lua.execute('__load("ThemeChromeData.lua", ' + "[=[" + read(CHROME) + "]=])")
     names = list(lua.eval("(function() local o = {} for k in pairs(__FS.ThemeChrome) do o[#o + 1] = k end table.sort(o) return o end)()").values())
-    assert names == ["classic", "fire", "ice", "mini", "minisq", "neon25", "neon50", "neon75", "runestone", "shades", "viking"], names
+    assert names == ["classic", "fire", "ice", "keep", "mini", "minisq", "neon25", "neon50", "neon75", "runestone", "shades", "tome", "viking"], names
     for name in names:
         # a value is "" for a file in the theme's own folder, or "<folder>/<file>" for a piece another folder holds (minisq
         # wears the Minimalist grid)
@@ -731,7 +731,7 @@ def every_manifest_file_exists_and_every_theme_has_the_full_set():
             for need in ("slice_cut2_fill.tga", "slice_cut2_border_c6.tga", "slice_cut2_glow.tga", "cast_chevron_fill.tga"):
                 assert need in files, f"{name} lacks {need}"
         has_fill = (ADDON / "Media/Textures/themes" / name / "bar_fill.tga").is_file()
-        assert has_fill == (name in ("viking", "runestone", "classic", "ice", "fire")), name
+        assert has_fill == (name in ("viking", "runestone", "classic", "keep", "tome", "ice", "fire")), name
 
 
 @check
@@ -948,6 +948,8 @@ def each_shape_cuts_its_own_corners_and_the_stair_has_its_own_pieces():
         "ice": ("ice", "", {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6}),
         "viking": ("viking", "", {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6}),
         "classic": ("classic", "", {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6}),
+        "keep": ("keep", "", {"TOPLEFT": 0, "BOTTOMRIGHT": 0, "TOPRIGHT": 0, "BOTTOMLEFT": 0}),
+        "tome": ("tome", "", {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6}),
         "runestone": ("runestone", "", {"TOPLEFT": 6, "BOTTOMRIGHT": 6, "TOPRIGHT": 6, "BOTTOMLEFT": 6}),
         "minisq": ("mini", ', ["theme.square"] = true', {"TOPLEFT": 0, "BOTTOMRIGHT": 0, "TOPRIGHT": 0, "BOTTOMLEFT": 0}),
     }

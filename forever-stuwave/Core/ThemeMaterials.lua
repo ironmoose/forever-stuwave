@@ -223,15 +223,37 @@ local function CornerTexCoord(t, sx, sy)
     t:SetTexCoord(sx > 0 and 0 or 1, sx > 0 and 1 or 0, sy > 0 and 0 or 1, sy > 0 and 1 or 0)
 end
 
--- Whether the picked theme is one of the iron ones (Viking, Runestone and Classic): the plates with an inner frame line, which
+-- The themes that wear Classic's frame, four rings one pixel wide round every plate and round the Console, each in its own corner,
+-- metals and ground (tools/assets/generate_theme_materials.py bakes the rings):
+--   side      how bright the lit ridge, the third ring and the inner lip run along a straight side, as shares of their tint (one
+--             number, or one per channel): the values the baked corners' own sides carry
+--   light     the ridge's tint (Classic: its line colour, half as bright again)
+--   inset     how far in the ground's tile starts, clear of the corner
+--   margin    the inner ring's slice margin, where its corner art is wider than M.FRAME_MARGIN
+--   ink       the face of a text or close button;  key, press: a micro menu key's plate, at rest and held
+M.FRAMED = {
+    classic = { side = { 0.84, 1, 90 / 255 }, inset = 2, ink = { 0.43, 0.035, 0.02, 1 }, key = { 0.034, 0.034, 0.034 },
+        press = { 0.43, 0.035, 0.02 } },
+    keep = { side = { 0.85, 0.46, 0.2 }, light = { 0.700, 0.725, 0.770 }, inset = 2, margin = 12, ink = { 0.29, 0.18, 0.10, 1 },
+        key = { 0.040, 0.040, 0.040 }, press = { 0.42, 0.07, 0.09 } },
+    tome = { side = { { 0.16, 0.08, 0.10 }, { 0.15, 0.08, 0.13 }, 0.86 }, light = { 0.953, 0.843, 0.549 }, inset = 4, margin = 12,
+        ink = { 0.35, 0.11, 0.10, 1 }, key = { 0.040, 0.040, 0.040 }, press = { 0.42, 0.13, 0.11 } },
+}
+function M.Framed()
+    return M.FRAMED[Theme.materialsId or ""]
+end
+
+-- Whether the picked theme is one of the iron ones (Viking, Runestone, and the framed Classic, Keep and Tome): the plates with an inner frame line, which
 -- anything that seats content inside a plate (the chat's title row, tab strip and prompt) has to clear.
 function M.IsIron()
     local id = Theme.materialsId
-    return id == "viking" or id == "runestone" or id == "classic"
+    return id == "viking" or id == "runestone" or M.Framed() ~= nil
 end
 
--- The lit ridge of Classic's bronze frame: its line colour, half as bright again.
+-- The lit ridge of a framed theme: its own tint, else the line colour half as bright again.
 local function FrameLight()
+    local own = M.Framed() and M.Framed().light
+    if own then return own end
     local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
     return { math.min(1, r * 1.5), math.min(1, g * 1.5), math.min(1, b * 1.5) }
 end
@@ -459,13 +481,13 @@ local function IronPlate(frame, kind, part)
     local line = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }
     local hi = { Rgb("COLOR_MENU_TEXT", { 1, 1, 1 }) }
     local edge = { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }
-    local classic = Theme.materialsId == "classic"
-    if classic then hi = FrameLight() end
+    local framed = M.Framed()
+    if framed then hi = FrameLight() end
     local speckle = File("m_speckle")
     if speckle then
         local t = Fill(part, Tex(frame, "BACKGROUND", 0))
         Tile(t, speckle, true, true)
-        local inset = classic and 2 or 1   -- (a square tile's corner clears a cut one from 2 pixels in)
+        local inset = framed and framed.inset or 1   -- (a square tile's corner clears a cut one from 2 pixels in)
         Anchor2(t, frame, inset, inset, inset, inset)
     end
     -- A nameplate (Theme.AddPanelChrome, chamfer) is a bar a pixel inside its stroke: the frame line and its corners would sit under
@@ -481,7 +503,7 @@ local function IronPlate(frame, kind, part)
         Anchor2(t, frame, 0, 0, 0, 0)
         t:SetVertexColor(color[1], color[2], color[3], alpha)
     end
-    Sliced("m_frame2", 2, M.FRAME_MARGIN, edge, 0.9)
+    Sliced("m_frame2", 2, framed and framed.margin or M.FRAME_MARGIN, edge, 0.9)
     -- The corners: the frame line's own corner texels in the bracket colour, and the lit edge of each in the accent. Nine-sliced
     -- at the plate's own rect like the line itself, so the engine places both the same way and a corner is the frame's own
     -- pixels at any size and UI scale (a fixed sprite laid at the corner stood a stair off the line wherever a unit is not a pixel).
@@ -731,7 +753,8 @@ local function IcePlate(frame, kind, part)
     return pool
 end
 
-local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate, classic = IronPlate }
+local PLATES = { fire = FirePlate, ice = IcePlate, viking = IronPlate, runestone = IronPlate, classic = IronPlate,
+    keep = IronPlate, tome = IronPlate }
 
 -- Draws the picked theme's materials on a plate (a frame with the panel chrome on it). kind: "chat", "unit" or "panel".
 -- `part` is the Backgrounds part the plate's fill belongs to (false: its fill ignores the setting, so do the pieces of it); nil
@@ -785,9 +808,16 @@ local RUNES = {
     runestone = { body = { 0.824, 0.227, 0.259, 1 }, glow = { 1, 0.290, 0.322 } },
     -- Classic carves no runes: only its lit accent, the gold of its text
     classic = { glow = { 1, 0.820, 0 } },
+    keep = { glow = { 1, 0.780, 0.360 } },
+    tome = { glow = { 1, 0.870, 0.560 } },
 }
--- A theme's own recipes for the control inks (Core/ControlKit.lua INKS): Classic's selected face is the red of the game's buttons.
-M.INKS = { classic = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.62 } } }
+-- A theme's own recipes for the control inks (Core/ControlKit.lua INKS): a framed theme's selected face is its red (the
+-- game's buttons, crimson cloth, red leather).
+M.INKS = {
+    classic = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.62 } },
+    keep = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.66 } },
+    tome = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.66 } },
+}
 M.RUNES = RUNES
 M.RUNE_X = 10      -- design px from the diagonal's top end to the first rune
 M.RUNE_END = 24    -- design px from the right edge to the last rune
@@ -1241,11 +1271,10 @@ local function IceConsole(art, parts, L, top)
     end
 end
 
--- Classic: the plate's own bronze frame (four 1 px rings on one cut corner, see IronPlate) carried round the whole Console,
+-- Classic, Keep and Tome: the plate's own frame (four 1 px rings on one corner, see IronPlate) carried round the whole Console,
 -- the tab's slant included. The Console's own thin outline, its two cut corners and its screws give way to it. The frame is
 -- unbroken along the chassis top: a tab docked there stands on the rail.
-local CLASSIC_SIDE, CLASSIC_LIP = 0.84, 90 / 255
-local function ClassicConsole(art, parts, L, top)
+local function FramedConsole(art, parts, L, top)
     local W, H, cut, tx = L.w, L.h, L.cut, L.tx
     for _, s in ipairs(parts.screws or {}) do
         s.disc:Hide()
@@ -1256,16 +1285,21 @@ local function ClassicConsole(art, parts, L, top)
         if parts[key] then parts[key]:Hide() end
     end
     local line, edge, light = { Rgb("COLOR_BORDER", { 1, 1, 1 }) }, { Rgb("COLOR_BAR_BORDER", { 1, 1, 1 }) }, FrameLight()
-    -- the greys the baked corners carry: the ridge dims along a straight side, the lip is dark all round
-    local ridge = { light[1] * CLASSIC_SIDE, light[2] * CLASSIC_SIDE, light[3] * CLASSIC_SIDE }
-    local lip = { edge[1] * CLASSIC_LIP, edge[2] * CLASSIC_LIP, edge[3] * CLASSIC_LIP }
+    -- a straight run is the colour the baked corner's own side carries (M.FRAMED side)
+    local function run(color, share)
+        if type(share) == "number" then share = { share, share, share } end
+        return { color[1] * share[1], color[2] * share[2], color[3] * share[3] }
+    end
+    local side = M.Framed().side
     local n = M.CORNER_MARGIN
     local c = n / 32
     local shoulder = L.hasTab and top or 0
     local rings = {
-        { file = "slice_cut2_border_c6", color = line }, { file = "m_corner_hi", color = light, run = ridge },
-        { file = "m_corner", color = line }, { file = "m_frame2", color = edge, run = lip },
+        { file = "slice_cut2_border_c6", color = line }, { file = "m_corner_hi", color = light, run = run(light, side[1]) },
+        { file = "m_corner", color = line, run = run(line, side[2]) }, { file = "m_frame2", color = edge, run = run(edge, side[3]) },
     }
+    -- a slant baked in its sides' own shades takes the plain tint; Classic's ridge is baked white
+    local ridge = Theme.materialsId == "classic" and rings[2].run or light
     local function bar(key, color, x, y, w, h)
         local t = Piece(art, key, "ARTWORK", 3)
         t:SetColorTexture(color[1], color[2], color[3], 1)
@@ -1352,20 +1386,20 @@ local function ClassicConsole(art, parts, L, top)
     end
 end
 
--- The face of a text or close button: the shared button ink, or the game's own button red under Classic.
-local CLASSIC_BUTTON = { 0.43, 0.035, 0.02, 1 }
+-- The face of a text or close button: the shared button ink, or a framed theme's own (the game's button red, oak, leather).
 function M.ButtonInk()
-    return Theme.materialsId == "classic" and CLASSIC_BUTTON or Theme.COLOR_BUTTON_INK
+    local framed = M.Framed()
+    return framed and framed.ink or Theme.COLOR_BUTTON_INK
 end
 
--- Classic's red buttons wear a baked face over the plate: the bronze bevel, the black line and the glossy red, in full colour
--- (tools/assets/generate_theme_materials.py, classic_button). `margin` is its nine-slice margin; a plate `short` pixels tall or
+-- A framed theme's buttons wear a baked face over the plate: the metal bevel, the dark line and the glossy ground, in full colour
+-- (tools/assets/generate_theme_materials.py, classic_button and framed_button). `margin` is its nine-slice margin; a plate `short` pixels tall or
 -- less takes the small one.
 M.BUTTON_ART = { big = { file = "m_button", margin = 12 }, small = { file = "m_button_s", margin = 6 }, short = 25 }
 
 -- That face on `button`; nil under every other theme.
 function M.ButtonArt(button)
-    if Theme.materialsId ~= "classic" or not Theme.ApplyNineSlice then return nil end
+    if not M.Framed() or not Theme.ApplyNineSlice then return nil end
     return { face = button:CreateTexture(nil, "ARTWORK", nil, -8) }
 end
 
@@ -1387,7 +1421,8 @@ function M.PaintButtonArt(art, state)
     if art.face.SetDesaturation then art.face:SetDesaturation(state == "disabled" and 0.5 or 0) end
 end
 
-local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole, classic = ClassicConsole }
+local CONSOLES = { fire = FireConsole, ice = IceConsole, viking = IronConsole, runestone = IronConsole,
+    classic = FramedConsole, keep = FramedConsole, tome = FramedConsole }
 
 -- The halo of a block that wears the Console's chassis look (the class shoulders, ClassShoulder.lua) flickers with the Console's
 -- rim on a theme whose rim flickers (Fire), on the same steps and in phase: every rim loop restarts with it. The loop moves the region's alpha, which multiplies the vertex

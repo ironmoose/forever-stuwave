@@ -58,7 +58,7 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone", "classic")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
 KINDS = ("inbox", "letter", "send")
 EPS = 0.002
 
@@ -350,7 +350,7 @@ def iron_close_x_is_the_shared_iron_x_level_with_the_switch():
             line, rune = token(rt, "COLOR_BORDER"), glow(rt)
             mine = [e for e in live(entries) if e["owner"] == "MailFrameCloseButton" and e["kind"] == "Texture"]
             assert mine, f"{pick}@{ppu}: no close button drawn"
-            if pick == "classic":   # the baked red button face stands in for the ring and the fill
+            if pick in ("classic", "keep", "tome"):   # the baked button face stands in for the ring and the fill
                 assert [file_of(e) for e in mine if "m_button" in file_of(e)], f"{pick}@{ppu}: no button face"
                 continue
             ring = [e for e in mine if "outline" in file_of(e)]

@@ -1375,7 +1375,7 @@ local function BuildFace()
         chip.glow:SetBlendMode("ADD")
         chip.fill = rateZone:CreateTexture(nil, "BACKGROUND", nil, 1)
         local fillPath = MEDIA .. "slice_cut2_fill_c" .. c .. ".tga"
-        if T.shapeKind == "bevel" and T.Tex then fillPath = T.Tex(fillPath) end   -- all four corners cut, as the ring is
+        if (T.shapeKind == "bevel" or T.shapeKind == "scoop") and T.Tex then fillPath = T.Tex(fillPath) end   -- all four corners cut, as the ring is
         chip.fill:SetTexture(fillPath)
         T.ApplyNineSlice(chip.fill, c)
         chip.ring = rateZone:CreateTexture(nil, "ARTWORK", nil, 0)

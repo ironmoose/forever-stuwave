@@ -55,11 +55,11 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone", "classic")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
 STAIR_IRON = ("viking", "runestone")   # the two that step their corners in a stair; Classic has its own (themeclassic-harness.py)
 EPS = 1e-6
 # every picked theme (the iron two first): Synthwave alone stays byte identical, the others follow their tokens
-PICKED = {"viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "shades": ("shades", None), "ice": ("ice", None),
+PICKED = {"viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "keep": ("keep", None), "tome": ("tome", None), "shades": ("shades", None), "ice": ("ice", None),
           "fire": ("fire", None), "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 
 # Every scene is a function (pick, toggles) -> (lua, entries, ...): the module file built over the Blizzard frames it restyles.
@@ -484,7 +484,7 @@ def the_thunder_clap_tab_has_no_glow_ring_or_neon_under_iron():
 
 # ---- checks: no glow on a surface of a theme that draws none ---------------------------------------------------------------------
 
-GLOWLESS = ("viking", "runestone", "classic", "mini")
+GLOWLESS = ("viking", "runestone", "classic", "keep", "tome", "mini")
 SOFT_FILES = ("glow", "loc_tick.tga", "soft", "halo", "bloom", "flash")     # baked blurs: a file with one of these in its name is a glow
 
 

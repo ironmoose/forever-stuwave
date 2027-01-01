@@ -867,6 +867,45 @@ def floor_classic(variant=None):
     return CLASSIC_FLOORS[variant or CLASSIC_FLOOR]()
 
 
+def _keep_floor(p, u, v):
+    """The castle hall: flagstones with a crimson runner laid along them, a gold edge and a woven diamond border."""
+    (r, g, b), joint, _ = _flagstones(p, u, v)
+    r, g, b = r * 1.0, g * 0.94, b * 0.86
+    mid, half = 85.0, 36.0
+    off = np.abs(v - mid)
+    cloth = off < half
+    weave = 1 + 0.20 * (_soft_noise(u, v, 14, 21) - 0.5) + 0.16 * (_soft_noise(u, v, 3, 22) - 0.5)
+    k = 46.0
+    x = np.mod(u, k) - k / 2
+    diamond = np.abs(x) / 15.0 + off / 13.0
+    r = np.where(cloth, 150 * weave, r)
+    g = np.where(cloth, 22 * weave, g)
+    b = np.where(cloth, 30 * weave, b)
+    dark = cloth & (off > half - 9)
+    r, g, b = np.where(dark, r * 0.55, r), np.where(dark, g * 0.55, g), np.where(dark, b * 0.55, b)
+    gold = np.maximum(_joint(np.abs(off - half), 3.4, p), _joint(np.abs(off - half + 9), 1.8, p))
+    gold = np.maximum(gold, _joint(np.abs(diamond - 1.0) * 10.0, 2.0, p) * cloth)
+    gold = np.maximum(gold, np.clip((0.34 - diamond) * 10 + 0.5, 0, 1) * cloth)
+    return (r, g, b), np.where(cloth, 0, joint), gold
+
+
+def _tome_floor(p, u, v):
+    """Tooled leather: a gold lattice, a small lozenge in every field, on dark oxblood."""
+    size = 64.0
+    a, b = (u + v * 1.3) / size, (u - v * 1.3) / size
+    fa, fb = a - np.floor(a), b - np.floor(b)
+    da, db = np.minimum(fa, 1 - fa), np.minimum(fb, 1 - fb)
+    edge = np.minimum(da, db) * size * 0.78
+    heart = np.maximum(np.abs(fa - 0.5), np.abs(fb - 0.5))
+    tone = 1 + 0.5 * (_soft_noise(u, v, 20, 31) - 0.5) + 0.3 * (_soft_noise(u, v, 4, 32) - 0.5) + 0.25 * (0.5 - heart)
+    knot = np.hypot(da, db) * size * 0.78
+    gold = np.maximum(_joint(edge, 2.6, p), _joint(np.abs(edge - 5.0), 1.1, p) * 0.7)
+    gold = np.maximum(gold, np.clip((0.085 - heart) * 30 + 0.5, 0, 1))
+    gold = np.maximum(gold, _joint(np.abs(heart - 0.16) * size * 0.78, 1.2, p) * 0.8)
+    gold = np.maximum(gold, np.clip(5.0 - knot, 0, 1))
+    return (92 * tone, 27 * tone, 24 * tone), np.zeros(p.shape), gold
+
+
 # Minimalist hairline is the Tokyo Night line colour of its palette (#565f89, Core/ThemeTokens.lua THEMES.mini.hex.line). It was
 # #3b4261 until that palette landed.
 MINI_LINE = "#565f89"
@@ -886,6 +925,8 @@ FLOORS = {
     "viking": {"grid.tga": lambda: floor_viking_runes(RUNES_GOLD)},        # Hearth
     "runestone": {"grid.tga": lambda: floor_viking_runes(RUNES_RED)},      # Runestone
     "classic": {"grid.tga": floor_classic},
+    "keep": {"grid.tga": lambda: _stone_floor(_keep_floor, 0.62)},
+    "tome": {"grid.tga": lambda: _stone_floor(_tome_floor, 0.62)},
     "shades": {"grid.tga": floor_shades_quiet},
     # Synthwave's Neon steps (generate_theme_chrome.py NEON_STEPS): Synthwave's floor faded toward the Shades floor
     "neon25": {"grid.tga": lambda: floor_neon(25)},

@@ -455,18 +455,22 @@ def _theme_chrome_dims() -> dict[str, tuple[int, int]]:
         out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
     out.update({f"classic__{name}": (32, 32) for name in slices})     # the full set; its corners are baked in the slices
     out.update({f"classic__{name}": dims for name, dims in cast.items()})
+    for theme in ("keep", "tome"):        # square and scooped corners: the full set
+        out.update({f"{theme}__{name}": (32, 32) for name in slices})
+        out.update({f"{theme}__{name}": dims for name, dims in cast.items()})
     out.update({f"mini__{name}": dims for name, dims in cast.items()})
     # neon25 / neon50 / neon75: the steps of Synthwave's Neon slider, a key face between Synthwave's and Shades'
     for theme in ("shades", "mini", "neon25", "neon50", "neon75"):
         out.update({f"{theme}__slice_cut2_button{suffix}": (32, 32) for suffix in ("", "_c2", "_c3", "_c4")})
-    for stair in ("viking", "runestone", "ice"):
+    for stair in ("viking", "runestone", "ice", "tome"):
         for c in (2, 3, 4, 6):
             for kind in ("fill_cut", "anti_cut", "anti_cut_br"):
                 out[f"{stair}__{kind}_c{c}"] = (16, 16)
             out[f"{stair}__border_cut_c{c}_t1"] = (16, 16)
         out[f"{stair}__border_cut_c6_t2"] = (16, 16)
         out[f"{stair}__glow_corner_cut"] = (32, 32)
-    out.update({"viking__bar_fill": (8, 16), "runestone__bar_fill": (8, 16), "classic__bar_fill": (8, 16), "ice__bar_fill": (16, 16),
+    out.update({"viking__bar_fill": (8, 16), "runestone__bar_fill": (8, 16), "classic__bar_fill": (8, 16), "keep__bar_fill": (8, 16), "tome__bar_fill": (8, 16),
+                "ice__bar_fill": (16, 16),
                 "fire__bar_fill": (64, 16)})
     return out
 
@@ -488,7 +492,8 @@ def _theme_materials_dims() -> dict[str, tuple[int, int]]:
     classic = {"m_frame2": (32, 32), "m_corner": (32, 32), "m_corner_hi": (32, 32), "m_key_corner": (32, 32),
                "m_slant_line": (64, 64), "m_slant_hi": (64, 64), "m_slant_edge": (64, 64), "m_speckle": (128, 128),
                "m_button": (32, 64), "m_button_s": (16, 32), "cell_slant": (32, 32), "deck_key_slant_outline": (32, 32), "mask_minimap_tl": (256, 256)}
-    sets = {"classic": classic, "fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
+    keep = {name: dims for name, dims in classic.items() if name != "mask_minimap_tl"}     # its minimap is square
+    sets = {"classic": classic, "keep": keep, "tome": classic, "fire": fire, "ice": ice, "viking": viking, "runestone": {**viking, "m_speckle": (64, 64)},
             "mini": {"m_diag": (64, 64)}, "minisq": {"m_diag": (64, 64)}, "shades": {"console_tab_foot": (128, 128)},
             "neon25": {"console_tab_foot": (128, 128)}, "neon50": {"console_tab_foot": (128, 128)},
             "neon75": {"console_tab_foot": (128, 128)}}
@@ -3430,6 +3435,8 @@ FLOOR_FILES = {
     "viking": ("grid.tga",),        # Hearth, the iron and gold colourway: gold runes
     "runestone": ("grid.tga",),     # the red colourway: red runes
     "classic": ("grid.tga",),       # the stone hall with the bronze inlay
+    "keep": ("grid.tga",),          # flagstones and the crimson runner
+    "tome": ("grid.tga",),          # the gold lattice on oxblood
     "shades": ("grid.tga",),
     "neon25": ("grid.tga",), "neon50": ("grid.tga",), "neon75": ("grid.tga",),
     "ice": ("grid.tga",),

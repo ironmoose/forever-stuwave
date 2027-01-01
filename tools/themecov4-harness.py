@@ -33,7 +33,7 @@ spec.loader.exec_module(TT)
 from lupa.luajit21 import LuaError  # noqa: E402
 
 ADDON = HERE.parent / "forever-stuwave"
-THEMES = ["synth", "viking", "runestone", "classic", "shades", "ice", "fire", "mini"]
+THEMES = ["synth", "viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini"]
 PICKED = THEMES[1:]
 TRACK, EDGE, LINE = "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", "COLOR_BORDER"
 EPS = 1e-12

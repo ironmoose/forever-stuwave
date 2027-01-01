@@ -37,9 +37,9 @@ TM = S.TM
 TT = S.TT
 LuaError = S.LuaError
 
-THEMES = ("synth", "viking", "runestone", "classic", "shades", "ice", "fire", "mini")
-IRON = ("viking", "runestone", "classic")
-PICKS = {"synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "shades": ("shades", None),
+THEMES = ("synth", "viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
+PICKS = {"synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "keep": ("keep", None), "tome": ("tome", None), "shades": ("shades", None),
          "ice": ("ice", None), "fire": ("fire", None), "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 
 

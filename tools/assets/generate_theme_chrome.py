@@ -68,6 +68,9 @@ THEMES = {
     "fire": {"shape": "blade", "grad": ((0x3a, 0x13, 0x08), (0x1c, 0x0a, 0x06)), "cast": "flame", "fill": "heat"},
     # Classic: four small cut corners, the glossy fill and a plain cast bar (the bronze frame is in generate_theme_materials.py)
     "classic": {"shape": "bevel", "grad": ((0x33, 0x24, 0x18), (0x17, 0x0e, 0x08)), "cast": "solid", "fill": "gloss"},
+    # Keep: square corners and an oak key face; Tome: scooped (concave) corners and a leather one. Both share Classic's frame code.
+    "keep": {"shape": "none", "grad": ((0x3a, 0x28, 0x18), (0x1a, 0x10, 0x09)), "cast": "solid", "fill": "gloss"},
+    "tome": {"shape": "scoop", "grad": ((0x42, 0x1c, 0x18), (0x1e, 0x0b, 0x09)), "cast": "solid", "fill": "gloss"},
     # Minimalist is the Synthwave cut with a flat Tokyo Night key face; "minisq" is the square option (the old full set)
     "mini": {"shape": "cut", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None, "only_button": True},
     "minisq": {"shape": "none", "grad": ((0x16, 0x16, 0x1e), (0x16, 0x16, 0x1e)), "cast": "solid", "fill": None},
@@ -92,10 +95,26 @@ for _step in NEON_STEPS:
 
 # ---- shapes -------------------------------------------------------------------------------------------------------------
 
+SCOOP = 0.8     # a scoop's radius as a share of the chamfer, so the whole arc (and a stroke inside it) stays in the corner slice
+
+
+def scoop_polygon(x0, y0, x1, y1, c, t=0.0):
+    """The plate with a concave quarter circle out of each corner, inset by t. The circles keep their centres, so their radius
+    grows by t and a ring between two insets is as thick round the corner as along the side."""
+    r = c * SCOOP + t
+    a0 = math.asin(min(1.0, t / r))
+    steps = [a0 + (math.pi / 2 - 2 * a0) * i / 12.0 for i in range(13)]
+    arc = [(r * math.cos(a), r * math.sin(a)) for a in steps]      # from the top edge round to the side
+    return ([(x0 + x, y0 + y) for x, y in reversed(arc)] + [(x1 - x, y0 + y) for x, y in arc]
+            + [(x1 - x, y1 - y) for x, y in reversed(arc)] + [(x0 + x, y1 - y) for x, y in arc])
+
+
 def polygon(kind, x0, y0, x1, y1, c):
     """Vertices, clockwise in a y down raster, of the plate `kind` of chamfer c on the rect [x0,x1] x [y0,y1]."""
     if kind == "none" or c <= 0:
         return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    if kind == "scoop":
+        return scoop_polygon(x0, y0, x1, y1, c)
     if kind == "stair":
         u = max(1, int(c) // 2)
         d = 2 * u
@@ -121,6 +140,8 @@ def polygon(kind, x0, y0, x1, y1, c):
 def inner_polygon(kind, t, size, c):
     """The same plate on the rect inset by t. A diagonal cut shrinks by t * (2 - sqrt 2) so the stroke stays t wide across
     it; a step keeps its size (the chain moves by (t, t), so every edge is t thick)."""
+    if kind == "scoop":
+        return scoop_polygon(0, 0, size, size, c, t)
     if kind in ("cut", "blade", "bevel", "crystal"):
         c = max(c - t * (2.0 - math.sqrt(2.0)), 0.0)
     return polygon(kind, t, t, size - t, size - t, c)
@@ -356,15 +377,15 @@ def bar_fill(kind):
 # ---- corner pieces -------------------------------------------------------------------------------------------------------
 # The 16x16 TOP-LEFT pieces the bar and panel code places at a corner and flips for the others (fill_cut, anti_cut,
 # anti_cut_br, border_cut, glow_corner_cut: the same names and canvas as generate_cut_pieces.py). A diagonal cut flips to any
-# corner, so Blade, Bevel and Crystal use Synthwave's files; only the stair needs its own pieces.
+# corner, so Blade, Bevel and Crystal use Synthwave's files; only the stair and the scoop need their own pieces.
 
 PIECE = 16
 BIG = 64.0
 
 
-def stair_plate(c, t=0):
-    """The stair plate with its top left corner at (t, t) on a rect big enough that no other corner is in a 16 canvas."""
-    return polygon("stair", t, t, BIG - t, BIG - t, c)
+def corner_plate(kind, c, t=0):
+    """The plate inset by t on a rect big enough that no other corner is in a 16 canvas."""
+    return inner_polygon(kind, t, BIG, c)
 
 
 def piece_rows(alpha_at):
@@ -375,15 +396,15 @@ def piece_rows(alpha_at):
     return rows
 
 
-def stair_fill_piece(c):
-    pts = stair_plate(c)
+def fill_piece(kind, c):
+    pts = corner_plate(kind, c)
     return piece_rows(lambda x, y: coverage(x, y, pts))
 
 
-def stair_anti_piece(c):
+def anti_piece(kind, c):
     """Erases the notch of a fill's square corner: opaque inside the notch down to the plate inset by one."""
-    outer = stair_plate(c)
-    inner = stair_plate(c, 1)
+    outer = corner_plate(kind, c)
+    inner = corner_plate(kind, c, 1)
     d = 2 * max(1, int(c) // 2)
 
     def alpha(x, y):
@@ -394,8 +415,8 @@ def stair_anti_piece(c):
     return piece_rows(alpha)
 
 
-def stair_anti_piece_br(c):
-    src = stair_anti_piece(c)
+def anti_piece_br(kind, c):
+    src = anti_piece(kind, c)
     out = bytearray()
     for y in range(PIECE):
         for x in range(PIECE):
@@ -404,17 +425,17 @@ def stair_anti_piece_br(c):
     return out
 
 
-def stair_border_piece(c, t):
-    outer = stair_plate(c)
-    inner = stair_plate(c, t)
+def border_piece(kind, c, t):
+    outer = corner_plate(kind, c)
+    inner = corner_plate(kind, c, t)
     return piece_rows(lambda x, y: max(coverage(x, y, outer) - coverage(x, y, inner), 0.0))
 
 
-def stair_glow_corner():
-    """32x32 halo of the top left stair: the box [-8, 6]^2 around the plate corner, 1 on the plate edge fading to 0 at 8."""
+def glow_corner(kind):
+    """32x32 halo of the top left corner: the box [-8, 6]^2 around the plate corner, 1 on the plate edge fading to 0 at 8."""
     c, g, size = 6, 8, 32
     scale = size / float(c + g)
-    pts = stair_plate(c)
+    pts = corner_plate(kind, c)
     rows = bytearray()
     for y in range(size):
         for x in range(size):
@@ -430,16 +451,16 @@ def stair_glow_corner():
 
 def piece_files(kind):
     """{ file name: () -> (rows, w, h) } for the shapes that need their own corner pieces."""
-    if kind != "stair":
+    if kind not in ("stair", "scoop"):
         return {}
     out = {}
     for c in CUTS:
-        out[f"fill_cut_c{c}.tga"] = (lambda c=c: (stair_fill_piece(c), PIECE, PIECE))
-        out[f"anti_cut_c{c}.tga"] = (lambda c=c: (stair_anti_piece(c), PIECE, PIECE))
-        out[f"anti_cut_br_c{c}.tga"] = (lambda c=c: (stair_anti_piece_br(c), PIECE, PIECE))
-        out[f"border_cut_c{c}_t1.tga"] = (lambda c=c: (stair_border_piece(c, 1), PIECE, PIECE))
-    out["border_cut_c6_t2.tga"] = lambda: (stair_border_piece(6, 2), PIECE, PIECE)
-    out["glow_corner_cut.tga"] = stair_glow_corner
+        out[f"fill_cut_c{c}.tga"] = (lambda c=c: (fill_piece(kind, c), PIECE, PIECE))
+        out[f"anti_cut_c{c}.tga"] = (lambda c=c: (anti_piece(kind, c), PIECE, PIECE))
+        out[f"anti_cut_br_c{c}.tga"] = (lambda c=c: (anti_piece_br(kind, c), PIECE, PIECE))
+        out[f"border_cut_c{c}_t1.tga"] = (lambda c=c: (border_piece(kind, c, 1), PIECE, PIECE))
+    out["border_cut_c6_t2.tga"] = lambda: (border_piece(kind, 6, 2), PIECE, PIECE)
+    out["glow_corner_cut.tga"] = lambda: glow_corner(kind)
     return out
 
 

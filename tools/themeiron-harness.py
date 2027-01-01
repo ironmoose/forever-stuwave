@@ -65,7 +65,7 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone", "classic")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
 STAIR_IRON = ("viking", "runestone")   # the two that step their corners in a stair; Classic has its own (themeclassic-harness.py)
 EPS = 1e-6
 
@@ -395,13 +395,17 @@ def the_iron_minimised_bar_fits_inside_the_plate():
 # ---- checks: the chat corners --------------------------------------------------------------------------------------------------
 
 
+# Keep and Tome draw their corner art on the inner ring too, so it is sliced as wide as the corner files.
+FRAME2_MARGIN = {"keep": 12, "tome": 12}
+
+
 @check
 def the_iron_chat_plate_wears_the_sliced_frame_and_corners_and_no_glow():
     for pick in IRON:
         lua, entries = chat(pick)
         pl, pt, pw, ph = plate_rect(entries)
         shown = [e for e in entries if e["shown"]]
-        for name, margin in (("m_frame2.tga", 10), ("m_corner.tga", 12), ("m_corner_hi.tga", 12)):
+        for name, margin in (("m_frame2.tga", FRAME2_MARGIN.get(pick, 10)), ("m_corner.tga", 12), ("m_corner_hi.tga", 12)):
             piece = [e for e in shown if name_of(e) == name]
             assert len(piece) == 1, (pick, name)
             p = piece[0]
@@ -489,7 +493,7 @@ def nothing_in_a_stretched_band_of_the_iron_art_smears():
     problems = []
     for pick in IRON:
         d = THEMES_DIR / pick
-        for name, margin in (("m_frame2", 10), ("m_corner", 12), ("m_corner_hi", 12), ("slice_cut2_border_c6", 7),
+        for name, margin in (("m_frame2", FRAME2_MARGIN.get(pick, 10)), ("m_corner", 12), ("m_corner_hi", 12), ("slice_cut2_border_c6", 7),
                              ("slice_cut2_border_c2", 3), ("slice_cut2_fill_c2", 2)):
             problems += band_problems(alpha_grid(tga(d / f"{name}.tga")), margin, f"{pick}/{name}")
     assert not problems, "\n      ".join(problems[:8])

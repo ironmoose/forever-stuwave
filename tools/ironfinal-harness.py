@@ -285,7 +285,7 @@ def scenes_of(pick: str) -> dict:
 
 # ---- rendering -------------------------------------------------------------------------------------------------------------
 
-LABELS = {"synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "shades": ("shades", None),
+LABELS = {"synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "keep": ("keep", None), "tome": ("tome", None), "shades": ("shades", None),
           "ice": ("ice", None), "fire": ("fire", None), "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 
 
@@ -340,9 +340,9 @@ def theme_sheet(name: str, labels=tuple(LABELS), columns: int = 2):
 
 # ---- checks ----------------------------------------------------------------------------------------------------------------
 
-ALL = ("synth", "viking", "runestone", "classic", "shades", "ice", "fire", "mini")
+ALL = ("synth", "viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini")
 PICKED = ALL[1:]
-WIDE = ("viking", "runestone", "classic", "ice", "fire")          # the themes whose stroke art reaches one texel past its chamfer
+WIDE = ("viking", "runestone", "classic", "keep", "tome", "ice", "fire")          # the themes whose stroke art reaches one texel past its chamfer
 STAIR = ("viking", "runestone", "ice")                 # the themes that step all four corners
 AMBER = (1.0, 0xB6 / 255, 0x48 / 255)
 
@@ -559,7 +559,7 @@ def a_laser_rails_bloom_and_spark_follow_the_glow_scale():
     for pick in ALL:
         lua, _, party, _, _ = B.frames_scene(pick)
         scale = lua.eval("(FS.Theme.fx and FS.Theme.fx.glowScale) or 1")
-        if pick in ("viking", "runestone", "classic"):
+        if pick in ("viking", "runestone", "classic", "keep", "tome"):
             scale = 0   # the iron plates draw no blooms: the rail's tip read as a white blob on Viking (live 2026-11-29)
         for e in shown(party):
             name = file_name(e)

@@ -58,6 +58,11 @@ NAMES = {
                   "mask_minimap_tl", "m_key_corner", "m_key_corner_hi"],
     "classic": ["m_corner", "m_corner_hi", "m_frame2", "m_key_corner", "m_speckle", "m_slant_line", "m_slant_hi", "m_slant_edge",
                 "m_button", "m_button_s", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
+    # Keep's map mask is the plain square generate_theme_chrome.py bakes for a shape with no corners
+    "keep": ["m_corner", "m_corner_hi", "m_frame2", "m_key_corner", "m_speckle", "m_slant_line", "m_slant_hi", "m_slant_edge",
+             "m_button", "m_button_s", "cell_slant", "deck_key_slant_outline"],
+    "tome": ["m_corner", "m_corner_hi", "m_frame2", "m_key_corner", "m_speckle", "m_slant_line", "m_slant_hi", "m_slant_edge",
+             "m_button", "m_button_s", "cell_slant", "deck_key_slant_outline", "mask_minimap_tl"],
     "mini": ["m_diag"],
     "minisq": ["m_diag"],
     "shades": ["console_tab_foot"],
@@ -731,6 +736,183 @@ def classic_mask_minimap():
     return out
 
 
+# ---- Keep and Tome: Classic's four rings in other corners and metals ---------------------------------------------------------
+# Keep is a square iron strap, its corners braced by a gusset with a rivet. Tome is a scooped corner: a gold line, a gold corner
+# fitting like a book's, dark leather along the sides and a thin inner rule. Each ring's greys (or colours, as shares of its tint)
+# are its corner and its side; the runtime draws the Console's straight runs at the side's (M.FRAMED in Core/ThemeMaterials.lua).
+FRAMED = {
+    "keep": {"kind": "none", "m_corner_hi": (0.85, 0.85), "m_corner": (0.46, 0.46), "m_frame2": (0.2, 0.2), "gusset": True},
+    "tome": {"kind": "scoop", "m_corner_hi": (1.0, (0.16, 0.08, 0.10)), "m_corner": (0.92, (0.15, 0.08, 0.13)),
+             "m_frame2": (1.0, 0.86)},
+}
+RING_AT = {"m_corner_hi": 1, "m_corner": 2, "m_frame2": 3}
+SCOOP = 0.8         # generate_theme_chrome.py SCOOP
+RIVET = {"m_corner_hi": [(4, 4), (5, 4), (4, 5)], "m_corner": [(5, 5)], "m_frame2": [(6, 5), (5, 6), (6, 6)]}
+
+
+def depth(kind, x, y, w, h, cut):
+    """How far inside the plate each point is (negative outside): the ring k covers depths k to k + 1."""
+    nx, ny = np.minimum(x, w - x), np.minimum(y, h - y)
+    d = np.minimum(nx, ny)
+    if kind == "scoop" and cut > 0:
+        d = np.minimum(d, np.hypot(nx, ny) - cut * SCOOP)
+    return d
+
+
+def framed_ring(theme, name, cut=CLASSIC_CUT, size=32):
+    spec, k, ss = FRAMED[theme], RING_AT[name], 8
+    y, x = (np.mgrid[0:size * ss, 0:size * ss] + 0.5) / ss
+    d = depth(spec["kind"], x, y, size, size, cut)
+    cover = ((d >= k) & (d < k + 1)).reshape(size, ss, size, ss).mean(axis=(1, 3))
+    at = np.arange(size) + 0.5
+    at = np.minimum(at, size - at)
+    corner = (at[:, None] < 12) & (at[None, :] < 12)
+    lit, side = (np.ones(3) * v for v in spec[name])
+    shade = np.where(corner[:, :, None], lit, side)
+    out = np.zeros((size, size, 4), dtype=np.uint8)
+    out[:, :, 3] = np.round(cover * 255)
+    if spec.get("gusset"):
+        # the brace behind the corner: a triangle of the strap's own dark iron inside the last ring, a lit foot along its slope
+        i, j = np.meshgrid(np.arange(size), np.arange(size))
+        i, j = np.minimum(i, size - 1 - i), np.minimum(j, size - 1 - j)
+        inner = (i >= 3) & (j >= 3)
+        plate = inner & (i + j <= 14)
+        rivets = {n: np.zeros((size, size), dtype=bool) for n in RIVET}
+        for n, spots in RIVET.items():
+            for a, b in spots:
+                rivets[n] |= (i == a) & (j == b)
+        studs = rivets["m_corner_hi"] | rivets["m_corner"] | rivets["m_frame2"]
+        slope = plate & (i + j == 14)
+        mine = {"m_corner_hi": rivets["m_corner_hi"], "m_corner": (plate & ~studs & ~slope) | rivets["m_corner"],
+                "m_frame2": rivets["m_frame2"] | slope}[name]
+        out[:, :, 3] = np.where(plate, np.where(mine, 255, 0), out[:, :, 3])
+        shade = np.where((mine & rivets["m_corner"])[:, :, None], 1.0, shade)
+    out[:, :, :3] = np.round(255 * shade)
+    return out
+
+
+def framed_slant(theme, rings):
+    """Classic's slant with each ring at its side's shade: { ring: share of the tint }."""
+    ss, n = 8, 64 * 8
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / ss
+    across = (x - (64 - y)) / np.sqrt(2.0)
+    total, cover = np.zeros((64, 64, 3)), np.zeros((64, 64))
+    for k, shade in rings.items():
+        part = ((across >= k) & (across < k + 1)).reshape(64, ss, 64, ss).mean(axis=(1, 3))
+        total += part[:, :, None] * np.ones(3) * shade
+        cover += part
+    out = np.zeros((64, 64, 4), dtype=np.uint8)
+    out[:, :, :3] = np.round(255 * total / np.maximum(cover, 1e-9)[:, :, None])
+    out[:, :, 3] = np.round(cover * 255)
+    return out
+
+
+def value_noise(rng, cw, ch):
+    """128 x 128 smooth noise, 0 to 1, that tiles: one lattice step per cw x ch texels."""
+    kx, ky = 128 // cw, 128 // ch
+    grid = rng.random((ky, kx))
+    def axis(cell):
+        at = np.arange(128) / cell
+        i = at.astype(int)
+        f = at - i
+        return i, f * f * (3 - 2 * f)
+    (ix, fx), (iy, fy) = axis(cw), axis(ch)
+    rows = grid[iy % ky] * (1 - fy[:, None]) + grid[(iy + 1) % ky] * fy[:, None]
+    return rows[:, ix % kx] * (1 - fx) + rows[:, (ix + 1) % kx] * fx
+
+
+def shade_tile(light):
+    """A tile that lightens (above 0) or darkens (under 0) the plate under it by that share."""
+    out = np.zeros((128, 128, 4), dtype=np.uint8)
+    out[:, :, :3] = np.where(light > 0, 255, 0)[:, :, None]
+    out[:, :, 3] = np.round(np.clip(np.abs(light), 0, 1) * 255)
+    return out
+
+
+def keep_oak():
+    """Oak boards, 32 texels tall: a grain that runs along each, a dark seam with a lit edge under it, one butt joint a board."""
+    rng = np.random.default_rng(77)
+    grain = np.zeros((128, 128))
+    for row in range(4):
+        own = 0.5 * value_noise(rng, 32, 4) + 0.5 * value_noise(rng, 64, 2)
+        grain[row * 32:row * 32 + 32] = own[row * 32:row * 32 + 32] + 0.35 * (rng.random() - 0.5)
+    light = (grain - 0.5) * np.where(grain > 0.5, 0.10, 0.62)
+    for row in range(4):
+        y = row * 32
+        light[y] = -0.62
+        light[y + 1] = 0.07
+        x = (23, 87, 51, 112)[row]
+        light[y + 1:y + 32, x] = -0.55
+        light[y + 1:y + 32, x + 1] = 0.06
+        for dx in (-5, 6):           # the nails either side of the joint
+            light[y + 15:y + 17, x + dx:x + dx + 2] = -0.5
+    return shade_tile(light)
+
+
+def tome_leather():
+    """Oxblood leather: soft blotches and a pebbled grain."""
+    rng = np.random.default_rng(405)
+    blotch = 0.6 * value_noise(rng, 32, 32) + 0.4 * value_noise(rng, 16, 16)
+    pebble = 0.6 * value_noise(rng, 4, 4) + 0.4 * value_noise(rng, 2, 2)
+    light = (blotch - 0.5) * 0.24 + (pebble - 0.5) * 0.32
+    return shade_tile(np.where(light > 0, light * 0.22, light))
+
+
+BUTTON_METAL = {
+    # shape, outer rim (shade, lit), ridge (shade, lit), the line inside it, bevel (shade, lit), face (dark, glow)
+    "keep": ("none", ("#17191c", "#4a4e56"), ("#3c4048", "#a7adb8"), "#060403", ("#1a0f07", "#8a6238"), ("#3a2413", "#5a3a20")),
+    "tome": ("scoop", ("#5e4416", "#a8823a"), ("#a07a30", "#f3d78c"), "#140504", ("#2c0b0a", "#8a3a30"), ("#4a1613", "#6c2420")),
+}
+
+
+def framed_button(theme, w, h, cut, rim):
+    """Classic's button face (classic_button) in the theme's own metal and ground."""
+    kind, outer, ridge, line, bevel, face = BUTTON_METAL[theme]
+    ss = 8
+    y, x = (np.mgrid[0:h * ss, 0:w * ss] + 0.5) / ss
+    nx, ny = np.minimum(x, w - x), np.minimum(y, h - y)
+    t = depth(kind, x, y, w, h, cut)
+    vertical, flank = np.where(y < h / 2, 1.0, 0.0), np.where(x < w / 2, 0.7, 0.3)
+    light = np.where(t < np.minimum(nx, ny), (vertical + flank) / 2, np.where(ny <= nx, vertical, flank))[:, :, None]
+
+    def mix(pair, k):
+        return np.array(hexrgb(pair[0])) * (1 - k) + np.array(hexrgb(pair[1])) * k
+
+    across = np.clip((y - rim) / (h - 2 * rim), 0, 1)[:, :, None]
+    ground = mix(face, np.exp(-((across - 0.42) / 0.32) ** 2))
+    t = t[:, :, None]
+    lit = 2 if rim > 2 else 1
+    colour = np.where(t < rim - 1, mix(outer, light), np.where(t < rim, mix(ridge, light), np.where(t < rim + 1, np.array(hexrgb(line)) * 1.0,
+                      np.where(t < rim + 1 + lit, mix(bevel, light ** 1.5), ground))))
+    inside = (t >= 0).astype(float)
+    cover = inside.reshape(h, ss, w, ss).mean(axis=(1, 3))
+    total = (colour * inside).reshape(h, ss, w, ss, 3).mean(axis=(1, 3))
+    shown = total / np.maximum(cover, 1e-9)[:, :, None] * (cover > 0)[:, :, None]
+    out = np.zeros((h, w, 4), dtype=np.uint8)
+    out[:, :, :3] = np.round(np.minimum(shown / BUTTON_REST, 255))
+    out[:, :, 3] = np.round(cover * 255)
+    return out
+
+
+def tome_mask_minimap():
+    """White square with the top two corners scooped a little past the body stroke's own, so the map's edge hides under it."""
+    size, r = 256, 7.5
+    y, x = np.mgrid[0:size, 0:size] + 0.5
+    out = np.full((size, size, 4), 255, dtype=np.uint8)
+    out[:, :, 3][np.hypot(np.minimum(x, size - x), y) < r] = 0
+    return out
+
+
+def key_ring(theme):
+    """The dark line inside a key's one texel stroke (chamfer 2)."""
+    y, x = (np.mgrid[0:256, 0:256] + 0.5) / 8
+    d = depth(FRAMED[theme]["kind"], x, y, 32, 32, 2)
+    out = np.zeros((32, 32, 4), dtype=np.uint8)
+    out[:, :, :3] = (70, 70, 70) if theme == "keep" else (50, 26, 34)      # (shares of the gold: a leather brown, not olive)
+    out[:, :, 3] = np.round(((d >= 1) & (d < 2)).reshape(32, 8, 32, 8).mean(axis=(1, 3)) * 255)
+    return out
+
+
 THEME_MAKERS = {(f"neon{n}", "console_tab_foot"): neon_foot(n) for n in (25, 50, 75)}
 THEME_MAKERS.update({
     ("classic", "m_corner_hi"): lambda: classic_ring(1, side=0.84), ("classic", "m_corner"): lambda: classic_ring(2),
@@ -738,7 +920,19 @@ THEME_MAKERS.update({
     # a key's stroke is one texel at chamfer 2: a dark line inside it seats the icon in the frame
     ("classic", "m_key_corner"): lambda: classic_ring(1, 2, 32, 70),
     ("classic", "mask_minimap_tl"): classic_mask_minimap,
+    ("keep", "m_speckle"): keep_oak, ("tome", "m_speckle"): tome_leather, ("tome", "mask_minimap_tl"): tome_mask_minimap,
 })
+for _theme, _spec in FRAMED.items():
+    for _name in RING_AT:
+        THEME_MAKERS[(_theme, _name)] = lambda t=_theme, n=_name: framed_ring(t, n)
+    THEME_MAKERS.update({
+        (_theme, "m_key_corner"): lambda t=_theme: key_ring(t),
+        (_theme, "m_slant_line"): lambda t=_theme: framed_slant(t, {0: 1.0, 2: np.ones(3) * FRAMED[t]["m_corner"][1]}),
+        (_theme, "m_slant_hi"): lambda t=_theme: framed_slant(t, {1: np.ones(3) * FRAMED[t]["m_corner_hi"][1]}),
+        (_theme, "m_slant_edge"): lambda t=_theme: framed_slant(t, {3: np.ones(3) * FRAMED[t]["m_frame2"][1]}),
+        (_theme, "m_button"): lambda t=_theme: framed_button(t, 32, 64, 6, 3),
+        (_theme, "m_button_s"): lambda t=_theme: framed_button(t, 16, 32, 3, 2),
+    })
 
 
 # ---- the micro menu keys and the map face under the iron themes --------------------------------------------------------------

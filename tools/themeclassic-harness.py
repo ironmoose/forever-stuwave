@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Harness for the Classic theme: what it draws that no other theme does.
+"""Harness for Classic, Keep and Tome: the framed themes, and what they draw that no other theme does.
 
-  * THE CONSOLE: four cut corners, each the same four rings (line, lit ridge, line, dark lip), and straight runs that meet them
+  * THE CONSOLE: four corners, each the same four rings (line, lit ridge, line, dark lip), and straight runs that meet them
     with no gap and no step, so the border flows into every corner.
-  * THE BUTTONS: the face is the button red, under Classic only; every other theme keeps the shared button ink.
+  * THE BUTTONS: each framed theme has its own face (Classic red, Keep oak, Tome leather); every other theme keeps the shared button ink.
 
     python3 tools/themeclassic-harness.py
 """
@@ -37,42 +37,48 @@ def file_name(e) -> str:
     return str(e["file"] or "").replace("\\", "/").rsplit("/", 1)[-1]
 
 
+FRAMED = ("classic", "keep", "tome")
+INKS = {"classic": RED, "keep": (0.29, 0.18, 0.10), "tome": (0.35, 0.11, 0.10)}
+
+
 def near(a, b, eps=1e-3) -> bool:
     return all(abs(x - y) < eps for x, y in zip(a[:3], b[:3]))
 
 
 def the_console_wears_four_rings_on_every_corner():
-    _, entries = S.console_scene("classic")
-    cells = [e for e in entries if e["shown"] and file_name(e) in RING_FILES and e["w"] == CELL]
-    spots = {}
-    for e in cells:
-        spots.setdefault((round(e["l"], 3), round(e["t"], 3)), []).append(file_name(e))
-    assert len(spots) == 4, ("four corners", sorted(spots))
-    for at, files in spots.items():
-        assert sorted(files) == sorted(RING_FILES), (at, files)
+    for pick in FRAMED:
+        _, entries = S.console_scene(pick)
+        cells = [e for e in entries if e["shown"] and file_name(e) in RING_FILES and e["w"] == CELL]
+        spots = {}
+        for e in cells:
+            spots.setdefault((round(e["l"], 3), round(e["t"], 3)), []).append(file_name(e))
+        assert len(spots) == 4, (pick, "four corners", sorted(spots))
+        for at, files in spots.items():
+            assert sorted(files) == sorted(RING_FILES), (pick, at, files)
 
 
 def every_straight_run_starts_where_its_corner_ends():
-    _, entries = S.console_scene("classic")
-    shown = [e for e in entries if e["shown"]]
-    cells = [e for e in shown if file_name(e) in RING_FILES and e["w"] == CELL]
-    runs = [e for e in shown if not e["file"] and e["layer"] == "ARTWORK" and e["sub"] == 3
-            and min(e["w"], e["h"]) == 1]
-    left = min(e["l"] for e in cells)
-    bottom = max(e["t"] for e in cells)
-    bars = sorted((e for e in runs if e["w"] > 1 and e["t"] >= bottom), key=lambda e: e["t"])
-    assert len(bars) == 4, ("four bottom runs", len(bars))
-    right = max(e["l"] for e in cells)
-    for e in bars:
-        assert abs(e["l"] - (left + CELL)) < 1e-6 and abs(e["l"] + e["w"] - right) < 1e-6, ("a gap at a bottom corner", e["l"], e["w"])
-    assert [round(b["t"] - a["t"], 6) for a, b in zip(bars, bars[1:])] == [1, 1, 1], "the rings touch"
+    for pick in FRAMED:
+        _, entries = S.console_scene(pick)
+        shown = [e for e in entries if e["shown"]]
+        cells = [e for e in shown if file_name(e) in RING_FILES and e["w"] == CELL]
+        runs = [e for e in shown if not e["file"] and e["layer"] == "ARTWORK" and e["sub"] == 3
+                and min(e["w"], e["h"]) == 1]
+        left = min(e["l"] for e in cells)
+        bottom = max(e["t"] for e in cells)
+        bars = sorted((e for e in runs if e["w"] > 1 and e["t"] >= bottom), key=lambda e: e["t"])
+        assert len(bars) == 4, (pick, "four bottom runs", len(bars))
+        right = max(e["l"] for e in cells)
+        for e in bars:
+            assert abs(e["l"] - (left + CELL)) < 1e-6 and abs(e["l"] + e["w"] - right) < 1e-6, (pick, "a gap at a bottom corner", e["l"], e["w"])
+        assert [round(b["t"] - a["t"], 6) for a, b in zip(bars, bars[1:])] == [1, 1, 1], (pick, "the rings touch")
 
 
-def the_buttons_are_red_under_classic_only():
-    for pick in ("classic", "synth", "viking", "ice", "fire", "mini"):
+def each_framed_theme_has_its_own_button_face_and_the_others_keep_theirs():
+    for pick in ("classic", "keep", "tome", "synth", "viking", "ice", "fire", "mini"):
         lua = S.TM.mat_world(pick)
         ink = [lua.eval(f"FS.ThemeMaterials.ButtonInk()[{i}]") for i in (1, 2, 3)]
-        want = RED if pick == "classic" else [lua.eval(f"FS.Theme.COLOR_BUTTON_INK[{i}]") for i in (1, 2, 3)]
+        want = INKS[pick] if pick in INKS else [lua.eval(f"FS.Theme.COLOR_BUTTON_INK[{i}]") for i in (1, 2, 3)]
         assert near(ink, want), (pick, ink, want)
 
 
@@ -85,7 +91,7 @@ def the_game_menu_buttons_wear_the_red():
 
 
 CHECKS = [the_console_wears_four_rings_on_every_corner, every_straight_run_starts_where_its_corner_ends,
-          the_buttons_are_red_under_classic_only, the_game_menu_buttons_wear_the_red]
+          each_framed_theme_has_its_own_button_face_and_the_others_keep_theirs, the_game_menu_buttons_wear_the_red]
 
 
 def main() -> int:

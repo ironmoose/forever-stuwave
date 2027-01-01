@@ -65,7 +65,7 @@ def check(fn):
     return fn
 
 
-IRON = ("viking", "runestone", "classic")
+IRON = ("viking", "runestone", "classic", "keep", "tome")
 OTHER_PICKS = {"synth": ("synth", None), "shades": ("shades", None), "ice": ("ice", None), "fire": ("fire", None),
                "mini": ("mini", None), "minisq": ("mini", {"square": True})}
 PPUS = (0.78, 1.0, 1.2)

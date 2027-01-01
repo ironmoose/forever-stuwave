@@ -72,7 +72,7 @@ def check(fn):
 
 
 PICKS = {
-    "synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "ice": ("ice", None),
+    "synth": ("synth", None), "viking": ("viking", None), "runestone": ("runestone", None), "classic": ("classic", None), "keep": ("keep", None), "tome": ("tome", None), "ice": ("ice", None),
     "fire": ("fire", None), "shades": ("shades", None), "mini": ("mini", None), "minisq": ("mini", {"square": True}),
 }
 GLOW_SCALE = 0.33

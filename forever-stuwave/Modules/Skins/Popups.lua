@@ -116,9 +116,11 @@ local function GlowAlpha(a)
 end
 
 local IRON_LABEL = { violet = "COLOR_MENU_TEXT", cyan = "COLOR_GOLD", pink = "COLOR_HEALTH" }
--- The token a button's label wears. Classic's health colour is green, which is unreadable on its red button: gold like the rest.
+-- The token a button's label wears. The framed themes' buttons are coloured (red, oak, leather), and the health
+-- colour is unreadable on them: gold like the rest.
 local function LabelToken(kind)
-    if kind == "pink" and FS.Theme.materialsId == "classic" then return "COLOR_MENU_TEXT" end
+    local mats = FS.ThemeMaterials
+    if kind == "pink" and mats and mats.Framed and mats.Framed() then return "COLOR_MENU_TEXT" end
     return IRON_LABEL[kind] or "COLOR_MENU_TEXT"
 end
 local IRON_LIFT = { hover = 0.12 }              -- the label lift of the hover state (Core/ButtonSkins.lua STATES)

@@ -229,10 +229,11 @@ end
 
 -- Whether the picked theme's baked stroke art (slice_cut2_outline and slice_cut2_border, any chamfer) leaves the straight edge one
 -- texel past its chamfer: Viking, Runestone and Ice step every corner in a stair that ends a column and a row late, and Fire's
--- blade does the same at its two cut corners, and Classic's soft 45 degree cut at all four. Synthwave, Shades and Minimalist stay inside c.
+-- blade does the same at its two cut corners, and Classic's soft 45 degree cut at all four (Keep and Tome
+-- share its frame code, and its margin). Synthwave, Shades and Minimalist stay inside c.
 function Theme.WideCorners()
     local id = Theme.materialsId
-    return id == "viking" or id == "runestone" or id == "ice" or id == "fire" or id == "classic"
+    return id == "viking" or id == "runestone" or id == "ice" or id == "fire" or id == "classic" or id == "keep" or id == "tome"
 end
 
 -- The slice margin of a baked stroke ring of chamfer c. The engine draws a sliced file's texels one physical pixel each, and a
@@ -254,14 +255,15 @@ end
 
 -- The chrome shape of the picked theme (Core/ThemeTokens.lua sets Theme.shapeKind): the share of the chamfer each corner
 -- takes, 0 = square. "cut" is Synthwave's (and Shades'): the original two corner code below runs for it and for nothing else.
--- Blade is the mirror (TOP-RIGHT and BOTTOM-LEFT), Crystal cuts the other pair at half size, Stair steps all four (it has
--- its own baked pieces; a diagonal one flips to any corner, so Blade, Bevel (all four) and Crystal use the Synthwave files), None is square.
+-- Blade is the mirror (TOP-RIGHT and BOTTOM-LEFT), Crystal cuts the other pair at half size, Stair steps all four and Scoop
+-- hollows all four (each has its own baked pieces; a diagonal one flips to any corner, so Blade, Bevel (all four) and Crystal use the Synthwave files), None is square.
 Theme.shapeKind = "cut"
 Theme.SHAPE_CORNERS = {
     cut = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 0, BOTTOMLEFT = 0 },
     blade = { TOPLEFT = 0, BOTTOMRIGHT = 0, TOPRIGHT = 1, BOTTOMLEFT = 1 },
     stair = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 1, BOTTOMLEFT = 1 },
     bevel = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 1, BOTTOMLEFT = 1 },
+    scoop = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 1, BOTTOMLEFT = 1 },
     crystal = { TOPLEFT = 1, BOTTOMRIGHT = 1, TOPRIGHT = 0.5, BOTTOMLEFT = 0.5 },
     none = { TOPLEFT = 0, BOTTOMRIGHT = 0, TOPRIGHT = 0, BOTTOMLEFT = 0 },
 }
