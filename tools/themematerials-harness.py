@@ -162,6 +162,8 @@ function Tex:SetTexture(path, hw, vw, filter) self.file, self.color, self.wrapH,
 function Tex:SetColorTexture(r, g, b, a) self.color, self.file = { r, g, b, a or 1 }, nil end
 function Tex:SetTexCoord(...) self.tc = { ... } end
 function Tex:SetVertexColor(r, g, b, a) self.vc = { r, g, b, a or 1 } end
+function Tex:SetDesaturated(v) self.desat = v and 1 or 0 end
+function Tex:SetDesaturation(v) self.desat = v end
 function Tex:SetBlendMode(m) self.blend = m end
 function Tex:SetHorizTile(v) self.htile = v end
 function Tex:SetVertTile(v) self.vtile = v end
@@ -213,7 +215,7 @@ function __dump(root)
                 end
                 groups[#groups + 1] = { looping = g.looping, playing = g.playing, anims = anims }
             end
-            out[#out + 1] = { file = t.file, color = t.color, vc = t.vc, alpha = t.alpha, blend = t.blend, htile = t.htile,
+            out[#out + 1] = { file = t.file, color = t.color, vc = t.vc, desat = t.desat, alpha = t.alpha, blend = t.blend, htile = t.htile,
                 vtile = t.vtile, tc = t.tc, l = R.l, t = R.t, w = R.w, h = R.h, shown = here and t.shown, layer = t.layer,
                 sub = t.sub, order = t.order, groups = groups, slice = t.slice, wrapH = t.wrapH, filter = t.filter,
                 clip = clip and { l = clip.l, t = clip.t, w = clip.w, h = clip.h } or nil, depth = depth }
@@ -1124,6 +1126,8 @@ def draw_entries(canvas, entries, ox, oy, scale, particles_phase=True):
                 tile = cell.resize((pw, ph), Image.NEAREST)
             else:
                 tile = cell.resize((pw, ph), Image.NEAREST)
+            if e.get("desat") == 1:
+                tile = Image.merge("RGBA", (*[tile.convert("L")] * 3, tile.getchannel("A")))
             r, g, b, a = tile.split()
             r = r.point(lambda v: round(v * vc[0]))
             g = g.point(lambda v: round(v * vc[1]))

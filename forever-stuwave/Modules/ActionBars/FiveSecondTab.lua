@@ -473,7 +473,7 @@ end
 local function Cyan()
     local T = FS.Theme
     local m = FS.ThemeMaterials
-    if m and type(m.IsIron) == "function" and m.IsIron() and m.RUNES and m.RUNES[T.materialsId] then return m.RUNES[T.materialsId].glow end
+    if m and type(m.IsIron) == "function" and m.IsIron() and m.Rune and m.Rune() then return m.Rune().glow end
     return T.COLOR_POWER
 end
 

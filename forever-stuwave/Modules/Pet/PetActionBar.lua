@@ -874,7 +874,7 @@ function FS.PetActionBar.SeatPolishArt(button)
     end
     local label = button.fsManaLabel
     if label then
-        if FS.Theme.ApplyMono then FS.Theme.ApplyMono(label, MANA_LABEL_DESIGN * scale, COLOR_POWER) end
+        if FS.Theme.ApplyMono then FS.Theme.ApplyMono(label, MANA_LABEL_DESIGN * scale, FS.Theme.COLOR_MANA or COLOR_POWER) end
         label:ClearAllPoints()
         label:SetPoint("BOTTOM", button, "BOTTOM", 0, 3 * scale)
         label:SetText("MANA")

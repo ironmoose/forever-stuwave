@@ -37,7 +37,7 @@ local ORBITRON = Theme and Theme.FONT_ORBITRON or "Fonts\\FRIZQT__.TTF"
 local VIOLET = Bind({ 0.659, 0.333, 0.969, 1 }, "COLOR_BORDER")
 local HOSTILE = { 1, 0.027, 0.227, 1 }
 local PINK = Bind({ 1, 0.180, 0.592, 1 }, "COLOR_HEALTH")
-local CYAN = Bind({ 0.133, 0.878, 1, 1 }, "COLOR_POWER")
+local CYAN = Bind({ 0.133, 0.878, 1, 1 }, "COLOR_MANA")
 local AMBER = { 1, 0.7137, 0.2824, 1 }
 local MUTED = Bind({ 0.616, 0.576, 0.769, 1 }, "COLOR_MUTED")
 -- The track and bar edge of the Fighting frame and the portrait box (#0a0416, #3a2168): the bar track and bar border tokens.
@@ -301,7 +301,8 @@ local function Restore(f, x)
     if f.preview then f.power.shell:SetShown(Num(f, "mpH") > 0) end
     f.health.text:SetShadowOffset(0, 0)
     f.power.text:SetShadowOffset(0, 0)
-    f.power:SetStatusBarColor(Theme.COLOR_POWER[1], Theme.COLOR_POWER[2], Theme.COLOR_POWER[3], Theme.COLOR_POWER[4] or 1)
+    local mana = Theme.COLOR_MANA or Theme.COLOR_POWER
+    f.power:SetStatusBarColor(mana[1], mana[2], mana[3], mana[4] or 1)
     f.health:SetStatusBarColor(Theme.COLOR_HEALTH[1], Theme.COLOR_HEALTH[2], Theme.COLOR_HEALTH[3], Theme.COLOR_HEALTH[4] or 1)
     f.name:SetShadowOffset(1, -1)
 end
@@ -784,7 +785,7 @@ function Styles.Update(f)
         local colors = FS.FrameHelpers and FS.FrameHelpers.POWER_COLORS
         local pt = type(UnitPowerType) == "function" and UnitPowerType(unit)
         if colors and Plain(pt) and type(pt) == "number" then
-            local c = colors[pt] or Theme.COLOR_POWER
+            local c = colors[pt] or Theme.COLOR_MANA or Theme.COLOR_POWER
             f.power:SetStatusBarColor(c[1], c[2], c[3], 1)
             if id == "ring" and x.rg then
                 for _, t in ipairs(x.rg.mpBase) do t:SetVertexColor(c[1], c[2], c[3], 0.22) end
@@ -831,7 +832,7 @@ function Styles.Preview(f)
     end
     if id == "fighting" or id == "ring" then f.classIcon:Hide(); f.classGlow:Hide() end
     if id == "minimal" or id == "ring" then
-        local c = Theme.COLOR_POWER
+        local c = Theme.COLOR_MANA or Theme.COLOR_POWER
         f.power:SetStatusBarColor(c[1], c[2], c[3], 1)
     end
 end

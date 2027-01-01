@@ -183,7 +183,7 @@ local function BuildPlate(rec, stage, index, spec)
         local power = Tag(rec, CreateFrame("Frame", nil, box), "power", index)
         Fill(power, Theme.COLOR_BAR_TRACK, "BACKGROUND"):SetAllPoints(power)
         P.power = power
-        P.powerFill = Fill(power, Theme.COLOR_POWER, "ARTWORK")
+        P.powerFill = Fill(power, Theme.COLOR_MANA or Theme.COLOR_POWER, "ARTWORK")
     end
     if spec.cast then
         local cast = Tag(rec, CreateFrame("Frame", nil, pf), "cast", index)

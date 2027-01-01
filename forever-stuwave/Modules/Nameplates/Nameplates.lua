@@ -1127,7 +1127,7 @@ local function CreatePlateFrame()
     powerBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     powerBar:SetMinMaxValues(0, 1)
     powerBar:SetValue(1)
-    powerBar:GetStatusBarTexture():SetVertexColor(unpack(FS.Theme.COLOR_POWER))
+    powerBar:GetStatusBarTexture():SetVertexColor(unpack(FS.Theme.COLOR_MANA or FS.Theme.COLOR_POWER))
     powerBar:Hide()
     root.powerBar = powerBar
 
@@ -2008,7 +2008,7 @@ local powerTypeColors
 local function GetPowerTypeColors()
     if not powerTypeColors then
         powerTypeColors = {
-            [POWER_TYPE_MANA] = FS.Theme.COLOR_POWER,
+            [POWER_TYPE_MANA] = FS.Theme.COLOR_MANA or FS.Theme.COLOR_POWER,
             [POWER_TYPE_RAGE] = COLOR_POWER_RAGE,
             [POWER_TYPE_ENERGY] = COLOR_POWER_ENERGY,
         }

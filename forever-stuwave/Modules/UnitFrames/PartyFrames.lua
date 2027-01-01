@@ -509,7 +509,7 @@ local RAIL_POWER_SPEC = {
     trackAlpha = RAIL_TRACK_ALPHA,
     bloomAlpha = RAIL_BLOOM_ALPHA,
     sparkAlpha = RAIL_SPARK_ALPHA,
-    color = COLOR_POWER,
+    color = FS.Theme.COLOR_MANA or COLOR_POWER,
     -- The power Text row (PartyFrames.WritePowerText): the same face as the health text, hidden until a format is chosen.
     styleText = function(text) ApplyFontGeneric(text, FONT_MONO, HP_TEXT_SIZE, nil, "OUTLINE") end,
 }
@@ -1936,7 +1936,7 @@ local function UpdateRowPower(frame)
     FS.FrameHelpers.UpdatePowerHostEmpty(bar.fsRail.host, unit)
 
     local powerType = UnitPowerType(unit)
-    local color = POWER_COLORS[powerType] or COLOR_POWER
+    local color = POWER_COLORS[powerType] or FS.Theme.COLOR_MANA or COLOR_POWER
     SetLaserRailColor(bar, color[1], color[2], color[3])
     FS.PartyFrames.WritePowerText(frame, cur, max)
 end

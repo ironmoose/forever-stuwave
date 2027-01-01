@@ -131,7 +131,7 @@ local function IronMaterials()
 end
 
 local function IronPalette(m)
-    local rune = m.RUNES and m.RUNES[Theme.materialsId]
+    local rune = m.Rune and m.Rune()
     ThemePalette(rune and rune.glow or Theme.COLOR_HEALTH)             -- the rune glow: Viking gold, Runestone red
 end
 

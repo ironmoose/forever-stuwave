@@ -45,7 +45,10 @@ Theme.COLOR_BAR_TRACK  = { 0.039, 0.016, 0.086, 1 }    -- #0a0416 (bar bg)
 Theme.COLOR_BAR_BORDER = { 0.227, 0.129, 0.408, 1 }    -- #3a2168 (--line, 1px bar border)
 Theme.COLOR_BUTTON_INK = { 0.090, 0.047, 0.165, 1 }     -- #170c2a, the face of a close or text button (ConfigWindow's ink)
 Theme.COLOR_HEALTH     = { 1, 0.180, 0.592, 1 }        -- #ff2e97
+-- COLOR_POWER is the second line colour: lit edges, rules and labels. The power bars themselves are COLOR_MANA, so a theme or a
+-- player can move one without the other.
 Theme.COLOR_POWER      = { 0.133, 0.878, 1, 1 }        -- #22e0ff
+Theme.COLOR_MANA       = { 0.133, 0.878, 1, 1 }        -- #22e0ff
 -- Leading-edge caret colors (locked mockup values), passed as the `color`
 -- argument to FrameHelpers.CreateCaret, which tints its 3px pulsing line by
 -- it. UnitFrames.lua and the nameplate bars in Nameplates.lua consume

@@ -53,7 +53,7 @@ if type(FS.Layout.petcontainer) == "table" then FS.Layout.petcontainer.noSize = 
 local ApplyFontGeneric = FS.Theme.ApplyFontGeneric
 local ApplyMono = FS.Theme.ApplyMono
 local COLOR_HEALTH = FS.Theme.COLOR_HEALTH
-local COLOR_POWER = FS.Theme.COLOR_POWER
+local COLOR_MANA = FS.Theme.COLOR_MANA or FS.Theme.COLOR_POWER
 local COLOR_MUTED = FS.Theme.COLOR_MUTED
 local COLOR_RED = FS.Theme.COLOR_RED
 local FONT_MONO = FS.Theme.FONT_MONO
@@ -280,7 +280,7 @@ local function NewBlock(parent, scale)
         })
     end
     b.healthBar = Rail(COLOR_HEALTH)
-    b.powerBar = Rail(COLOR_POWER)
+    b.powerBar = Rail(COLOR_MANA)
 
     -- The name row: a plain frame across the top of the block, holding the name and the
     -- level text. The health rail hangs ROW_GAP under it (SeatBlockGeometry).
@@ -351,7 +351,7 @@ local function EnsureVBars(b, scale)
     v.hp = NewVBar(b.slot, COLOR_HEALTH)
     v.hpRed = NewVBar(b.slot, COLOR_RED)
     v.hpRed.shell:SetAlpha(0)
-    v.mp = NewVBar(b.slot, COLOR_POWER)
+    v.mp = NewVBar(b.slot, COLOR_MANA)
     local foot = b.slot:CreateFontString(nil, "OVERLAY")
     foot:SetJustifyH("LEFT")
     ApplyFontGeneric(foot, FONT_MONO, VALUE_FONT_SIZE * scale, nil, "OUTLINE")
@@ -1751,7 +1751,7 @@ local function UpdateStatusPower()
     FS.FrameHelpers.UpdatePowerHostEmpty(powerBar.fsRail.host, "pet")
 
     -- UnitPowerType is not secret, so the table lookup is legal.
-    local color = POWER_COLORS[UnitPowerType("pet")] or COLOR_POWER
+    local color = POWER_COLORS[UnitPowerType("pet")] or COLOR_MANA
     FS.FrameHelpers.SetLaserRailColor(powerBar, color[1], color[2], color[3])
     local v = block and block.v
     if v then
@@ -2232,7 +2232,7 @@ function FS.PetFrame.NewStylePreview(parent)
             end
             if b.thinText then b.powerBar.text:Hide() end
         end
-        local tint = POWER_COLORS[sample.power] or COLOR_POWER
+        local tint = POWER_COLORS[sample.power] or COLOR_MANA
         FS.FrameHelpers.SetLaserRailColor(b.powerBar, tint[1], tint[2], tint[3])
         if b.v then
             Fill(b.v.hp, sample.hp, "hpFmt", "health")

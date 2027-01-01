@@ -50,7 +50,7 @@
 - Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone, Classic, Keep and Tome.
 - A collapsed meter line at the edge of a joined panel has room inside the iron frame, so its tab no longer runs into the border.
 - Theme page: smaller theme cards, five to a row, are now the one place to pick a theme, with a ring on the picked one. Everything about themes is on one page; the bar look and the glow, scanline, floor and motion switches fold away at the bottom.
-- Make your own themes: start from any theme and mix. Wear another theme's colors, frames, bars or floor, set the panel opacity and the glow and scanline strength, and change any of 13 colors, from health bars to the experience bar. The card shows each change. Save it under a name and it gets its own card, on every character; update, delete or share it with a code. Switching away from changes you have not saved asks first. This replaces Your colors; colors you had set are kept, as changes you can now save.
+- Make your own themes: start from any theme and mix. Wear another theme's colors, frames, bars or floor, set the panel opacity and the glow and scanline strength, and change any of 14 colors, from health bars to the experience bar. Every part follows the colors you wear: runes, frost, embers and buttons too. The card shows each change. Save it under a name and it gets its own card, on every character; update, delete or share it with a code. Switching away from changes you have not saved asks first. This replaces Your colors; colors you had set are kept, as changes you can now save.
 - Changing one color of a theme no longer shifts its other colors.
 - Buttons on the Theme page say what they do when you point at them.
 

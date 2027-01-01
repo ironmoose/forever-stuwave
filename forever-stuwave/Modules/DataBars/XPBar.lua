@@ -54,7 +54,7 @@ local FILL_STOPS = {
 }
 -- Rested cells run ahead of the lit ones in cyan, so "how much bonus is banked"
 -- is readable at a glance without a second bar or a wash over the fill.
-local RESTED_COLOR = Bind({ 0.133, 0.878, 1, 0.55 }, "COLOR_POWER")
+local RESTED_COLOR = Bind({ 0.133, 0.878, 1, 0.55 }, "COLOR_MANA")
 
 local BAR_HEIGHT = 12
 

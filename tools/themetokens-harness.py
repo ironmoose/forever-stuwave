@@ -597,8 +597,8 @@ def customize_sits_on_the_page_and_its_hex_button_writes_a_color():
         __category.tabs[1].build({})
         local infos = 0
         for _, r in ipairs(__rows) do if r.kind == "Info" then infos = infos + 1 end end
-        eq(infos, 13, "a row per color")
-        eq(#__buttons, 13, "a hex button on each")
+        eq(infos, 14, "a row per color")
+        eq(#__buttons, 14, "a hex button on each")
         local hex = __buttons[1]
         __FS.ConfigWindow.RefreshAll()
         eq(hex.fsLabel.text, "#CAA06A")
@@ -732,6 +732,43 @@ def a_mix_wears_another_themes_colors_and_its_button_faces_follow():
         got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE) eq(got.path, face) eq(got.rgb[1], 1)
         local key, code = Tokens.DesignKey(d), Tokens.Code()
         Tokens.Undo() eq(Tokens.Picked(), "tome") ok(Tokens.ApplyCode(code)) eq(Tokens.DesignKey(Tokens.Design()), key)
+        """
+    )
+
+
+@check
+def every_theme_has_the_same_parts_and_any_two_mix_cleanly():
+    lua = world(profile('{ ["theme.id"] = "viking" }'))
+    lua.execute(
+        """
+        local ids = { "synth", "viking", "runestone", "classic", "keep", "tome", "shades", "ice", "fire", "mini" }
+        local hexes = { "line", "track", "edge", "acc", "hp", "mp", "caretH", "caretP", "tgt", "gold", "mut", "cast", "friend" }
+        for _, id in ipairs(ids) do
+            local t = Tokens.THEMES[id]
+            ok(t.name and t.hex and t.hex.plate and t.fx and t.look, id .. " has every part")
+            for _, k in ipairs(hexes) do ok(t.hex[k], id .. " has " .. k) end
+        end
+        local function design(base, palette) return { from = base, base = base, palette = palette, colors = {} } end
+        for _, frames in ipairs(ids) do
+            for _, colors in ipairs(ids) do
+                local pair = frames .. " in " .. colors
+                local d = design(frames, colors)
+                local mix, own = Tokens.Resolve("custom", frames, d, {}), Tokens.Resolve(colors, colors, nil, {})
+                for _, name in ipairs({ "COLOR_BORDER", "COLOR_HEALTH", "COLOR_MANA", "COLOR_BAR_BORDER", "COLOR_BAR_TRACK" }) do
+                    for i = 1, 3 do near(mix.tokens[name][i], own.tokens[name][i], pair .. " " .. name, 1e-9) end
+                end
+                if frames == colors then eq(mix.id, frames, pair .. " is the theme itself") eq(mix.design, nil, pair) end
+                local line = Tokens.THEMES[colors].lineOnly and not Tokens.THEMES[frames].lineOnly
+                for i = 1, 3 do
+                    near(mix.tokens.COLOR_POWER[i], own.tokens[line and "COLOR_BORDER" or "COLOR_POWER"][i], pair .. " lit edges", 1e-9)
+                end
+            end
+        end
+        -- the power bars and the lit edges move apart
+        local d = design("synth", "synth")
+        d.colors.power = "#112233"
+        local r = Tokens.Resolve("custom", "synth", d, {}).tokens
+        near(r.COLOR_MANA[1], 0x11 / 255, "the power bars", 1e-9) near(r.COLOR_POWER[1], Tokens.SYNTH_TOKENS.COLOR_POWER[1], "not the edges", 1e-9)
         """
     )
 

@@ -88,6 +88,26 @@ local function Tex(host, layer, sub)
     return t
 end
 
+-- Theme.dye (Core/ThemeTokens.lua) is set when the colours worn are not the ones the frames' own pieces were painted in. A painted
+-- piece then goes grey and takes the dye; `r, g, b, a` is the tint it wears in its own colours (white when left out).
+local function Dye(t, r, g, b, a)
+    local dye = Theme.dye
+    if dye and t.SetDesaturated then
+        t:SetDesaturated(true)
+        t:SetVertexColor(dye[1], dye[2], dye[3], a or 1)
+    elseif r then
+        t:SetVertexColor(r, g, b, a or 1)
+    end
+end
+
+-- A colour written out as numbers, as light as it was in the dye's hue: `c` itself when nothing is dyed.
+function M.Dyed(c)
+    local dye = Theme.dye
+    if not dye then return c end
+    local lum = 0.3 * c[1] + 0.59 * c[2] + 0.11 * c[3]
+    return { dye[1] * lum, dye[2] * lum, dye[3] * lum, c[4] }
+end
+
 -- A tiling fill: horizontal and/or vertical repeats of a texture at its native size.
 local function Tile(t, path, horiz, vert, filter)
     t:SetTexture(path, horiz and "REPEAT" or "CLAMP", vert and "REPEAT" or "CLAMP", filter)
@@ -157,7 +177,7 @@ local function Emit(host, def)
         t:SetTexCoord(cell[1], cell[2], cell[3], cell[4])
         t:SetSize(cell[5], cell[5])
         t:SetBlendMode(def.blend or "ADD")
-        t:SetVertexColor(def.color[1], def.color[2], def.color[3], 1)
+        Dye(t, def.color[1], def.color[2], def.color[3], 1)
         t:SetAlpha(0)
         local x = def.x0 + rng() * (def.x1 - def.x0)
         t:SetPoint("CENTER", host, "TOPLEFT", x, -def.y)
@@ -252,7 +272,7 @@ end
 
 -- The lit ridge of a framed theme: its own tint, else the line colour half as bright again.
 local function FrameLight()
-    local own = M.Framed() and M.Framed().light
+    local own = not Theme.dye and M.Framed() and M.Framed().light
     if own then return own end
     local r, g, b = Rgb("COLOR_BORDER", { 1, 1, 1 })
     return { math.min(1, r * 1.5), math.min(1, g * 1.5), math.min(1, b * 1.5) }
@@ -544,7 +564,7 @@ local function FirePlate(frame, kind, part)
         local function CharPiece(rel1, x1, y1, rel2, x2, y2, rect)
             local t = Fill(part, Tex(frame, "BACKGROUND", 0))
             t:SetTexture(char, "REPEAT", "REPEAT")
-            t:SetVertexColor(1, 1, 1, M.FIRE.charA)
+            Dye(t, 1, 1, 1, M.FIRE.charA)
             t:SetPoint("TOPLEFT", frame, rel1, x1, y1)
             t:SetPoint("BOTTOMRIGHT", frame, rel2, x2, y2)
             charPieces[#charPieces + 1] = { t = t, rect = rect }
@@ -559,14 +579,14 @@ local function FirePlate(frame, kind, part)
     if heatFile then
         heat = Fill(part, Tex(frame, "BACKGROUND", 1))
         heat:SetTexture(heatFile)
-        heat:SetVertexColor(1, 1, 1, class.heatA or 1)
+        Dye(heat, 1, 1, 1, class.heatA or 1)
         -- edge to edge inside the stroke (inset c at the sides left dark bands down every panel, live 2026-11-29); it starts c
         -- above the foot so it stays out of the cut bottom left corner, and heatFoot carries the bottom c under the straight run
         heat:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, c)
         heat:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, c)
         heatFoot = Fill(part, Tex(frame, "BACKGROUND", 1))
         heatFoot:SetTexture(heatFile)
-        heatFoot:SetVertexColor(1, 1, 1, class.heatA or 1)
+        Dye(heatFoot, 1, 1, 1, class.heatA or 1)
         heatFoot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
         heatFoot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
         heatFoot:SetHeight(c - 1)
@@ -576,7 +596,7 @@ local function FirePlate(frame, kind, part)
         -- dark square there (live 2026-11-29).
         local shape = Theme.SLICE_CUT2_FILL_TEXTURE and (Theme.Tex and Theme.Tex(Theme.SLICE_CUT2_FILL_TEXTURE) or Theme.SLICE_CUT2_FILL_TEXTURE)
         if shape then
-            local hf = M.FIRE.heatRow
+            local hf = M.Dyed(M.FIRE.heatRow)
             local t = Fill(part, Tex(frame, "BACKGROUND", 1))
             t:SetTexture(shape, "CLAMP", "CLAMP", "NEAREST")
             t:SetTexCoord(1 / 32, (c) / 32, 1 - c / 32, 31 / 32)
@@ -590,7 +610,7 @@ local function FirePlate(frame, kind, part)
         cracks = Fill(part, Tex(frame, "BACKGROUND", 2))
         Tile(cracks, cracksFile, true, false)
         -- dimmed with the vertex alpha (the Background opacity tag owns the texture's own alpha)
-        cracks:SetVertexColor(1, 1, 1, class.crackA or 1)
+        Dye(cracks, 1, 1, 1, class.crackA or 1)
         cracks:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c, 1)
         cracks:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -c, 1)
     end
@@ -653,7 +673,7 @@ local function IcePlate(frame, kind, part)
         bottom:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 6, 3)
         bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -6, 3)
         bottom:SetHeight(1)
-        bottom:SetVertexColor(cr, cg, cb, 1)
+        Dye(bottom, cr, cg, cb, 1)
         -- (no head rail on the chat: a dotted rail 40 down ran on from the tab strip to the right edge and read as a stray line,
         -- live 2026-11-29)
     end
@@ -661,6 +681,7 @@ local function IcePlate(frame, kind, part)
     if File("m_mist") then
         mist = Fill(part, Tex(frame, "BACKGROUND", 1))
         Tile(mist, File("m_mist"), true, false, "NEAREST")
+        Dye(mist)
         mist:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 3, 2)
         mist:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 2)
         mist:SetHeight(ice.MIST)
@@ -668,6 +689,7 @@ local function IcePlate(frame, kind, part)
     local icicle
     if not nameplate and File(class.icicle) then
         icicle = Tex(frame, "ARTWORK", 1)
+        Dye(icicle)
         icicle:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 4, 1)
         icicle:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", -4, 1)
     end
@@ -675,6 +697,7 @@ local function IcePlate(frame, kind, part)
         local c = Tex(frame, "ARTWORK", 4)
         c:SetTexture(FROST_CLUSTER, "CLAMP", "CLAMP", "NEAREST")
         c:SetTexCoord(0, 0.5, 0, 0.5)
+        Dye(c)
         c:SetSize(32, 32)
         c:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -34, -10)
     end
@@ -819,6 +842,16 @@ M.INKS = {
     tome = { COLOR_CTRL_SEL = { "COLOR_BAR_TRACK", "COLOR_TARGET", 0.66 } },
 }
 M.RUNES = RUNES
+-- The rune colours to draw with: the frames' own, or theirs in the highlight of the colours worn. nil off the iron themes.
+function M.Rune()
+    local own, dye = RUNES[Theme.materialsId or ""], Theme.runeDye
+    if not own or not dye then return own end
+    if M.dyedFrom ~= dye then
+        local a = own.body and own.body[4] or 1
+        M.dyedFrom, M.dyedRune = dye, { glow = dye, body = { dye[1] * 0.85, dye[2] * 0.85, dye[3] * 0.85, a } }
+    end
+    return M.dyedRune
+end
 M.RUNE_X = 10      -- design px from the diagonal's top end to the first rune
 M.RUNE_END = 24    -- design px from the right edge to the last rune
 M.BAND_ROWS = { hairline = 15, strip = 1 }
@@ -1048,7 +1081,7 @@ local function IronConsole(art, parts, L, top, id)
     end
     -- the rune band
     if L.band and L.band > 0 then
-        local colors = RUNES[id]
+        local colors = M.Rune()
         if colors then ShowBand(art, L, colors.body, colors.glow, On("rune")) end
     end
 end
@@ -1100,9 +1133,11 @@ local function FireConsole(art, parts, L, top)
     if char then
         local body = Piece(art, "char", "BACKGROUND", -6)
         Tile(body, char, true, true)
+        Dye(body)
         PutOn(art, body, 0, cut, W, H - 2 * cut)
         local tab = Piece(art, "charTab", "BACKGROUND", -6)
         Tile(tab, char, true, true)
+        Dye(tab)
         PutOn(art, tab, tx + top, -top, W - tx - top, top)
     end
     local heat = File("m_heat")
@@ -1110,9 +1145,11 @@ local function FireConsole(art, parts, L, top)
         local y0 = math.floor(H * 0.38)
         local full = Piece(art, "heat", "BACKGROUND", -5)
         full:SetTexture(heat)
+        Dye(full)
         PutOn(art, full, 0, y0, W - cut, H - y0)
         local side = Piece(art, "heatSide", "BACKGROUND", -5)
         side:SetTexture(heat)
+        Dye(side)
         side:SetTexCoord(0, 1, 0, (H - cut - y0) / (H - y0))
         PutOn(art, side, W - cut, y0, cut, H - cut - y0)
         -- The bottom right cut corner is the chassis fill's own cell, which the Console tints with its near black foot colour; the
@@ -1120,7 +1157,7 @@ local function FireConsole(art, parts, L, top)
         -- heat has at that height over the chassis foot.
         local base = (Theme.consoleFill and Theme.consoleFill.bottom) or (FS.Console and FS.Console.FILL_BOT)
         if parts.fillBR and base then
-            local hf = M.FIRE.heatFoot
+            local hf = M.Dyed(M.FIRE.heatFoot)
             local a = hf[4]
             parts.fillBR:SetVertexColor(hf[1] * a + base[1] * (1 - a), hf[2] * a + base[2] * (1 - a), hf[3] * a + base[3] * (1 - a), base[4] or 1)
         end
@@ -1134,7 +1171,7 @@ local function FireConsole(art, parts, L, top)
         foot = math.max(8, math.min(foot, 32))
         local t = Piece(art, "cracks", "BACKGROUND", -4)
         Tile(t, cracks, true, false)
-        t:SetVertexColor(1, 1, 1, M.FIRE.consoleCrackA)
+        Dye(t, 1, 1, 1, M.FIRE.consoleCrackA)
         PutOn(art, t, 0, H - foot, W - cut, foot)
     end
     local glint = File("m_glint")
@@ -1143,6 +1180,7 @@ local function FireConsole(art, parts, L, top)
         for i, at in ipairs({ { cut / 2, cut / 2 }, { W - cut / 2, H - cut / 2 } }) do
             local t = Piece(art, "glint" .. i, "BORDER", 4)
             t:SetTexture(glint)
+            Dye(t)
             t:SetBlendMode("ADD")
             PutOn(art, t, at[1] - 8, at[2] - 8, 16, 16)
         end
@@ -1194,7 +1232,7 @@ local function IceConsole(art, parts, L, top)
         local function Rail(key, x, y, w)
             local t = Piece(art, key, "ARTWORK", 2)
             Tile(t, rail, true, false, "NEAREST")
-            t:SetVertexColor(cr, cg, cb, 1)
+            Dye(t, cr, cg, cb, 1)
             PutOn(art, t, x, y, w, 1)
         end
         Rail("railBottom", 12, H - 4, W - 24)
@@ -1205,12 +1243,14 @@ local function IceConsole(art, parts, L, top)
     if mist then
         local t = Piece(art, "mist", "BACKGROUND", -5)
         Tile(t, mist, true, false, "NEAREST")
+        Dye(t)
         PutOn(art, t, 0, H - 16, W - cut, 16)
     end
     local icicle = File("m_icicle_l")
     if icicle then
         local t = Piece(art, "icicles", "ARTWORK", 1)
         Tile(t, icicle, true, false, "NEAREST")
+        Dye(t)
         PutOn(art, t, 4, H - 1, W - cut - 8, 32)
     end
     -- the Fingers of Frost clusters on the tab (the lit cluster stands in the top left 32 x 32 cell, 22 px, base at row 25)
@@ -1218,12 +1258,14 @@ local function IceConsole(art, parts, L, top)
         local t = Piece(art, "crystal" .. i, "ARTWORK", 4)
         t:SetTexture(FROST_CLUSTER, "CLAMP", "CLAMP", "NEAREST")
         t:SetTexCoord(0, 0.5, 0, 0.5)
+        Dye(t)
         PutOn(art, t, x - 15, -top - 25, 32, 32)
     end
     local hag = File("m_hagalaz")
     if hag then
         local t = Piece(art, "hagalaz", "ARTWORK", 4)
         t:SetTexture(hag, "CLAMP", "CLAMP", "NEAREST")
+        Dye(t)
         PutOn(art, t, W - 21, -top + 2, 8, 8)
     end
     if On("shine") then
@@ -1234,6 +1276,7 @@ local function IceConsole(art, parts, L, top)
             state.clip = clip
             local sweep = clip:CreateTexture(nil, "ARTWORK", nil, 3)
             sweep:SetTexture(FROST_GLINT)
+            Dye(sweep)
             sweep:SetBlendMode("ADD")
             sweep:SetAlpha(0.45)
             sweep:SetSize(448, 194)
@@ -1389,7 +1432,7 @@ end
 -- The face of a text or close button: the shared button ink, or a framed theme's own (the game's button red, oak, leather).
 function M.ButtonInk()
     local framed = M.Framed()
-    return framed and framed.ink or Theme.COLOR_BUTTON_INK
+    return framed and (Theme.buttonTint or framed.ink) or Theme.COLOR_BUTTON_INK
 end
 
 -- A framed theme's buttons wear a baked face over the plate: the metal bevel, the dark line and the glossy ground, in full colour
@@ -1417,7 +1460,15 @@ end
 M.BUTTON_LOOK = { normal = { 0.8, 1 }, hover = { 1, 1 }, pressed = { 0.55, 1 }, disabled = { 0.5, 0.75 } }
 function M.PaintButtonArt(art, state)
     local look = M.BUTTON_LOOK[state] or M.BUTTON_LOOK.normal
-    art.face:SetVertexColor(look[1], look[1], look[1], look[2])
+    local k, tint = look[1], Theme.buttonTint
+    if tint and art.face.SetDesaturation then
+        -- the painted face goes grey, and the button colour is lifted by about what its grey takes away again
+        local up = math.min(3.6, 1 / math.max(tint[1], tint[2], tint[3], 0.01))
+        art.face:SetVertexColor(tint[1] * up * k, tint[2] * up * k, tint[3] * up * k, look[2])
+        art.face:SetDesaturation(1)
+        return
+    end
+    art.face:SetVertexColor(k, k, k, look[2])
     if art.face.SetDesaturation then art.face:SetDesaturation(state == "disabled" and 0.5 or 0) end
 end
 

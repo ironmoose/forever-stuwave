@@ -55,6 +55,7 @@ local POWER_COLORS = Shared.POWER_COLORS
 local DISPELS = Shared.DISPELS
 
 local COLOR_POWER = Theme.COLOR_POWER    -- the cyan edge
+local COLOR_MANA = Theme.COLOR_MANA or COLOR_POWER
 local COLOR_RED = Theme.COLOR_RED        -- the low health edge and percent
 local COLOR_STEEL = Theme.COLOR_STEEL    -- dead and offline
 local COLOR_HEALTH = Theme.COLOR_HEALTH  -- pink: the own cell tick, the own group label, the class colour fallback
@@ -110,7 +111,7 @@ local LOOKS = {
 local RAIL_HEALTH = { coreHeight = 6, bloomSize = 2, sparkWidth = 10, sparkHeight = 10, tailAlpha = 0.35,
                       trackAlpha = 0.18, bloomAlpha = 0.4, sparkAlpha = 0.9, color = COLOR_HEALTH }
 local RAIL_MANA = { coreHeight = 2, bloomSize = 1, sparkWidth = 4, sparkHeight = 4, tailAlpha = 0.35,
-                    trackAlpha = 0.18, bloomAlpha = 0, sparkAlpha = 0, color = COLOR_POWER }
+                    trackAlpha = 0.18, bloomAlpha = 0, sparkAlpha = 0, color = COLOR_MANA }
 
 -- Look C's fill gradient: the deep foot is the class colour mixed 35% into #0d0620, the hot top the class colour.
 local GRADIENT_INK = Ground({ 13 / 255, 6 / 255, 32 / 255 })
@@ -636,7 +637,7 @@ local function PaintPower(cell, cur, max, powerType)
     local mana = parts.mana
     mana:SetMinMaxValues(0, max)
     mana:SetValue(cur)
-    local color = (not IsSecret(powerType) and POWER_COLORS[powerType]) or COLOR_POWER
+    local color = (not IsSecret(powerType) and POWER_COLORS[powerType]) or COLOR_MANA
     if parts.look == "A" then
         SetLaserRailColor(mana, color[1], color[2], color[3])
     else

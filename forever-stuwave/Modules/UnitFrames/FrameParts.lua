@@ -782,7 +782,7 @@ local function ApplyPowerColor(f, preview)
     if not typed then
         if x and x.powerTyped then
             x.powerTyped = false
-            local c = Theme.COLOR_POWER
+            local c = Theme.COLOR_MANA or Theme.COLOR_POWER
             f.power:SetStatusBarColor(c[1], c[2], c[3], c[4] or 1)
         end
         return
@@ -793,7 +793,7 @@ local function ApplyPowerColor(f, preview)
     local colors = FS.FrameHelpers and FS.FrameHelpers.POWER_COLORS
     local pt = type(UnitPowerType) == "function" and UnitPowerType(f.unit)
     if colors and Plain(pt) and type(pt) == "number" then
-        local c = colors[pt] or Theme.COLOR_POWER
+        local c = colors[pt] or Theme.COLOR_MANA or Theme.COLOR_POWER
         f.power:SetStatusBarColor(c[1], c[2], c[3], 1)
     end
 end

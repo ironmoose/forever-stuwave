@@ -233,7 +233,7 @@ end
 
 local function IronAccent()
     local m, t = FS.ThemeMaterials, FS.Theme
-    local rune = m and t and m.RUNES and m.RUNES[t.materialsId]
+    local rune = m and t and m.Rune and m.Rune()
     return rune and rune.glow and { rune.glow[1], rune.glow[2], rune.glow[3], 1 } or nil
 end
 

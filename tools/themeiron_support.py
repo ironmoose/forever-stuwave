@@ -164,7 +164,7 @@ function __dump2(root)
         local clip = (f.clips and __rectOf(f)) or outer
         for _, t in ipairs(f.regions) do
             local R = __rectOf(t)
-            out[#out + 1] = { kind = t.kind, file = __str(t.file), color = __nums(t.color), vc = __nums(t.vc), alpha = t.alpha, blend = t.blend,
+            out[#out + 1] = { kind = t.kind, file = __str(t.file), color = __nums(t.color), vc = __nums(t.vc), desat = t.desat, alpha = t.alpha, blend = t.blend,
                 htile = t.htile, vtile = t.vtile, tc = __nums(t.tc), l = R.l, t = R.t, w = R.w, h = R.h, shown = here and t.shown, layer = t.layer,
                 sub = t.sub, order = t.order, slice = t.slice, filter = t.filter, depth = own, text = __str(t.text), tcolor = __nums(t.tcolor),
                 size = t.size, groups = {}, clip = clip and { l = clip.l, t = clip.t, w = clip.w, h = clip.h } or nil,

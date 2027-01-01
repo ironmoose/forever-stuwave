@@ -119,7 +119,7 @@ def the_laser_rail_glows_follow_the_glow_gate():
 
 
 TOKEN_COPIES = {
-    "FrameStyles.lua": [("VIOLET", "COLOR_BORDER"), ("PINK", "COLOR_HEALTH"), ("CYAN", "COLOR_POWER"), ("MUTED", "COLOR_MUTED")],
+    "FrameStyles.lua": [("VIOLET", "COLOR_BORDER"), ("PINK", "COLOR_HEALTH"), ("CYAN", "COLOR_MANA"), ("MUTED", "COLOR_MUTED")],
     "FrameParts.lua": [("VIOLET", "COLOR_BORDER"), ("CYAN", "COLOR_POWER")],
     "FrameExtras.lua": [("PINK", "COLOR_HEALTH")],
     "FrameAuras.lua": [("OWN", "COLOR_CARET_POWER")],
@@ -160,7 +160,7 @@ def the_console_reads_its_palette_again_at_build_time():
     assert m, "Build header"
     body = m.group(1)
     for line in ("VR, VG, VB = Tok(Theme.COLOR_BORDER",
-                 'PR, PG, PB = Tok(Theme.materialsId == "classic" and Theme.COLOR_GOLD or Theme.COLOR_HEALTH', "MR, MG, MB = Tok(Theme.COLOR_MUTED"):
+                 'PR, PG, PB = Tok((Theme.paletteId or Theme.materialsId) == "classic" and Theme.COLOR_GOLD or Theme.COLOR_HEALTH', "MR, MG, MB = Tok(Theme.COLOR_MUTED"):
         assert line in body, line
 
 

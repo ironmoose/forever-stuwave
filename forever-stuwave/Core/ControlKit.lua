@@ -282,14 +282,14 @@ local function Rebind()
     local hot, on = Theme.COLOR_POWER, Theme.COLOR_HEALTH
     if iron then
         hot = Theme.COLOR_MENU_TEXT or Theme.COLOR_BORDER
-        local rune = mats.RUNES and mats.RUNES[Theme.materialsId]
+        local rune = mats.Rune and mats.Rune()
         on = rune and rune.glow or Theme.COLOR_BORDER
     end
     Kit.HOT[1], Kit.HOT[2], Kit.HOT[3] = hot[1], hot[2], hot[3]
     Kit.ON[1], Kit.ON[2], Kit.ON[3] = on[1], on[2], on[3]
     rebound = true
     for _, ink in ipairs(INKS) do
-        local recipe = iron and ((mats.INKS and mats.INKS[Theme.materialsId] or {})[ink[1]] or ink.iron)
+        local recipe = iron and ((mats.INKS and mats.INKS[Theme.paletteId or Theme.materialsId or ""] or {})[ink[1]] or ink.iron)
         if recipe then
             Write(Theme[ink[1]], recipe[1], recipe[2], recipe[3])
         else

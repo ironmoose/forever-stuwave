@@ -393,7 +393,7 @@ local function Build(g)
     -- The palette above was read at file scope, before the theme swap; read it again so a picked theme reaches the chassis.
     VR, VG, VB = Tok(Theme.COLOR_BORDER, 0.659, 0.333, 0.969)
     -- (Classic's health is green: the main row's mark wears its gold there)
-    PR, PG, PB = Tok(Theme.materialsId == "classic" and Theme.COLOR_GOLD or Theme.COLOR_HEALTH, 1, 0.180, 0.592)
+    PR, PG, PB = Tok((Theme.paletteId or Theme.materialsId) == "classic" and Theme.COLOR_GOLD or Theme.COLOR_HEALTH, 1, 0.180, 0.592)
     MR, MG, MB = Tok(Theme.COLOR_MUTED, 0.616, 0.576, 0.769)
     local stack = g.stack
     -- The root draws under the stack: its buttons and the pill chrome sit above it.

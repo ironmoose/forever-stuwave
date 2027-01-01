@@ -68,7 +68,7 @@ local C = {
 function ItemSlotSkins.Iron()
     local mats = FS.ThemeMaterials
     if not (mats and type(mats.IsIron) == "function" and mats.IsIron()) then return nil end
-    local rune = mats.RUNES and mats.RUNES[Theme.materialsId]
+    local rune = mats.Rune and mats.Rune()
     if not rune then return nil end
     return { line = Theme.COLOR_BORDER, glow = rune.glow, text = Theme.COLOR_MENU_TEXT, ink = Theme.COLOR_BAR_TRACK, step = mats.PLATE_CHAMFER }
 end

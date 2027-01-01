@@ -268,8 +268,8 @@ local function BuildLooks()
     -- the pointer's lit ring: the theme's power colour; the iron themes' rune glow hue (their one lit accent)
     local mats = FS.ThemeMaterials
     local lit = T.COLOR_POWER
-    if mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.RUNES and mats.RUNES[T.materialsId] then
-        lit = mats.RUNES[T.materialsId].glow
+    if mats and type(mats.IsIron) == "function" and mats.IsIron() and mats.Rune and mats.Rune() then
+        lit = mats.Rune().glow
     end
     looks.cyan = { ring = lit, ringA = 1, glowA = 0.6 }
     -- ENGINE MODE (PaintButton): exactly the MISSING look, except the red glow. The slot of a buff that is up covers

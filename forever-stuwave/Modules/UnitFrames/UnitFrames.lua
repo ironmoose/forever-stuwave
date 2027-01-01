@@ -708,7 +708,7 @@ local function BuildUnitFrame(unitToken, frameName, mirrored, styleKey, previewP
     f.health = health
 
     -- Power bar.
-    local power = CreateStatBar(visual, POWER_HEIGHT, COLOR_POWER, 11)
+    local power = CreateStatBar(visual, POWER_HEIGHT, FS.Theme.COLOR_MANA or COLOR_POWER, 11)
     power.caret = CreateCaret(power, COLOR_CARET_POWER)
     f.power = power
 

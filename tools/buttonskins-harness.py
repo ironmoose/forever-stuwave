@@ -501,7 +501,7 @@ case("x_button_is_a_14_unit_plate_seated_top_right_minus_5_minus_3_with_a_roomie
 case("x_button_under_an_iron_theme_clears_the_frame_line_with_an_iron_ring_no_halo_and_a_rune_glyph", """
     local B = LoadButtonSkins()
     local rune = { 1, 0.29, 0.32 }
-    FS.ThemeMaterials = { IsIron = function() return true end, RUNES = { runestone = { glow = rune } } }
+    FS.ThemeMaterials = { IsIron = function() return true end, Rune = function() return { glow = rune } end }
     Theme.materialsId = "runestone"
     local frame, b = StockX()
     B.SkinCloseButton(b, { anchor = frame })

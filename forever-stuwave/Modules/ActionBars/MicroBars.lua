@@ -87,7 +87,8 @@ if FS.Theme and FS.Theme.OnRebind then   -- the framed themes' keys are black, a
             if tint then PLATE_NORMAL[1], PLATE_NORMAL[2], PLATE_NORMAL[3] = tint[1], tint[2], tint[3] end
             return
         end
-        for i = 1, 3 do PLATE_NORMAL[i], PLATE_PRESSED[i] = framed.key[i], framed.press[i] end
+        local press = FS.ThemeMaterials.Dyed(framed.press)
+        for i = 1, 3 do PLATE_NORMAL[i], PLATE_PRESSED[i] = framed.key[i], press[i] end
     end)
 end
 

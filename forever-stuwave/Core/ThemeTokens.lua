@@ -23,14 +23,14 @@ FS.ThemeTokens = Tokens
 local TOKENS = {
     "COLOR_BG", "COLOR_BORDER", "COLOR_BAR_TRACK", "COLOR_BAR_BORDER", "COLOR_HEALTH", "COLOR_POWER",
     "COLOR_CARET_HEALTH", "COLOR_CARET_POWER", "COLOR_TARGET", "COLOR_GOLD", "COLOR_MUTED", "COLOR_MENU_TEXT",
-    "COLOR_CAST_INTERRUPTIBLE", "COLOR_FRIEND",
+    "COLOR_CAST_INTERRUPTIBLE", "COLOR_FRIEND", "COLOR_MANA",
 }
 Tokens.TOKENS = TOKENS
 
 -- The palette slot (mockups/ui-themes-2026-11-25.html, THEMES.v) each token takes.
 local SLOT = {
     COLOR_BG = "plate", COLOR_BORDER = "line", COLOR_BAR_TRACK = "track", COLOR_BAR_BORDER = "edge",
-    COLOR_HEALTH = "hp", COLOR_POWER = "mp", COLOR_CARET_HEALTH = "caretH", COLOR_CARET_POWER = "caretP",
+    COLOR_HEALTH = "hp", COLOR_POWER = "lit", COLOR_MANA = "mp", COLOR_CARET_HEALTH = "caretH", COLOR_CARET_POWER = "caretP",
     COLOR_TARGET = "tgt", COLOR_GOLD = "gold", COLOR_MUTED = "mut", COLOR_MENU_TEXT = "acc",
     COLOR_CAST_INTERRUPTIBLE = "cast", COLOR_FRIEND = "friend",
 }
@@ -117,7 +117,7 @@ local THEMES = {
         look = { shape = { kind = "cut", p = 6, b = 3, k = 4, bw = 1 }, cast = "chevron", fill = "laser" },
     },
     viking = {
-        name = "Viking", short = "Hearth iron: soot plates, a thin bronze double line and corner brackets, runes carved on the console tab.",
+        lineOnly = true, name = "Viking", short = "Hearth iron: soot plates, a thin bronze double line and corner brackets, runes carved on the console tab.",
         hex = { plate = { "#0f0e0d", 0.94 }, line = "#a07a44", track = "#0c0b0a", edge = "#6e5330", acc = "#caa06a",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
             mut = "#a89678", cast = "#c9a24a", friend = "#6fae6a" },
@@ -127,7 +127,7 @@ local THEMES = {
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
     },
     runestone = {
-        name = "Runestone", short = "The Viking layout in charcoal stone: pale engraved lines, runes painted red and glowing softly.",
+        lineOnly = true, name = "Runestone", short = "The Viking layout in charcoal stone: pale engraved lines, runes painted red and glowing softly.",
         hex = { plate = { "#1d1e22", 0.94 }, line = "#8d9199", track = "#0c0b0a", edge = "#6b6f78", acc = "#c9ccd2",
             hp = "#c23a40", mp = "#6f9ec0", caretH = "#ff7a6a", caretP = "#cfe9ff", tgt = "#c0392b", gold = "#e0b955",
             mut = "#9aa0aa", cast = "#c9a24a", friend = "#6fae6a" },
@@ -137,7 +137,7 @@ local THEMES = {
         look = { shape = { kind = "stair", p = 6, b = 2, k = 4, bw = 2 }, cast = "plank", fill = "iron", runeBand = 8 },
     },
     classic = {
-        name = "Classic", short = "The game's own bronze frames, dark leather, gold text, red buttons and shiny bars, over a stone hall.",
+        lineOnly = true, name = "Classic", short = "The game's own bronze frames, dark leather, gold text, red buttons and shiny bars, over a stone hall.",
         hex = { plate = { "#1b1817", 0.94 }, line = "#8a683f", track = "#0d0906", edge = "#6b5133", acc = "#ffd100",
             hp = "#4cb02c", mp = "#2b62d9", caretH = "#e6ffd9", caretP = "#dce6ff", tgt = "#b3170c", gold = "#ffd100",
             mut = "#a8977f", cast = "#ffb300", friend = "#1eff00" },
@@ -148,7 +148,7 @@ local THEMES = {
             xpRested = { { 0.05, 0.22, 0.78 }, { 0.10, 0.32, 0.92 }, { 0.32, 0.54, 1 } }, xpReserve = { 0.24, 0.04, 0.27, 0.85 } },
     },
     keep = {
-        name = "Keep", short = "A castle hall: dark oak boards in riveted iron straps, square corners, crimson cloth and a gold edged runner on the flagstones.",
+        lineOnly = true, name = "Keep", short = "A castle hall: dark oak boards in riveted iron straps, square corners, crimson cloth and a gold edged runner on the flagstones.",
         hex = { plate = { "#2b1d12", 0.94 }, line = "#757b86", track = "#110b07", edge = "#4a3520", acc = "#e6c98a",
             hp = "#b3202a", mp = "#4f7fb5", caretH = "#ffd9b0", caretP = "#dcecff", tgt = "#a31c26", gold = "#e0b04a",
             mut = "#a08a6c", cast = "#e0a03a", friend = "#7fbf5a" },
@@ -159,7 +159,7 @@ local THEMES = {
             xpRested = { { 0.10, 0.22, 0.40 }, { 0.20, 0.38, 0.60 }, { 0.42, 0.62, 0.86 } }, xpReserve = { 0.26, 0.12, 0.05, 0.85 } },
     },
     tome = {
-        name = "Tome", short = "A bound spellbook: oxblood leather, a gold tooled line, scooped corners with gold fittings, over a gold lattice.",
+        lineOnly = true, name = "Tome", short = "A bound spellbook: oxblood leather, a gold tooled line, scooped corners with gold fittings, over a gold lattice.",
         hex = { plate = { "#2a1210", 0.94 }, line = "#c9a04a", track = "#140807", edge = "#8a6a34", acc = "#e8c777",
             hp = "#a8242c", mp = "#3c6f9c", caretH = "#ffe0c0", caretP = "#d6ecff", tgt = "#9c2a24", gold = "#f0cf7c",
             mut = "#b0927a", cast = "#d9a441", friend = "#7fbf6a" },
@@ -234,7 +234,7 @@ local KEYS = {
     rune = "theme.rune", neon = "theme.neon", saved = "theme.saved",
     cast = "theme.cast", friend = "theme.friend", target = "theme.target", gold = "theme.gold", muted = "theme.muted", edge = "theme.edge",
     xp = "theme.xp", rested = "theme.rested",
-    from = "theme.from", bars = "theme.bars", floor = "theme.floor", opacity = "theme.opacity", glowamt = "theme.glowamt", scanamt = "theme.scanamt", palette = "theme.palette",
+    lit = "theme.lit", from = "theme.from", bars = "theme.bars", floor = "theme.floor", opacity = "theme.opacity", glowamt = "theme.glowamt", scanamt = "theme.scanamt", palette = "theme.palette",
 }
 Tokens.KEYS = KEYS
 -- The colours a player can change, in the order the page lists them: key, label (what it paints), tip, and the palette slot a base theme
@@ -251,6 +251,7 @@ Tokens.COLORS = {
     { "gold", "Gold accents", "Titles and marks drawn in gold.", "gold" },
     { "muted", "Quiet text", "Small labels and notes.", "mut" },
     { "edge", "Bar edges", "The thin line around each bar. Follows Borders until you set it.", "edge" },
+    { "lit", "Lit edges", "The edges and labels that stand out: chat, minimap, meters, tracker and action buttons. Follows Borders until you set it.", "lit" },
     { "xp", "Experience bar", "The experience bar. Follows Health bars when the theme gives it no color of its own.", "xp" },
     { "rested", "Rested experience", "The experience bar while you are rested, and the rested stretch ahead of it.", "rested" },
 }
@@ -303,6 +304,7 @@ local function SlotHex(id, slot)
         if type(mid) == "table" then return ToHex(mid[1] * 255, mid[2] * 255, mid[3] * 255) end
         slot = slot == "xp" and "hp" or "mp"
     end
+    if slot == "lit" then slot = "mp" end   -- every theme lights its edges in its power colour
     local v = THEMES[id].hex[slot]
     if type(v) == "table" then return v[1] end
     return v
@@ -344,7 +346,7 @@ local function CustomHex(c)
     local light = Lum(bg) > 0.5
     local hex = {
         plate = { Mix(bg, "#ffffff", 0.04), 0.88 }, track = Mix(bg, "#000000", 0.35), line = c.chrome,
-        edge = Mix(c.chrome, bg, 0.62), acc = c.accent, hp = c.health, mp = c.power,
+        edge = Mix(c.chrome, bg, 0.62), lit = c.chrome, acc = c.accent, hp = c.health, mp = c.power,
         caretH = Mix(c.health, "#ffffff", 0.7), caretP = Mix(c.power, "#ffffff", 0.7),
         tgt = Mix(c.accent, c.chrome, 0.5), cast = c.accent, gold = Mix(c.accent, "#ffd23f", 0.5),
         friend = light and "#2f9e44" or "#4fdc6a",   -- a friendly bar is green on any ground; none of the five colours is one
@@ -359,13 +361,16 @@ Tokens.CustomHex = CustomHex
 -- A design's whole palette: its theme's own, where each colour that was changed takes the shades drawn from it along, and a
 -- shade with a colour of its own keeps that. Also the set of slots that differ from the theme's.
 local FOLLOW = {
-    accent = { "acc", "cast", "gold", "tgt" }, health = { "hp", "caretH" }, power = { "mp", "caretP" }, chrome = { "line", "edge", "tgt" },
+    accent = { "acc", "cast", "gold", "tgt" }, health = { "hp", "caretH" }, power = { "mp", "caretP" }, chrome = { "line", "edge", "tgt", "lit" },
     bg = { "plate", "track", "edge", "mut" },
 }
 local function PaletteOf(d)
     local id = PaletteId(d)
     local src = THEMES[id].hex
     local main, hex, changed = {}, Copy(src), {}
+    -- The plates with an inner frame line draw their edges in the line colour and have no lit ones; on frames that do, such a
+    -- palette lights them in its line too, not in its mana blue.
+    hex.lit = (THEMES[id].lineOnly and not THEMES[d.base].lineOnly) and src.line or src.mp
     for i = 1, 5 do
         local c = Tokens.COLORS[i]
         main[c[1]] = d.colors[c[1]] or SlotHex(id, c[4])
@@ -411,7 +416,7 @@ end
 local function TokensOf(hex)
     local out = {}
     for _, name in ipairs(TOKENS) do
-        local v = hex[SLOT[name]]
+        local v = hex[SLOT[name]] or SLOT[name] == "lit" and hex.mp
         if type(v) == "table" then out[name] = Rgb(v[1], v[2]) else out[name] = Rgb(v) end
     end
     return out
@@ -511,6 +516,15 @@ end
 
 -- The tokens, fx and look of a pick: { tokens, fx, look, id, base, chrome, materials, consoleFill }. `chrome` is the key of
 -- the baked chrome set worn (Minimalist with square corners wears "minisq"), `materials` the theme whose materials are drawn.
+-- Whether a design is one built in theme and nothing else: its frames in its own colours.
+local function IsWhole(d)
+    if PaletteId(d) ~= d.base or next(d.colors) then return false end
+    for _, name in ipairs({ "opacity", "glowamt", "scanamt" }) do
+        if d[name] ~= "" then return false end
+    end
+    return (d.bars == "" or d.bars == d.base) and (d.floor == "" or d.floor == d.base)
+end
+
 function Tokens.Resolve(id, base, custom, toggles, neon)
     if CleanId(id) == "synth" and neon ~= nil and CleanNeon(neon) < 100 then
         return BlendNeon(Tokens.Resolve("shades", base, custom, toggles), CleanNeon(neon))
@@ -519,6 +533,9 @@ function Tokens.Resolve(id, base, custom, toggles, neon)
     base = CleanBase(base)
     toggles = toggles or {}
     local design = id == "custom" and CleanDesign(custom.colors and custom or { from = base, base = base, colors = custom }) or nil
+    if design and IsWhole(design) then
+        return Tokens.Resolve(design.base, design.base, nil, toggles)   -- nothing mixed: that theme itself, to the last pixel
+    end
     if design then base = design.base end
     local source = id == "custom" and THEMES[base] or THEMES[id]
     local sourceId = id == "custom" and base or id
@@ -585,9 +602,13 @@ function Tokens.Resolve(id, base, custom, toggles, neon)
     local consoleFill
     if id ~= "custom" and id ~= "synth" and source.console then
         consoleFill = { top = Rgb(source.console.top), bottom = Rgb(source.console.bottom) }
-    elseif design and THEMES[PaletteId(design)].console and not (design.changed.plate or design.changed.line) then
+    elseif design and not (design.changed.plate or design.changed.line) then
         local own = THEMES[PaletteId(design)].console
-        consoleFill = { top = Rgb(own.top), bottom = Rgb(own.bottom) }
+        if own then
+            consoleFill = { top = Rgb(own.top), bottom = Rgb(own.bottom) }
+        elseif PaletteId(design) == "synth" then
+            consoleFill = { top = Copy(SYNTH_CONSOLE.top), bottom = Copy(SYNTH_CONSOLE.bottom) }
+        end
     end
     return { tokens = tokens, fx = fx, look = look, id = id, base = base, chrome = square and "minisq" or sourceId,
         materials = sourceId, consoleFill = consoleFill, bars = design and design.bars or "", floor = design and design.floor or "",
@@ -605,6 +626,19 @@ local function ButtonTint(design)
     local bg = design.colors.bg and design.changed.track
     if id == design.base and not bg then return nil end
     return Rgb(bg and Mix(design.hex.plate[1], "#ffffff", 0.05) or BUTTON[id] or THEMES[id].hex.plate[1])
+end
+
+-- What the baked pieces of the frames (frost, embers, runes, button faces) are dyed in when the colours worn are not the ones
+-- they were painted in: the line colour at full brightness. The runes take the palette's highlight instead. nil: as painted.
+local function Dyes(design)
+    local foreign = PaletteId(design) ~= design.base
+    local function bright(hex)
+        local c = Rgb(hex)
+        local top = math.max(c[1], c[2], c[3], 0.01)
+        return { c[1] / top, c[2] / top, c[3] / top }
+    end
+    return (foreign or design.changed.line) and bright(design.hex.line) or nil,
+        (foreign or design.changed.acc) and bright(design.hex.acc) or nil
 end
 
 local applied = { id = "synth", signature = nil }
@@ -647,15 +681,22 @@ function Tokens.BarLook() return CleanLook(Setting("barlook")) end
 function Tokens.BarStyle(value)
     if type(value) ~= "string" then return "" end
     local spec = THEMES[value] and FS.ThemeChrome and FS.ThemeChrome[value]
-    if spec and spec.barFill ~= nil then return value end
+    if spec and spec.barFill ~= nil or THEMES[value] and value ~= "custom" then return value end
     return CleanLook(value) ~= "theme" and value or ""
 end
+-- The fill texture of a theme's bars, and whether it tiles: the flat one for a theme that baked none.
+local BarFile
 function Tokens.SetBarLook(value) return Config.Set(KEYS.barlook, CleanLook(value)) end
 
 -- Per theme textures. Every Media path the Theme constants hold is kept the first time (Synthwave's), and a theme that baked
 -- its own files under the same names (Core/ThemeChromeData.lua) gets those paths in their place. Synthwave puts them all back.
 local MEDIA = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\"
 local originals, pieceSets
+function BarFile(id)
+    local spec = FS.ThemeChrome and FS.ThemeChrome[id]
+    if not spec or spec.barFill == nil then return Theme.FLAT_TEXTURE, false end
+    return MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga", spec.barFill == true
+end
 local GRID = "grid.tga"
 -- The path of theme `id`'s picture behind the action bars.
 function Tokens.FloorOf(id)
@@ -729,10 +770,8 @@ function Tokens.ApplyChrome(key, bars, floor)
         Theme.BAR_FILL_TEXTURE = Theme.FLAT_TEXTURE
         Theme.BAR_FILL_TILE = false
     end
-    local other = bars and THEMES[bars] and FS.ThemeChrome and FS.ThemeChrome[bars]
-    if other and other.barFill ~= nil then
-        Theme.BAR_FILL_TEXTURE = MEDIA .. "themes\\" .. other.dir .. "\\bar_fill.tga"
-        Theme.BAR_FILL_TILE = other.barFill == true
+    if bars and THEMES[bars] then
+        Theme.BAR_FILL_TEXTURE, Theme.BAR_FILL_TILE = BarFile(bars)
     end
 end
 
@@ -792,11 +831,7 @@ function Tokens.Preview(id, own)
             out.barTile = spec.barFill == true
         end
     end
-    if d and d.bars ~= "" then
-        local spec = THEMES[d.bars] and FS.ThemeChrome and FS.ThemeChrome[d.bars]
-        out.barFill = spec and (MEDIA .. "themes\\" .. spec.dir .. "\\bar_fill.tga") or Theme.FLAT_TEXTURE
-        out.barTile = spec ~= nil and spec.barFill == true
-    end
+    if d and d.bars ~= "" then out.barFill, out.barTile = BarFile(d.bars) end
     return out
 end
 
@@ -840,6 +875,9 @@ function Tokens.Write(resolved)
     -- (Core/ControlKit.lua) are written by a hook for every picked theme, and ask FS.ThemeMaterials.IsIron() for the iron variant
     Theme.chromeKey = resolved.chrome
     Theme.materialsId = resolved.materials
+    Theme.paletteId = resolved.design and PaletteId(resolved.design) or resolved.id
+    Theme.dye, Theme.runeDye = nil, nil
+    if resolved.design then Theme.dye, Theme.runeDye = Dyes(resolved.design) end
     Theme.buttonTint = resolved.design and ButtonTint(resolved.design) or nil   -- read by Theme.AddSliceTexture
     if resolved.id ~= "synth" and Theme.RebindColors then Theme.RebindColors() end
     Theme.fx = resolved.fx

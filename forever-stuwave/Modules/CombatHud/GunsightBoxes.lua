@@ -192,6 +192,7 @@ GunsightBoxes.C = C
 local BG = Bind({ 13 / 255, 6 / 255, 32 / 255, 1 }, "COLOR_BAR_TRACK")
 local colors = {
     cyan = (FS.Theme and FS.Theme.COLOR_POWER) or { 0.133, 0.878, 1, 1 },        -- --cyan #22e0ff
+    mana = (FS.Theme and (FS.Theme.COLOR_MANA or FS.Theme.COLOR_POWER)) or { 0.133, 0.878, 1, 1 },
     pink = (FS.Theme and FS.Theme.COLOR_HEALTH) or { 1, 0.18, 0.592, 1 },        -- --pink #ff2e97
     steel = (FS.Theme and FS.Theme.COLOR_STEEL) or { 0.5529, 0.5765, 0.651, 1 }, -- --steel #8d93a6
     red = (FS.Theme and FS.Theme.COLOR_RED) or { 1, 0.2314, 0.3059, 1 },         -- --red #ff3b4e (K.red)
@@ -640,7 +641,7 @@ function Bars.Build(box)
     FillParent(b.frame, box.frame)
     b.hp = { green = Bars.NewRail(b.frame, colors.green), red = Bars.NewRail(b.frame, colors.red) }
     b.hp.red.host:SetAlpha(0)
-    b.power = Bars.NewRail(b.frame, colors.cyan)
+    b.power = Bars.NewRail(b.frame, colors.mana)
     b.powerShown = true
     -- per number FontString: the size now applied, the width it may take, the base size it was seated for, the
     -- last plain value written (and whether its fit still holds)
@@ -1031,13 +1032,13 @@ end
 -- The power colour for UnitPowerType (a plain number): the palette's, mana for an unlisted type, nil (no rule)
 -- for a missing or negative one. A secret type reads as mana.
 function Bars.PowerColor(ptype)
-    if IsSecret(ptype) then return colors.cyan end
+    if IsSecret(ptype) then return colors.mana end
     if type(ptype) ~= "number" or ptype < 0 then return nil end
     local key = C.POWER_KEYS[ptype]
     if key == "rage" then return colors.rage end
     if key == "focus" then return colors.focus end
     if key == "energy" then return colors.gold end
-    return colors.cyan
+    return colors.mana
 end
 
 function Bars.UpdatePower(box)

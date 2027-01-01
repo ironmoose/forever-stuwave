@@ -330,7 +330,7 @@ function ButtonSkins.SkinCloseButton(button, opts)
     -- the iron themes' look (X.IRON_SEAT_PX); a theme change takes a reload, so it is read once here
     local materials = FS.ThemeMaterials
     if materials and type(materials.IsIron) == "function" and materials.IsIron() then
-        local rune = materials.RUNES and materials.RUNES[Theme.materialsId]
+        local rune = materials.Rune and materials.Rune()
         p.iron = { ring = Theme.COLOR_BORDER or WHITE, glyph = opts.accent or (rune and rune.glow) or Theme.COLOR_HEALTH }
     end
 
