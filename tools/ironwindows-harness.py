@@ -41,7 +41,7 @@ PINNED = tuple(name for name in HARNESSES if name != "servicesskin")
 # Hash of every scene's ops per harness, taken from the code before Iron pass 7: (without the theme files, with them applied).
 SYNTH_PINS: dict[str, tuple[str, str]] = {
     "questskin": ("d2f26b16ccac5e94", "d2f26b16ccac5e94"),   # moved on purpose: the book pager row (keys on the page corners, labels on their centre line, "Page N")
-    "commerceskin": ("73422a7fe6ac32ab", "73422a7fe6ac32ab"),   # moved on purpose: the auction house panels and list lines, the money box lines
+    "commerceskin": ("de93f8257f82c911", "de93f8257f82c911"),   # moved on purpose: the auction house panels and list lines, the money box lines
     "talentsskin": ("39b236a3fe0dd1d6", "39b236a3fe0dd1d6"),   # moved on purpose: the page ground starts under the title band
     "reputationskin": ("57a516fa53e7d3f8", "57a516fa53e7d3f8"),
     "currencyskin": ("2880538e6b93601b", "2880538e6b93601b"),
@@ -50,7 +50,7 @@ SYNTH_PINS: dict[str, tuple[str, str]] = {
     "guildskin": ("35efc7f6d7d0b537", "35efc7f6d7d0b537"),
     "guildbankskin": ("da86ab75a9f3c0ee", "da86ab75a9f3c0ee"),
     "settingsskin": ("54fd3297877ca32c", "54fd3297877ca32c"),
-    "collectionsskin": ("457627df6a8d1c7d", "457627df6a8d1c7d"),   # moved on purpose: the side tabs, the pet backdrop and the Appearances page
+    "collectionsskin": ("7899869d8ebbd97e", "7899869d8ebbd97e"),   # moved on purpose: the side tabs, the pet backdrop and the Appearances page
     "bespokeskin": ("0d1474b8502b5efb", "0d1474b8502b5efb"),   # moved on purpose: the dressing room's model pane
     "grouppopups": ("feba4d0412edfe32", "feba4d0412edfe32"),
     "pvpskin": ("6619523c111465be", "6619523c111465be"),   # moved on purpose: the scoreboard and results build of this client

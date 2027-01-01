@@ -91,7 +91,7 @@ SYNTH_PINS = {
     "cast bar": "ca976d61d5fda2e205afac17f2b4406729b0d09ba8a3f4ac58a2e2421ec66291",
     "loot": "98318eee9cc02b5daab05dca35bc32053dd779428295a693819c39092131ea9b",
     "menu": "b94355d4f1516f424c11c56a450e83b8680d96e4a317f749897a092c16248797",
-    "gunsight": "59a6e3ab94e6bcaebc5436ac4ab1b7400a05808d88ca41ee1e50269271e2c4ae",  # 2026-12-01: the target side plates keep a 2 px gap (inner pad 1)
+    "gunsight": "a3bf94f71e8ca0acdf4198bfbc0f79183a520ee3f5d569e6cb1aed771daf16f6",  # every region draws as before; the horizon lines sit under their own side
     "console": "f20e5756730a0a70d53920cc58ae2bcbf7c905d1d2297128a0acaf24ea81f9ad",
     "class shoulder": "89397ea61a81a0d4a4d103e558989c3528a648997edb1fb42daccc47a3c5deca",
     "unit frame": "b8e61c4f4cdb0d85e78e60458d0b35970d70bfb5d4a897b9bcc6970046e61039",

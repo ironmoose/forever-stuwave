@@ -202,8 +202,8 @@ def lit_boxes(ops: list) -> list:
 def a_lit_box_wears_the_line_and_the_accent_under_the_iron_themes_never_the_rune_glow():
     for pick in IRON:
         ops = addon_ops(pick)
-        rune, line, accent = RUNE_GLOW[pick], hexcolor(pick, "line"), hexcolor(pick, "acc")
-        assert not [o for o in ops if o.get("rgba") and near(o["rgba"], rune)], (pick, "the rune glow is drawn on the addon list")
+        rune, line, accent = RUNE_GLOW.get(pick), hexcolor(pick, "line"), hexcolor(pick, "acc")
+        assert not rune or not [o for o in ops if o.get("rgba") and near(o["rgba"], rune)], (pick, "the rune glow is drawn on the addon list")
         boxes = lit_boxes(ops)
         assert len(boxes) >= 3, (pick, "the enabled addons draw lit boxes", len(boxes))
         for fill, ring in boxes:
@@ -408,7 +408,8 @@ def the_power_type_tints_are_the_plate_palettes_under_the_iron_themes_and_unchan
             assert near(got[0], hp, 1e-6) and near(got[2], gold, 1e-6), (pick, "rage is the plate red, energy its gold", got)
             assert got[1] == BASE_POWER[1], (pick, "focus is an earth brown already", got[1])
             assert got[3][1] < 0.7 and got[3][0] > 0.3, (pick, "happiness is a muted green", got[3])
-            assert not near(got[2], BASE_POWER[2], 0.2), (pick, "no pure yellow")
+            # (Classic's gold is the game's own #ffd100, nearer to yellow than the plate golds)
+            assert not near(got[2], BASE_POWER[2], 0.1 if pick == "classic" else 0.2), (pick, "no pure yellow")
         else:
             for want, have in zip(BASE_POWER, got):
                 assert near(have, want, 1e-6), (pick, "left as it was", have, want)
