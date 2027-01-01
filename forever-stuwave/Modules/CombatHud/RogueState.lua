@@ -8,8 +8,9 @@
 --     Mutilate, Ambush, Cheap Shot, Garrote, Shank.
 --
 -- WHAT THE CLIENT LETS US READ (12.0 engine, see the wow-addon-secret-values notes; every Rogue API here is UNPROBED on a Rogue):
---   * The combo count and the current energy are secret in combat (UnitPower), so they never reach a comparison here: the module
---     feeds them to engine bars. A count that happens to read plain is remembered (LastPoints) to size the Slice and Dice ledger.
+--   * The current energy is secret in combat (UnitPower), so it never reaches a comparison here. Combo points are NOT: on Forever
+--     C_Secrets.GetPowerTypeSecrecy answers 0 (never secret) for them and 2 for mana, rage and energy. The module still feeds both to
+--     engine bars, which is right either way. A plain count is remembered (LastPoints) to size the Slice and Dice ledger.
 --   * The player's own casts arrive as plain UNIT_SPELLCAST_SUCCEEDED spell ids and are matched by NAME (any rank counts).
 --   * Spell costs are GetSpellPowerCost (plain), read out of combat and cached.
 --   * Stealth is IsStealthed() when it answers a plain boolean (UPDATE_STEALTH is the event); nothing else claims it.
@@ -17,7 +18,7 @@
 --
 -- WHAT IS A GUESS AND HOW IT IS CORRECTED
 --   * In combat Slice and Dice is a ledger: the cast stamp plus 6 + 3 x points. The points are the last plain count seen (the
---     count is gone by the time the cast event arrives); a secret count means TUNING.SND_ASSUME_POINTS. It is shown with "~".
+--     count is gone by the time the cast event arrives); no plain count yet means TUNING.SND_ASSUME_POINTS. It is shown with "~".
 --   * Out of combat the aura corrects the ledger and clears the mark; a plain read of "no aura" ends it at once.
 --
 -- API: Start(), Refresh(), Subscribe(fn), Unsubscribe(fn), Tick(now), Known(key), Snd(now) -> up, left, dur, exact | nil,

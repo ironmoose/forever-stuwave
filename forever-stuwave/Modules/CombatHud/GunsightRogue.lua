@@ -12,7 +12,8 @@
 --   * ENERGY (the bottom rail): the current energy as a gold rail with its number, two cost gems at what the last builder (cyan) and the
 --     last finisher (pink) cost; a gem lights when the energy covers it, and at full energy the whole rail goes pale gold.
 --
--- WHAT THE ENGINE DRAWS. In combat the combo count and the energy are secret: no comparison ever sees them. The five daggers, the FINISH
+-- WHAT THE ENGINE DRAWS. In combat the energy is secret: no comparison ever sees it. The combo count is plain on Forever (see RogueState.lua)
+-- but is drawn the same way, so it would survive a client that hides it. The five daggers, the FINISH
 -- plaque and the gold overlay (a StatusBar from 4 to 5), the energy rail, the lit gems (a StatusBar from cost - 1 to cost) and the full
 -- rail (from max - 1 to max) are StatusBars fed the value, so the ENGINE decides what shows. The digit and the energy number go to
 -- SetFormattedText, which accepts a secret. Lua only sets the bars' ranges (plain: the max and the spell costs) and colours.

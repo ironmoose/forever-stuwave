@@ -16,7 +16,8 @@
 -- gashes (druid_cat_gold) and the FINISH plaque (druid_cat_finish), two texels per sprite px, and the manifest FS.DruidCatArt
 -- (DruidCatArt.lua, never edited by hand). White masks (the Thorns ring, the red tint of the windup paw, the halos) are tinted here.
 --
--- WHAT THE ENGINE DRAWS. In combat the combo count is a SECRET value: no comparison, no arithmetic, no table key, ever. So the count
+-- WHAT THE ENGINE DRAWS. The combo count is plain on Forever (see RogueState.lua), but this file treats it as if it could be a SECRET
+-- value, so it would survive a client that hides it: no comparison, no arithmetic, no table key unless it reads plain. So the count
 -- is only ever handed to the engine: each lit gash is a StatusBar over its own file with the range (i - 1, i), the gold gashes and
 -- the FINISH plaque are bars from 4 to 5, the embers and the falling drop of each slot are one px bars of the same ranges, the
 -- number is SetFormattedText (the format "%.0d" prints nothing for zero; "%d" if the client refuses it). The rake needs the SLOT of
