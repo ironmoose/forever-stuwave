@@ -432,7 +432,7 @@ end
 local function PartRow(content, o)
     UI.Dropdown(content, {
         label = o.label, tip = o.tip, items = o.items, text = PartText(o.own),
-        get = function() return Tokens.Design()[o.part] end,
+        get = o.get or function() return Tokens.Design()[o.part] end,
         set = function(value) Tokens.SetPart(o.part, value) Refresh() end,
     })
 end
@@ -479,8 +479,10 @@ local function BuildCustomize(content)
             end },
         },
     })
+    PartRow(content, { part = "palette", label = "Colors", items = ThemeItems(), get = Tokens.Palette,
+        tip = "Whose colors to wear. This replaces every color you set below; change single ones after." })
     PartRow(content, { part = "base", label = "Frames", items = ThemeItems(),
-        tip = "Whose borders, corners, panels and decorations to wear, in your colors. Snow, embers and runes come with their theme's frames." })
+        tip = "Whose borders, corners and decorations to wear. Only the shapes: pick the same theme under Colors to take its colors too. Snow, embers and runes come with their theme's frames." })
     PartRow(content, { part = "bars", label = "Bars", own = "Same as frames", items = BarItems,
         tip = "How bars are filled: another theme's fill, or a plain look." })
     PartRow(content, { part = "floor", label = "Floor", own = "Same as frames", items = ThemeItems("Same as frames"),

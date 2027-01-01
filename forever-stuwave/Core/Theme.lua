@@ -591,6 +591,11 @@ end
 -- carries its own baked gradient, so tint it white to keep that).
 function Theme.AddSliceTexture(frame, path, color, layer, sublevel, inset)
     local texture = frame:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel)
+    -- a mixed theme's button face: the plain fill in its own colour (Theme.buttonTint, set by Core/ThemeTokens.lua)
+    local tint = Theme.buttonTint
+    if tint and type(path) == "string" and path:find("slice_cut2_button", 1, true) then
+        color = { tint[1], tint[2], tint[3], color and color[4] or 1 }
+    end
     if Theme.Tex then path = Theme.Tex(path) end
     texture:SetTexture(path)
     Theme.ApplyNineSlice(texture)

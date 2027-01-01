@@ -409,7 +409,7 @@ def undo_and_the_code_round_trip():
         ok(Tokens.SetColor("power", "#123456"))
         eq(Tokens.Picked(), "custom") eq(Config.Get("theme.base"), "fire")
         local code = Tokens.Code()
-        eq(code, "STU2:fire:fire:-:-:-:-:-:power=123456")
+        eq(code, "STU2:fire:fire:-:-:-:-:-:-:power=123456")
         ok(Tokens.Changed())
         Tokens.Undo()
         eq(Tokens.Picked(), "fire") eq(Tokens.Changed(), false) eq(Tokens.CustomColors().power, "#ffd23f")
@@ -418,7 +418,7 @@ def undo_and_the_code_round_trip():
         eq(Tokens.Code(), code)
         local bad = { Tokens.ApplyCode("STU1:ffb648-ff3d1f"), Tokens.ApplyCode("hello"), Tokens.ApplyCode(nil) }
         ok(bad[1] == false and bad[2] == false and bad[3] == false)
-        eq(Tokens.ApplyCode("STU2:fire:nope:-:-:-:-:-:"), false)
+        eq(Tokens.ApplyCode("STU2:fire:nope:-:-:-:-:-:-:"), false)
         eq(Tokens.Code(), code, "a refused code changes nothing")
         -- a code from before the parts still reads
         ok(Tokens.ApplyCode("STU1:ffb648-ff3d1f-654321-ff6a1f-120503:fire"))
@@ -695,6 +695,43 @@ def a_theme_can_mix_frames_bars_floor_and_strengths_and_only_what_changed_differ
         Tokens.SetPart("bars", "led") Tokens.Apply() eq(Theme.barLook, "led")
         Tokens.SetBarLook("flat") Tokens.Apply() eq(Theme.barLook, "flat")
         Tokens.SetBarLook("theme") Tokens.SetPart("glowamt", 0) Tokens.Apply() eq(Theme.fx.glow, false)
+        """
+    )
+
+
+@check
+def a_mix_wears_another_themes_colors_and_its_button_faces_follow():
+    lua = world(profile('{ ["theme.id"] = "tome" }'))
+    lua.execute(
+        """
+        local face = "Interface\\\\AddOns\\\\forever-stuwave\\\\Media\\\\Textures\\\\slice_cut2_button.tga"
+        local function drawn(path)
+            local got = {}
+            local t = { SetTexture = function(_, p) got.path = p end, SetVertexColor = function(_, r, g, b) got.rgb = { r, g, b } end }
+            setmetatable(t, { __index = function() return function() end end })
+            Theme.AddSliceTexture({ CreateTexture = function() return t end }, path, { 1, 1, 1, 1 })
+            return got
+        end
+        Tokens.Apply()
+        local got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE)
+        ok(got.path:find("tome\\\\slice_cut2_button.tga", 1, true), got.path) eq(got.rgb[1], 1, "its own face, as baked")
+        -- Synthwave's shapes on Tome: the face is Synthwave's plain shape in Tome's color, not the violet one
+        Tokens.SetPart("base", "synth") Tokens.Apply()
+        got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE)
+        ok(got.path:find("Textures\\\\slice_cut2_fill.tga", 1, true), got.path) near(got.rgb[1], 0x2f / 255, "Tome's face", 1e-9)
+        eq(drawn(Theme.SLICE_CUT2_FILL_TEXTURE).rgb[1], 1, "a plain fill keeps the color it was given")
+        -- Synthwave's colors as well: its own baked face again, and every token its own
+        Tokens.SetColor("health", "#00ff00") Tokens.SetPart("palette", "synth")
+        eq(Tokens.OwnColor("health"), nil, "another palette replaces the colors that were set")
+        eq(Tokens.Card(), "tome", "still the card it began from") eq(Tokens.Changed(), true)
+        local d = Tokens.Design()
+        for name, c in pairs(Tokens.Resolve("custom", d.base, d, {}).tokens) do
+            for i = 1, 4 do eq(c[i], Tokens.SYNTH_TOKENS[name][i], name) end
+        end
+        Tokens.Apply()
+        got = drawn(Theme.SLICE_CUT2_BUTTON_TEXTURE) eq(got.path, face) eq(got.rgb[1], 1)
+        local key, code = Tokens.DesignKey(d), Tokens.Code()
+        Tokens.Undo() eq(Tokens.Picked(), "tome") ok(Tokens.ApplyCode(code)) eq(Tokens.DesignKey(Tokens.Design()), key)
         """
     )
 

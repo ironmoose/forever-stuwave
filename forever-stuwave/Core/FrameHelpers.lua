@@ -1814,8 +1814,7 @@ function Helpers.SeatAuraTile(button)
     if not button.fsAuraPlate then
         local path = Theme.SLICE_CUT2_BUTTON_TEXTURE
         if c ~= 6 then
-            path = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_button_c" .. c .. ".tga"
-            if Theme.Tex then path = Theme.Tex(path) end
+            path = "Interface\\AddOns\\forever-stuwave\\Media\\Textures\\slice_cut2_button_c" .. c .. ".tga"   -- AddSliceTexture asks Theme.Tex
         end
         local plate = Theme.AddSliceTexture(button, path, { 1, 1, 1, 1 }, "BACKGROUND", -8)
         Theme.ApplyNineSlice(plate, c)

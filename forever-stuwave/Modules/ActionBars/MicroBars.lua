@@ -82,7 +82,11 @@ end
 if FS.Theme and FS.Theme.OnRebind then   -- the framed themes' keys are black, as their cover below, and press in their own red; no other theme moves them
     FS.Theme.OnRebind(function()
         local framed = Framed()
-        if not framed then return end
+        local tint = FS.Theme.buttonTint
+        if not framed then
+            if tint then PLATE_NORMAL[1], PLATE_NORMAL[2], PLATE_NORMAL[3] = tint[1], tint[2], tint[3] end
+            return
+        end
         for i = 1, 3 do PLATE_NORMAL[i], PLATE_PRESSED[i] = framed.key[i], framed.press[i] end
     end)
 end

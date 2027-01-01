@@ -667,7 +667,6 @@ local function BuildKey(i, def)
     k.glow = Cut2(art, media, "BACKGROUND", -2, -(Theme.SLICE_CUT2_GLOW_PAD or 4), Theme.SLICE_CUT2_GLOW_MARGIN or 10)
     if Theme.MuteGlow then Theme.MuteGlow(k.glow) end
     k.body = Cut2(art, Theme.SLICE_CUT2_BUTTON_TEXTURE, "BACKGROUND", -1, 0, margin)
-    k.body:SetVertexColor(1, 1, 1, 1)
     k.wash = Cut2(art, Theme.SLICE_CUT2_FILL_TEXTURE, "ARTWORK", -1, 0, margin)
     k.wash:SetBlendMode("ADD")
     k.edge = Cut2(art, Theme.SLICE_CUT2_OUTLINE_TEXTURE, "ARTWORK", 1, 0, Theme.RingMargin and Theme.RingMargin(margin) or margin)
