@@ -41,7 +41,7 @@ PINNED = tuple(name for name in HARNESSES if name != "servicesskin")
 # Hash of every scene's ops per harness, taken from the code before Iron pass 7: (without the theme files, with them applied).
 SYNTH_PINS: dict[str, tuple[str, str]] = {
     "questskin": ("d2f26b16ccac5e94", "d2f26b16ccac5e94"),   # moved on purpose: the book pager row (keys on the page corners, labels on their centre line, "Page N")
-    "commerceskin": ("de93f8257f82c911", "de93f8257f82c911"),   # moved on purpose: the auction house panels and list lines, the money box lines
+    "commerceskin": ("a3341c9894c789fc", "a3341c9894c789fc"),   # moved on purpose: the auction house panels, item buy page and list lines, the money box lines, the bank bag row
     "talentsskin": ("39b236a3fe0dd1d6", "39b236a3fe0dd1d6"),   # moved on purpose: the page ground starts under the title band
     "reputationskin": ("57a516fa53e7d3f8", "57a516fa53e7d3f8"),
     "currencyskin": ("2880538e6b93601b", "2880538e6b93601b"),
