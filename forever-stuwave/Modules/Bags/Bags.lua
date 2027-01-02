@@ -1800,6 +1800,32 @@ do
         if FS.LayoutEdit and FS.LayoutEdit.RefreshHandles then FS.LayoutEdit.RefreshHandles() end
     end
 
+    -- The drawn plate hangs past the client's own frame, and a place is the frame's corner: how far past (right and bottom), and the
+    -- plate's size, are kept from the last time the window was open (ForeverSTUwaveDB.bagPlates), so that the handle of a shut
+    -- window stands where its plate will. The numbers here are for a window that was never open.
+    local HANG = { ["bags.windowX"] = { -3, -20 }, ["bags.keyringX"] = { -1, -35 } }
+    local function Learn(key, frame)
+        local win = windows[frame]
+        if not (HANG[key] and win and win.chrome and FrameShown(win.chrome) and type(ForeverSTUwaveDB) == "table") then return end
+        local plate, x, y = Plate(frame), Corner(frame)
+        if not (plate and x) then return end
+        local all = ForeverSTUwaveDB.bagPlates
+        if type(all) ~= "table" then all = {} ForeverSTUwaveDB.bagPlates = all end
+        local kept = all[key]
+        if type(kept) ~= "table" then kept = {} all[key] = kept end
+        kept[1], kept[2] = plate.right - UIParent:GetWidth() - x, plate.bottom - y
+        kept[3], kept[4] = plate.right - plate.left, plate.top - plate.bottom
+    end
+    -- right, bottom, and the width and height where they are known
+    local function Hang(key)
+        local all = type(ForeverSTUwaveDB) == "table" and ForeverSTUwaveDB.bagPlates
+        local kept = type(all) == "table" and all[key]
+        if type(kept) == "table" and type(kept[1]) == "number" and type(kept[2]) == "number" then return unpack(kept, 1, 4) end
+        local guess = HANG[key]
+        if guess then return guess[1], guess[2] end
+        return 0, 0
+    end
+
     -- P: the place's provider for the layout editor. `find(any)` is its shown window, `shut()` its box (left, top, width, height)
     -- while there is none
     local function Place(P, keyX, keyY, find, shut, alone)
@@ -1827,8 +1853,13 @@ do
         function P.Rect()
             local frame = find()
             local r = frame and Plate(frame)
+            if r then Learn(keyX, frame) end
             if r then return r.left, r.top, r.right - r.left, r.top - r.bottom end
             return shut()
+        end
+        function P.Learn()
+            local frame = find()
+            if frame then Learn(keyX, frame) end
         end
         function P.Offsets()
             local left, top, w = P.Rect()
@@ -1841,7 +1872,8 @@ do
             if frame then cx, cy = Corner(frame) end
             if not cx then
                 local _, top, _, h = P.Rect()
-                cx, cy = oldX, top - h
+                local right, bottom = Hang(keyX)
+                cx, cy = oldX - right, top - h - bottom
             end
             FS.Config.Set(keyX, cx + x - oldX)
             FS.Config.Set(keyY, cy + y - oldY)
@@ -1867,9 +1899,11 @@ do
     end
 
     Place(Seat, "bags.windowX", "bags.windowY", First, function()
-        local w, h = SizeOf(Container(0), 400, 420)
+        local right, bottom, w, h = Hang("bags.windowX")
+        if not (w and h) then w, h = SizeOf(Container(0), 400, 420) end
         local x, y = Seat.Saved()
         if not x then x, y = -10, 85 end                  -- about where the client opens them
+        x, y = x + right, y + bottom
         return UIParent:GetWidth() + x - w, y + h, w, h
     end)
     function Seat.Ready() return true end
@@ -1877,8 +1911,10 @@ do
     -- a window that docks left of `beside()`
     local function Docked(P, keyX, keyY, find, last, beside)
         return Place(P, keyX, keyY, find, function()
-            local w, h = SizeOf(last(), 190, 170)
+            local right, bottom, w, h = Hang(keyX)
+            if not (w and h) then w, h = SizeOf(last(), 190, 170) end
             local x, y = P.Saved()
+            if x then x, y = x + right, y + bottom end
             if x then return UIParent:GetWidth() + x - w, y + h, w, h end
             local left, top, _, bh = beside().Rect()
             return left - GAP - w, top - bh + h, w, h
@@ -1903,10 +1939,21 @@ do
     function Seat.keyring.Ready() return Try(C_ActionBar and C_ActionBar.ShouldShowKeyring) == true end
 
     -- after a pass of the client's: the two with places of their own leave the chain before the bags are seated
+    local learning
+    local function LearnAll()
+        learning = nil
+        Seat.Learn()
+        Seat.keyring.Learn()
+    end
     function Seat.Refresh()
         local reagent, keyring = Seat.reagent.Place(), Seat.keyring.Place()
         local bags = Seat.Place()
         if reagent or keyring or bags then RefreshShownWindows() end
+        -- a window just opened has no plate yet
+        if not learning and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+            learning = true
+            C_Timer.After(0, LearnAll)
+        end
     end
     function Seat.Start()
         if type(hooksecurefunc) == "function" and type(_G["UpdateContainerFrameAnchors"]) == "function" then

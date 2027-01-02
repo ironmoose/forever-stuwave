@@ -2597,6 +2597,37 @@ def check_bag_place() -> None:
     check("place.the_keyring_alone_opens_in_its_own_place", w.ev("Is(c1, 600, 400)"))
     w.run("S.reagent.Reset(); S.keyring.Reset(); S.Reset()")
     check("place.reset_clears_all_three", w.ev("next(STORE) == nil"))
+    # the plate hangs past the frame: a shut window's handle stands where its plate will be, and a drag of it lands there
+    w.run("""
+        ForeverSTUwaveDB = ForeverSTUwaveDB or {}
+        ForeverSTUwaveDB.bagPlates = nil
+        c1:SetID(-2)
+        local chrome = FS.BagsWindow.Of(c1).chrome
+        chrome.IsShown = function() return true end
+        chrome.GetEffectiveScale = function() return 1 end
+        chrome.GetLeft = function() return c1:GetLeft() + 20 end
+        chrome.GetRight = function() return c1:GetRight() - 2 end
+        chrome.GetTop = function() return c1:GetTop() - 10 end
+        chrome.GetBottom = function() return c1:GetBottom() - 35 end
+        comb._shown, c2._shown, c1._shown = false, false, true
+        UpdateContainerFrameAnchors()
+        local ol, ot, ow, oh = S.keyring.Rect()
+        S.keyring.Move(-800, -300)
+        c1._shown = false
+        local l, t, ww, h = S.keyring.Rect()
+        HANDLE = ww == ow and h == oh and math.abs(l + ww - 1200) < 1 and math.abs(t - 700) < 1
+        S.keyring.Move(-900, -250)
+        l, t, ww, h = S.keyring.Rect()
+        c1._shown = true
+        UpdateContainerFrameAnchors()
+        local pl, pt, pw, ph = S.keyring.Rect()
+        LANDS = math.abs(pl - l) < 1 and math.abs(pt - t) < 1 and math.abs(pw - ww) < 1 and math.abs(ph - h) < 1
+        WHERE = table.concat({ l, t, ww, h, pl, pt, pw, ph }, " ")
+        S.keyring.Reset()
+        chrome.IsShown = function() return false end
+    """)
+    check("place.a_shut_window_keeps_its_plates_box", w.ev("HANDLE"))
+    check("place.a_shut_windows_handle_lands_where_it_stands", w.ev("LANDS"), str(w.ev("WHERE")))
     d = solo_world()
     d.run("""
         HOST = ContainerFrameCombinedBags; HOST._rect = { 500, 800, 400, 100 }
