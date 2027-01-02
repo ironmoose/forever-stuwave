@@ -747,7 +747,7 @@ VLSETUP = """    local O = getmetatable(CreateFrame('Frame')).__index
     C_CurrencyInfo.GetCoinTextureString = function(c) return tostring(c) .. 'c' end
 """
 
-case("vendor list: one scrolling list with chips, sort, markers and prices; clicks go to the stock handlers; buyback shows the stock grid", f"""
+case("vendor list: one scrolling list with chips, sort, markers and prices; clicks go to the stock handlers", f"""
     {VLSETUP}
     local clicked
     MerchantItemButton_OnClick = function(self, button) clicked = {{ id = self:GetID(), button = button }} end
@@ -863,9 +863,41 @@ case("vendor list: one scrolling list with chips, sort, markers and prices; clic
     for _, c in ipairs(VL.chipFrames) do
         assert(c:GetRight() <= right + 0.5, c.label .. ' sticks out ' .. c:GetRight() .. ' > ' .. right)
     end
-    -- buyback shows the stock grid
-    MerchantFrame.selectedTab = 2; VL.Refresh()
-    assert(not VL.panel:IsShown() and not VL.box:IsShown(), 'list on buyback')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("vendor list: buyback is the same list, the last sale first, with no search row; a dropped item sells and never buys back", f"""
+    {VLSETUP}
+    local sold = {{ {{ 'Old Boot', 7, 1 }}, {{ 'Mud Snapper', 3, 3 }}, {{ 'Dear Axe', 99999, 1 }} }}
+    GetNumBuybackItems = function() return #sold end
+    GetBuybackItemInfo = function(i) local t = sold[i]; if t then return t[1], 'icon', t[2], t[3], 1, true, false end end
+    GetBuybackItemLink = function(i) return 'item:' .. i end
+    local clicked, picked
+    MerchantItemButton_OnClick = function(self, button) clicked = self:GetID() end
+    PickupMerchantItem = function(i) picked = i end
+    MerchantFrame.selectedTab = 1
+    {OPEN}
+    Fire('MERCHANT_SHOW'); FlushTimers()
+    local VL = FS.VendorList
+    VL.Scroll(-1); assert(VL.offset == 3)
+    MerchantFrame.selectedTab = 2; MerchantFrame_Update()
+    assert(VL.panel:IsShown() and VL.offset == 0, 'no list on buyback')
+    assert(not VL.box:IsShown() and not VL.chipBar:IsShown() and not VL.toggleBar:IsShown(), 'the search row stayed')
+    for _, h in ipairs(VL.heads) do assert(not h:IsShown(), 'the sort header stayed') end
+    assert(#VL.items == 3 and VL.rows[1].name == 'Dear Axe' and VL.rows[2].name == 'Mud Snapper', 'order')
+    assert(VL.rows[1].small:GetText() == "can't afford", VL.rows[1].small:GetText())
+    assert(VL.rows[2].small:GetText() == '1c ea' and VL.rows[2].pill:GetText() == 'x3', VL.rows[2].small:GetText())
+    assert(not VL.rows[4]:IsShown() and not VL.none:IsShown(), 'rows past the end')
+    VL.rows[2]:GetScript('OnClick')(VL.rows[2], 'LeftButton')
+    assert(clicked == 2, 'buyback slot ' .. tostring(clicked))
+    clicked = nil; CursorHasItem = function() return true end
+    VL.rows[2]:GetScript('OnReceiveDrag')(VL.rows[2])
+    assert(picked == 0 and clicked == nil, 'a dropped item bought something back')
+    CursorHasItem = nil
+    sold = {{}}; MerchantFrame_Update()
+    assert(VL.none:IsShown() and not VL.rows[1]:IsShown(), 'no empty line')
+    MerchantFrame.selectedTab = 1; MerchantFrame_Update()
+    assert(VL.box:IsShown() and VL.heads[1]:IsShown() and not VL.none:IsShown() and #VL.items == 40, 'the vendor list did not come back')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 

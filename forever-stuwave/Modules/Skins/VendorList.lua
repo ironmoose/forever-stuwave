@@ -4,7 +4,9 @@
 -- Price sort it flat), rows of 22 UI units with markers, and prices with the per item cost of a stack and how many the purse
 -- buys. Setting `vendor.list` (Window skins, default on, read each time a vendor opens); off, the stock grid shows as before.
 --
--- The list is a panel of our own over the stock grid and pager, on the Merchant tab only (Buyback shows the stock grid). A row
+-- The Buyback tab is the same list without the search row and the sort header: what was sold, the last sale first.
+--
+-- The list is a panel of our own over the stock grid and pager, on both tabs. A row
 -- is our own Button carrying the fields the stock item button carries (its ID is the vendor index, price, extendedCost, name,
 -- link, texture, count, showNonrefundablePrompt), and its clicks, modified clicks, drag, stack split and tooltip call the stock
 -- MerchantItemButton_OnClick, MerchantItemButton_OnModifiedClick and MerchantItemButton_OnEnter with it, so buying, the high price
@@ -217,8 +219,36 @@ function VL.Item(index)
     if not it.marker and it.stack > 1 then it.marker, it.markerColor = "x" .. it.stack, C.muted end
     local q = link and _G.C_Item and type(_G.C_Item.GetItemInfo) == "function" and select(3, _G.C_Item.GetItemInfo(link))
     it.quality = q
+    it.key = index
     VL.cache[index] = it
     return it
+end
+
+-- One sold item, in the shape of VL.Item; its key is its buyback slot, negative, so it is never taken for the vendor's own.
+function VL.SoldItem(slot)
+    local hit = VL.cache[-slot]
+    if hit then return hit end
+    if type(GetBuybackItemInfo) ~= "function" then return nil end
+    local name, texture, price, count, _, usable = GetBuybackItemInfo(slot)
+    if not name then return nil end
+    local link = type(GetBuybackItemLink) == "function" and GetBuybackItemLink(slot) or nil
+    local it = { key = -slot, index = slot, sold = true, info = { name = name, texture = texture }, name = name, link = link,
+        price = price or 0, stack = count or 1, cant = usable == false }
+    if it.stack > 1 then it.marker, it.markerColor = "x" .. it.stack, C.muted end
+    it.quality = link and _G.C_Item and type(_G.C_Item.GetItemInfo) == "function" and select(3, _G.C_Item.GetItemInfo(link))
+    VL.cache[-slot] = it
+    return it
+end
+
+-- The Buyback tab's entries: the last sale first (the game adds to the end).
+function VL.BuildSold()
+    local entries, items = {}, {}
+    for slot = type(GetNumBuybackItems) == "function" and GetNumBuybackItems() or 0, 1, -1 do
+        local it = VL.SoldItem(slot)
+        if it then items[#items + 1] = it; entries[#entries + 1] = { item = it } end
+    end
+    VL.entries, VL.items, VL.total = entries, items, #items
+    return entries
 end
 
 local function Matches(it, chip, needle)
@@ -312,7 +342,7 @@ local function PriceLines(it)
         local money = type(GetMoney) == "function" and GetMoney() or 0
         local n = math.floor(money / it.price)
         short = n < 1
-        small[#small + 1] = short and "can't afford" or ("afford " .. (n > 99 and "99+" or n))
+        if short or not it.sold then small[#small + 1] = short and "can't afford" or ("afford " .. (n > 99 and "99+" or n)) end
     end
     return main, table.concat(small, " · "), short
 end
@@ -343,7 +373,7 @@ local function LetGo(row)
 end
 
 local function FillRow(row, entry, odd)
-    if row.entry and row.entry.item and not (entry and entry.item and entry.item.index == row.entry.item.index) then LetGo(row) end
+    if row.entry and row.entry.item and not (entry and entry.item and entry.item.key == row.entry.item.key) then LetGo(row) end
     row.entry = entry
     if not entry then row:Hide(); return end
     row:Show()
@@ -364,7 +394,7 @@ local function FillRow(row, entry, odd)
     row.price = it.price > 0 and it.price or nil
     row.extendedCost = it.info.hasExtendedCost and true or nil
     local api = _G.C_MerchantFrame
-    row.showNonrefundablePrompt = api and type(api.IsMerchantItemRefundable) == "function"
+    row.showNonrefundablePrompt = not it.sold and api and type(api.IsMerchantItemRefundable) == "function"
         and not api.IsMerchantItemRefundable(it.index) or nil
     row.icon:SetTexture(it.info.texture)
     row.icon:Show()
@@ -399,7 +429,11 @@ end
 
 -- An item dragged from the bags and let go over the list sells, as over the game's own window.
 local function SellHeld()
-    if VL.panel and type(_G.CursorHasItem) == "function" and _G.CursorHasItem() and type(MerchantItemButton_OnClick) == "function" then
+    if not (VL.panel and type(_G.CursorHasItem) == "function" and _G.CursorHasItem()) then return end
+    if VL.sold then
+        -- the stock click would buy back on this tab; this is the call it makes to sell on the other
+        if type(_G.PickupMerchantItem) == "function" then _G.PickupMerchantItem(0) end
+    elseif type(MerchantItemButton_OnClick) == "function" then
         MerchantItemButton_OnClick(VL.panel, "LeftButton")
     end
 end
@@ -537,10 +571,10 @@ function VL.Draw()
     if VL.offset < 0 then VL.offset = 0 end
     for i = 1, #VL.rows do
         local row = VL.rows[i]
-        local under = row.hover and row.entry and row.entry.item and row.entry.item.index
+        local under = row.hover and row.entry and row.entry.item and row.entry.item.key
         if i <= n then FillRow(row, VL.entries[VL.offset + i], i % 2 == 0) else row:Hide() end
         -- another item came under a mouse that did not move: its tooltip, or none
-        local now = i <= n and row.entry and row.entry.item and row.entry.item.index
+        local now = i <= n and row.entry and row.entry.item and row.entry.item.key
         if under and now ~= under then row:GetScript(now and "OnEnter" or "OnLeave")(row) end
     end
     -- the thumb: the shown share of the list, at the offset
@@ -556,22 +590,37 @@ function VL.Draw()
     end
     LayChips()
     PaintHeader()
-    VL.status:SetText(#VL.items .. " / " .. (VL.total or 0))
+    VL.status:SetText(VL.sold and tostring(#VL.items) or (#VL.items .. " / " .. (VL.total or 0)))
+    VL.none:SetShown(VL.sold and #VL.items == 0)
     VL.hint:SetShown((VL.box:GetText() or "") == "" and not VL.box:HasFocus())
     VL.clear:SetShown((VL.box:GetText() or "") ~= "")
+end
+
+-- Seats the list for its tab: Buyback has no search row and no header, and runs down to the purse where the repair row was.
+local function Seat(sold)
+    if VL.sold == sold then return end
+    VL.sold, VL.offset = sold, 0
+    VL.headLine:SetShown(not sold)
+    for _, h in ipairs(VL.heads) do h:SetShown(not sold) end
+    VL.list:SetPoint("TOPLEFT", VL.panel, "TOPLEFT", 3, sold and -5 or -(VL.TOP + VL.HEAD_H + 3))
+    if sold then VL.panel:SetPoint("BOTTOM", _G.MerchantFrame, "BOTTOM", 0, 29)
+    else VL.panel:SetPoint("BOTTOM", _G.MerchantNextPageButton, "BOTTOM", 0, -4) end
 end
 
 -- Shows the list (or the stock grid) for the vendor as it is now.
 function VL.Refresh()
     local frame = _G.MerchantFrame
     if not (VL.panel and frame) then return end
-    local on = VL.on and (frame.selectedTab == nil or frame.selectedTab == 1)
+    local sold = frame.selectedTab == 2
+    local on = VL.on and (frame.selectedTab == nil or frame.selectedTab == 1 or sold)
+    local search = on and not sold
     VL.panel:SetShown(on)
-    VL.box:SetShown(on)
-    VL.chipBar:SetShown(on)
-    VL.toggleBar:SetShown(on)
+    VL.box:SetShown(search)
+    VL.chipBar:SetShown(search)
+    VL.toggleBar:SetShown(search)
     if not on then return end
-    VL.Build()
+    Seat(sold)
+    if sold then VL.BuildSold() else VL.Build() end
     VL.Draw()
 end
 
@@ -687,6 +736,7 @@ function VL.Make()
 
     VL.heads = {}
     local headLine = panel:CreateTexture(nil, "ARTWORK")
+    VL.headLine = headLine
     headLine:SetColorTexture(C.dim[1], C.dim[2], C.dim[3], 1)
     headLine:SetHeight(1)
     headLine:SetPoint("TOPLEFT", panel, "TOPLEFT", 3, -(VL.TOP + VL.HEAD_H))
@@ -711,6 +761,10 @@ function VL.Make()
     list:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -3, VL.FOOT_H)
     list:SetScript("OnSizeChanged", function() if panel:IsShown() then VL.Draw() end end)
     VL.list = list
+    VL.none = Label(list, 10, C.muted)
+    VL.none:SetPoint("CENTER")
+    VL.none:SetText("nothing to buy back")
+    VL.none:Hide()
     VL.rail = list:CreateTexture(nil, "ARTWORK")
     VL.rail:SetColorTexture(C.band[1], C.band[2], C.band[3], 1)
     VL.rail:SetWidth(3)
@@ -738,6 +792,12 @@ function VL.Make()
     help:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if VL.sold then
+            GameTooltip:SetText("Buyback")
+            GameTooltip:AddLine("What you sold, the last sale first. Click an item to buy it back.", 1, 1, 1, true)
+            GameTooltip:Show()
+            return
+        end
         GameTooltip:SetText("Vendor list")
         GameTooltip:AddLine("Right click buys. Shift click a stack to pick how many. Left drag picks an item up.", 1, 1, 1, true)
         GameTooltip:AddLine("Click NAME or PRICE to sort; again to reverse. TYPE splits the list into sections; click it again to reverse, a third time for the vendor's own order with no sections.", 1, 1, 1, true)
