@@ -354,6 +354,19 @@ function BuildExtras()
     list.ScrollBox.ForEachFrame = function(_, fn) for _, r in ipairs(AH.rows) do fn(r) end end
     -- a page of another addon under the same window
     AH.foreign = well(blz("Frame", nil, ah, 100, 100, "TOPLEFT", 0, 0))
+    -- the item buy page: a round item and the bid boxes
+    local buy = blz("Frame", nil, ah, 500, 400, "TOPLEFT", 250, -60); ah.ItemBuyFrame = buy
+    buy.ItemDisplay = well(blz("Button", nil, buy, 480, 86, "TOPLEFT", 0, -30))
+    local round = blz("Button", nil, buy.ItemDisplay, 54, 54, "LEFT", 22, 0); buy.ItemDisplay.ItemButton = round
+    round.Icon, round.CircleMask, round.IconBorder = tex(round, nil, "BORDER"), {}, tex(round, nil, "OVERLAY")
+    round.Icon.RemoveMaskTexture = function(self, m) self.unmasked = m end
+    buy.BidFrame = blz("Frame", nil, buy, 200, 24, "BOTTOMRIGHT", 0, 0)
+    buy.BidFrame.BidAmount = blz("Frame", "BidAmount", buy.BidFrame, 200, 24, "TOPLEFT", 0, 0)
+    for _, k in ipairs({ "gold", "silver", "copper" }) do
+        local e = blz("EditBox", "BidAmount" .. k, buy.BidFrame.BidAmount, 50, 22, "LEFT", 0, 0)
+        for _, side in ipairs({ "Left", "Middle", "Right" }) do _G["BidAmount" .. k .. side] = tex(e, nil, "BACKGROUND") end
+        buy.BidFrame.BidAmount[k] = e
+    end
     sf.PriceInput = blz("Frame", nil, sf, 200, 24, "TOPLEFT", 0, 0)
     local lm = blz("Frame", nil, sf.PriceInput, 200, 24, "TOPLEFT", 0, 0)
     sf.PriceInput.MoneyInputFrame = lm
@@ -603,6 +616,18 @@ case("auction house: the brown wells are held for a ring, labels lose their gold
     local key = list.RefreshFrame.RefreshButton
     assert(FS.GroupSkin.squares[key] and key.gold.alpha == 0 and key.Icon.alpha ~= 0 and key.Icon.gray and key.scripts.OnClick, 'refresh key')
     assert(AH.foreign.Background.alpha ~= 0, 'another addon page was touched')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
+""")
+
+case("auction house: the item buy page's round item is a slot with its quality, its bid boxes are ringed", f"""
+    Fire('PLAYER_ENTERING_WORLD'); AuctionHouseFrame:Show(); FlushTimers()
+    local S, buy = FS.CommerceSkin.state, AuctionHouseFrame.ItemBuyFrame
+    local item = buy.ItemDisplay.ItemButton
+    assert(S.slots[item] and item.IconBorder.alpha == 0 and item.Icon.unmasked == item.CircleMask and item.Icon.alpha ~= 0, 'round ring kept')
+    SetItemButtonQuality(item, 2)
+    assert(S.quality[item] == 2, 'quality missed')
+    assert(S.money[buy.BidFrame.BidAmount], 'bid boxes not skinned')
+    for _, side in ipairs({{ 'Left', 'Middle', 'Right' }}) do assert(_G['BidAmountgold' .. side].alpha == 0, 'bid box art kept') end
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 

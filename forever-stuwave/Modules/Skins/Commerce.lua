@@ -788,13 +788,16 @@ local function PictureKey(btn)
     if type(icon.SetDesaturated) == "function" then icon:SetDesaturated(true) end
 end
 
--- The big item of the sell and buy panels: a plain button (no quality method of its own) with a masked icon in a round quality ring.
+-- The big item of the sell and buy panels: a plain button (no quality method of its own) with a masked icon, in an empty plate on
+-- the sell side and in a round quality ring on the item buy page (IconMask, CircleMask).
 -- It becomes the shared item slot; the quality comes from the global the stock code calls, always after the icon is set.
 local function SkinAuctionItem(item)
     if S.slots[item] then return end
     HeldArt.Hold(item.EmptyBackground)
     local icon = IconOf(item)
-    if icon and type(item.IconMask) == "table" then Try(icon.RemoveMaskTexture, icon, item.IconMask) end
+    for _, key in ipairs({ "IconMask", "CircleMask" }) do
+        if icon and type(item[key]) == "table" then Try(icon.RemoveMaskTexture, icon, item[key]) end
+    end
     SkinItemSlot(item, ReadVendorSlot)
     if not S.done.ahQuality then
         S.done.ahQuality = true
@@ -823,7 +826,7 @@ local function SkinAuctionNode(frame)
     PictureKey(frame.RefreshButton)
     PictureKey(frame.FavoritesSearchButton)
     local item = frame.ItemButton
-    if type(item) == "table" and type(item.EmptyBackground) == "table" then SkinAuctionItem(item) end
+    if type(item) == "table" and (type(item.EmptyBackground) == "table" or type(item.CircleMask) == "table") then SkinAuctionItem(item) end
     if type(frame.ScrollBox) == "table" and frame.HeaderContainer then
         G.Rows(frame.ScrollBox, SkinAuctionRow)
     end
@@ -866,6 +869,9 @@ local function SkinAuctionHouse(ah)
             end
         end
     end
+    -- the bid of the item buy page
+    local bid = type(ah.ItemBuyFrame) == "table" and ah.ItemBuyFrame.BidFrame
+    if type(bid) == "table" and type(bid.BidAmount) == "table" then Com.SkinMoneyInput(bid.BidAmount) end
     -- column headers of the result lists
     for _, path in ipairs({ { "BrowseResultsFrame", "ItemList" }, { "ItemBuyFrame", "ItemList" }, { "ItemSellList" } }) do
         local node = ah
