@@ -307,9 +307,8 @@ local function PriceLines(it)
     main = table.concat(parts, " ")
     local small, short = {}, false
     if it.price > 0 then
-        if it.stack > 1 then
-            small[#small + 1] = Coins(math.floor(it.price / it.stack + 0.5)) .. " ea"
-        end
+        local each = it.stack > 1 and math.floor(it.price / it.stack + 0.5) or 0
+        if each > 0 then small[#small + 1] = Coins(each) .. " ea" end   -- under half a copper says nothing
         local money = type(GetMoney) == "function" and GetMoney() or 0
         local n = math.floor(money / it.price)
         short = n < 1

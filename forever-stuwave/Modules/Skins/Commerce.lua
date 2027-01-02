@@ -310,6 +310,7 @@ local function SkinVendorFooter(win)
         Kit.HoldFrame(_G[name])
     end
     HeldArt.Hold(_G.MerchantFrameBottomLeftBorder)   -- the stock metal strip over the buyback slot
+    HeldArt.Hold(_G.BuybackBG)                       -- the pale wash behind the Buyback page
     if S.done.footer then return end
     S.done.footer = true
     for _, name in ipairs({ "MerchantExtraCurrencyBg", "MerchantMoneyBg" }) do

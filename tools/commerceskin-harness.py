@@ -397,6 +397,7 @@ case("vendor: every filled row gets a card, the stock slot art and name plate ar
         assert(b.scripts.OnClick and b.scripts.OnEnter, 'stock script lost')
         assert(row.Name.fontPath ~= 'stock.ttf', 'name not mono')
     end
+    assert(BuybackBG.alpha == 0, 'the pale wash behind the Buyback page was kept')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
