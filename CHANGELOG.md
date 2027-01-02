@@ -57,7 +57,7 @@ Three new themes (Classic, Keep and Tome), a Theme page where you mix and save y
 - Popups: the money boxes keep all four lines and the caret no longer sits on the edge, and a popup that asks about an item shows it in a skinned slot.
 - Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
 - Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
-- Vendor: the Buyback tab is a list like the Merchant tab, with your last sale on top.
+- Vendor: the Buyback tab is a list like the Merchant tab: twelve places, your last sale on top.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

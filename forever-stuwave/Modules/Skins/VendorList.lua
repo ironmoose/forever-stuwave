@@ -4,7 +4,8 @@
 -- Price sort it flat), rows of 22 UI units with markers, and prices with the per item cost of a stack and how many the purse
 -- buys. Setting `vendor.list` (Window skins, default on, read each time a vendor opens); off, the stock grid shows as before.
 --
--- The Buyback tab is the same list without the search row and the sort header: what was sold, the last sale first.
+-- The Buyback tab is the same list without the search row and the sort header: what was sold, the last sale first, as cards on
+-- a shelf of the twelve places the game keeps, the free ones outlined.
 --
 -- The list is a panel of our own over the stock grid and pager, on both tabs. A row
 -- is our own Button carrying the fields the stock item button carries (its ID is the vendor index, price, extendedCost, name,
@@ -24,7 +25,7 @@ local _, FS = ...
 local Theme, Kit, Char = FS.Theme, FS.ControlKit, FS.CharacterSkin
 if not (Theme and Kit and Char and Char.Box and Char.PaintBox) then return end
 
-local VL = { ROW_H = 22, HEAD_H = 16, FOOT_H = 18, TOP = 46, offset = 0, sort = "type", desc = false, chip = "all", hideKnown = false,
+local VL = { ROW_H = 22, rowH = 22, HEAD_H = 16, FOOT_H = 18, TOP = 46, offset = 0, sort = "type", desc = false, chip = "all", hideKnown = false,
     entries = {}, items = {}, rows = {}, cache = {} }
 FS.VendorList = VL
 FS.VendorSearch = VL -- the search box this grew from
@@ -240,14 +241,16 @@ function VL.SoldItem(slot)
     return it
 end
 
--- The Buyback tab's entries: the last sale first (the game adds to the end).
+-- The Buyback tab's entries: the last sale first (the game adds to the end), then the free places.
 function VL.BuildSold()
-    local entries, items = {}, {}
+    local entries, items = { { group = "RECENTLY SOLD" } }, {}
     for slot = type(GetNumBuybackItems) == "function" and GetNumBuybackItems() or 0, 1, -1 do
         local it = VL.SoldItem(slot)
         if it then items[#items + 1] = it; entries[#entries + 1] = { item = it } end
     end
-    VL.entries, VL.items, VL.total = entries, items, #items
+    VL.total = math.max(_G.BUYBACK_ITEMS_PER_PAGE or 12, #items)
+    for _ = #items + 1, VL.total do entries[#entries + 1] = { free = true } end
+    VL.entries, VL.items = entries, items
     return entries
 end
 
@@ -352,13 +355,17 @@ local function FitName(row)
     row.label:SetWidth(0)
     local width = row:GetWidth() or 0
     if width <= 0 then return end
-    local taken = VL.ROW_H + 13 + math.max(row.cost:GetStringWidth(), row.small:GetStringWidth())
+    local taken = VL.rowH + 13 + math.max(row.cost:GetStringWidth(), row.small:GetStringWidth())
     if row.pill:IsShown() then taken = taken + row.pill:GetStringWidth() + 10 end
     local room = math.max(20, width - taken)
     if row.label:GetStringWidth() > room then row.label:SetWidth(room) end
 end
 
 local function PaintRow(row)
+    if VL.sold then
+        Char.PaintBox(row.box, C.band, 0.6, row.hover and C.cyan or C.dim, 1, 1)
+        return
+    end
     Char.PaintBox(row.box, row.odd and C.band or C.ink, row.odd and 0.5 or 0, row.hover and C.cyan or C.ink, row.hover and 1 or 0, 1)
 end
 
@@ -384,9 +391,21 @@ local function FillRow(row, entry, odd)
         row.group:SetText(entry.group); row.group:Show(); row.rule:Show()
         row.hover, row.odd = false, false
         Char.PaintBox(row.box, C.ink, 0, C.ink, 0, 1)
+        Char.PaintBox(row.well, C.ink, 0, C.ink, 0, 1)
+        return
+    end
+    if entry.free then
+        row:EnableMouse(false)   -- an item dropped here falls to the panel, which sells it
+        row.icon:Hide(); row.label:Hide(); row.pill:Hide(); row.pillBox.fill:Hide(); row.cost:Hide(); row.small:Hide()
+        for _, t in ipairs(row.pillBox.edges) do t:Hide() end
+        row.group:Hide(); row.rule:Hide()
+        row.hover, row.odd = false, false
+        Char.PaintBox(row.box, C.band, 0.2, C.dim, 0.45, 1)
+        Char.PaintBox(row.well, C.ink, 0.6, C.dim, 0.45, 1)
         return
     end
     local it = entry.item
+    Char.PaintBox(row.well, C.ink, 0, C.ink, 0, 1)
     row:EnableMouse(true)
     row.group:Hide(); row.rule:Hide()
     row:SetID(it.index)
@@ -440,15 +459,14 @@ end
 
 local function MakeRow()
     local row = CreateFrame("Button", nil, VL.list)
-    row:SetHeight(VL.ROW_H)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:RegisterForDrag("LeftButton")
     local ref = row:CreateTexture(nil, "BACKGROUND", nil, -8)
     ref:SetAllPoints(row)
     row.box = Char.Box(row, "BACKGROUND", ref)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(VL.ROW_H - 4, VL.ROW_H - 4)
     row.icon:SetPoint("LEFT", row, "LEFT", 3, 0)
+    row.well = Char.Box(row, "BORDER", row.icon)
     row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     row.cost = Label(row, 10, C.text)
     row.cost:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -2)
@@ -515,12 +533,21 @@ end
 -- How many rows fit the list; rows are made as needed.
 local function Fit()
     local h = VL.list and VL.list:GetHeight() or 0
-    local n = math.max(1, math.floor((h > 0 and h or VL.ROW_H * 11) / VL.ROW_H))
-    for i = #VL.rows + 1, n do
-        local row = MakeRow()
-        row:SetPoint("TOPLEFT", VL.list, "TOPLEFT", 0, -(i - 1) * VL.ROW_H)
-        row:SetPoint("RIGHT", VL.list, "RIGHT", -6, 0)
-        VL.rows[i] = row
+    -- the shelf of the Buyback tab shares the height out between its heading and its places
+    local rowH = VL.ROW_H
+    if VL.sold and h > 0 then rowH = math.max(rowH, math.min(30, math.floor(h / #VL.entries))) end
+    VL.rowH = rowH
+    local n = math.max(1, math.floor((h > 0 and h or rowH * 11) / rowH))
+    for i = #VL.rows + 1, n do VL.rows[i] = MakeRow() end
+    for i, row in ipairs(VL.rows) do
+        if row.rowH ~= rowH or row.sold ~= VL.sold then
+            row.rowH, row.sold = rowH, VL.sold
+            row:SetHeight(VL.sold and rowH - 3 or rowH)
+            local side = VL.sold and rowH - 9 or rowH - 4
+            row.icon:SetSize(side, side)
+            row:SetPoint("TOPLEFT", VL.list, "TOPLEFT", VL.sold and 3 or 0, -(i - 1) * rowH)
+            row:SetPoint("RIGHT", VL.list, "RIGHT", VL.sold and -3 or -6, 0)
+        end
     end
     VL.fit = n
     return n
@@ -590,8 +617,7 @@ function VL.Draw()
     end
     LayChips()
     PaintHeader()
-    VL.status:SetText(VL.sold and tostring(#VL.items) or (#VL.items .. " / " .. (VL.total or 0)))
-    VL.none:SetShown(VL.sold and #VL.items == 0)
+    VL.status:SetText(#VL.items .. " / " .. (VL.total or 0))
     VL.hint:SetShown((VL.box:GetText() or "") == "" and not VL.box:HasFocus())
     VL.clear:SetShown((VL.box:GetText() or "") ~= "")
 end
@@ -761,10 +787,6 @@ function VL.Make()
     list:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -3, VL.FOOT_H)
     list:SetScript("OnSizeChanged", function() if panel:IsShown() then VL.Draw() end end)
     VL.list = list
-    VL.none = Label(list, 10, C.muted)
-    VL.none:SetPoint("CENTER")
-    VL.none:SetText("nothing to buy back")
-    VL.none:Hide()
     VL.rail = list:CreateTexture(nil, "ARTWORK")
     VL.rail:SetColorTexture(C.band[1], C.band[2], C.band[3], 1)
     VL.rail:SetWidth(3)

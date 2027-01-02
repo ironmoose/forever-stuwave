@@ -884,20 +884,22 @@ case("vendor list: buyback is the same list, the last sale first, with no search
     assert(VL.panel:IsShown() and VL.offset == 0, 'no list on buyback')
     assert(not VL.box:IsShown() and not VL.chipBar:IsShown() and not VL.toggleBar:IsShown(), 'the search row stayed')
     for _, h in ipairs(VL.heads) do assert(not h:IsShown(), 'the sort header stayed') end
-    assert(#VL.items == 3 and VL.rows[1].name == 'Dear Axe' and VL.rows[2].name == 'Mud Snapper', 'order')
-    assert(VL.rows[1].small:GetText() == "can't afford", VL.rows[1].small:GetText())
-    assert(VL.rows[2].small:GetText() == '1c ea' and VL.rows[2].pill:GetText() == 'x3', VL.rows[2].small:GetText())
-    assert(not VL.rows[4]:IsShown() and not VL.none:IsShown(), 'rows past the end')
-    VL.rows[2]:GetScript('OnClick')(VL.rows[2], 'LeftButton')
+    assert(VL.entries[1].group and #VL.entries == 13 and VL.status:GetText() == '3 / 12', 'the shelf is not twelve places')
+    local axe, fish, free = VL.rows[2], VL.rows[3], VL.rows[5]
+    assert(#VL.items == 3 and axe.name == 'Dear Axe' and fish.name == 'Mud Snapper', 'order')
+    assert(axe.small:GetText() == "can't afford", axe.small:GetText())
+    assert(fish.small:GetText() == '1c ea' and fish.pill:GetText() == 'x3', fish.small:GetText())
+    assert(free:IsShown() and free.entry.free and not free.icon:IsShown() and not free.label:IsShown(), 'no free place after the last item')
+    fish:GetScript('OnClick')(fish, 'LeftButton')
     assert(clicked == 2, 'buyback slot ' .. tostring(clicked))
     clicked = nil; CursorHasItem = function() return true end
-    VL.rows[2]:GetScript('OnReceiveDrag')(VL.rows[2])
+    fish:GetScript('OnReceiveDrag')(fish)
     assert(picked == 0 and clicked == nil, 'a dropped item bought something back')
     CursorHasItem = nil
     sold = {{}}; MerchantFrame_Update()
-    assert(VL.none:IsShown() and not VL.rows[1]:IsShown(), 'no empty line')
+    assert(#VL.entries == 13 and VL.rows[2].entry.free, 'an empty shelf lost its places')
     MerchantFrame.selectedTab = 1; MerchantFrame_Update()
-    assert(VL.box:IsShown() and VL.heads[1]:IsShown() and not VL.none:IsShown() and #VL.items == 40, 'the vendor list did not come back')
+    assert(VL.box:IsShown() and VL.heads[1]:IsShown() and #VL.items == 40 and VL.rows[1].rowH == VL.ROW_H, 'the vendor list did not come back')
     assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
