@@ -200,6 +200,26 @@ function BuildExtras()
     panel.PurchaseTab = tab(panel, 740, -193, "Interface\\Icons\\inv_misc_bag_11", false)
     panel.PurchaseTab.Background = tex(panel.PurchaseTab, nil, "BORDER")
     panel.RefreshBankTabs = function() end
+    -- the window's own row and page tabs (Camelot BankFrame.xml)
+    win.BagText = fstring(win, nil, "Bag Slots:", 16, { 1, 0.82, 0, 1 })
+    win.BagCost = fstring(win, nil, "Cost:", 13, { 1, 0.82, 0, 1 })
+    panel.MoneyDisplay = blz("Frame", nil, panel, 100, 14, "BOTTOMLEFT", 160, 45)
+    panel.MoneyDisplay.GoldButton = blz("Button", nil, panel.MoneyDisplay, 30, 14, "LEFT", 0, 0)
+    panel.MoneyDisplay.GoldButton.Text = fstring(panel.MoneyDisplay.GoldButton, nil, "10", 12, { 1, 0.1, 0.1, 1 })
+    local function pool(list) return { EnumerateActive = function() local i = 0 return function() i = i + 1 return list[i] end end } end
+    BANKROW = {}
+    for i = 1, 3 do
+        local b = blz("Button", nil, win, 37, 37, "BOTTOMLEFT", 150 + i * 50, 100)
+        b.icon, b.Background, b.IconBorder = tex(b, nil, "BORDER"), tex(b, nil, "BACKGROUND"), tex(b, nil, "OVERLAY")
+        b.DisabledOverlay, b.HighlightTexture = tex(b, nil, "ARTWORK"), tex(b, nil, "ARTWORK")
+        b.DisabledOverlay.shown = i == 3
+        b.scripts.OnClick = function() end
+        BANKROW[i] = b
+    end
+    win.itemButtonBagPool = pool(BANKROW)
+    BANKPAGE = blz("Button", nil, win, 43, 55, "TOPRIGHT", 43, -60)
+    for _, k in ipairs({ "Background", "TabGlow", "SelectedTexture", "Icon" }) do BANKPAGE[k] = tex(BANKPAGE, nil, "ARTWORK") end
+    win.bankPageTabPool = pool({ BANKPAGE })
     local function prompt(x, y, w, h, title, text)
         local p = blz("Frame", nil, panel, w, h, "TOPLEFT", x, y)
         for _, k in ipairs({ "TopLeftInner", "TopRightInner", "BottomLeftInner", "BottomRightInner", "LeftInner", "TopInner" }) do
@@ -511,6 +531,26 @@ case("bank: the sort key is a plate with a glyph, the prompts lose their stock c
     end
     local cost = BankPanel.PurchasePrompt.TabCostFrame
     assert(cost.TabCost.fontPath ~= 'stock.ttf' and cost.PurchaseButton.scripts.OnClick, 'cost row')
+""")
+
+case("bank: the bag slots wear the slot skin, a locked one our padlock, the page tab and the row's texts lose the stock look", f"""
+    {OPEN_BANK}
+    local S = FS.CommerceSkin.state
+    for i, b in ipairs(BANKROW) do
+        assert(S.slots[b] and b.Background.alpha == 0 and b.DisabledOverlay.alpha == 0 and b.scripts.OnClick, 'bag slot ' .. i)
+        for _, t in ipairs(S.bankBags[b]) do assert(t:IsShown() == (i == 3), 'padlock on ' .. i) end
+    end
+    BANKROW[3].DisabledOverlay.shown = false
+    BankPanel:RefreshBankTabs(); FlushTimers()
+    assert(not S.bankBags[BANKROW[3]][1]:IsShown(), 'the padlock stayed on a bought slot')
+    assert(BANKPAGE.Background.alpha == 0 and BANKPAGE.Icon.alpha ~= 0, 'page tab')
+    for _, fs in ipairs({{ BankFrame.BagText, BankFrame.BagCost }}) do
+        local _, _, b = fs:GetTextColor()
+        assert(fs.fontPath ~= 'stock.ttf' and b > 0.3, 'gold label')
+    end
+    local r, g = BankPanel.MoneyDisplay.GoldButton.Text:GetTextColor()
+    assert(r > 0.8 and g < 0.5, 'a price out of reach lost its red')
+    assert(#DEGRADED == 0, table.concat(DEGRADED, '\\n'))
 """)
 
 case("bank: the clean up confirmation is a dialog of ours: border frame held, chrome, LED, texts, buttons by the sweep", f"""

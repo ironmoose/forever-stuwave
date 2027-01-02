@@ -456,6 +456,67 @@ local function SkinBankPanel(panel)
     end
 end
 
+-- The window's own row and tabs (Camelot BankFrame.xml): the bag slots and the page tabs are pooled and handed out again on
+-- every refresh, so each is skinned the first time it is seen. A slot not bought yet shows a padlock of ours for the stock one.
+S.bankBags = Weak()
+C.short = { 1, 0.267, 0.267 }
+
+local function ReadBankBag(button)
+    local info = ReadVendorSlot(button)
+    local api, loc = _G.C_Item, Try(button.GetItemLocation, button)
+    if type(loc) == "table" and type(api) == "table" and type(api.DoesItemExist) == "function" and Try(api.DoesItemExist, loc) == true then
+        info.quality = Plain(Try(api.GetItemQuality, loc))
+    end
+    return info
+end
+
+local function PaintBankBag(button)
+    local lock = type(button.DisabledOverlay) == "table" and Try(button.DisabledOverlay.IsShown, button.DisabledOverlay) == true
+    for _, t in ipairs(S.bankBags[button]) do t:SetShown(lock) end
+    if FS.ItemSlotSkins and FS.ItemSlotSkins.Refresh then FS.ItemSlotSkins.Refresh(button) end
+end
+
+local function SkinBankBag(button)
+    if not S.bankBags[button] then
+        SkinItemSlot(button, ReadBankBag)
+        HeldArt.Hold(button.DisabledOverlay)
+        HeldArt.Hold(button.HighlightTexture)
+        local glyph = {}
+        -- a 12 by 14 padlock: the shackle's top and two legs, then the body
+        for i, r in ipairs({ { 3, 0, 6, 2 }, { 2, 2, 2, 4 }, { 8, 2, 2, 4 }, { 0, 6, 12, 8 } }) do
+            glyph[i] = MidRect(button, 12, 14, r[1], r[2], r[3], r[4])
+            glyph[i]:SetColorTexture(C.muted[1], C.muted[2], C.muted[3], 0.6)
+        end
+        S.bankBags[button] = glyph
+    end
+    PaintBankBag(button)
+end
+
+local function EachActive(pool, fn)
+    if type(pool) ~= "table" or type(pool.EnumerateActive) ~= "function" then return end
+    for frame in pool:EnumerateActive() do fn(frame) end
+end
+
+local function SkinBankRow(win)
+    Mono(win.BagText, win, 12, C.muted)
+    Char.PinColor(win.BagText, C.muted)
+    Mono(win.BagCost, win, 12, C.muted)
+    Char.PinColor(win.BagCost, C.muted)
+    -- the price keeps the game's red when the purse is short
+    local price = Region(_G.BankPanel, "MoneyDisplay")
+    for _, k in ipairs({ "GoldButton", "SilverButton", "CopperButton" }) do
+        local coin = Region(price, k)
+        local fs = coin and Region(coin, "Text")
+        if fs then
+            local r, g = Plain(Try(fs.GetTextColor, fs)), Plain(select(2, fs:GetTextColor()))
+            local short = type(r) == "number" and type(g) == "number" and r > 0.8 and g < 0.4
+            Mono(fs, coin, 12, short and C.short or C.text)
+        end
+    end
+    EachActive(win.itemButtonBagPool, SkinBankBag)
+    if Char.SkinModeTab then EachActive(win.bankPageTabPool, Char.SkinModeTab) end
+end
+
 function Com.RefreshBank()
     local win = _G.BankFrame
     if not win then return end
@@ -463,6 +524,7 @@ function Com.RefreshBank()
     Mono(_G.BankFrameTitleText, win, 14, C.muted)
     local panel = _G.BankPanel
     if panel then Step("bank.panel", SkinBankPanel, panel) end
+    Step("bank.row", SkinBankRow, win)
 end
 
 -- The clean up confirmation (BankCleanUpConfirmationPopup): a dialog with a stock border frame, a text, a check box and two
@@ -486,9 +548,10 @@ local function BuildBank()
     win.fsCommerceBankSkin = true
     local panel = _G.BankPanel
     if panel then
-        for _, m in ipairs({ "RefreshBankTabs", "RefreshBankPanel", "SelectTab", "OnNewBankTabSelected", "SetBankType" }) do
+        for _, m in ipairs({ "RefreshBankTabs", "RefreshBankPanel", "SelectTab", "OnNewBankTabSelected", "SetBankType", "Reset" }) do
             Kit.HookFunc(panel, m, function() Kit.Later(Com.RefreshBank) end)
         end
+        Kit.HookFunc(Region(panel, "MoneyDisplay"), "Refresh", function() Kit.Later(Com.RefreshBank) end)
         Kit.HookScript(panel, "OnShow", function() Kit.Later(Com.RefreshBank) end)
     end
     Kit.HookScript(win, "OnShow", function() Kit.Later(Com.RefreshBank) end)
