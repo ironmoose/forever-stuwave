@@ -23,7 +23,7 @@ Three new themes (Classic, Keep and Tome), a Theme page where you mix and save y
 ### More windows in the STUwave look
 - The Legacy window is skinned: the reward track, the challenges and the tree.
 - Auction house: the category, results, sell and buy areas are skinned.
-- Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own living skill bar, on the overview too.
+- Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own living skill bar; your two main professions have it on the overview too.
 - Collections: the side tabs, the pet page backdrop and turn buttons, the toy count and the Appearances page are skinned.
 - Group finder: the category and activity names, the Who list with its search button, Filter button and scroll bar, and the browser's refresh and gear buttons are skinned.
 - Battleground scoreboard and end of match window: the game's metal frame, gold title and stone header strip are gone, and short column headings such as Kills are no longer cut off.
