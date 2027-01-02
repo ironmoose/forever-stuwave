@@ -27,6 +27,20 @@ Other commands:
 - `/fsbug all` shows every stored report (the last 20 are kept).
 - `/fsbug clear` deletes the stored reports.
 
+## Beta 8.1: themes, small Gunsight looks and bag handles
+
+Fully restart WoW first; this build adds new files.
+
+1. **New themes:** /fsconfig, Theme page. Pick Classic, Keep and Tome in turn. Open the character window, bags, mail and a vendor under each: no piece from another theme, and no gaps at the corners.
+2. **Your own theme:** start from any theme, change the frames, bars, floor and one color, and save it under a name. It gets a card. Type /reload: the same look comes back. Switch to another theme with a change you have not saved: it asks first.
+3. **Share a theme:** copy its code, delete the theme, and bring it back from the code.
+4. **Small Gunsight looks:** /fsconfig, Gunsight HUD, Target side and Player side. Try each look in a fight. Full puts the box back.
+5. **Bags:** /fsedit, then drag the bags, the reagent bag and the keyring one at a time. Close and open them, then /reload: each opens where you left it. Use an item from each, in and out of a fight.
+6. **Meters:** with a few classes in the group, every name and number reads, Priests included. Minimize linked windows: they stay joined.
+7. **Gear durability:** point at it. The list names every piece with its percent.
+8. **Shaman next spell and Warlock Decimation:** fight a few mobs. The suggested spell is one you can cast, and the Decimation alert shows when the target is low.
+9. **Dungeon nameplates:** friendly plates show names only inside, and your own setting is back outside.
+
 ## Beta 8: meters, loot, vendors and moving windows
 
 Fully restart WoW first; this build adds new files.

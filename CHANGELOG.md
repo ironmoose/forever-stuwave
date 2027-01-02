@@ -1,58 +1,62 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.8.1 (2027-01-02)
 
-- Battlegrounds: enemy players show their class again. The Gunsight target box and the target and focus frames draw the class icon, and names on nameplates and those frames wear the class color.
+Three new themes (Classic, Keep and Tome), a Theme page where you mix and save your own, smaller looks for the Gunsight, a next spell for Shamans, and the STUwave look on many more windows. This release adds new files: fully restart WoW after updating.
+
+### New
+- New theme: Classic. Bronze frames with small cut corners, dark leather, gold text, red buttons and shiny bars, over a stone hall floor, like the game's own windows. Pick it on the Theme page.
+- Two more themes: Keep and Tome. Keep is dark oak boards in an iron strap with riveted corners, over flagstones with a crimson runner. Tome is oxblood leather in a gold double line with scooped corners and gold fittings, over a gold lattice. Pick them on the Theme page.
+- Make your own themes: start from any theme and mix. Wear another theme's colors, frames, bars or floor, set the panel opacity and the glow and scanline strength, and change any of 14 colors, from health bars to the experience bar. Frames and bars come in their own theme's colors, or Colors paints everything in one theme's, runes, frost, embers and buttons too. The card shows each change. Save it under a name and it gets its own card, on every character; update, delete or share it with a code. Switching away from changes you have not saved asks first. This replaces Your colors; colors you had set are kept, as changes you can now save.
+- Theme page: smaller theme cards, five to a row, are now the one place to pick a theme, with a ring on the picked one. Everything about themes is on one page; the bar look and the glow, scanline, floor and motion switches fold away at the bottom.
+- Target side of the Gunsight, new "Shows" choice (Gunsight HUD, Target side): Full as before, or only what your target is casting while it casts, as the cast bar at your side, a wide bar under you or a small tag at your shoulder. The last two can be moved in the layout editor. Warriors start on Cast bar; pick Full for the target box. The two areas (debuffs, class module) stay up either way, with a switch to hide them.
+- Your own side of the Gunsight has the same small looks as the target side (Gunsight HUD, Player side, "Your look"): only your cast bar while you cast, a slim bar under your character, or a small tag at your left shoulder. Warriors start on the cast bar; every other class keeps the full look.
+- Shamans get a Next Cast suggestion: a lost totem again (for the elements ticked in "Remind me about"), then Flame Shock, Stormstrike, Lightning Bolt at 5 Maelstrom Weapon, Earth Shock, Fire Nova, and Lightning Shield out of combat.
+- Demonology Warlocks get a pop up alert for Decimation: a violet EXECUTE when your target is low, then a green SOUL FIRE with a 10 second bar, as a slim bar or in 8-bit style, with its own switches and movable in the layout editor.
+- Paladin next spell: judges the Crusader on elites and swaps back, uses Seal of Command with a slow weapon, Exorcism on undead and demons, and Consecration on two or more mobs.
+- Raid frames show incoming heals and shields on the health bar, like the party frames.
+- Layout editor: the bags, the reagent bag and the keyring each have a handle. Drag one and it opens there from then on. The reagent bag and the keyring stay beside the bags until you move them; reset one to put it back.
+- Chat tabs: drag or flick a tab left or right to move it, a small mark shows a whisper you have not read, and a Whispers option (/fsconfig, Chat) picks where whispers go.
+- New Reduced motion switch (Theme page): no shakes, spins, pulses or sparks in the class modules and action keys.
+- Gunsight target box: a Number size slider for the health and resource numbers.
+
+### More windows in the STUwave look
+- The Legacy window is skinned: the reward track, the challenges and the tree.
+- Auction house: the category, results, sell and buy areas are skinned.
+- Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own living skill bar, on the overview too.
+- Collections: the side tabs, the pet page backdrop and turn buttons, the toy count and the Appearances page are skinned.
+- Group finder: the category and activity names, the Who list with its search button, Filter button and scroll bar, and the browser's refresh and gear buttons are skinned.
 - Battleground scoreboard and end of match window: the game's metal frame, gold title and stone header strip are gone, and short column headings such as Kills are no longer cut off.
 - Flag carrier frames wear the STUwave plate, edged pink for a Horde carrier and cyan for an Alliance one.
+- The battleground score rows at the top of the screen use the theme's font and accent.
 - Menus that open from another menu (chat tab, Font Size) now wear the STUwave look too, and ticks, radio dots, arrows and the hover strip in every menu lose the gold.
-- The Legacy window is skinned: the reward track, the challenges and the tree.
-- Collections: the side tabs, the pet page backdrop and the Appearances page are skinned.
-- Social: recent allies are cards like your friends.
-- Group finder: the category and activity names, the Who list, its search button and scroll bar, and the browser's refresh and gear buttons are skinned.
-- Professions: the overview page, the recipe categories, the detail pane and the side tabs are skinned, and each profession shows its own skill bar.
-- Auction house: the category, results, sell and buy areas are skinned.
-- Options window tooltips wear the STUwave border.
+- The macro window: the doubled heading is gone, and the macro slots, the picked macro, the text box and the labels wear the skin.
 - The game's HUD Edit Mode window and its dialogs are skinned.
+- Social: recent allies are cards like your friends.
+- Options window tooltips wear the STUwave border.
+- The Mind Control keys (the spell and the release key) wear the theme.
+
+### Changes
+- Damage meters: rows are dark with a class tint, the name in the class color and a bright class line along the bottom that shows the amount, so every class reads (a Priest was white on white). Your row wears a small pink tab in place of the pink box.
+- Gear durability, Equalizer look: the worst piece is named in readable text in place of nine tiny letters, and pointing at any durability look lists every piece with its percent. A worn wand or bracers is named as itself.
+- Friendly nameplates in dungeons and raids show as names only, and your own setting comes back when you leave (Nameplates page, Friendly).
+- Nameplates: with a target, every other nameplate now fades so yours stands out. The fade was there but could stay off. Set how much under Nameplates, Parts, Other plates.
+- The keyring opens to the left of the reagent bag. It used to open behind it.
+- Auction house: the picked category loses its gold glow, and the big item icon on the buy and sell pages wears the same slot as your bags.
+- Buttons on the Theme page say what they do when you point at them.
+
+### Fixes
+- Battlegrounds: enemy players show their class again. The Gunsight target box and the target and focus frames draw the class icon, and names on nameplates and those frames wear the class color.
+- Damage meters: linked windows stay on their shared panel when they are minimized, and the threat meter shows full names.
+- Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone, Classic, Keep and Tome.
+- A collapsed meter line at the edge of a joined panel has room inside the iron frame, so its tab no longer runs into the border.
+- Changing one color of a theme no longer shifts its other colors.
 - The hunter pet happiness dot shows again (Pet page, off by default).
 - The dressing room no longer has a black box beside it.
 - The world refresh notice and its arrow sit above the chat window, so their clicks land.
 - Popups: the money boxes keep all four lines and the caret no longer sits on the edge, and a popup that asks about an item shows it in a skinned slot.
-- Chat tabs: drag a tab left or right to move it, a small mark shows a whisper you have not read, and a Whispers option (/fsconfig, Chat) picks where whispers go.
-- Friendly nameplates in dungeons and raids show as names only, and your own setting comes back when you leave (Nameplates page, Friendly).
-- New Reduced motion switch (Theme page): no shakes, spins, pulses or sparks in the class modules and action keys.
-- Raid frames show incoming heals and shields on the health bar, like the party frames.
-- The Mind Control keys (the spell and the release key) wear the theme.
-- Paladin next spell: judges the Crusader on elites and swaps back, uses Seal of Command with a slow weapon, Exorcism on undead and demons, and Consecration on two or more mobs.
-- The battleground score rows at the top of the screen use the theme's font and accent.
-- Gunsight target box: a Number size slider for the health and resource numbers.
-- The living skill bars show on the Professions overview too. They were drawn under the bar's own plate there and looked empty.
-- The macro window: the doubled heading is gone, and the macro slots, the picked macro, the text box and the labels wear the skin.
-- The toy count and the pet page's two turn buttons in Collections wear the skin.
-- The Filter button on the group finder's Who page wears the same dropdown look as the others.
-- Menus: the row under the mouse has a light violet strip again, so its text stays readable.
-- Chat tabs: a quick flick moves a tab too, not only a slow drag.
-- Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
-- Auction house: the picked category loses its gold glow, and the big item icon on the buy and sell pages wears the same slot as your bags.
-- Target side of the Gunsight, new "Shows" choice (Gunsight HUD, Target side): Full as before, or only what your target is casting while it casts, as the cast bar at your side, a wide bar under you or a small tag at your shoulder. The last two can be moved in the layout editor. Warriors start on Cast bar; pick Full for the target box. The two areas (debuffs, class module) stay up either way, with a switch to hide them.
-- Shamans get a Next Cast suggestion: a lost totem again (for the elements ticked in "Remind me about"), then Flame Shock, Stormstrike, Lightning Bolt at 5 Maelstrom Weapon, Earth Shock, Fire Nova, and Lightning Shield out of combat.
-- Demonology Warlocks get a pop up alert for Decimation: a violet EXECUTE when your target is low, then a green SOUL FIRE with a 10 second bar, as a slim bar or in 8-bit style, with its own switches and movable in the layout editor.
-- Your own side of the Gunsight has the same small looks as the target side (Gunsight HUD, Player side, "Your look"): only your cast bar while you cast, a slim bar under your character, or a small tag at your left shoulder. Warriors start on the cast bar; every other class keeps the full look.
-- Nameplates: with a target, every other nameplate now fades so yours stands out. The fade was there but could stay off. Set how much under Nameplates, Parts, Other plates.
-- Layout editor: the bags, the reagent bag and the keyring each have a handle. Drag one and it opens there from then on. The reagent bag and the keyring stay beside the bags until you move them; reset one to put it back.
-- The keyring opens to the left of the reagent bag. It used to open behind it.
 - Dialog window: an option too long for one line gets a taller button that holds both lines. The text used to run over the button's edges.
-- Damage meters: rows are dark with a class tint, the name in the class color and a bright class line along the bottom that shows the amount, so every class reads (a Priest was white on white). Your row wears a small pink tab in place of the pink box.
-- Gear durability, Equalizer look: the worst piece is named in readable text in place of nine tiny letters, and pointing at any durability look lists every piece with its percent. A worn wand or bracers is named as itself.
-- Damage meters: linked windows stay on their shared panel when they are minimized, and the threat meter shows full names.
-- New theme: Classic. Bronze frames with small cut corners, dark leather, gold text, red buttons and shiny bars, over a stone hall floor, like the game's own windows. Pick it on the Theme page.
-- Two more themes: Keep and Tome. Keep is dark oak boards in an iron strap with riveted corners, over flagstones with a crimson runner. Tome is oxblood leather in a gold double line with scooped corners and gold fittings, over a gold lattice. Pick them on the Theme page.
-- Snapped or minimized damage meters no longer draw leftover frame pieces inside the group under Viking, Runestone, Classic, Keep and Tome.
-- A collapsed meter line at the edge of a joined panel has room inside the iron frame, so its tab no longer runs into the border.
-- Theme page: smaller theme cards, five to a row, are now the one place to pick a theme, with a ring on the picked one. Everything about themes is on one page; the bar look and the glow, scanline, floor and motion switches fold away at the bottom.
-- Make your own themes: start from any theme and mix. Wear another theme's colors, frames, bars or floor, set the panel opacity and the glow and scanline strength, and change any of 14 colors, from health bars to the experience bar. Frames and bars come in their own theme's colors, or Colors paints everything in one theme's, runes, frost, embers and buttons too. The card shows each change. Save it under a name and it gets its own card, on every character; update, delete or share it with a code. Switching away from changes you have not saved asks first. This replaces Your colors; colors you had set are kept, as changes you can now save.
-- Changing one color of a theme no longer shifts its other colors.
-- Buttons on the Theme page say what they do when you point at them.
+- Fonts: the segment numbers no longer stay in the game's own font, with a "SetFont failed" line in chat, when a window first needs them long after login.
 
 ## 1.0.0-beta.8 (2026-12-29)
 

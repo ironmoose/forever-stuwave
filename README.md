@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8/ForeverSTUwave-1.0.0-beta.8.zip">
+  <a href="https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8.1/ForeverSTUwave-1.0.0-beta.8.1.zip">
     <img src="docs/images/download-beta.svg" alt="Download beta ZIP" width="232" height="48">
   </a>
 </p>
@@ -39,7 +39,7 @@
 ## Install
 
 1. **Close WoW.**
-2. [Download the addon ZIP](https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8/ForeverSTUwave-1.0.0-beta.8.zip) and extract it.
+2. [Download the addon ZIP](https://github.com/ironmoose/forever-stuwave/releases/download/v1.0.0-beta.8.1/ForeverSTUwave-1.0.0-beta.8.1.zip) and extract it.
 3. Put its `forever-stuwave/` folder into `_forever_/Interface/AddOns/`. Keep its name unchanged.
 4. Start WoW and enable **Forever STUwave** in the AddOns menu.
 
@@ -73,6 +73,7 @@ Copy the inner `forever-stuwave/` folder into `Interface/AddOns/`, or use the [d
 - **Loot rolls that tell you:** every open roll in one small box, each one saying if it's an upgrade for your spec. Click to see who needed, greeded or passed.
 - **Loot Log:** who needed on what for the whole run, what you picked up and the gold you made. Works solo too.
 - **Vendor list:** search, filters and sorting in one scrolling list. No more pages, dude.
+- **Themes:** Synthwave, Fire, Ice, Viking, Runestone, Minimalist, Classic, Keep and Tome. Mix their frames, bars, colors and floors, then save your own and share it with a code.
 - **Quick keys over your action bars:** one click shows or hides your cast bar, your target's cast bar, procs, buff reminders, party frames, the quest tracker and chat.
 - **Mana regen timer:** an LED panel that counts down five seconds after you spend mana, then flips to REGEN.
 - **Class tabs:** Shaman weapon imbue and shield tiles you click to cast, a Warrior Thunder Clap tab, and an ammo counter for bows, crossbows and guns. Want something special for your class? Drop us a comment, dude.
@@ -93,6 +94,10 @@ Copy the inner `forever-stuwave/` folder into `Interface/AddOns/`, or use the [d
 <p align="center">
   <img src="docs/curseforge/meters.png" alt="Damage, threat and healing meters joined into one panel, beside a 25 player raid" width="59%">
   <img src="docs/curseforge/vendor.png" alt="The vendor list with search, filters and Hide known" width="38%">
+</p>
+
+<p align="center">
+  <img src="docs/curseforge/new-themes.jpg" alt="The Classic, Keep and Tome themes on the same character" width="100%">
 </p>
 
 ### Everything else
